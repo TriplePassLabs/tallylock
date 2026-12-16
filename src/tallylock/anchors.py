@@ -22,6 +22,7 @@ MAX_PROOF_BYTES = 16 * 1024 * 1024
 # Match the pinned upstream timestamp decoder's default recursion policy.
 MAX_TIMESTAMP_DEPTH = 256
 MAX_TIMESTAMP_ITEMS = 100000
+DIGEST_MISMATCH = "detached timestamp digest differs from the expected core SHA256"
 
 
 def _expected_digest(value: str) -> None:
@@ -39,7 +40,7 @@ def _detached_header(ctx, expected_sha256: str) -> bytes:
         raise TallyLockError("unsupported detached file hash algorithm", code=4)
     digest = ctx.read_bytes(file_hash_op.DIGEST_LENGTH)
     if digest.hex() != expected_sha256:
-        raise TallyLockError("detached timestamp digest differs from the expected core SHA256")
+        raise TallyLockError(DIGEST_MISMATCH)
     return digest
 
 

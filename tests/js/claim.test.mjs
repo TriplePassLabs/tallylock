@@ -148,11 +148,11 @@ test('compareClaim names each mismatching field', () => {
   assert.equal(compareClaim(padded, computed, PLAN, HEAD, 3).status, 'match');
   const bad = claimFor('0.900 best of 3 runs; adjusted 0.400 ± 6.353 (95% CI, 1 completed, 1 failed, 2 unscored)');
   assert.deepEqual(compareClaim(bad, computed, PLAN, HEAD, 3).fields,
-    ['best', 'runs', 'mean', 'half_width', 'completed', 'failed', 'unscored']);
+    ['best', 'runs', 'mean', 'half', 'completed', 'failed', 'unscored']);
   const ids = '1.000 best of 2 runs; adjusted 0.500 ± 6.354 (95% CI, 2 completed, 0 failed); plan ffffffff (4 of 9 in repo); ledger ffffffff; tallylock check';
   assert.deepEqual(compareClaim(ids, computed, PLAN, HEAD, 3).fields, ['plan', 'plan_number', 'ledger']);
   const noInterval = claimFor('1.000 best of 2 runs; adjusted 0.500 (no interval, 2 completed, 0 failed)');
-  assert.deepEqual(compareClaim(noInterval, computed, PLAN, HEAD, 3).fields, ['half_width']);
+  assert.deepEqual(compareClaim(noInterval, computed, PLAN, HEAD, 3).fields, ['half']);
   assert.equal(compareClaim(null, computed, PLAN, HEAD, 3).status, 'no_claim');
   assert.equal(compareClaim('hello', computed, PLAN, HEAD, 3).status, 'not_a_claim');
   // The plans-in-repo count is never compared.

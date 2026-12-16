@@ -42,6 +42,7 @@ _FORBIDDEN = re.compile("[\x00-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b-\u200f\u202
                         "\ufeff\ufff9-\ufffb\U000e0000-\U000e007f\u00a0\u1680\u2000-\u200a\u202f\u205f"
                         "\u3000\ud800-\udfff]")
 _CLAIM_ORDER = ("best", "runs", "mean", "half", "completed", "failed", "unscored", "plan", "plan_number", "ledger")
+_DECIMALS = ("best", "mean", "half")
 
 
 class _Broken(Exception):
@@ -262,6 +263,17 @@ def _integrity(data: bytes) -> dict:
     return {"doc": doc, "manifest": manifest, "entries": entries, "results": results, "heads": heads}
 
 
+def _thousandths(value: str | None) -> int | None:
+    """A claim decimal as an integer count of thousandths; None for unscored or no interval."""
+    return None if value is None or value == "unscored" else int(value.replace(".", ""))
+
+
+def _same(name: str, claimed, actual) -> bool:
+    if name in _DECIMALS:
+        return _thousandths(claimed) == _thousandths(actual)
+    return claimed == actual
+
+
 def _claim(state: dict) -> dict:
     """The claim row: receipt fields only, recomputed from the ledger; never part of integrity."""
     doc, entries = state["doc"], state["entries"]
@@ -275,7 +287,7 @@ def _claim(state: dict) -> dict:
     actual = tally._fields(tally._summary(doc["plan_id"], info["plan_number"], entries), claimed["plans"])
     actual["ledger"] = hashlib.sha256(doc["ledger"][-1].encode("utf-8")).hexdigest()[:8]
     reasons = [{"field": name, "claimed": tally._text(claimed[name]), "actual": tally._text(actual[name])}
-               for name in _CLAIM_ORDER if claimed[name] != actual[name]]
+               for name in _CLAIM_ORDER if not _same(name, claimed[name], actual[name])]
     return {**row, "state": "mismatch" if reasons else "match", "reasons": reasons}
 
 
@@ -351,6 +363,13 @@ class _Mismatch(Exception):
     pass
 
 
+def _ots_problem(seq: int, error: TallyLockError) -> str:
+    """Name a digest mismatch as one; every other proof error could not be checked. Both exit 2, as in 0.1."""
+    if error.message == anchors.DIGEST_MISMATCH:
+        return f"the OpenTimestamps proof on head {seq} does not match the ledger"
+    return f"the OpenTimestamps proof on head {seq} could not be checked: {error.message}"
+
+
 def _time_row(heads: list[dict], m: int, roots) -> dict:
     """RFC 3161 tokens checked offline as directory verification does; positive only for head M."""
     stamps = []
@@ -398,8 +417,8 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
         for head in proofs:
             try:
                 heights.update(anchors.inspect(head["ots"], head["digest"])["bitcoin_heights"])
-            except TallyLockError:
-                raise _Mismatch(f"the OpenTimestamps proof on head {head['seq']} does not match the ledger") from None
+            except TallyLockError as error:
+                raise _Mismatch(_ots_problem(head["seq"], error)) from None
         try:
             if heights:
                 _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3)
@@ -411,8 +430,8 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     for head in proofs:
         try:
             result = anchors.verify(head["ots"], head["digest"], view, minimum_confirmations=minimum_confirmations)
-        except TallyLockError:
-            raise _Mismatch(f"the OpenTimestamps proof on head {head['seq']} does not match the ledger") from None
+        except TallyLockError as error:
+            raise _Mismatch(_ots_problem(head["seq"], error)) from None
         results[head["seq"]] = result
         row["heads"].append({"seq": head["seq"], "state": result["state"], "height": result["height"],
                              "confirmations": result["confirmations"], "time": result["time"]})

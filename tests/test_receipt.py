@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import unicodedata
 
 import pytest
 
@@ -24,10 +25,10 @@ HOSTILE = [Context(rounding=ROUND_DOWN), Context(prec=5, rounding=ROUND_UP), Con
            Context(prec=3, rounding=ROUND_DOWN, Emax=9, Emin=-9, capitals=0, traps=[Inexact, Rounded])]
 
 
-def _load_generator():
-    spec = importlib.util.spec_from_file_location("make_receipt_vectors", VECTORS/"make_receipt_vectors.py")
+def _load_generator(name="make_receipt_vectors"):
+    spec = importlib.util.spec_from_file_location(name, VECTORS/f"{name}.py")
     module = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("make_receipt_vectors", module)
+    sys.modules.setdefault(name, module)
     spec.loader.exec_module(module)
     return module
 
@@ -60,6 +61,24 @@ def test_vectors_regenerate_byte_identical(tmp_path):
     committed = {path.relative_to(CASES): path for path in CASES.rglob("*") if path.is_file() and path.name != "README.md"}
     assert sorted(fresh) == sorted(committed)
     assert [name for name in fresh if fresh[name].read_bytes() != committed[name].read_bytes()] == []
+
+
+def test_casefold_table_matches_python_for_its_unicode_version():
+    table = _load_generator("make_casefold_table")
+    committed = table.OUT.read_text(encoding="utf-8")
+    if f"UNICODE_VERSION = '{unicodedata.unidata_version}';" not in committed:
+        pytest.skip(f"the table pins another Unicode version than this Python's {unicodedata.unidata_version}")
+    assert table.render() == committed
+
+
+def test_claim_decimals_compare_as_thousandths():
+    doc = json.loads(GENERATOR.materialize(CASES/"valid-full-plan"))
+    doc["claim"] = doc["claim"].replace("0.742 best", "000.742 best", 1)
+    report = receipt.verify_bytes(GENERATOR.encode(doc))
+    assert report["code"] == 0 and report["claim"]["state"] == "match"
+    doc["claim"] = doc["claim"].replace("000.742 best", "000.743 best", 1)
+    report = receipt.verify_bytes(GENERATOR.encode(doc))
+    assert report["code"] == 3 and report["claim"]["reasons"] == [{"field": "best", "claimed": "000.743", "actual": "0.742"}]
 
 
 def test_claim_math_ignores_hostile_decimal_contexts():
@@ -261,6 +280,16 @@ def test_a_proof_moved_to_another_head_is_a_mismatch(stamped):
     out.write_bytes(GENERATOR.encode(doc))
     report = receipt.verify_file(out, check_proofs=True)
     assert report["integrity"] == "intact" and report["code"] == 2 and report["time"]["state"] == "mismatch"
+
+
+def test_an_unreadable_ots_proof_could_not_be_checked(stamped):
+    out, cache = stamped(3)
+    doc = json.loads(out.read_bytes())
+    doc["heads"][0]["ots"] = GENERATOR.b64(b"not an OpenTimestamps proof")
+    out.write_bytes(GENERATOR.encode(doc))
+    report = receipt.verify_file(out, check_proofs=True, chain_cache=cache)
+    assert report["integrity"] == "intact" and report["code"] == 2
+    assert "could not be checked" in report["proof_mismatch"] and "does not match" not in report["proof_mismatch"]
 
 
 @pytest.fixture

@@ -50,7 +50,7 @@ Each selected attempt is sealed in its own receipt directory. Reuse the same fro
 
 Fixed normative files: `manifest.json`, `result.json` after sealing, and `records.jsonl` after sealing. Detached proofs live at `proofs/manifest.ots` and `proofs/result.ots`. Local non-normative state is confined to `.prove/`; that directory never supplies implicit trusted chain data or overrides core checks. Unknown receipt-root entries are rejected. Proof revision backups may exist only under `.prove/proof-history/`.
 
-`artifacts/` holds exact input bytes under their original relative names. Result inventory keys are NFC-normalized Unicode POSIX paths; uppercase letters, interior spaces and Unicode names are supported, never silently lowercased or renamed. Reject empty/dot/parent components, repeated slashes, leading slash, backslash, NUL/control characters, trailing dot/space components, non-NFC input names, links, nonregular files and casefold/NFC collisions, including colliding directory prefixes such as A/x.txt versus a/y.txt. Reject ambiguous Windows drive-like colon components even on Linux. Maximum encoded path length is 1024 UTF8 bytes, with 255 bytes per component. Report rejected names explicitly so producers can choose an intentional export mapping; do not invent one. Each entry is `{sha256, bytes, media_type, role}`; strings for type/role, nonnegative byte count. The canonical mapping itself is embedded in the result. Full verification rejects unlisted or missing files beneath artifacts/. Inclusion verification never claims full availability.
+`artifacts/` holds exact input bytes under their original relative names. Result inventory keys are NFC-normalized Unicode POSIX paths; uppercase letters, interior spaces and Unicode names are supported, never silently lowercased or renamed. Reject empty/dot/parent components, repeated slashes, leading slash, backslash, NUL/control characters, trailing dot/space components, non-NFC input names, links, nonregular files and casefold/NFC collisions, including colliding directory prefixes such as A/x.txt versus a/y.txt. Reject a colon anywhere in a component, which also rules out Windows drive-like names, even on Linux. Maximum encoded path length is 1024 UTF8 bytes, with 255 bytes per component. Report rejected names explicitly so producers can choose an intentional export mapping; do not invent one. Each entry is `{sha256, bytes, media_type, role}`; strings for type/role, nonnegative byte count. The canonical mapping itself is embedded in the result. Full verification rejects unlisted or missing files beneath artifacts/. Inclusion verification never claims full availability.
 
 Source artifacts are copied into a new immutable snapshot before finalization, not modified in place. Descriptor-relative no-follow access applies during both snapshot and verification, including parent directories. Compare file type/device/inode/size/time metadata before and after streaming and check exact count and digest. Core and proof reads have the same race protection. Fail closed on unsupported OS primitives; Linux is the initial supported runtime.
 
@@ -189,7 +189,7 @@ Every embedded core is stored as a string of its exact bytes (plan, ledger lines
 | `attempts[].result` | string, at most 8 MiB, canonical |
 | `attempts[].records` | string, protocol v1 records text, counted against the 16 MiB file limit |
 | `attempts[].score_artifact` | canonical base64 of at most 1 MiB decoded, or null. It is null exactly when `result.score` is null |
-| `attempts[].outputs` | must be null in 1A |
+| `attempts[].outputs` | object or null (stage 14). In 1A anything but null is `unsupported` (stage 18) |
 | `heads` | array, possibly empty, of objects with exactly `seq`, `ots`, `tsr` |
 | `heads[].seq` | integer from 1 to M (M = ledger length), unique across `heads` |
 | `heads[].ots` | canonical base64 of at most 16 MiB decoded, or null |
@@ -238,6 +238,40 @@ Protocol v1 `metadata` is an open object, and the unknown-field rule does not re
 | `...tallylock_attempt.exit_code`, `duration_ms`, `score`, `argv` | the same types as the ledger line |
 
 The unknown-field rule applies to receipt-file objects (the top level, `attempts[]`, `heads[]` and `label`) and to the ledger line. Inside the embedded cores, protocol v1 schema rules apply as they are. In 1A, `heads` gets structural checks only in the integrity stages: shape, unique `seq` in range, sizes and canonical base64.
+
+### Protocol v1 result and path rules a verifier must apply
+
+Stage 15 checks each embedded result against the plan with the protocol v1 rules. The Python reference is `schema.validate_result`, `paths.validate_paths` and `records.check`. A verifier must apply every rule below, and any failure is `receipt_invalid` at stage 15 for that attempt. Attempts are checked in order. For each one the order is: canonical form, these result rules, the records binding, then the `tallylock_attempt` table. Which rule fails inside one attempt does not change the reported stage or reason.
+
+Result object:
+
+- Exactly the fields `format`, `registration_id`, `attempt_id`, `profile`, `outcome`, `reason`, `inventory`, `records`, `resources`, `score` and `metadata`. `format` is `prove.result.v1`.
+- `registration_id` equals `plan_id`. `attempt_id` matches `[a-z0-9][a-z0-9_-]{0,63}` and is declared in the plan. `profile` equals the plan's profile.
+- `outcome` is `completed`, `failed`, `aborted` or `budget_exceeded`. A `completed` result has a null `reason`. Any other outcome has a nonempty string `reason`.
+- `inventory` is an object. Each value has exactly `sha256` (64 lowercase hex), `bytes` (a counter), `media_type` (a string) and `role` (a string). Media types and roles are free text, except the role `score` below.
+- `records` has exactly `path` (`records.jsonl`), `sha256`, `bytes`, `count`, `tree_algorithm` (`rfc9162-sha256`) and `root`. For artifacts-v1, `count` is the number of inventory entries plus one. A completed result has a `count` above 0.
+- `resources` has exactly `calls`, `input_tokens`, `output_tokens`, `reasoning_tokens`, `cached_tokens` and `duration_ms`, each a counter or null. For artifacts-v1 every one is null.
+- A completed artifacts-v1 result has at least one inventory entry.
+- `score` is null or exactly `{path, sha256, bytes, profile, aggregate}`. When it is set, `path` names an inventory entry whose role is `score`, exactly one inventory entry has the role `score`, that entry's `sha256` and `bytes` equal the score's, `profile` equals the plan's scorer profile, and `aggregate` is null or `{numerator, denominator}` with numerator 0 or more and denominator 1 or more. When `score` is null, any number of entries may have the role `score`.
+- `metadata` is an object.
+- A counter is an integer from 0 to 9007199254740991.
+
+Inventory paths. Each inventory key must be:
+
+- a nonempty string of at most 1024 bytes as UTF-8, already in NFC;
+- free of a leading `/`, any `\`, and any control character (U+0000 to U+001F and U+007F to U+009F);
+- made of `/`-separated components that are each nonempty, not `.` or `..`, not ending in `.` or a space, free of `:` anywhere, and at most 255 bytes as UTF-8.
+
+Path collisions. For each path, take every prefix of 1, 2, up to all of its components. The full path is a file; every shorter prefix is a directory. Fold each prefix as NFC of its full case folding. Two prefixes with the same fold are allowed only when they are spelled exactly alike and both are directories. So `A/x.txt` with `a/y.txt` collides (one directory spelled two ways), `stderr.log` with `stderr.log/x` collides (a file used as a directory), and `STRASSE.log` with `straße.log` collides (folding maps `ß` to `ss`). `ı.log` with `I.log` does not collide, because `I` folds to `i`, not `ı`.
+
+Records binding:
+
+- The records text is empty or ends with a line feed, and no line is empty. Each line is canonical JSON of at most 1 MiB.
+- Its SHA256, byte length, line count and RFC 9162 root over the line bytes equal the result's `records` fields.
+- With n inventory entries, line i (from 0) for i below n is exactly `{format, registration_id, attempt_id, index, kind, path, sha256, bytes}`: `prove.event.v1`, `plan_id`, the result's `attempt_id`, `i`, `artifact`, then the i-th inventory path in UTF-8 byte order with that entry's `sha256` and `bytes`.
+- Line n, the last, is exactly `{format, registration_id, attempt_id, index, kind, outcome, reason}` with `index` n, `kind` `attempt_end`, and the result's `outcome` and `reason`.
+
+Unicode version. NFC and case folding follow Unicode 15.0.0, the data of Python 3.12's `unicodedata` and `str.casefold`. Case folding is full case folding (the C and F mappings of CaseFolding.txt), one code point at a time with no context. `web/verify/casefold.js` holds that folding table and the code points unassigned in Unicode 15.0.0. It is written by `tests/vectors/make_casefold_table.py`. A code point unassigned in Unicode 15.0.0 is left unchanged by both folding and NFC, even when the verifier's own Unicode data is newer; the browser verifier normalizes only the runs of assigned code points between them. Python 3.11 to 3.14 carry Unicode 14.0 to 16.0, so the conformance vectors use only characters whose folding and normalization are the same in all of them.
 
 ### Integrity rules
 
@@ -331,7 +365,7 @@ These points were open in spec r5 and are fixed here as built:
 
 - `label` is always an object, never null. Export fills a missing title with `TallyLock plan <plan8>`, a missing submitter with `not stated`, and links with an empty list.
 - At stage 14 the right kind for `outputs` is null or an object; stage 18 then rejects anything not null as `unsupported`.
-- Claim `best`, `mean` and `half` are compared as their exact display text, as `tallylock check` does; counts are compared as integers.
+- Claim `best`, `mean` and `half` are compared as integer counts of thousandths, so `00.742` matches `0.742`. Counts are compared as integers. The 0.1 command `tallylock check` still compares those three as display text; receipt files follow the spec.
 - A claim row of `mismatch` or not a claim line gives exit 3, as `tallylock check` does for a claim that does not match.
 
 ### Appendix: claim math

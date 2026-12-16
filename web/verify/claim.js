@@ -207,7 +207,7 @@ export function compareClaim(claim, computed, planId, ledgerHeadHex, planNumber)
   if (BigInt(g.runs) !== BigInt(computed.runs)) bad.push('runs');
   if (!sameScore(g.mean, computed.mean)) bad.push('mean');
   const claimHalf = g.half === undefined ? null : BigInt(g.half.replace('.', ''));
-  if (claimHalf === null ? computed.half !== null : computed.half === null || claimHalf !== computed.half) bad.push('half_width');
+  if (claimHalf === null ? computed.half !== null : computed.half === null || claimHalf !== computed.half) bad.push('half');
   if (BigInt(g.completed) !== BigInt(computed.completed)) bad.push('completed');
   if (BigInt(g.failed) !== BigInt(computed.failed)) bad.push('failed');
   const claimUnscored = g.unscored === undefined ? 0n : BigInt(g.unscored);

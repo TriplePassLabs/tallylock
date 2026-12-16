@@ -221,7 +221,7 @@ async function checkIntegrity(bytes, st) {
   if (items.length !== M) fail(14, 'malformed', 'attempts', null, `${items.length} items for ${M} lines`);
   const itemKinds = {
     attempt_id: isStr, result: isStr, records: isStr,
-    score_artifact: (v) => v === null || isStr(v), outputs: () => true,
+    score_artifact: (v) => v === null || isStr(v), outputs: (v) => v === null || isObj(v),
   };
   for (let i = 0; i < M; i++) {
     const it = items[i];

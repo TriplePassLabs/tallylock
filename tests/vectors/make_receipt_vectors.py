@@ -11,6 +11,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -217,6 +218,35 @@ def replan(doc, manifest, *, raw: bytes | None = None):
     return doc
 
 
+def artifact_events(result) -> list[dict]:
+    """The artifacts-v1 records for a result, generated as protocol v1 does but without validating it."""
+    base = {"format": "prove.event.v1", "registration_id": result["registration_id"],
+            "attempt_id": result["attempt_id"]}
+    ordered = sorted(result["inventory"].items(), key=lambda item: item[0].encode("utf-8"))
+    events = [{**base, "index": index, "kind": "artifact", "path": path, "sha256": entry["sha256"],
+               "bytes": entry["bytes"]} for index, (path, entry) in enumerate(ordered)]
+    return events + [{**base, "index": len(events), "kind": "attempt_end", "outcome": result["outcome"],
+                      "reason": result["reason"]}]
+
+
+def reseal(doc, index, fn):
+    """Edit one attempt's result, then redo every hash that depends on it: its records, the
+    records metadata, receipt_id, the prev_sha256 chain and the claim, so only the edit is wrong."""
+    item = doc["attempts"][index]
+    result = canonical.loads(item["result"].encode())
+    fn(result)
+    events = artifact_events(result)
+    data = records.encode(events)
+    result["records"] = records._metadata(data, events)
+    raw = canonical.dumps(result)
+    item["result"], item["records"] = raw.decode(), data.decode()
+    edit_line(doc, index, receipt_id=sha(raw), outcome=result["outcome"])
+    rechain(doc)
+    entries = [canonical.loads(text.encode()) for text in doc["ledger"]]
+    doc["claim"] = tally.format_claim(tally._summary(doc["plan_id"], 1, entries), {"count": 1})
+    return doc
+
+
 def nested(depth_value: int, *, start: int):
     """Arrays nested so that the innermost scalar sits at depth_value, the outermost array at start."""
     value = 0
@@ -305,6 +335,8 @@ def cases(build: Builder):
               "removed", 10)
     yield bad("invalid-ledger-noncanonical", changed(fn=lambda d: d["ledger"].__setitem__(
         0, d["ledger"][0].replace(",", ", ", 1))), "malformed", 8)
+    yield bad("invalid-ledger-line-not-object", changed(fn=lambda d: d["ledger"].__setitem__(0, "[]")), "malformed", 8)
+    yield bad("invalid-plan-not-object", changed(fn=lambda d: replan(d, None, raw=b"[]")), "plan_invalid", 5)
     yield bad("invalid-ledger-unknown-field", changed(fn=lambda d: edit_line(d, 0, note="x")), "malformed", 8)
     yield bad("invalid-ledger-exit-code-boolean", changed(fn=lambda d: edit_line(d, 0, exit_code=False)), "malformed", 8)
     yield bad("invalid-ledger-seq-boolean", changed(fn=lambda d: edit_line(d, 0, seq=True)), "malformed", 8)
@@ -362,6 +394,35 @@ def cases(build: Builder):
     yield bad("invalid-binding-plan-argv", build.doc(three, overrides={3: {"meta": {"argv": other_argv}}},
                                                      lines_changes={3: {"argv": other_argv}}), "edited", 16)
 
+    # Protocol v1 result and path rules, each reached with every dependent hash redone.
+    def result_case(*edits, index=0):
+        return changed(plain, lambda d: reseal(d, index, lambda r: [edit(r) for edit in edits]))
+
+    def add(path, source="stderr.log"):
+        return lambda r: r["inventory"].__setitem__(path, dict(r["inventory"][source]))
+    yield case("valid-result-resealed", result_case(), claim="match")
+    yield bad("invalid-result-completed-with-reason", result_case(lambda r: r.update(reason="note")),
+              "receipt_invalid", 15)
+    yield bad("invalid-result-completed-empty-reason", result_case(lambda r: r.update(reason="")), "receipt_invalid", 15)
+    yield bad("invalid-result-failed-null-reason", result_case(lambda r: r.update(reason=None), index=1),
+              "receipt_invalid", 15)
+    yield bad("invalid-result-failed-empty-reason", result_case(lambda r: r.update(reason=""), index=1),
+              "receipt_invalid", 15)
+    yield bad("invalid-result-two-score-roles", result_case(add("extra-score.json", "score.json")), "receipt_invalid", 15)
+    yield bad("invalid-result-not-object", changed(plain, lambda d: d["attempts"][0].update(result="[]")),
+              "receipt_invalid", 15)
+    paths = {
+        "colon": ["stderr.log:alt"], "file-and-directory": ["stderr.log/x"], "prefix-case": ["Logs/a.log", "logs/b.log"],
+        "casefold-sharp-s": ["STRASSE.log", "stra\u00dfe.log"], "casefold-capital-sharp-s": ["STRA\u1e9eE.log", "strasse.log"],
+        "not-nfc": ["e\u0301.log"], "control": ["a\u0085.log"], "backslash": ["a\\b.log"], "trailing-dot": ["a.log."],
+        "trailing-space": ["logs /a.log"], "dot-dot": ["../a.log"], "leading-slash": ["/a.log"],
+        "empty-component": ["a//b.log"], "component-256-bytes": ["x" * 256],
+        "1025-bytes": ["/".join(["x" * 255] * 4 + ["x"])],
+    }
+    for name, added in paths.items():
+        yield bad(f"invalid-result-path-{name}", result_case(*map(add, added)), "receipt_invalid", 15)
+    yield case("valid-result-path-dotless-i", result_case(add("\u0131.log"), add("I.log")), claim="match")
+
     # Score artifacts and outputs.
     yield bad("invalid-score-artifact-changed", changed(fn=lambda d: d["attempts"][0].update(
         score_artifact=b64(b"{}"))), "artifact_mismatch", 17)
@@ -382,6 +443,9 @@ def cases(build: Builder):
               "artifact_mismatch", 17)
     yield bad("invalid-outputs-not-null", changed(fn=lambda d: d["attempts"][0].update(outputs={})), "unsupported", 18,
               integrity="unsupported")
+    for name, value in (("number", 1), ("list", []), ("string", "x"), ("boolean", True)):
+        yield bad(f"invalid-outputs-{name}", changed(fn=lambda d, v=value: d["attempts"][0].update(outputs=v)),
+                  "malformed", 14)
 
     # Heads.
     def head(fn):
@@ -394,6 +458,7 @@ def cases(build: Builder):
     yield bad("invalid-head-oversize-token", head(lambda h: h[0].update(tsr=[b64(b"\x30" * (receipt.MAX_TSR_BYTES + 1))])),
               "head_invalid", 19)
     yield bad("invalid-head-too-many-tokens", head(lambda h: h[0].update(tsr=h[0]["tsr"] * 9)), "head_invalid", 19)
+    yield bad("invalid-head-ots-not-string", head(lambda h: h[0].update(ots=5)), "head_invalid", 19)
     yield bad("invalid-head-ots-base64", head(lambda h: h[0].update(ots=h[0]["ots"] + "=")), "head_invalid", 19)
     yield bad("invalid-head-unknown-field", head(lambda h: h[0].update(note="x")), "head_invalid", 19)
 
@@ -472,6 +537,11 @@ def cases(build: Builder):
 
     # Claim row.
     yield case("claim-mismatch", changed(fn=lambda d: d.update(claim=d["claim"].replace("0.742 best", "0.750 best"))),
+               claim="mismatch")
+    yield case("claim-leading-zero-decimals", changed(fn=lambda d: d.update(
+        claim=re.sub(r"[0-9]+\.[0-9]{3}", lambda m: "00" + m.group(0), d["claim"]))), claim="match")
+    yield case("claim-mismatch-half-only", changed(fn=lambda d: d.update(claim=re.sub(
+        r"± ([0-9]+)\.([0-9]{3})", lambda m: f"± {m.group(1)}.{(int(m.group(2)) + 1) % 1000:03d}", d["claim"]))),
                claim="mismatch")
     yield case("claim-not-a-claim-line", changed(fn=lambda d: d.update(claim="best score ever")), claim="not_a_claim")
     yield case("claim-null", changed(fn=lambda d: d.update(claim=None)), claim="no_claim")

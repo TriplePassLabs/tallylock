@@ -24,20 +24,31 @@ function prefixed(tag, ...parts) {
   return out;
 }
 
-// RFC 9162 Merkle tree hash: 0x00 leaf prefix, 0x01 node prefix, split at the
-// largest power of two below n, SHA256 of nothing for the empty tree.
+// Digests are requested in batches, not awaited one by one, so a long records
+// file does not stall the page on a serial chain of WebCrypto calls.
+const BATCH = 4096;
+
+async function sha256All(inputs) {
+  const out = [];
+  for (let i = 0; i < inputs.length; i += BATCH) {
+    out.push(...(await Promise.all(inputs.slice(i, i + BATCH).map((x) => sha256(x)))));
+  }
+  return out;
+}
+
+// RFC 9162 Merkle tree hash: 0x00 leaf prefix, 0x01 node prefix, SHA256 of
+// nothing for the empty tree. Splitting at the largest power of two below n is
+// the same as pairing each level left to right and carrying an odd last node
+// up unchanged, which lets every level be hashed as one batch.
 export async function merkleRoot(leaves) {
   if (leaves.length === 0) return sha256(new Uint8Array(0));
-  const hashes = [];
-  for (const leaf of leaves) hashes.push(await sha256(prefixed(0x00, leaf)));
-  const reduce = async (lo, hi) => {
-    const n = hi - lo;
-    if (n === 1) return hashes[lo];
-    let k = 1;
-    while (k * 2 < n) k *= 2;
-    const left = await reduce(lo, lo + k);
-    const right = await reduce(lo + k, hi);
-    return sha256(prefixed(0x01, left, right));
-  };
-  return reduce(0, hashes.length);
+  let level = await sha256All(leaves.map((leaf) => prefixed(0x00, leaf)));
+  while (level.length > 1) {
+    const pairs = [];
+    for (let i = 0; i + 1 < level.length; i += 2) pairs.push(prefixed(0x01, level[i], level[i + 1]));
+    const next = await sha256All(pairs);
+    if (level.length % 2 === 1) next.push(level[level.length - 1]);
+    level = next;
+  }
+  return level[0];
 }

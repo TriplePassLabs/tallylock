@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyReceiptBytes, toExpected, completenessText, PROOF_ROW_TEXT } from '../../web/verify/verify.js';
 import { encodeBase64 } from '../../web/verify/base64.js';
+import { fold, nfc, validInventoryPath } from '../../web/verify/protocol.js';
 import { makeReceipt, toBytes, rechain, ARGV } from './helpers/make_receipt.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -282,6 +283,20 @@ test('stage 15: case-fold collisions in the inventory', async () => {
   await expectFail(await makeReceipt({ attempts: [{ score: null, files: [{ path: 'A/x.txt', content: 'a' }, { path: 'a/y.txt', content: 'b' }] }] }), 15, 'receipt_invalid', 'result.inventory');
   const ok = await run(await makeReceipt({ attempts: [{ score: null, files: [{ path: 'A/x.txt', content: 'a' }, { path: 'A/é y.txt', content: 'b' }] }] }));
   assert.equal(ok.integrity, 'intact');
+});
+
+test('stage 15: paths fold and normalize as Python 3.12 does', () => {
+  assert.equal(fold('STRA\u1e9eE'), 'strasse');
+  assert.equal(fold('stra\u00dfe'), 'strasse');
+  assert.equal(fold('\u0131'), '\u0131');
+  assert.equal(fold('I'), 'i');
+  // U+01F0 folds to j and U+030C, which NFC composes back.
+  assert.equal(fold('\u01f0'), '\u01f0');
+  // Unassigned in Unicode 15.0, so never composed, whatever the runtime's Unicode version.
+  assert.equal(nfc('\u{16d67}\u{16d67}'), '\u{16d67}\u{16d67}');
+  assert.equal(nfc('e\u0301'), '\u00e9');
+  assert.equal(validInventoryPath('logs/a:b'), false);
+  assert.equal(validInventoryPath('e\u0301.log'), false);
 });
 
 test('stage 15 wins over stage 16', async () => {
