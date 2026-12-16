@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>TallyLock receipt check</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="verify.css">
+<script type="module" src="ui.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Check a TallyLock receipt</h1>
+    <p class="trust">This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded. For a check that does not depend on us, run <code>pipx install tallylock</code> and <code>tallylock verify FILE</code>, or build this page from its published source and compare its digest.</p>
+  </header>
+
+  <section id="drop" class="drop" aria-labelledby="drop-title">
+    <h2 id="drop-title">Receipt file</h2>
+    <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device.</p>
+    <p><button type="button" id="pick">Choose a file</button></p>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="result" class="result" aria-labelledby="result-title" hidden>
+    <h2 id="result-title" tabindex="-1">Result</h2>
+    <p id="file-name" class="file-name"></p>
+    <dl class="rows">
+      <div class="row"><dt>Integrity</dt><dd id="row-integrity"></dd></div>
+      <div class="row"><dt>Completeness</dt><dd id="row-completeness"></dd></div>
+      <div class="row"><dt>Claim</dt><dd id="row-claim"></dd></div>
+      <div class="row"><dt>Time (RFC 3161)</dt><dd id="row-time"></dd></div>
+      <div class="row"><dt>Bitcoin</dt><dd id="row-bitcoin"></dd></div>
+    </dl>
+    <p id="time-note" class="note"></p>
+
+    <div id="details" hidden>
+      <h2>Committed in the plan (consistent with this file's hashes; not proof they are true)</h2>
+      <p class="note">Who made this file and what actually ran are not proven.</p>
+      <dl id="facts" class="facts"></dl>
+
+      <h3>Attempts in this file</h3>
+      <div class="table-wrap">
+        <table id="attempts">
+          <thead><tr><th scope="col">Seq</th><th scope="col">Outcome</th><th scope="col">Score</th><th scope="col">Artifacts</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h2>Label supplied by the file, not checked</h2>
+      <dl id="label" class="facts"></dl>
+    </div>
+  </section>
+</main>
+</body>
+</html>
