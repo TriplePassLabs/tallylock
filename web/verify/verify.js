@@ -403,6 +403,8 @@ function buildResult(st, f) {
   out.claim = cmp.status;
   out.claim_fields = cmp.fields;
   out.claim_text = st.claim;
+  // Same as `tallylock check`: an intact file whose claim is wrong or not a claim line exits 3.
+  if (cmp.status === 'mismatch' || cmp.status === 'not_a_claim') out.exit_code = 3;
   return out;
 }
 
@@ -423,11 +425,14 @@ export function toExpected(result) {
   return {
     integrity: result.integrity,
     reason: result.reason,
+    stage: result.stage,
     exit_code: result.exit_code,
     claim: result.claim,
+    claim_fields: result.claim_fields,
     completeness: result.completeness,
     attempts_in_file: result.attempts_in_file,
     max_attempts: result.max_attempts,
+    recovered: result.recovered,
     seq: result.seq,
     field: result.field,
   };

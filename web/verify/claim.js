@@ -193,11 +193,11 @@ export function parseClaim(text) {
 const thousandthsOf = (s) => (s === 'unscored' ? null : BigInt(s.replace('.', '')));
 
 // Compare a claim line with the recomputed fields.
-// Returns { status: 'no_claim' | 'not_claim_line' | 'match' | 'mismatch', fields }.
+// Returns { status: 'no_claim' | 'not_a_claim' | 'match' | 'mismatch', fields }.
 export function compareClaim(claim, computed, planId, ledgerHeadHex, planNumber) {
   if (claim === null) return { status: 'no_claim', fields: [] };
   const g = parseClaim(claim);
-  if (!g) return { status: 'not_claim_line', fields: [] };
+  if (!g) return { status: 'not_a_claim', fields: [] };
   const bad = [];
   const sameScore = (text, value) => {
     const k = thousandthsOf(text);

@@ -22,8 +22,8 @@ const sc = (numerator, denominator) => ({ numerator, denominator });
 test('valid: one attempt', async () => {
   const r = await run(await makeReceipt());
   assert.deepEqual(toExpected(r), {
-    integrity: 'intact', reason: null, exit_code: 0, claim: 'match',
-    completeness: completenessText(1, 1), attempts_in_file: 1, max_attempts: 1, seq: null, field: null,
+    integrity: 'intact', reason: null, stage: null, exit_code: 0, claim: 'match', claim_fields: [],
+    completeness: completenessText(1, 1), attempts_in_file: 1, max_attempts: 1, recovered: [], seq: null, field: null,
   });
   assert.equal(r.completeness, 'This file holds all 1 attempts this plan allows. Runs made outside TallyLock can never be ruled out.');
   assert.equal(r.proofs.time, PROOF_ROW_TEXT);
@@ -379,7 +379,7 @@ test('stage 20: claim field row; claim row not reached', async () => {
   await expectFail(await makeReceipt({ claim: '' }), 20, 'malformed', 'claim');
   await expectFail(await makeReceipt({ claim: 'x'.repeat(1001) }), 20, 'malformed', 'claim');
   const r = await run(await makeReceipt({ claim: 'x'.repeat(1000) }));
-  assert.equal(r.claim, 'not_claim_line');
+  assert.equal(r.claim, 'not_a_claim');
 });
 
 test('stage 21: label', async () => {
@@ -428,7 +428,7 @@ test('claim row: exported claim differs from the recomputed one', async () => {
   const none = await run(await makeReceipt({ claim: null }));
   assert.equal(none.claim, 'no_claim');
   const grammar = await run(await makeReceipt({ claim: 'best of everything' }));
-  assert.equal(grammar.claim, 'not_claim_line');
+  assert.equal(grammar.claim, 'not_a_claim');
   assert.equal(grammar.integrity, 'intact');
 });
 

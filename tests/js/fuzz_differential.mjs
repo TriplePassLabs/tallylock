@@ -9,7 +9,7 @@
 // always gives the same inputs. Without PY_VERIFY_CMD it only checks that the
 // JS verifier never throws. Exit status 1 when any disagreement or crash.
 
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -28,6 +28,9 @@ function arg(name, fallback) {
 const N = Number(arg('n', '1000'));
 const SEED = Number(arg('seed', '1'));
 const KEEP = process.argv.includes('--keep');
+// --dump DIR: write each input as DIR/case-NNNNNN.bin plus its JS rows to DIR/js.jsonl, for
+// tests/vectors/fuzz_compare.py to check in one Python process (far faster than one per input).
+const DUMP = arg('dump', null);
 const OUT = arg('out', null);
 
 // mulberry32: small, seeded, reproducible.
@@ -169,6 +172,7 @@ async function main() {
   const dir = mkdtempSync(join(tmpdir(), 'tallylock-fuzz-'));
   const outDir = OUT ?? join(dir, 'report');
   mkdirSync(outDir, { recursive: true });
+  if (DUMP) mkdirSync(DUMP, { recursive: true });
   const baseFiles = await bases();
   let crashes = 0, disagreements = 0, compared = 0;
   const reasons = {};
@@ -193,6 +197,12 @@ async function main() {
       writeFileSync(join(outDir, `crash-${i}.bin`), input);
       report.push({ case: i, crash: String(e && e.stack ? e.stack : e) });
       continue;
+    }
+    if (DUMP) {
+      const name = `case-${String(i).padStart(6, '0')}.bin`;
+      writeFileSync(join(DUMP, name), input);
+      const { seq: _s, field: _f, ...rows } = js;
+      appendFileSync(join(DUMP, 'js.jsonl'), JSON.stringify({ file: name, ...rows }) + '\n');
     }
     if (py) {
       const res = runPython(py, file);

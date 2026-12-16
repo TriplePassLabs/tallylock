@@ -33,7 +33,7 @@ const json = (v) => JSON.stringify(v);
 const CLAIM_WORDS = {
   match: 'receipt fields match',
   mismatch: 'do not match',
-  not_claim_line: 'not a TallyLock claim line',
+  not_a_claim: 'not a TallyLock claim line',
   no_claim: 'no claim',
 };
 

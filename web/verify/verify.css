@@ -121,6 +121,7 @@ dd p { margin: 0 0 4px; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th:not(:last-child), td:not(:last-child) { overflow-wrap: normal; white-space: nowrap; }
 th { font-weight: 600; }
 
 ul.plain { margin: 0; padding-left: 1.2em; }

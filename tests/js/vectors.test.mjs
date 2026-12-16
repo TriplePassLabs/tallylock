@@ -13,7 +13,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors', 'rec
 // The receipt file is the one non-expected.json file in the case directory.
 // Prefer *.tallylock.json when there is more than one candidate.
 export function findReceiptFile(dir) {
-  const files = readdirSync(dir).filter((f) => f !== 'expected.json' && statSync(join(dir, f)).isFile());
+  const files = readdirSync(dir).filter((f) => f !== 'expected.json' && f !== 'recipe.json' && statSync(join(dir, f)).isFile());
   if (files.length <= 1) return files.length ? join(dir, files[0]) : null;
   const preferred = files.filter((f) => f.endsWith('.tallylock.json'));
   if (preferred.length === 1) return join(dir, preferred[0]);
@@ -31,6 +31,17 @@ for (const name of cases) {
   test(`vector ${name}`, async (t) => {
     const dir = join(ROOT, name);
     const expected = JSON.parse(readFileSync(join(dir, 'expected.json'), 'utf8'));
+    // recipe.json: {"base": CASE, "pad_spaces_to": N} = CASE's receipt bytes padded with spaces to N bytes.
+    if (existsSync(join(dir, 'recipe.json'))) {
+      const recipe = JSON.parse(readFileSync(join(dir, 'recipe.json'), 'utf8'));
+      const base = readFileSync(findReceiptFile(join(ROOT, recipe.base)));
+      const bytes = new Uint8Array(recipe.pad_spaces_to).fill(0x20);
+      bytes.set(base);
+      const result = toExpected(await verifyReceiptBytes(bytes));
+      for (const k of Object.keys(expected)) assert.deepEqual(result[k], expected[k], `${name}: ${k}`);
+      ran++;
+      return;
+    }
     const file = findReceiptFile(dir);
     if (file === null) {
       // Export-only cases (for example too_large at export) write no file.
