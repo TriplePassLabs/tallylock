@@ -64,6 +64,40 @@ Run your evaluation yourself and pass its output directory to `seal`. TallyLock 
 
 It proves that the plan, the attempts and their outputs existed by a stated time and were not changed later, and that the score counts every recorded attempt. It does not prove that the evaluation ran honestly, which model was used, or that no attempts happened outside the tool. TallyLock records evidence. It does not certify results.
 
+## Check a receipt file
+
+This section needs TallyLock 0.2, which is not on PyPI yet. Version `0.1.0a5`, the one in Install above, does not have these commands. Until 0.2 is out, install from a checkout of this repository with `pipx install .`.
+
+A receipt file is one JSON file named `<plan8>.tallylock.json`. It holds a plan, its ledger, each attempt's result and records, and any timestamp proofs. You can check it on its own, without the repository.
+
+```sh
+tallylock export PLAN_ID --format receipt   # writes <plan8>.tallylock.json
+tallylock verify FILE                       # checks it
+```
+
+A sample is in this repository at [web/verify/sample.tallylock.json](web/verify/sample.tallylock.json). It is a real entry from the Receipts Board. On a terminal, `tallylock verify web/verify/sample.tallylock.json` prints the text below. When the output is piped, it prints the same result as one JSON line instead; add `--human` to get this text:
+
+```text
+Integrity: intact. Plan de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150.
+This file holds 5 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.
+A timestamp proof on head 5 was checked, so attempts 1 to 5 existed by the time it shows.
+Claim: receipt fields match.
+Number of plans in the repository: not checkable from one file.
+Time (RFC 3161): Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by www.freetsa.org.
+Bitcoin: Not checked against Bitcoin. Pass --chain-cache FILE or --online.
+```
+
+What each line means:
+
+- **Integrity.** `intact` means every hash in the file agrees: the plan, attempts 1 to M in order, and their results and records. `broken` names the first check that failed, such as `edited at seq 1`. `unsupported` means this version cannot check that kind of plan. Exit codes: 0 intact, 2 broken, 3 the claim line does not match or a requested Bitcoin check found no anchor, 4 unsupported.
+- **Completeness.** A file can hold fewer attempts than its plan allows, and a shorter file is still valid. So the result always says how many it holds, in one of two sentences. With M of N attempts: "This file holds M of the N attempts this plan allows. It cannot rule out later attempts left out of the file." With all N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." The sample holds 5 of 100, so later attempts could exist that are not in it.
+- **Claim.** The claim line is checked field by field against what the file recomputes: best, runs, mean, range, completed, failed, unscored, plan, plan number and ledger. The number of plans in the repository cannot be checked from one file.
+- **Time (RFC 3161) and Bitcoin.** These are the proof rows, checked on the latest attempt, head M. Without a proof, a file only shows that it agrees with itself, and anyone can build a fresh file that does. A proof on head M shows that attempts 1 to M existed by the time it states. If only an older head K has a proof, the row says that attempts after K have no proof in the file. Add `--online` or `--chain-cache FILE` to check the Bitcoin proof.
+
+What it does not prove: who made the file, who ran the evaluation, or that it ran honestly. It cannot rule out runs made outside TallyLock. The label in the file (title, submitter, links) is shown but not checked.
+
+You can also check a file in your browser at [triplepasslabs.com/tallylock/verify/](https://triplepasslabs.com/tallylock/verify/). The page does not send your file anywhere. Press **Try a sample** to load the sample above from the same site, or **Choose a file** for your own. Then press **Tamper with it**: the page changes one digit in a copy and checks the copy again, and the result turns to broken. The page checks integrity, completeness and the claim. It does not check the time or Bitcoin proofs yet; for those, use `tallylock verify FILE`. Every entry on the Receipts Board links to its receipt file.
+
 ## Documentation
 
 - [Quickstart](docs/QUICKSTART.md) and [method](docs/METHODS.md)

@@ -1,4 +1,4 @@
-"""A static board of verified registry entries: one HTML file and entries.json.
+"""A static board of verified registry entries: one HTML file, entries.json and a receipt file per entry.
 
 The page is plain HTML that works without scripts. A short inline script only adds the opening animation,
 deep links, the Esc key and copy buttons; it never inserts entry text into the page.
@@ -14,7 +14,8 @@ from pathlib import Path
 import re
 import shlex
 
-from . import __version__, compare, ledger, registry as registry_module, tally
+from . import __version__, compare, ledger, receipt, registry as registry_module, tally
+from .errors import TallyLockError
 
 
 BOARD_FORMAT = "tallylock.board.v1"
@@ -435,6 +436,9 @@ def _entry(row, rank, axis, peers, slug, names):
                  f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
                  f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
                  f'{" Links: " + links if links else ""}</p></div>')
+    if row["_receipt"]:
+        panel.append(f'<p class="note"><a href="receipts/{row["_receipt"]}" download>Receipt file</a> · '
+                     '<a href="../verify/">Check it in your browser</a></p>')
     return (f'<details class="entry" id="{slug}"><summary><span class="rank">{rank}</span>'
             f'<span class="who"><span class="title">{_cell(shown)}</span><span class="sub">{_cell(sub)}</span></span>'
             f'{_track(row, axis)}<span class="nums num">{nums}</span><span class="chev" aria-hidden="true"></span></summary>'
@@ -486,6 +490,8 @@ def _html(rows, excluded, groups) -> str:
              '<p class="lead">Every entry below was re-checked from its recorded runs when this page was built. '
              'The score is the average over completed runs with its 95% range, not the best run, and failed runs are counted. '
              'Tap an entry to see every run.</p>\n'
+             '<p class="note">Each entry has a receipt file you can check yourself, in your browser at '
+             '<a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>\n'
              '<dl class="stats">'
              f'<div><dt>Entries</dt><dd class="num">{len(rows)}</dd></div>'
              f'<div><dt>Runs recorded</dt><dd class="num">{sum(row["runs"] for row in rows)}</dd></div>'
@@ -543,7 +549,7 @@ def _html(rows, excluded, groups) -> str:
 
 
 def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) -> dict:
-    """Write index.html and entries.json; groups overrides the tie groups and warnings from compare."""
+    """Write index.html, entries.json and receipts/; groups overrides the tie groups and warnings from compare."""
     registry = Path(registry)
     report = registry_module.verify_registry(registry)
     rows = sorted((_row(item, registry) for item in report["entries"] if item["ok"]), key=_sort_key)
@@ -554,8 +560,24 @@ def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) ->
               for group in groups]
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir/"receipts").mkdir(exist_ok=True)
+    for row in rows:
+        # A plan that is unsupported or too large for one file gets no receipt file and no link.
+        try:
+            label = receipt.make_label(row["title"], row["submitted_by"], row["links"])
+            data, _ = receipt.build(registry/"entries"/row["plan_id"], row["plan_id"],
+                                    label=None if receipt.label_problem(label) else label,
+                                    plans=tally.parse_claim(row["claim"])["plans"])
+        except TallyLockError as error:
+            if error.code != 4:
+                raise
+            row["_receipt"] = None
+            continue
+        row["_receipt"] = receipt.default_name(row["plan_id"])
+        (out_dir/"receipts"/row["_receipt"]).write_bytes(data)
     public = [{key: value for key, value in row.items() if not key.startswith("_")} for row in rows]
     data = {"format": BOARD_FORMAT, "rows": public, "could_not_verify": excluded, "groups": groups}
     (out_dir/"entries.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     (out_dir/"index.html").write_text(_html(rows, excluded, groups))
-    return {"format": BOARD_FORMAT, "rows": len(rows), "excluded": len(excluded), "out": str(out_dir)}
+    return {"format": BOARD_FORMAT, "rows": len(rows), "excluded": len(excluded),
+            "receipts": sum(1 for row in rows if row["_receipt"]), "out": str(out_dir)}

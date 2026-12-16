@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none'; connect-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>TallyLock receipt check</title>
@@ -20,8 +20,8 @@
 
   <section id="drop" class="drop" aria-labelledby="drop-title">
     <h2 id="drop-title">Receipt file</h2>
-    <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device.</p>
-    <p><button type="button" id="pick">Choose a file</button></p>
+    <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device. No file yet? Try the sample, a real receipt from the Receipts Board. Then tamper with it: the page changes one byte in a copy and checks it again.</p>
+    <p class="actions"><button type="button" id="pick">Choose a file</button> <button type="button" id="sample">Try a sample</button> <button type="button" id="tamper" class="secondary" disabled>Tamper with it</button></p>
     <input type="file" id="file" accept=".json,application/json" hidden>
     <p id="status" class="status" role="status" aria-live="polite"></p>
   </section>

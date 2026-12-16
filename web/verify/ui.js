@@ -4,9 +4,15 @@
 
 import { verifyReceiptBytes, LIMITS } from './verify.js';
 import { escapeForDisplay } from './text.js';
+import { tamperOneByte, tamperText } from './tamper.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
+// The only request this page makes: a real board receipt next to the page, and only when
+// "Try a sample" is pressed.
+const SAMPLE_URL = 'sample.tallylock.json';
+// The last file checked, sample or chosen; "Tamper with it" always starts from it.
+let original = null;
 
 // File text for display: escaped, and cut short when very long.
 function shown(s) {
@@ -113,22 +119,60 @@ function renderDetails(res) {
   details.hidden = false;
 }
 
-async function check(file) {
+async function show(bytes, fileLine, done) {
+  const res = await verifyReceiptBytes(bytes);
+  $('file-name').textContent = fileLine;
+  renderRows(res);
+  renderDetails(res);
+  $('result').hidden = false;
+  $('status').textContent = done(res);
+  $('result-title').focus();
+}
+
+async function checkOriginal(load, what) {
   const status = $('status');
+  original = null;
+  $('tamper').disabled = true;
   status.textContent = 'Checking…';
   try {
+    const { bytes, name, size } = await load();
+    await show(bytes, `File: ${name} (${size} bytes)`, (res) => `Checked ${what}. Integrity: ${res.integrity}.`);
+    original = { bytes, name };
+    $('tamper').disabled = false;
+  } catch (e) {
+    status.textContent = `This page could not check ${what}: ${shown(e && e.message ? e.message : String(e))}`;
+  }
+}
+
+function check(file) {
+  return checkOriginal(async () => {
     // Reading one byte past the limit is enough for the size check.
     const part = file.size > LIMITS.file ? file.slice(0, LIMITS.file + 1) : file;
-    const bytes = new Uint8Array(await part.arrayBuffer());
-    const res = await verifyReceiptBytes(bytes);
-    $('file-name').textContent = `File: ${shown(file.name)} (${file.size} bytes)`;
-    renderRows(res);
-    renderDetails(res);
-    $('result').hidden = false;
-    status.textContent = `Checked. Integrity: ${res.integrity}.`;
-    $('result-title').focus();
+    return { bytes: new Uint8Array(await part.arrayBuffer()), name: shown(file.name), size: file.size };
+  }, 'the file');
+}
+
+function trySample() {
+  return checkOriginal(async () => {
+    const reply = await fetch(SAMPLE_URL, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
+    if (!reply.ok) throw new Error(`the server answered ${reply.status}`);
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    return { bytes, name: `${SAMPLE_URL}, the sample from this site`, size: bytes.length };
+  }, 'the sample');
+}
+
+async function tamper() {
+  if (original === null) return;
+  const t = tamperOneByte(original.bytes);
+  if (t === null) {
+    $('status').textContent = 'This file has no digit to change, so there is nothing to tamper with.';
+    return;
+  }
+  try {
+    await show(t.bytes, `File: ${original.name}, a copy with one byte changed (${t.bytes.length} bytes)`,
+      (res) => tamperText(t, res));
   } catch (e) {
-    status.textContent = `This page could not check the file: ${shown(e && e.message ? e.message : String(e))}`;
+    $('status').textContent = `This page could not check the changed copy: ${shown(e && e.message ? e.message : String(e))}`;
   }
 }
 
@@ -140,10 +184,13 @@ function setup() {
   if ('\u{1E08F}̖'.normalize('NFC') !== '̖\u{1E08F}') {
     for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
     $('pick').disabled = true;
+    $('sample').disabled = true;
     $('status').textContent = "This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.";
     return;
   }
   $('pick').addEventListener('click', () => input.click());
+  $('sample').addEventListener('click', trySample);
+  $('tamper').addEventListener('click', tamper);
   input.addEventListener('change', () => {
     if (input.files && input.files[0]) check(input.files[0]);
     input.value = '';

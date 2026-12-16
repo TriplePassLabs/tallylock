@@ -496,8 +496,11 @@ def _read_limited(path: Path, limit: int, what: str) -> bytes:
     return path.read_bytes()
 
 
-def build(repo, plan_id: str, *, label: dict | None = None) -> tuple[bytes, dict]:
-    """Build the receipt-file bytes for one verified plan; nothing is written."""
+def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = None) -> tuple[bytes, dict]:
+    """Build the receipt-file bytes for one verified plan; nothing is written.
+
+    plans is the number of plans in the source repository for the claim line, counted in repo when None.
+    """
     repo = Path(repo)
     manifest = ledger.load_plan(repo, plan_id)
     _require(manifest["profile"] == "artifacts-v1" and manifest["scorer"]["profile"] == "recorded-only-v1",
@@ -543,7 +546,7 @@ def build(repo, plan_id: str, *, label: dict | None = None) -> tuple[bytes, dict
         if proof is not None or tsr:
             heads.append({"seq": seq, "ots": proof, "tsr": tsr})
     claim = tally.format_claim(tally._summary(plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], entries),
-                               {"count": len(ledger.list_plans(repo))})
+                               {"count": len(ledger.list_plans(repo)) if plans is None else plans})
     doc = {"format": FORMAT, "plan_id": plan_id,
            "plan": (directory/"manifest.json").read_bytes().decode("utf-8"),
            "ledger": [line.decode("utf-8") for line in lines], "attempts": attempts, "heads": heads,

@@ -3,7 +3,7 @@ import json
 import re
 
 from test_ledger import three_runs, edit_line
-from tallylock import board, registry
+from tallylock import board, receipt, registry
 
 META = {"source": "tallylock", "trust": "anchored", "title": "Demo model", "submitted_by": "alice",
         "links": ["https://example.org/paper"]}
@@ -20,7 +20,7 @@ def test_build_writes_index_and_entries(tmp_path):
     reg, plan = make_registry(tmp_path)
     out = tmp_path / "site"
     result = board.build(reg, out)
-    assert sorted(p.name for p in out.iterdir()) == ["entries.json", "index.html"]
+    assert sorted(p.name for p in out.iterdir()) == ["entries.json", "index.html", "receipts"]
     page = (out / "index.html").read_text()
     data = json.loads((out / "entries.json").read_text())
     assert data["format"] == "tallylock.board.v1"
@@ -90,6 +90,37 @@ def test_empty_registry_and_groups_hook(tmp_path):
     assert "Statistical tie" in page
     data = json.loads((tmp_path / "site2" / "entries.json").read_text())
     assert data["groups"][0]["plan_ids"] == [plan.plan_id]
+
+
+def test_each_entry_gets_a_receipt_file_that_verifies(tmp_path):
+    reg, plan = make_registry(tmp_path)
+    out = tmp_path / "site"
+    result = board.build(reg, out)
+    name = receipt.default_name(plan.plan_id)
+    assert result["receipts"] == 1 and [p.name for p in (out / "receipts").iterdir()] == [name]
+    report = receipt.verify_bytes((out / "receipts" / name).read_bytes())
+    assert report["integrity"] == "intact" and report["claim"]["state"] == "match"
+    page = (out / "index.html").read_text()
+    assert f'<a href="receipts/{name}" download>Receipt file</a>' in page
+    assert '<a href="../verify/">Check it in your browser</a>' in page
+    assert "Each entry has a receipt file you can check yourself, in your browser at " in page
+    assert "_receipt" not in json.loads((out / "entries.json").read_text())["rows"][0]
+    doc = json.loads((out / "receipts" / name).read_bytes())
+    entry = json.loads((out / "entries.json").read_text())["rows"][0]
+    # The receipt carries the entry's own label and its registered claim, not the one-plan folder's count.
+    assert doc["label"]["title"] == entry["title"] and doc["label"]["submitted_by"] == entry["submitted_by"]
+    assert doc["claim"] == entry["claim"]
+
+
+def test_a_plan_too_large_for_one_file_gets_no_receipt_link(tmp_path, monkeypatch):
+    reg, plan = make_registry(tmp_path)
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", 10)
+    out = tmp_path / "site"
+    result = board.build(reg, out)
+    assert result["rows"] == 1 and result["receipts"] == 0
+    assert list((out / "receipts").iterdir()) == []
+    page = (out / "index.html").read_text()
+    assert "Receipt file</a>" not in page and "Check it in your browser" not in page and "Demo model" in page
 
 
 def three_entries(tmp_path, titles=("Alpha", "Beta", "Gamma")):
