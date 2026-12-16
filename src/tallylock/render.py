@@ -197,9 +197,38 @@ def _refresh(report):
 
 
 def _export(report):
-    lines = [f"Wrote the plan {report['plan_id'][:8]} {'bundle' if report['kind'] == 'bundle' else 'in-toto statement'} to {report['out']}."]
+    kind = {'bundle': 'bundle', 'intoto': 'in-toto statement', 'receipt': 'receipt file'}[report['kind']]
+    lines = [f"Wrote the plan {report['plan_id'][:8]} {kind} to {report['out']}."]
+    if report['kind'] == 'receipt':
+        lines.append(f"It holds {report['attempts_in_file']} of {report['max_attempts']} attempts. "
+                     f"Check it with: tallylock verify {report['out']}")
     if report.get('note'):
         lines.append(report['note'])
+    return lines
+
+
+def _receipt_file(report):
+    if report['integrity'] != 'intact':
+        where = ', '.join(part for part in (f"seq {report['seq']}" if report['seq'] is not None else None,
+                                            report['field']) if part)
+        word = 'unsupported' if report['integrity'] == 'unsupported' else 'broken'
+        return [f"Integrity: {word}: {report['reason']}" + (f" at {where}." if where else "."),
+                f"Detail: {report['message']}"]
+    claim = report['claim']
+    lines = [f"Integrity: intact. Plan {report['plan_id']}.", report['completeness'], report['consistency']]
+    if report['recovered']:
+        lines.append('Recovered after a crash: ' + ', '.join(f"seq {seq}" for seq in report['recovered']) + '.')
+    words = {'match': 'receipt fields match.', 'no_claim': 'no claim.', 'not_a_claim': 'not a TallyLock claim line.',
+             'mismatch': 'does not match: ' + ', '.join(
+                 f"{item['field']} says {item['claimed']}, file says {item['actual']}" for item in claim['reasons']) + '.'}
+    lines += [f"Claim: {words[claim['state']]}", claim['note']]
+    for name, title in (('time', 'Time (RFC 3161)'), ('bitcoin', 'Bitcoin')):
+        row = report[name]
+        lines.append(f"{title}: {row.get('text') or row['state'].replace('_', ' ')}")
+    lines.append(f"Other output files: {report['artifacts']['other']}.")
+    lines.append('Committed in the plan, not proof it is true: ' + ' '.join(report['committed']['argv']))
+    lines.append(f"Label supplied by the file, not checked: {report['label']['title']!r} "
+                 f"from {report['label']['submitted_by']!r}.")
     return lines
 
 
@@ -236,6 +265,7 @@ def _capabilities(report):
 
 
 _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
+        'tallylock.receipt-verification.v1': _receipt_file,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.board.v1': _board, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
         'tallylock.capabilities.v1': _capabilities, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}

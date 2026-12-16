@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 import rfc8785
@@ -14,6 +15,7 @@ from .errors import TallyLockError
 MAX_JSON_BYTES = 8 * 1024 * 1024
 MAX_DEPTH = 64
 MAX_SAFE_INTEGER = 2**53 - 1
+_INTEGER = re.compile(r"-?(?:0|[1-9][0-9]{0,15})\Z")
 
 
 def _fail(message: str) -> None:
@@ -21,6 +23,9 @@ def _fail(message: str) -> None:
 
 
 def _integer(value: str) -> int:
+    # The token is checked as text: ASCII digits only, and -0 is not a JSON integer here.
+    if not _INTEGER.match(value) or value == "-0":
+        _fail("JSON integers must be within the safe integer range")
     number = int(value)
     if not -MAX_SAFE_INTEGER <= number <= MAX_SAFE_INTEGER:
         _fail("JSON integers must be within the safe integer range")
@@ -70,10 +75,10 @@ def _validate(value: Any, depth: int = 0) -> None:
     _fail(f"value of type {type(value).__name__} is not JSON")
 
 
-def loads(data: bytes | str) -> Any:
+def loads(data: bytes | str, *, limit: int = MAX_JSON_BYTES) -> Any:
     """Parse bounded strict JSON without executing metadata content."""
     if isinstance(data, bytes):
-        if len(data) > MAX_JSON_BYTES:
+        if len(data) > limit:
             _fail("JSON input exceeds 8 MiB")
         try:
             text = data.decode("utf-8")
@@ -84,7 +89,7 @@ def loads(data: bytes | str) -> Any:
             encoded = data.encode("utf-8")
         except UnicodeEncodeError as error:
             raise TallyLockError("JSON input must not contain surrogate code points") from error
-        if len(encoded) > MAX_JSON_BYTES:
+        if len(encoded) > limit:
             _fail("JSON input exceeds 8 MiB")
         text = data
     else:

@@ -1,7 +1,8 @@
 """Exact plan statistics, repo summaries and the checkable claim line."""
 from __future__ import annotations
 
-from decimal import ROUND_CEILING, Decimal, localcontext
+from decimal import (ROUND_CEILING, ROUND_HALF_EVEN, Context, Decimal, DivisionByZero, InvalidOperation,
+                     Overflow)
 from fractions import Fraction
 import hashlib
 import math
@@ -24,6 +25,9 @@ _T975 = {
     120: "1.9799304",
 }
 _PLACES = Decimal("0.001")
+# One fixed context for all claim math, so the caller's decimal settings never change a number.
+CONTEXT = Context(prec=40, rounding=ROUND_HALF_EVEN, Emin=-999999, Emax=999999, clamp=0, capitals=1,
+                  flags=[], traps=[InvalidOperation, DivisionByZero, Overflow])
 _CLAIM = re.compile(
     r"(?P<best>unscored|[0-9]{1,16}\.[0-9]{3}) best of (?P<runs>[0-9]{1,16}) runs; "
     r"adjusted (?P<mean>unscored|[0-9]{1,16}\.[0-9]{3}) "
@@ -45,7 +49,7 @@ def t_quantile(df: int) -> Decimal:
     """Table quantile; between rows the next smaller df is used, which widens the interval."""
     if type(df) is not int or df < 1:
         raise ValueError("degrees of freedom must be a positive integer")
-    return Decimal(_T975[max(row for row in _T975 if row <= df)])
+    return CONTEXT.create_decimal(_T975[max(row for row in _T975 if row <= df)])
 
 
 def statistics(values) -> dict:
@@ -61,10 +65,9 @@ def statistics(values) -> dict:
              "variance": None, "sd": None, "half_width": None}
     if n > 1:
         variance = Fraction(n * sum(x * x for x in scaled) - total * total, n * (n - 1) * scale * scale)
-        with localcontext() as context:
-            context.prec = 40
-            exact = Decimal(variance.numerator) / Decimal(variance.denominator)
-            stats.update(variance=variance, sd=exact.sqrt(), half_width=t_quantile(n - 1) * (exact / n).sqrt())
+        exact = CONTEXT.divide(Decimal(variance.numerator), Decimal(variance.denominator))
+        stats.update(variance=variance, sd=CONTEXT.sqrt(exact),
+                     half_width=CONTEXT.multiply(t_quantile(n - 1), CONTEXT.sqrt(CONTEXT.divide(exact, Decimal(n)))))
     return stats
 
 
@@ -90,11 +93,11 @@ def _summary(plan_id: str, plan_number: int, entries: list[dict]) -> dict:
     stats = statistics(scores)
     interval = None
     if stats["half_width"] is not None:
-        with localcontext() as context:
-            context.prec = 40
-            mean = Decimal(stats["mean"].numerator) / Decimal(stats["mean"].denominator)
-            interval = {"level": "0.95", "low": str(mean - stats["half_width"]), "high": str(mean + stats["half_width"]),
-                        "half_width": str(stats["half_width"]), "sd": str(stats["sd"])}
+        mean = CONTEXT.divide(Decimal(stats["mean"].numerator), Decimal(stats["mean"].denominator))
+        text = CONTEXT.to_sci_string
+        interval = {"level": "0.95", "low": text(CONTEXT.subtract(mean, stats["half_width"])),
+                    "high": text(CONTEXT.add(mean, stats["half_width"])),
+                    "half_width": text(stats["half_width"]), "sd": text(stats["sd"])}
     return {"format": "tallylock.plan-summary.v1", "plan_id": plan_id, "plan_number": plan_number,
             "seq": len(entries),
             "ledger_head": hashlib.sha256(canonical.dumps(entries[-1])).hexdigest() if entries else None,
@@ -132,7 +135,8 @@ def _fields(summary: dict, plans: int) -> dict:
     _require(summary["attempts"] > 0, "this plan has no attempts yet", code=3)
     half = summary["interval"]
     return {"best": summary["best_display"], "runs": summary["attempts"], "mean": summary["mean_display"],
-            "half": None if half is None else str(Decimal(half["half_width"]).quantize(_PLACES, rounding=ROUND_CEILING)),
+            "half": None if half is None else CONTEXT.to_sci_string(
+                CONTEXT.create_decimal(half["half_width"]).quantize(_PLACES, rounding=ROUND_CEILING, context=CONTEXT)),
             "completed": summary["completed"], "failed": summary["failed"], "unscored": summary["unscored"],
             "plan": summary["plan_id"][:8], "plan_number": summary["plan_number"], "plans": plans,
             "ledger": summary["ledger_head"][:8]}
@@ -152,14 +156,22 @@ def format_claim(summary: dict, repo: dict) -> str:
     return format_claim_fields(_fields(summary, repo["count"]))
 
 
-def parse_claim(line: str) -> dict:
-    _require(isinstance(line, str), "a claim line must be text")
-    match = _CLAIM.fullmatch(line.strip())
-    _require(match is not None, "this is not a TallyLock claim line")
+def claim_fields(line: str) -> dict | None:
+    """Fields of a line that fully matches the claim grammar, with no trimming; None otherwise."""
+    match = _CLAIM.fullmatch(line) if isinstance(line, str) else None
+    if match is None:
+        return None
     fields = match.groupdict()
     fields["unscored"] = fields["unscored"] or "0"
     for name in _NUMBERS:
         fields[name] = int(fields[name])
+    return fields
+
+
+def parse_claim(line: str) -> dict:
+    _require(isinstance(line, str), "a claim line must be text")
+    fields = claim_fields(line.strip())
+    _require(fields is not None, "this is not a TallyLock claim line")
     return fields
 
 

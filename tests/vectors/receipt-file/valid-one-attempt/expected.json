@@ -1,0 +1,12 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds 1 of the 5 attempts this plan allows. It cannot rule out later attempts left out of the file.",
+  "attempts_in_file": 1,
+  "max_attempts": 5,
+  "recovered": []
+}

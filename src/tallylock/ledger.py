@@ -44,6 +44,8 @@ _SETUP_FIELDS = {"format", "prompt_template_sha256", "decoding", "notes", *_SETU
 _SCORE = re.compile(rb"tallylock: score=(?:([0-9]{1,15})(?:\.([0-9]{1,15}))?|([0-9]{1,15})/([0-9]{1,15}))[ \t]*\Z")
 _FIELDS = {"format", "plan_id", "seq", "attempt_id", "receipt_id", "outcome", "exit_code",
            "duration_ms", "score", "argv", "prev_sha256"}
+_RUN = re.compile(r"run-[1-9][0-9]{0,4}\Z")
+OUTCOMES = ("completed", "failed", "aborted", "budget_exceeded")
 _NOT_TREE = "TallyLock plans need a git work tree. Run this inside a git repository."
 
 
@@ -147,6 +149,68 @@ def parse_score(data: bytes) -> dict | None:
     scanner.feed(data)
     scanner.finish()
     return scanner.score
+
+
+def is_int(value, low=-canonical.MAX_SAFE_INTEGER, high=canonical.MAX_SAFE_INTEGER) -> bool:
+    """A JSON integer in range; booleans are never integers here."""
+    return type(value) is int and low <= value <= high
+
+
+def _argv(value) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(item, str) and item for item in value)
+
+
+def _aggregate(value) -> bool:
+    return value is None or (isinstance(value, dict) and set(value) == {"numerator", "denominator"}
+                             and is_int(value["numerator"], 0) and is_int(value["denominator"], 1))
+
+
+def same(left, right) -> bool:
+    """Exact JSON equality, so true never equals 1."""
+    return canonical.dumps(left) == canonical.dumps(right)
+
+
+def entry_problem(entry, plan_id: str) -> str | None:
+    """Name the first ledger-line field that fails its type, or None when every field passes."""
+    if not isinstance(entry, dict) or set(entry) != _FIELDS:
+        return "fields"
+    checks = (("format", entry["format"] in (LEDGER_FORMAT, RECOVERED_FORMAT)),
+              ("plan_id", entry["plan_id"] == plan_id),
+              ("seq", is_int(entry["seq"], 1)),
+              ("attempt_id", isinstance(entry["attempt_id"], str) and _RUN.match(entry["attempt_id"]) is not None),
+              ("receipt_id", isinstance(entry["receipt_id"], str) and _HEX.match(entry["receipt_id"]) is not None),
+              ("outcome", entry["outcome"] in OUTCOMES),
+              ("exit_code", is_int(entry["exit_code"])),
+              ("duration_ms", is_int(entry["duration_ms"], 0)),
+              ("score", _aggregate(entry["score"])),
+              ("argv", _argv(entry["argv"])),
+              ("prev_sha256", entry["prev_sha256"] is None
+               or (isinstance(entry["prev_sha256"], str) and _HEX.match(entry["prev_sha256"]) is not None)))
+    return next((name for name, ok in checks if not ok), None)
+
+
+def attempt_problem(attempt) -> str | None:
+    """Name the first tallylock_attempt field that fails its type, or None."""
+    if not isinstance(attempt, dict):
+        return "tallylock_attempt"
+    checks = (("format", attempt.get("format") == ATTEMPT_FORMAT),
+              ("exit_code", is_int(attempt.get("exit_code"))),
+              ("duration_ms", is_int(attempt.get("duration_ms"), 0)),
+              ("score", "score" in attempt and _aggregate(attempt["score"])),
+              ("argv", _argv(attempt.get("argv"))))
+    return next((name for name, ok in checks if not ok), None)
+
+
+def plan_problem(manifest: dict) -> str | None:
+    """Name the first tallylock_plan field that fails its type, or None."""
+    info = manifest["metadata"].get("tallylock_plan")
+    if not isinstance(info, dict):
+        return "tallylock_plan"
+    checks = (("format", info.get("format") == PLAN_FORMAT),
+              ("plan_number", is_int(info.get("plan_number"), 1)),
+              ("max_attempts", is_int(info.get("max_attempts"), 1, MAX_ATTEMPTS)),
+              ("argv", _argv(info.get("argv"))))
+    return next((name for name, ok in checks if not ok), None)
 
 
 def _score_file(path: Path) -> tuple[dict | None, bytes | None]:
@@ -259,9 +323,10 @@ def load_plan(repo: Path, plan_id: str) -> dict:
     if hashlib.sha256(data).hexdigest() != plan_id:
         raise LedgerError("plan_invalid", f"plan {plan_id[:8]} manifest does not match its ID")
     manifest = schema.validate_manifest(canonical.loads(data))
-    info = manifest["metadata"].get("tallylock_plan")
-    if not isinstance(info, dict) or info.get("format") != PLAN_FORMAT:
+    if plan_problem(manifest) is not None:
         raise LedgerError("plan_invalid", f"plan {plan_id[:8]} is not a TallyLock plan")
+    if manifest["metadata"]["tallylock_plan"]["max_attempts"] != len(manifest["attempts"]):
+        raise LedgerError("plan_invalid", f"plan {plan_id[:8]} declares a different number of attempts")
     return manifest
 
 
@@ -319,9 +384,7 @@ def _read(repo: Path, plan_id: str) -> tuple[list[dict], list[bytes]]:
             entry = canonical.loads(line)
         except TallyLockError:
             raise LedgerError("malformed", f"ledger line {number} is not valid JSON") from None
-        if (not isinstance(entry, dict) or set(entry) != _FIELDS or entry["format"] not in (LEDGER_FORMAT, RECOVERED_FORMAT)
-                or entry["plan_id"] != plan_id or type(entry["seq"]) is not int or entry["seq"] < 1
-                or canonical.dumps(entry) != line):
+        if entry_problem(entry, plan_id) is not None or canonical.dumps(entry) != line:
             raise LedgerError("malformed", f"ledger line {number} is not a canonical ledger entry")
         entries.append(entry)
     seqs = [entry["seq"] for entry in entries]
@@ -372,8 +435,8 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         attempt = result["metadata"].get("tallylock_attempt")
         aggregate = result["score"]["aggregate"] if result["score"] is not None else None
         if not (result["registration_id"] == plan_id and result["attempt_id"] == f"run-{seq}"
-                and isinstance(attempt, dict) and attempt.get("format") == ATTEMPT_FORMAT
-                and attempt.get("argv") == info["argv"] and attempt.get("score") == aggregate):
+                and attempt_problem(attempt) is None
+                and same(attempt["argv"], info["argv"]) and same(attempt["score"], aggregate)):
             raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} does not belong to this plan")
         entry = {"format": RECOVERED_FORMAT, "plan_id": plan_id, "seq": seq, "attempt_id": f"run-{seq}",
                  "receipt_id": hashlib.sha256(data).hexdigest(), "outcome": result["outcome"],
@@ -645,9 +708,9 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
         aggregate = result["score"]["aggregate"] if result["score"] is not None else None
         if not (hashlib.sha256(data).hexdigest() == entry["receipt_id"] and result["registration_id"] == plan_id
                 and result["attempt_id"] == entry["attempt_id"] and result["outcome"] == entry["outcome"]
-                and isinstance(attempt, dict) and attempt.get("format") == ATTEMPT_FORMAT
-                and all(attempt.get(k) == entry[k] for k in ("exit_code", "duration_ms", "score", "argv"))
-                and aggregate == entry["score"] and entry["argv"] == info["argv"]):
+                and attempt_problem(attempt) is None
+                and all(same(attempt[k], entry[k]) for k in ("exit_code", "duration_ms", "score", "argv"))
+                and same(aggregate, entry["score"]) and same(entry["argv"], info["argv"])):
             raise LedgerError("edited", f"ledger entry {entry['seq']} differs from its attempt receipt")
     listed = {entry["attempt_id"] for entry in entries}
     attempts = directory/"attempts"

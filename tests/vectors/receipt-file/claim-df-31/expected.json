@@ -1,0 +1,12 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds all 32 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 32,
+  "max_attempts": 32,
+  "recovered": []
+}

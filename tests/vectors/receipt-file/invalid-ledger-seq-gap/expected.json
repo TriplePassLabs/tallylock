@@ -1,0 +1,12 @@
+{
+  "integrity": "broken",
+  "reason": "removed",
+  "stage": 10,
+  "exit_code": 2,
+  "claim": null,
+  "claim_fields": [],
+  "completeness": null,
+  "attempts_in_file": null,
+  "max_attempts": null,
+  "recovered": []
+}

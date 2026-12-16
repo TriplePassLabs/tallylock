@@ -1,0 +1,12 @@
+{
+  "integrity": "unsupported",
+  "reason": "too_large",
+  "stage": 1,
+  "exit_code": 4,
+  "claim": null,
+  "claim_fields": [],
+  "completeness": null,
+  "attempts_in_file": null,
+  "max_attempts": null,
+  "recovered": []
+}

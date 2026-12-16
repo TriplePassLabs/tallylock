@@ -1,0 +1,553 @@
+"""One-file receipts: export a plan as tallylock.receipt-file.v1 and verify such a file."""
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+import rfc8785
+
+from . import anchors, canonical, chain, ledger, records, rfc3161, schema, tally
+from .errors import TallyLockError
+
+
+FORMAT = "tallylock.receipt-file.v1"
+REPORT_FORMAT = "tallylock.receipt-verification.v1"
+MAX_FILE_BYTES = 16 * 1024 * 1024
+MAX_CORE_BYTES = canonical.MAX_JSON_BYTES
+MAX_SCORE_BYTES = 1024 * 1024
+MAX_OTS_BYTES = anchors.MAX_PROOF_BYTES
+MAX_TSR_BYTES = rfc3161.TOKEN_LIMIT
+MAX_TOKENS = 8
+EXIT_FOUR = ("too_large", "unsupported")
+PLANS_NOTE = "Number of plans in the repository: not checkable from one file."
+CONSISTENT = ("Every hash in this file agrees. That is consistent with this file's hashes only: "
+              "it does not show when the file was made, or that it was not rebuilt from scratch.")
+NOT_INCLUDED = "committed, bytes not included"
+_TOP = (("format", str), ("plan_id", str), ("plan", str), ("ledger", list), ("attempts", list),
+        ("heads", list), ("claim", (str, type(None))), ("label", dict))
+_ATTEMPT = (("attempt_id", str), ("result", str), ("records", str), ("score_artifact", (str, type(None))),
+            ("outputs", (dict, type(None))))
+_HEAD = {"seq", "ots", "tsr"}
+_LABEL = {"title", "submitted_by", "links"}
+_HEX = re.compile(r"[0-9a-f]{64}\Z")
+_LINK = re.compile(r"https?://[\x21\x23-\x26\x28-\x3B\x3D\x3F-\x7E]{1,500}\Z")
+# The text rule: controls, invisible formatting, spaces other than U+0020, and surrogates.
+_FORBIDDEN = re.compile("[\x00-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f"
+                        "\ufeff\ufff9-\ufffb\U000e0000-\U000e007f\u00a0\u1680\u2000-\u200a\u202f\u205f"
+                        "\u3000\ud800-\udfff]")
+_CLAIM_ORDER = ("best", "runs", "mean", "half", "completed", "failed", "unscored", "plan", "plan_number", "ledger")
+
+
+class _Broken(Exception):
+    """The first failing integrity stage, with its reason code."""
+
+    def __init__(self, stage: int, reason: str, message: str, *, seq: int | None = None, field: str | None = None):
+        super().__init__(message)
+        self.stage, self.reason, self.message, self.seq, self.field = stage, reason, message, seq, field
+
+
+def _check(condition, stage, reason, message, **where):
+    if not condition:
+        raise _Broken(stage, reason, message, **where)
+
+
+def text_ok(value, limit: int) -> bool:
+    """The text rule: 1 to limit scalar values, no forbidden code point, no leading or trailing space."""
+    return (isinstance(value, str) and 1 <= len(value) <= limit and _FORBIDDEN.search(value) is None
+            and not value.startswith(" ") and not value.endswith(" "))
+
+
+def label_problem(value) -> str | None:
+    """Name the first label field that fails its row, or None."""
+    if not isinstance(value, dict) or set(value) != _LABEL:
+        return "label"
+    if not text_ok(value["title"], 200):
+        return "title"
+    if not text_ok(value["submitted_by"], 100):
+        return "submitted_by"
+    links = value["links"]
+    if not (isinstance(links, list) and len(links) <= 10
+            and all(isinstance(link, str) and _LINK.match(link) for link in links)):
+        return "links"
+    return None
+
+
+def _base64(value) -> bytes | None:
+    """Decode canonical RFC 4648 base64 with padding; None for anything else."""
+    if not isinstance(value, str):
+        return None
+    try:
+        raw = value.encode("ascii")
+        decoded = base64.b64decode(raw, validate=True)
+    except (UnicodeEncodeError, ValueError, binascii.Error):
+        return None
+    return decoded if base64.b64encode(decoded) == raw else None
+
+
+def _core(text: str, limit: int = MAX_CORE_BYTES):
+    """Parse an embedded core string that must re-encode to its exact bytes."""
+    data = text.encode("utf-8")
+    if len(data) > limit:
+        return None, data
+    try:
+        value = canonical.loads(data, limit=limit)
+        encoded = rfc8785.dumps(value)
+    except (TallyLockError, TypeError, ValueError, OverflowError):
+        return None, data
+    return (value if encoded == data else None), data
+
+
+def _integrity(data: bytes) -> dict:
+    """Run the ordered predicate table; the first failing stage raises _Broken."""
+    _check(len(data) <= MAX_FILE_BYTES, 1, "too_large", f"the file is {len(data)} bytes, over the 16 MiB limit")
+    try:
+        doc = canonical.loads(data, limit=MAX_FILE_BYTES)
+    except TallyLockError as error:
+        raise _Broken(2, "malformed", f"not strict JSON: {error.message}") from None
+    _check(isinstance(doc, dict) and set(doc) == {name for name, _ in _TOP}, 3, "malformed",
+           "the top level must be an object with exactly the 8 receipt-file fields")
+    for name, kind in _TOP:
+        _check(isinstance(doc[name], kind), 3, "malformed", f"{name} has the wrong JSON kind", field=name)
+    _check(doc["format"] == FORMAT, 4, "malformed", f"format must be {FORMAT}", field="format")
+    _check(_HEX.match(doc["plan_id"]) is not None, 4, "malformed", "plan_id must be 64 lowercase hex", field="plan_id")
+    plan_id = doc["plan_id"]
+
+    manifest, plan_bytes = _core(doc["plan"])
+    _check(manifest is not None, 5, "plan_invalid", "the plan is not canonical JSON", field="plan")
+    _check(hashlib.sha256(plan_bytes).hexdigest() == plan_id, 5, "plan_invalid", "sha256(plan) differs from plan_id",
+           field="plan")
+    try:
+        schema.validate_manifest(manifest)
+    except TallyLockError as error:
+        raise _Broken(5, "plan_invalid", f"the plan is not a valid v1 manifest: {error.message}", field="plan") from None
+    problem = ledger.plan_problem(manifest)
+    name = "tallylock_plan" if problem == "tallylock_plan" else f"tallylock_plan.{problem}"
+    _check(problem is None, 5, "plan_invalid", f"{name} fails its type", field=name)
+    info = manifest["metadata"]["tallylock_plan"]
+    _check(manifest["profile"] == "artifacts-v1" and manifest["scorer"]["profile"] == "recorded-only-v1", 6,
+           "unsupported", "receipt files hold only artifacts-v1 plans with recorded-only-v1 scoring", field="profile")
+    count = len(manifest["attempts"])
+    _check([item["id"] for item in manifest["attempts"]] == [f"run-{n}" for n in range(1, count + 1)], 7,
+           "plan_invalid", "the plan's attempts are not run-1 to run-N in order", field="attempts")
+    _check(info["max_attempts"] == count, 7, "plan_invalid", "max_attempts differs from the attempt array",
+           field="tallylock_plan.max_attempts")
+
+    lines = doc["ledger"]
+    _check(bool(lines), 8, "malformed", "the ledger is empty", field="ledger")
+    entries = []
+    for number, line in enumerate(lines, 1):
+        _check(isinstance(line, str), 8, "malformed", f"ledger line {number} is not a string", field="ledger")
+        entry, _ = _core(line, MAX_FILE_BYTES)
+        _check(entry is not None, 8, "malformed", f"ledger line {number} is not canonical JSON", field="ledger")
+        problem = ledger.entry_problem(entry, plan_id)
+        seq = entry.get("seq") if isinstance(entry, dict) and ledger.is_int(entry.get("seq"), 1) else None
+        _check(problem is None, 8, "malformed", f"ledger line {number} does not have exactly the ledger-line fields"
+               if problem == "fields" else f"ledger line {number} field {problem} fails its type",
+               seq=seq, field=None if problem == "fields" else problem)
+        entries.append(entry)
+    seqs = [entry["seq"] for entry in entries]
+    _check(len(set(seqs)) == len(seqs), 9, "duplicated", "two ledger lines share a seq")
+    _check(sorted(seqs) == list(range(1, len(seqs) + 1)), 10, "removed", "the ledger is missing an attempt")
+    _check(seqs == sorted(seqs), 11, "reordered", "ledger attempts are out of order")
+    previous = None
+    for entry, line in zip(entries, lines):
+        _check(entry["prev_sha256"] == previous, 12, "edited", f"ledger entry {entry['seq']} does not chain to the one before",
+               seq=entry["seq"], field="prev_sha256")
+        _check(entry["attempt_id"] == f"run-{entry['seq']}", 12, "edited",
+               f"ledger entry {entry['seq']} names a different attempt", seq=entry["seq"], field="attempt_id")
+        previous = hashlib.sha256(line.encode("utf-8")).hexdigest()
+    m = len(entries)
+    _check(m <= count, 13, "too_many", f"the ledger has {m} lines but the plan allows {count}")
+
+    items = doc["attempts"]
+    _check(len(items) == m, 14, "malformed", "attempts must have one item per ledger line", field="attempts")
+    for seq, item in enumerate(items, 1):
+        _check(isinstance(item, dict) and set(item) == {name for name, _ in _ATTEMPT}, 14, "malformed",
+               f"attempt {seq} must have exactly attempt_id, result, records, score_artifact and outputs", seq=seq)
+        for name, kind in _ATTEMPT:
+            _check(isinstance(item[name], kind), 14, "malformed", f"attempt {seq} {name} has the wrong JSON kind",
+                   seq=seq, field=name)
+        _check(item["attempt_id"] == entries[seq - 1]["attempt_id"], 14, "malformed",
+               f"attempt {seq} differs from its ledger line", seq=seq, field="attempt_id")
+
+    results = []
+    for seq, item in enumerate(items, 1):
+        result, result_bytes = _core(item["result"])
+        _check(result is not None, 15, "receipt_invalid", f"attempt {seq} result is not canonical JSON",
+               seq=seq, field="result")
+        try:
+            records.check(manifest, result, item["records"].encode("utf-8"))
+        except (TallyLockError, KeyError, TypeError, ValueError) as error:
+            detail = error.message if isinstance(error, TallyLockError) else "invalid result"
+            raise _Broken(15, "receipt_invalid", f"attempt {seq} result fails protocol v1 checks: {detail}",
+                          seq=seq, field="result") from None
+        problem = ledger.attempt_problem(result["metadata"].get("tallylock_attempt"))
+        _check(problem is None, 15, "receipt_invalid", f"attempt {seq} tallylock_attempt.{problem} fails its type",
+               seq=seq, field=f"tallylock_attempt.{problem}")
+        results.append((result, result_bytes))
+
+    for seq, (entry, (result, result_bytes)) in enumerate(zip(entries, results), 1):
+        attempt = result["metadata"]["tallylock_attempt"]
+        aggregate = result["score"]["aggregate"] if result["score"] is not None else None
+        comparisons = (("receipt_id", hashlib.sha256(result_bytes).hexdigest() == entry["receipt_id"]),
+                       ("attempt_id", result["attempt_id"] == entry["attempt_id"]),
+                       ("outcome", result["outcome"] == entry["outcome"]),
+                       *((f"tallylock_attempt.{name}", ledger.same(attempt[name], entry[name]))
+                         for name in ("exit_code", "duration_ms", "score", "argv")),
+                       ("score.aggregate", ledger.same(aggregate, entry["score"])),
+                       ("argv", ledger.same(entry["argv"], info["argv"])))
+        for name, ok in comparisons:
+            _check(ok, 16, "edited", f"ledger entry {seq} differs from its result at {name}", seq=seq, field=name)
+
+    for seq, (item, (result, _)) in enumerate(zip(items, results), 1):
+        artifact = item["score_artifact"]
+        decoded = None
+        if artifact is not None:
+            decoded = _base64(artifact)
+            _check(decoded is not None, 17, "artifact_mismatch", f"attempt {seq} score artifact is not canonical base64",
+                   seq=seq, field="score_artifact")
+            _check(len(decoded) <= MAX_SCORE_BYTES, 17, "artifact_mismatch",
+                   f"attempt {seq} score artifact is over 1 MiB", seq=seq, field="score_artifact")
+        _check((artifact is None) == (result["score"] is None), 17, "artifact_mismatch",
+               f"attempt {seq} score artifact is {'missing' if artifact is None else 'present'} but the result score "
+               f"is {'set' if artifact is None else 'null'}", seq=seq, field="score_artifact")
+        if decoded is not None:
+            _check(hashlib.sha256(decoded).hexdigest() == result["score"]["sha256"]
+                   and len(decoded) == result["score"]["bytes"], 17, "artifact_mismatch",
+                   f"attempt {seq} score artifact differs from its digest or length", seq=seq, field="score_artifact")
+
+    for seq, item in enumerate(items, 1):
+        _check(item["outputs"] is None, 18, "unsupported", f"attempt {seq} includes outputs, which 1A cannot check",
+               seq=seq, field="outputs")
+
+    seen = set()
+    heads = []
+    for number, head in enumerate(doc["heads"], 1):
+        where = {"field": f"heads[{number}]"}
+        _check(isinstance(head, dict) and set(head) == _HEAD, 19, "head_invalid",
+               f"head entry {number} must have exactly seq, ots and tsr", **where)
+        seq = head["seq"]
+        _check(ledger.is_int(seq, 1, m), 19, "head_invalid", f"head entry {number} seq is not from 1 to {m}", **where)
+        _check(seq not in seen, 19, "head_invalid", f"head seq {seq} appears twice", seq=seq, **where)
+        seen.add(seq)
+        ots = None
+        if head["ots"] is not None:
+            ots = _base64(head["ots"])
+            _check(ots is not None, 19, "head_invalid", f"head {seq} ots is not canonical base64", seq=seq, **where)
+            _check(len(ots) <= MAX_OTS_BYTES, 19, "head_invalid", f"head {seq} ots is over its size limit", seq=seq, **where)
+        tokens = head["tsr"]
+        _check(isinstance(tokens, list) and len(tokens) <= MAX_TOKENS, 19, "head_invalid",
+               f"head {seq} tsr must be a list of at most 8 tokens", seq=seq, **where)
+        decoded = []
+        for token in tokens:
+            raw = _base64(token)
+            _check(raw is not None, 19, "head_invalid", f"head {seq} has a token that is not canonical base64", seq=seq, **where)
+            _check(len(raw) <= MAX_TSR_BYTES, 19, "head_invalid", f"head {seq} has a token over 128 KiB", seq=seq, **where)
+            decoded.append(raw)
+        _check(ots is not None or decoded, 19, "head_invalid", f"head {seq} has no proof", seq=seq, **where)
+        heads.append({"seq": seq, "ots": ots, "tsr": decoded})
+
+    claim = doc["claim"]
+    if claim is not None:
+        _check(text_ok(claim, 1000), 20, "malformed", "claim fails its field row", field="claim")
+    problem = label_problem(doc["label"])
+    name = "label" if problem == "label" else f"label.{problem}"
+    _check(problem is None, 21, "label_invalid", f"{name} fails its field row", field=name)
+    return {"doc": doc, "manifest": manifest, "entries": entries, "results": results, "heads": heads}
+
+
+def _claim(state: dict) -> dict:
+    """The claim row: receipt fields only, recomputed from the ledger; never part of integrity."""
+    doc, entries = state["doc"], state["entries"]
+    row = {"state": "no_claim", "reasons": [], "note": PLANS_NOTE}
+    if doc["claim"] is None:
+        return row
+    claimed = tally.claim_fields(doc["claim"])
+    if claimed is None:
+        return {**row, "state": "not_a_claim"}
+    info = state["manifest"]["metadata"]["tallylock_plan"]
+    actual = tally._fields(tally._summary(doc["plan_id"], info["plan_number"], entries), claimed["plans"])
+    actual["ledger"] = hashlib.sha256(doc["ledger"][-1].encode("utf-8")).hexdigest()[:8]
+    reasons = [{"field": name, "claimed": tally._text(claimed[name]), "actual": tally._text(actual[name])}
+               for name in _CLAIM_ORDER if claimed[name] != actual[name]]
+    return {**row, "state": "mismatch" if reasons else "match", "reasons": reasons}
+
+
+def completeness(m: int, n: int) -> str:
+    if m < n:
+        return (f"This file holds {m} of the {n} attempts this plan allows. "
+                "It cannot rule out later attempts left out of the file.")
+    return f"This file holds all {n} attempts this plan allows. Runs made outside TallyLock can never be ruled out."
+
+
+def _committed(manifest: dict) -> dict:
+    info = manifest["metadata"]["tallylock_plan"]
+    return {"name": manifest["name"], "git_head": info.get("head"), "argv": info["argv"],
+            "model": manifest["model"], "dataset": manifest["dataset"], "setup": info.get("setup"),
+            "note": "Who made this file and what actually ran are not proven."}
+
+
+def _inspect(data: bytes) -> tuple[dict, dict | None]:
+    report = {"format": REPORT_FORMAT, "code": 0, "integrity": "intact", "reason": None, "stage": None,
+              "seq": None, "field": None, "message": None, "plan_id": None, "attempts_in_file": None,
+              "max_attempts": None, "completeness": None, "consistency": None, "recovered": [],
+              "claim": None, "committed": None, "label": None, "artifacts": None,
+              "time": {"state": "not_checked"}, "bitcoin": {"state": "not_checked"}}
+    try:
+        state = _integrity(data)
+    except _Broken as broken:
+        code = 4 if broken.reason in EXIT_FOUR else 2
+        report.update(code=code, integrity="unsupported" if code == 4 else "broken", reason=broken.reason,
+                      stage=broken.stage, seq=broken.seq, field=broken.field, message=broken.message)
+        return report, None
+    doc, manifest, entries = state["doc"], state["manifest"], state["entries"]
+    m, n = len(entries), len(manifest["attempts"])
+    claim = _claim(state)
+    others = sum(len(result["inventory"]) - (result["score"] is not None) for result, _ in state["results"])
+    report.update(plan_id=doc["plan_id"], attempts_in_file=m, max_attempts=n, completeness=completeness(m, n),
+                  consistency=CONSISTENT, claim=claim, committed=_committed(manifest), label=doc["label"],
+                  recovered=[entry["seq"] for entry in entries if entry["format"] == ledger.RECOVERED_FORMAT],
+                  artifacts={"score": "checked", "other": NOT_INCLUDED, "other_count": others},
+                  code=3 if claim["state"] in ("mismatch", "not_a_claim") else 0)
+    return report, state
+
+
+def verify_bytes(data: bytes) -> dict:
+    """Integrity and claim rows for one receipt file's bytes; proofs are not checked."""
+    return _inspect(data)[0]
+
+
+def _read(path: Path) -> bytes:
+    """Read a regular file without following a final link; more than the limit returns limit + 1 bytes."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as error:
+        raise TallyLockError(f"cannot open the receipt file: {error.strerror}", code=5) from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise TallyLockError("a receipt file must be a regular file", code=2)
+        chunks, size = [], 0
+        while size <= MAX_FILE_BYTES and (chunk := os.read(fd, min(1 << 20, MAX_FILE_BYTES + 1 - size))):
+            chunks.append(chunk)
+            size += len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _heads(state: dict) -> list[dict]:
+    lines = state["doc"]["ledger"]
+    return [{**head, "digest": hashlib.sha256(lines[head["seq"] - 1].encode("utf-8")).hexdigest()}
+            for head in sorted(state["heads"], key=lambda item: item["seq"])]
+
+
+class _Mismatch(Exception):
+    pass
+
+
+def _time_row(heads: list[dict], m: int, roots) -> dict:
+    """RFC 3161 tokens checked offline as directory verification does; positive only for head M."""
+    stamps = []
+    for head in heads:
+        for token in head["tsr"]:
+            item = {"seq": head["seq"], "state": "verified", "time": None, "signer": None, "root_sha256": None,
+                    "reason": None}
+            try:
+                checked = rfc3161.verify(token, bytes.fromhex(head["digest"]), roots=roots)
+                item.update(time=checked["time"], signer=checked["tsa"], root_sha256=checked["root_sha256"])
+            except rfc3161.TSAError as error:
+                if error.kind == "imprint":
+                    raise _Mismatch(f"the timestamp token on head {head['seq']} does not match the ledger") from None
+                item.update(state="rejected", reason=error.kind)
+            stamps.append(item)
+    good = [item for item in stamps if item["state"] == "verified"]
+    latest = [item for item in good if item["seq"] == m]
+    row = {"state": "no_proof", "text": "No RFC 3161 timestamp in this file.", "tokens": stamps}
+    if latest:
+        first = min(latest, key=lambda item: item["time"])
+        return {**row, "state": "checked", "seq": m,
+                "text": f"Attempts 1 to {m} signed at {first['time']} by {first['signer']}."}
+    if good:
+        k = max(item["seq"] for item in good)
+        first = min((item for item in good if item["seq"] == k), key=lambda item: item["time"])
+        return {**row, "state": "older_head", "seq": k,
+                "text": f"Attempts 1 to {k} signed at {first['time']}. Attempts {k + 1} to {m} have no proof in this file."}
+    if stamps:
+        return {**row, "state": "not_verified", "text": "No timestamp token in this file passed its check."}
+    return row
+
+
+def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_confirmations: int) -> dict:
+    """OpenTimestamps proofs checked as directory verification does; positive only for head M."""
+    proofs = [head for head in heads if head["ots"] is not None]
+    checked_against = "chain_cache" if chain_cache is not None else "online" if online else None
+    row = {"state": "no_proof", "checked_against": checked_against, "providers": None, "heads": [],
+           "text": "No OpenTimestamps proof in this file."}
+    if not proofs:
+        return row
+    view = None if chain_cache is None else chain.prepare(chain_cache)
+    if online:
+        from . import headers
+        heights = set()
+        for head in proofs:
+            try:
+                heights.update(anchors.inspect(head["ots"], head["digest"])["bitcoin_heights"])
+            except TallyLockError:
+                raise _Mismatch(f"the OpenTimestamps proof on head {head['seq']} does not match the ledger") from None
+        try:
+            if heights:
+                _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3)
+                observed = headers.check(headers.observe(sorted(heights)))
+                view, row["providers"] = observed.view, observed.summary
+        except TallyLockError as error:
+            return {**row, "state": "failed", "text": f"The online check failed: {error.message}"}
+    results = {}
+    for head in proofs:
+        try:
+            result = anchors.verify(head["ots"], head["digest"], view, minimum_confirmations=minimum_confirmations)
+        except TallyLockError:
+            raise _Mismatch(f"the OpenTimestamps proof on head {head['seq']} does not match the ledger") from None
+        results[head["seq"]] = result
+        row["heads"].append({"seq": head["seq"], "state": result["state"], "height": result["height"],
+                             "confirmations": result["confirmations"], "time": result["time"]})
+    anchored = [seq for seq, result in results.items() if result["state"] == "anchored"]
+    online_note = (" Two public servers agreed on this block. That is not the same as checking the chain yourself."
+                   if checked_against == "online" else "")
+    if m in anchored:
+        return {**row, "state": "anchored", "seq": m,
+                "text": f"Attempts 1 to {m} are in Bitcoin block {results[m]['height']}.{online_note}"}
+    if anchored:
+        k = max(anchored)
+        return {**row, "state": "older_head", "seq": k,
+                "text": f"Attempts 1 to {k} are in Bitcoin block {results[k]['height']}. "
+                        f"Attempts {k + 1} to {m} have no proof in this file.{online_note}"}
+    latest = results.get(m)
+    state = latest["state"] if latest is not None else "not_anchored"
+    if checked_against is None:
+        text = "Not checked against Bitcoin. Pass --chain-cache FILE or --online."
+    else:
+        text = f"The proof on head {m} is not anchored yet ({state})." if latest else f"Head {m} has no Bitcoin proof."
+    return {**row, "state": state, "text": text}
+
+
+def _require(condition, message, code=2):
+    if not condition:
+        raise TallyLockError(message, code=code)
+
+
+def verify_file(path, *, check_proofs: bool = False, chain_cache: dict | None = None, online: bool = False,
+                minimum_confirmations: int = 6, roots=None) -> dict:
+    """Verify one receipt file; with check_proofs, also check its timestamp proofs on head M."""
+    data = _read(Path(path))
+    report, state = _inspect(data)
+    if state is None or not check_proofs:
+        return report
+    heads, m = _heads(state), report["attempts_in_file"]
+    try:
+        report["time"] = _time_row(heads, m, roots)
+        report["bitcoin"] = _bitcoin_row(heads, m, chain_cache, online, minimum_confirmations)
+    except _Mismatch as error:
+        report.update(code=2, time={"state": "mismatch", "text": str(error)}, bitcoin={"state": "not_checked"})
+        report["proof_mismatch"] = str(error)
+        return report
+    if report["time"]["state"] == "checked" or report["bitcoin"]["state"] == "anchored":
+        report["consistency"] = (f"A timestamp proof on head {m} was checked, so attempts 1 to {m} "
+                                 "existed by the time it shows.")
+    if report["bitcoin"]["checked_against"] is not None and report["bitcoin"]["state"] != "anchored":
+        report["code"] = max(report["code"], 3)
+    return report
+
+
+def make_label(title: str | None, submitted_by: str | None, links=()) -> dict:
+    """A label for export; title and submitter default to plain statements."""
+    label = {"title": title, "submitted_by": submitted_by if submitted_by is not None else "not stated",
+             "links": list(links)}
+    return label
+
+
+def _read_limited(path: Path, limit: int, what: str) -> bytes:
+    _require(path.is_file() and not path.is_symlink(), f"{what} is missing", code=2)
+    _require(path.stat().st_size <= limit, f"too_large: {what} is over its size limit", code=4)
+    return path.read_bytes()
+
+
+def build(repo, plan_id: str, *, label: dict | None = None) -> tuple[bytes, dict]:
+    """Build the receipt-file bytes for one verified plan; nothing is written."""
+    repo = Path(repo)
+    manifest = ledger.load_plan(repo, plan_id)
+    _require(manifest["profile"] == "artifacts-v1" and manifest["scorer"]["profile"] == "recorded-only-v1",
+             "unsupported: receipt files hold only TallyLock artifacts-v1 plans with recorded-only scoring. "
+             "Export a bundle instead.", code=4)
+    entries, lines = ledger._read(repo, plan_id)
+    _require(entries, "this plan has no attempts yet", code=3)
+    checked = ledger.verify_ledger(repo, plan_id)
+    _require(checked["entries"] == len(entries), "the ledger changed during export", code=5)
+    directory = repo/".tallylock"/"plans"/plan_id
+    label = make_label(f"TallyLock plan {plan_id[:8]}", None) if label is None else label
+    if label.get("title") is None:
+        label = {**label, "title": f"TallyLock plan {plan_id[:8]}"}
+    problem = label_problem(label)
+    _require(problem is None, f"the label {problem} is not valid: plain text on one line, http or https links")
+    total = sum((directory/"attempts"/entry["attempt_id"]/"records.jsonl").stat().st_size for entry in entries)
+    _require(total <= MAX_FILE_BYTES, f"too_large: the records alone are {total} bytes, over the 16 MiB file limit. "
+                                      "Export a bundle instead.", code=4)
+    attempts = []
+    for entry in entries:
+        receipt = directory/"attempts"/entry["attempt_id"]
+        result_bytes = _read_limited(receipt/"result.json", MAX_CORE_BYTES, f"{entry['attempt_id']} result")
+        result = canonical.loads(result_bytes)
+        artifact = None
+        if result["score"] is not None:
+            _require(result["score"]["bytes"] <= MAX_SCORE_BYTES,
+                     f"too_large: the score file of {entry['attempt_id']} is over 1 MiB", code=4)
+            raw = _read_limited(receipt/"artifacts"/result["score"]["path"], MAX_SCORE_BYTES, "a score file")
+            artifact = base64.b64encode(raw).decode("ascii")
+        attempts.append({"attempt_id": entry["attempt_id"], "result": result_bytes.decode("utf-8"),
+                         "records": _read_limited(receipt/"records.jsonl", MAX_FILE_BYTES, "records").decode("utf-8"),
+                         "score_artifact": artifact, "outputs": None})
+    heads = []
+    for seq in range(1, len(lines) + 1):
+        ots = directory/f"ledger-head-{seq}.ots"
+        tokens = sorted(path for path in directory.iterdir()
+                        if (match := ledger._TOKEN.fullmatch(path.name)) and int(match.group(1)) == seq)
+        _require(len(tokens) <= MAX_TOKENS, f"head {seq} has more than {MAX_TOKENS} timestamp tokens", code=4)
+        proof = (base64.b64encode(_read_limited(ots, MAX_OTS_BYTES, "a ledger-head proof")).decode("ascii")
+                 if ots.is_file() else None)
+        tsr = [base64.b64encode(_read_limited(path, MAX_TSR_BYTES, "a timestamp token")).decode("ascii")
+               for path in tokens]
+        if proof is not None or tsr:
+            heads.append({"seq": seq, "ots": proof, "tsr": tsr})
+    claim = tally.format_claim(tally._summary(plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], entries),
+                               {"count": len(ledger.list_plans(repo))})
+    doc = {"format": FORMAT, "plan_id": plan_id,
+           "plan": (directory/"manifest.json").read_bytes().decode("utf-8"),
+           "ledger": [line.decode("utf-8") for line in lines], "attempts": attempts, "heads": heads,
+           "claim": claim, "label": label}
+    data = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+    _require(len(data) <= MAX_FILE_BYTES, f"too_large: the receipt file would be {len(data)} bytes, over the "
+                                          "16 MiB limit. Export a bundle instead.", code=4)
+    report = verify_bytes(data)
+    _require(report["integrity"] == "intact" and report["claim"]["state"] == "match",
+             "the exported receipt file did not verify", code=5)
+    return data, {"plan_id": plan_id, "bytes": len(data), "attempts_in_file": report["attempts_in_file"],
+                  "max_attempts": report["max_attempts"], "claim": claim}
+
+
+def default_name(plan_id: str) -> str:
+    return f"{plan_id[:8]}.tallylock.json"
+
+
+def export(repo, plan_id: str, out_file=None, *, label: dict | None = None) -> dict:
+    """Write one plan as a receipt file; nothing is written when it is unsupported or too large."""
+    from .filesystem import Directory
+    data, info = build(repo, plan_id, label=label)
+    out = Path(out_file if out_file is not None else default_name(plan_id)).absolute()
+    with Directory(out.parent) as parent:
+        parent.atomic_write(out.name, data)
+    return {"format": "tallylock.export.v1", "code": 0, "kind": "receipt", "out": str(out), **info}

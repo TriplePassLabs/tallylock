@@ -1,0 +1,339 @@
+"""Receipt files: export, the strict verifier, its ordered reasons, the claim row and the shared vectors."""
+from decimal import ROUND_DOWN, ROUND_UP, Clamped, Context, Inexact, Rounded, Subnormal, Underflow, localcontext
+from fractions import Fraction
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+from tallylock import canonical, cli, ledger, receipt, rfc3161, tally
+from tallylock.errors import TallyLockError
+from test_chain import cache_for
+from test_ledger import FakeGit, Project, bitcoin_submit, crash_after_seal, ledger_lines, rewrite, three_runs
+from test_rfc3161 import Forge
+
+
+VECTORS = Path(__file__).parent/"vectors"
+CASES = VECTORS/"receipt-file"
+CASE_DIRS = sorted(path for path in CASES.iterdir() if path.is_dir())
+HOSTILE = [Context(rounding=ROUND_DOWN), Context(prec=5, rounding=ROUND_UP), Context(Emax=9, Emin=-9),
+           Context(traps=[Inexact, Rounded, Clamped, Subnormal, Underflow]),
+           Context(prec=3, rounding=ROUND_DOWN, Emax=9, Emin=-9, capitals=0, traps=[Inexact, Rounded])]
+
+
+def _load_generator():
+    spec = importlib.util.spec_from_file_location("make_receipt_vectors", VECTORS/"make_receipt_vectors.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("make_receipt_vectors", module)
+    spec.loader.exec_module(module)
+    return module
+
+
+GENERATOR = _load_generator()
+
+
+@pytest.mark.parametrize("case", CASE_DIRS, ids=lambda path: path.name)
+def test_every_vector_gives_its_expected_rows(case):
+    report = receipt.verify_bytes(GENERATOR.materialize(case))
+    assert GENERATOR.expected(report) == json.loads((case/"expected.json").read_text())
+
+
+def test_vector_corpus_covers_every_category_and_reason():
+    names = [case.name for case in CASE_DIRS]
+    counts = {kind: sum(name.startswith(kind + "-") for name in names)
+              for kind in ("valid", "invalid", "unsupported", "claim")}
+    assert sum(counts.values()) == len(names) and all(counts.values())
+    reasons = {json.loads((case/"expected.json").read_text())["reason"] for case in CASE_DIRS}
+    assert reasons == {None, "too_large", "malformed", "plan_invalid", "unsupported", "duplicated", "removed",
+                       "reordered", "edited", "too_many", "receipt_invalid", "artifact_mismatch", "head_invalid",
+                       "label_invalid"}
+    stages = {json.loads((case/"expected.json").read_text())["stage"] for case in CASE_DIRS}
+    assert stages == {None, *range(1, 22)}
+
+
+def test_vectors_regenerate_byte_identical(tmp_path):
+    GENERATOR.generate(tmp_path/"out")
+    fresh = {path.relative_to(tmp_path/"out"): path for path in (tmp_path/"out").rglob("*") if path.is_file()}
+    committed = {path.relative_to(CASES): path for path in CASES.rglob("*") if path.is_file() and path.name != "README.md"}
+    assert sorted(fresh) == sorted(committed)
+    assert [name for name in fresh if fresh[name].read_bytes() != committed[name].read_bytes()] == []
+
+
+def test_claim_math_ignores_hostile_decimal_contexts():
+    samples = [[Fraction(1, 2000)], [Fraction(2, 1000), Fraction(3, 1000)], [Fraction(5, 2000), Fraction(7, 2000)],
+               *([Fraction((k * 37) % 101, 100) for k in range(1, df + 2)] for df in (1, 2, 30, 31, 39, 40, 120, 500))]
+
+    def outputs():
+        rows = []
+        for values in samples:
+            stats = tally.statistics(values)
+            entries = [{"outcome": "completed", "score": {"numerator": v.numerator, "denominator": v.denominator}}
+                       for v in values]
+            summary = tally._summary("ab" * 32, 1, [{**entry, "format": ledger.LEDGER_FORMAT} for entry in entries])
+            rows.append((str(stats["half_width"]), str(stats["sd"]), summary["interval"], tally._fields(summary, 1)))
+        return rows
+
+    baseline = outputs()
+    files = [GENERATOR.materialize(CASES/name) for name in ("claim-boundary-half-even-down",
+             "claim-boundary-mean-half-even", "claim-boundary-best-half-even-up", "claim-df-30", "claim-df-31",
+             "claim-one-scored-attempt", "valid-failed-attempt")]
+    reports = [receipt.verify_bytes(data) for data in files]
+    for context in HOSTILE:
+        with localcontext(context):
+            assert outputs() == baseline
+            assert [receipt.verify_bytes(data) for data in files] == reports
+    assert all(report["claim"]["state"] == "match" for report in reports)
+
+
+def test_negative_zero_and_non_integers_are_rejected_as_text():
+    for text in (b"-0", b"[-0]", b'{"a":-0}', b"1.0", b"1e2", b"9007199254740992", b"-9007199254740992"):
+        with pytest.raises(TallyLockError):
+            canonical.loads(text)
+    assert canonical.loads(b"[0,-1,9007199254740991,-9007199254740991]") == [0, -1, 2**53 - 1, -(2**53 - 1)]
+
+
+def test_booleans_never_pass_as_integers(tmp_path):
+    assert not ledger.is_int(True) and not ledger.is_int(False) and ledger.is_int(0)
+    assert not ledger.same(True, 1) and ledger.same({"a": [1]}, {"a": [1]})
+    project, plan, _ = three_runs(tmp_path)
+    entries = [canonical.loads(line[:-1]) for line in ledger_lines(plan)]
+    assert ledger.entry_problem({**entries[1], "exit_code": True}, plan.plan_id) == "exit_code"
+    assert ledger.entry_problem({**entries[0], "score": {"numerator": True, "denominator": 1}}, plan.plan_id) == "score"
+    assert ledger.attempt_problem({"format": ledger.ATTEMPT_FORMAT, "exit_code": 0, "duration_ms": False,
+                                   "score": None, "argv": ["x"]}) == "duration_ms"
+    manifest = ledger.load_plan(project.repo, plan.plan_id)
+    info = manifest["metadata"]["tallylock_plan"]
+    assert ledger.plan_problem({"metadata": {"tallylock_plan": {**info, "plan_number": True}}}) == "plan_number"
+    # The failed run exited 1; a rechained ledger saying true used to compare equal to it.
+    forged, previous = [], None
+    for entry in entries:
+        entry = {**entry, "prev_sha256": previous}
+        if entry["seq"] == 2:
+            entry["exit_code"] = True
+        data = canonical.dumps(entry)
+        forged.append(data + b"\n")
+        previous = hashlib.sha256(data).hexdigest()
+    rewrite(plan, forged)
+    with pytest.raises(ledger.LedgerError) as error:
+        ledger.verify_ledger(project.repo, plan.plan_id)
+    assert error.value.kind == "malformed"
+
+
+def test_export_round_trip_matches_the_directory(tmp_path):
+    project, plan, _ = three_runs(tmp_path)
+    out = tmp_path/"plan.tallylock.json"
+    label = receipt.make_label("Three runs", "Tester", ["https://example.com/run"])
+    report = receipt.export(project.repo, plan.plan_id, out, label=label)
+    assert report["out"] == str(out) and report["bytes"] == out.stat().st_size
+    checked = ledger.verify_ledger(project.repo, plan.plan_id)
+    verdict = receipt.verify_file(out)
+    assert verdict["integrity"] == "intact" and verdict["code"] == 0 and verdict["claim"]["state"] == "match"
+    assert verdict["attempts_in_file"] == checked["entries"] == 3 and verdict["max_attempts"] == 100
+    assert verdict["completeness"] == receipt.completeness(3, 100) and verdict["consistency"] == receipt.CONSISTENT
+    assert verdict["label"] == label and verdict["artifacts"]["other"] == receipt.NOT_INCLUDED
+    summary, repo = tally.plan_summary(project.repo, plan.plan_id), tally.repo_summary(project.repo)
+    doc = json.loads(out.read_bytes())
+    assert doc["claim"] == tally.format_claim(summary, repo)
+    assert doc["plan"].encode() == (plan.directory/"manifest.json").read_bytes()
+    assert [line.encode() + b"\n" for line in doc["ledger"]] == ledger_lines(plan)
+    assert [item["result"].encode() for item in doc["attempts"]] == [
+        (plan.directory/"attempts"/f"run-{n}"/"result.json").read_bytes() for n in (1, 2, 3)]
+    assert doc["attempts"][1]["score_artifact"] is not None  # the failed run printed a score; it is kept, not averaged
+    assert all(item["outputs"] is None for item in doc["attempts"]) and doc["heads"] == []
+    assert receipt.build(project.repo, plan.plan_id, label=label)[0] == out.read_bytes()
+
+
+def test_export_default_name_never_overwrites(tmp_path, monkeypatch):
+    project, plan, _ = three_runs(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    report = receipt.export(project.repo, plan.plan_id)
+    out = tmp_path/f"{plan.plan_id[:8]}.tallylock.json"
+    assert report["out"] == str(out) and out.is_file()
+    assert json.loads(out.read_bytes())["label"] == {"title": f"TallyLock plan {plan.plan_id[:8]}",
+                                                     "submitted_by": "not stated", "links": []}
+    before = out.read_bytes()
+    with pytest.raises(TallyLockError):
+        receipt.export(project.repo, plan.plan_id)
+    assert out.read_bytes() == before
+
+
+@pytest.mark.parametrize("room", ["records", "file"])
+def test_too_large_export_exits_four_and_writes_nothing(tmp_path, monkeypatch, room):
+    project, plan, _ = three_runs(tmp_path)
+    records = sum((plan.directory/"attempts"/f"run-{n}"/"records.jsonl").stat().st_size for n in (1, 2, 3))
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", records - 1 if room == "records" else records + 10)
+    target = tmp_path/"out"
+    target.mkdir()
+    with pytest.raises(TallyLockError) as error:
+        receipt.export(project.repo, plan.plan_id, target/"big.tallylock.json")
+    assert error.value.code == 4 and error.value.message.startswith("too_large")
+    assert list(target.iterdir()) == []
+
+
+@pytest.mark.parametrize("profile, scorer", [("trace-v1", "recorded-only-v1"), ("trace-v1", "fixture-exact-v1")])
+def test_unsupported_plans_are_refused_with_exit_four(tmp_path, profile, scorer):
+    data = canonical.dumps(GENERATOR.plan(3, profile=profile, scorer=scorer))
+    plan_id = hashlib.sha256(data).hexdigest()
+    directory = tmp_path/".tallylock"/"plans"/plan_id
+    directory.mkdir(parents=True)
+    (directory/"manifest.json").write_bytes(data)
+    with pytest.raises(TallyLockError) as error:
+        receipt.export(tmp_path, plan_id, tmp_path/"x.json")
+    assert error.value.code == 4 and error.value.message.startswith("unsupported")
+    assert not (tmp_path/"x.json").exists()
+
+
+def test_recovered_lines_are_exported_and_reported(tmp_path):
+    project = Project(tmp_path, [{"stdout": "tallylock: score=1/4\n"}, {"exit": 3}, {"stdout": "tallylock: score=1\n"}])
+    plan = project.plan(max_attempts=5)
+    project.run(plan)
+    crash_after_seal(project, plan)
+    ledger.recover(project.repo, plan.plan_id)
+    project.run(plan)
+    out = tmp_path/"r.json"
+    receipt.export(project.repo, plan.plan_id, out)
+    verdict = receipt.verify_file(out)
+    assert verdict["integrity"] == "intact" and verdict["recovered"] == [2]
+    assert verdict["completeness"] == receipt.completeness(3, 5)
+    assert verdict["recovered"] == ledger.verify_ledger(project.repo, plan.plan_id)["recovered"]
+
+
+def test_embedded_cores_over_eight_mib_are_rejected_at_their_stage():
+    doc = json.loads(GENERATOR.materialize(CASES/"valid-one-attempt"))
+    big_plan = {**doc, "plan": doc["plan"] + " " * receipt.MAX_CORE_BYTES}
+    report = receipt.verify_bytes(GENERATOR.encode(big_plan))
+    assert (report["reason"], report["stage"], report["code"]) == ("plan_invalid", 5, 2)
+    attempts = [{**doc["attempts"][0], "result": doc["attempts"][0]["result"] + " " * receipt.MAX_CORE_BYTES}]
+    report = receipt.verify_bytes(GENERATOR.encode({**doc, "attempts": attempts}))
+    assert (report["reason"], report["stage"], report["code"]) == ("receipt_invalid", 15, 2)
+
+
+@pytest.fixture
+def stamped(tmp_path, monkeypatch):
+    """Three runs, a TSA reply from a synthetic test TSA and a Bitcoin-attested OTS proof on chosen heads."""
+    forge = Forge(label="Receipt")
+    monkeypatch.setattr(rfc3161, "trusted_roots", lambda: (forge.root,))
+
+    def post(url, body, **kwargs):
+        digest, size = body[24:56], body[57]
+        return forge.reply(digest, nonce=int.from_bytes(body[58:58 + size], "big"))
+
+    def make(*seqs):
+        project, plan, _ = three_runs(tmp_path)
+        headers = []
+        for seq in seqs:
+            ledger.anchor_head(project.repo, plan.plan_id, seq=seq, submit=bitcoin_submit(headers))
+            ledger.timestamp_head(project.repo, plan.plan_id, seq=seq, tsas=["https://tsa.one.test/tsr"], post=post)
+        out = tmp_path/"stamped.tallylock.json"
+        receipt.export(project.repo, plan.plan_id, out)
+        return out, cache_for({1: headers[0]}, tip_height=6)
+    return make
+
+
+def test_proofs_on_the_latest_head_are_checked(stamped):
+    out, cache = stamped(3)
+    plain = receipt.verify_file(out, check_proofs=True)
+    assert plain["code"] == 0 and plain["time"]["state"] == "checked" and plain["time"]["seq"] == 3
+    assert plain["bitcoin"]["state"] == "insufficient_chain" and plain["bitcoin"]["checked_against"] is None
+    assert "existed by" in plain["consistency"]
+    cached = receipt.verify_file(out, check_proofs=True, chain_cache=cache)
+    assert cached["code"] == 0 and cached["bitcoin"]["state"] == "anchored" and cached["bitcoin"]["seq"] == 3
+    unchecked = receipt.verify_file(out)
+    assert unchecked["time"] == {"state": "not_checked"} and unchecked["consistency"] == receipt.CONSISTENT
+
+
+def test_a_proof_on_an_older_head_only_never_reads_as_current(stamped):
+    out, cache = stamped(2)
+    report = receipt.verify_file(out, check_proofs=True, chain_cache=cache)
+    assert report["integrity"] == "intact" and report["code"] == 3
+    assert report["time"]["state"] == "older_head" and report["bitcoin"]["state"] == "older_head"
+    assert "Attempts 3 to 3 have no proof in this file." in report["time"]["text"]
+    assert report["consistency"] == receipt.CONSISTENT
+
+
+def test_a_proof_moved_to_another_head_is_a_mismatch(stamped):
+    out, _ = stamped(3)
+    doc = json.loads(out.read_bytes())
+    doc["heads"][0]["seq"] = 2
+    out.write_bytes(GENERATOR.encode(doc))
+    report = receipt.verify_file(out, check_proofs=True)
+    assert report["integrity"] == "intact" and report["code"] == 2 and report["time"]["state"] == "mismatch"
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    root = tmp_path/"repo"
+    root.mkdir()
+    monkeypatch.setattr(cli, "_repo", lambda: root)
+    monkeypatch.setattr(ledger, "_git", FakeGit())
+    return root
+
+
+def call(capsys, *argv):
+    code = cli.main(list(argv))
+    out = capsys.readouterr().out
+    return code, out
+
+
+def recorded(capsys):
+    code, out = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--",
+                     sys.executable, "-c", "import sys; print(f'tallylock: score=0.{sys.argv[1]}')", "{seed}")
+    assert code == 0
+    return json.loads(out)["plan_id"]
+
+
+def test_cli_export_receipt_and_verify_file(repo, tmp_path, capsys, monkeypatch):
+    plan = recorded(capsys)
+    out = tmp_path/"one.tallylock.json"
+    code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt", "--out", str(out),
+                      "--label-title", "My eval", "--label-submitted-by", "Chris", "--label-link", "https://example.com")
+    exported = json.loads(text)
+    assert code == 0 and exported["kind"] == "receipt" and exported["attempts_in_file"] == 3 and out.is_file()
+    assert json.loads(out.read_bytes())["label"] == {"title": "My eval", "submitted_by": "Chris",
+                                                     "links": ["https://example.com"]}
+    code, text = call(capsys, "verify", "--json", str(out))
+    report = json.loads(text)
+    assert code == 0 and report["format"] == receipt.REPORT_FORMAT and report["integrity"] == "intact"
+    assert report["time"]["state"] == "no_proof" and report["bitcoin"]["state"] == "no_proof"
+    code, text = call(capsys, "verify", "--human", str(out))
+    assert code == 0 and "Integrity: intact." in text and "Claim: receipt fields match." in text
+    assert receipt.PLANS_NOTE in text and "Label supplied by the file, not checked" in text
+    monkeypatch.chdir(tmp_path)
+    code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt")
+    assert code == 0 and (tmp_path/f"{plan[:8]}.tallylock.json").is_file()
+
+
+def test_cli_verify_file_reports_broken_and_refuses_folder_options(repo, tmp_path, capsys):
+    plan = recorded(capsys)
+    out = tmp_path/"one.tallylock.json"
+    assert call(capsys, "export", "--json", plan[:8], "--format", "receipt", "--out", str(out))[0] == 0
+    doc = json.loads(out.read_bytes())
+    doc["claim"] = doc["claim"].replace(" runs;", " runs; ")
+    tampered = tmp_path/"tampered.tallylock.json"
+    tampered.write_bytes(GENERATOR.encode(doc))
+    code, text = call(capsys, "verify", "--json", str(tampered))
+    assert code == 3 and json.loads(text)["claim"]["state"] == "not_a_claim"
+    doc["label"]["links"] = ["javascript:alert(1)"]
+    tampered.write_bytes(GENERATOR.encode(doc))
+    code, text = call(capsys, "verify", "--human", str(tampered))
+    assert code == 2 and "Integrity: broken: label_invalid at label.links." in text
+    code, text = call(capsys, "verify", "--json", "--policy", "anchored", str(out))
+    assert code == 2 and "receipt folders" in json.loads(text)["errors"][0]["message"]
+
+
+def test_cli_export_options_keep_bundle_and_intoto_rules(repo, tmp_path, capsys, monkeypatch):
+    plan = recorded(capsys)
+    code, text = call(capsys, "export", "--json", plan[:8])
+    assert code == 2 and "--out" in json.loads(text)["errors"][0]["message"]
+    code, text = call(capsys, "export", "--json", plan[:8], "--out", str(tmp_path/"b"), "--label-title", "x")
+    assert code == 2 and not (tmp_path/"b").exists()
+    code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt", "--out", str(tmp_path/"r.json"),
+                      "--label-link", "javascript:alert(1)")
+    assert code == 2 and not (tmp_path/"r.json").exists()
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", 1000)
+    code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt", "--out", str(tmp_path/"r.json"))
+    assert code == 4 and json.loads(text)["errors"][0]["message"].startswith("too_large")
+    assert not (tmp_path/"r.json").exists()

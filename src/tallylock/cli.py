@@ -145,10 +145,13 @@ def _parser():
     check.add_argument('--online', action='store_true', help='Check Bitcoin proofs of ledger heads against two public providers')
     refresh = commands.add_parser('refresh', help='Recover, re-stamp and upgrade ledger timestamps')
     refresh.add_argument('--plan')
-    export = commands.add_parser('export', help='Copy one plan into a bundle, or write an in-toto statement')
+    export = commands.add_parser('export', help='Copy one plan into a bundle, or write an in-toto statement or receipt file')
     export.add_argument('plan')
-    export.add_argument('--out', required=True, type=_path)
-    export.add_argument('--format', choices=['bundle', 'intoto'], default='bundle')
+    export.add_argument('--out', type=_path)
+    export.add_argument('--format', choices=['bundle', 'intoto', 'receipt'], default='bundle')
+    export.add_argument('--label-title')
+    export.add_argument('--label-submitted-by')
+    export.add_argument('--label-link', action='append', default=[])
     registry = commands.add_parser('registry', help='Add plans to a registry folder and re-verify it')
     registry_actions = registry.add_subparsers(dest='action', required=True)
     registry_add = registry_actions.add_parser('add', parents=[common])
@@ -365,6 +368,8 @@ def _dispatch(args, report, phase):
         return report
     if command == 'verify':
         from . import verify
+        if args.receipt is not None and _regular_file(args.receipt):
+            return _verify_receipt_file(args, phase)
         if args.online and args.offline:
             raise _Shown("Choose --online or --offline, not both", code=2)
         policy = args.policy or ('provider-pow' if args.online or args.evidence else
@@ -475,6 +480,26 @@ def _dispatch(args, report, phase):
     return report
 
 
+def _regular_file(value):
+    import stat
+    try:
+        return stat.S_ISREG(os.stat(_path(value), follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+
+
+def _verify_receipt_file(args, phase):
+    from . import receipt
+    if args.policy or args.evidence or args.save_evidence:
+        raise _Shown("--policy, --evidence and --save-evidence apply to receipt folders, not receipt files", code=2)
+    if args.online and (args.offline or args.chain_cache):
+        raise _Shown("Choose --online, --offline or --chain-cache, not two of them", code=2)
+    cache = _json_file(args.chain_cache) if args.chain_cache else None
+    phase[0] = 'local'
+    return receipt.verify_file(_path(args.receipt), check_proofs=True, chain_cache=cache, online=args.online,
+                               minimum_confirmations=args.min_confirmations)
+
+
 def _anchor(receipt, targets, action, report, phase):
     from . import timestamping
     phase[0] = 'anchor'
@@ -566,6 +591,23 @@ def _tally(command, args, phase):
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
         plan_id = _plan_id(repo, args.plan)
+        labelled = args.label_title is not None or args.label_submitted_by is not None or args.label_link
+        if args.format == 'receipt':
+            from . import receipt
+            label = receipt.make_label(args.label_title, args.label_submitted_by, args.label_link)
+            data, info = receipt.build(repo, plan_id, label=label)
+            out = args.out or _path(receipt.default_name(plan_id))
+            phase[0] = 'output'
+            _write(out, data)
+            return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': 'receipt', 'out': str(out),
+                    'bytes': info['bytes'], 'attempts_in_file': info['attempts_in_file'],
+                    'max_attempts': info['max_attempts'], 'claim': info['claim'],
+                    'note': 'Receipt files hold the plan, ledger, results, records and score files, '
+                            'not stdout, stderr or other outputs.'}
+        if labelled:
+            raise TallyLockError("Label options apply only to --format receipt", code=2)
+        if args.out is None:
+            raise TallyLockError("Give --out for a bundle or in-toto export", code=2)
         if args.format == 'intoto':
             from .adapters import intoto
             from . import canonical

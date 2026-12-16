@@ -1,0 +1,12 @@
+{
+  "integrity": "broken",
+  "reason": "malformed",
+  "stage": 4,
+  "exit_code": 2,
+  "claim": null,
+  "claim_fields": [],
+  "completeness": null,
+  "attempts_in_file": null,
+  "max_attempts": null,
+  "recovered": []
+}
