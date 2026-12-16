@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unicodedata
 
-from . import canonical
+from . import canonical, unicode15
 from .errors import TallyLockError
 
 
@@ -18,7 +18,7 @@ def validate_path(path: str, *, limit: int = 1024) -> str:
     canonical.dumps(path)
     _require(bool(path) and not path.startswith("/") and "\\" not in path,
              f"invalid artifact path: {path!r}")
-    _require(unicodedata.normalize("NFC", path) == path,
+    _require(unicode15.nfc(path) == path,
              f"artifact path is not NFC: {path!r}")
     _require(not any(unicodedata.category(char) == "Cc" for char in path),
              f"control character in artifact path: {path!r}")
@@ -41,7 +41,7 @@ def validate_paths(paths, *, limit: int = 1024, directories=()) -> None:
         parts = path.split("/")
         for index in range(1, len(parts) + 1):
             prefix = "/".join(parts[:index])
-            folded = unicodedata.normalize("NFC", prefix.casefold())
+            folded = unicode15.fold(prefix)
             is_file = file_entry and index == len(parts)
             prior = prefixes.get(folded)
             if prior is not None:

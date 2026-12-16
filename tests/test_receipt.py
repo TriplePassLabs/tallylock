@@ -63,12 +63,12 @@ def test_vectors_regenerate_byte_identical(tmp_path):
     assert [name for name in fresh if fresh[name].read_bytes() != committed[name].read_bytes()] == []
 
 
-def test_casefold_table_matches_python_for_its_unicode_version():
+def test_unicode_tables_regenerate_byte_identical():
     table = _load_generator("make_casefold_table")
-    committed = table.OUT.read_text(encoding="utf-8")
-    if f"UNICODE_VERSION = '{unicodedata.unidata_version}';" not in committed:
-        pytest.skip(f"the table pins another Unicode version than this Python's {unicodedata.unidata_version}")
-    assert table.render() == committed
+    if unicodedata.unidata_version != table.VERSION:
+        pytest.skip(f"the tables pin Unicode {table.VERSION}, not this Python's {unicodedata.unidata_version}")
+    assert table.render() == table.OUT.read_text(encoding="utf-8")
+    assert table.render_python() == table.PY_OUT.read_text(encoding="utf-8")
 
 
 def test_claim_decimals_compare_as_thousandths():

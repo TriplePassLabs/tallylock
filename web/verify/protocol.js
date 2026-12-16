@@ -224,10 +224,15 @@ export async function bindRecords(text, r, planId) {
   if (bytes.length !== r.records.bytes) return 'records.bytes';
   if ((await sha256Hex(bytes)) !== r.records.sha256) return 'records.sha256';
   if (text.length > 0 && !text.endsWith('\n')) return 'records.text';
-  const lines = text.length > 0 ? text.slice(0, -1).split('\n') : [];
-  if (lines.length !== r.records.count) return 'records.count';
+  // Count the lines and apply the inventory cap before splitting, so a records text of many
+  // short lines never becomes a large array.
   const paths = Object.keys(r.inventory).sort(utf8Compare);
-  if (lines.length !== paths.length + 1) return 'records.count';
+  let count = 0;
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) {
+    if (++count > paths.length + 1) return 'records.count';
+  }
+  if (count !== r.records.count || count !== paths.length + 1) return 'records.count';
+  const lines = text.length > 0 ? text.slice(0, -1).split('\n') : [];
   const leaves = [];
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].length === 0) return 'records.text';

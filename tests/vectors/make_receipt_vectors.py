@@ -418,10 +418,14 @@ def cases(build: Builder):
         "trailing-space": ["logs /a.log"], "dot-dot": ["../a.log"], "leading-slash": ["/a.log"],
         "empty-component": ["a//b.log"], "component-256-bytes": ["x" * 256],
         "1025-bytes": ["/".join(["x" * 255] * 4 + ["x"])],
+        "not-nfc-unicode15": ["x\U0001e08f\u0316.log"],
     }
     for name, added in paths.items():
         yield bad(f"invalid-result-path-{name}", result_case(*map(add, added)), "receipt_invalid", 15)
     yield case("valid-result-path-dotless-i", result_case(add("\u0131.log"), add("I.log")), claim="match")
+    yield case("valid-result-path-unicode15-mark", result_case(add("x\u0316\U0001e08f.log")), claim="match")
+    yield case("valid-result-path-unicode16-pair", result_case(add("\U00010d50.log"), add("\U00010d70.log")),
+               claim="match")
 
     # Score artifacts and outputs.
     yield bad("invalid-score-artifact-changed", changed(fn=lambda d: d["attempts"][0].update(

@@ -8,6 +8,13 @@ The cases are written by `tests/vectors/make_receipt_vectors.py`. It uses fixed 
 P-256 keys with RFC 6979 signatures, fixed times and no network, so running it again gives
 byte-identical files. `tests/test_receipt.py` checks both that and every expected result.
 
+The generator builds records, results, ledger lines and claims with the same Python code the
+reference verifies with, and each `expected.json` is the reference's own verdict on its case. So
+the vectors pin Python's behavior; they do not show that it is correct. The real cross-check is
+the independent JavaScript verifier in `web/verify/`, which shares no code with the Python one and
+must reproduce every case (`tests/js/vectors.test.mjs`), plus the differential fuzz
+(`tests/js/fuzz_differential.mjs` with `tests/vectors/fuzz_compare.py`).
+
 ## Layout
 
 Each case is one folder named for what it tests: `valid-...`, `invalid-...`, `unsupported-...`

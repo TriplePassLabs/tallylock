@@ -30,7 +30,7 @@ where = ["src"]
 tallylock = ["data/schemas/*.json", "data/conformance/*.json", "data/conformance/*.md",
          "data/conformance/cases/*.json", "data/examples/basic/*.json",
          "data/examples/basic/*.md", "data/examples/basic/outputs/*", "data/tsa/*", "data/agent-guide.md",
-         "data/difficulty.json"]
+         "data/difficulty.json", "data/unicode15.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,11 +9,18 @@
 // always gives the same inputs. Without PY_VERIFY_CMD it only checks that the
 // JS verifier never throws. Exit status 1 when any disagreement or crash.
 //
-// --semantic: every input is a valid receipt with fields inside one result
-// (outcome, reason, inventory, paths, score, resources, tallylock_attempt), its
-// ledger line or the claim changed, and then every dependent hash rebuilt
-// (records, result -> receipt_id -> ledger line -> prev_sha256 chain -> claim),
-// so the change reaches stages 15 to 21 instead of breaking a hash first.
+// --semantic: every input is a valid receipt with one of three kinds of change, and then
+// every dependent hash rebuilt so the change reaches the later stages instead of breaking a
+// hash first:
+// - result: fields inside one result (outcome, reason, inventory, paths, score, resources,
+//   tallylock_attempt), its ledger line or the claim; records, result -> receipt_id ->
+//   ledger line -> prev_sha256 chain -> claim follow.
+// - manifest: plan and tallylock_plan fields (types, values, attempt IDs, max_attempts,
+//   extra or missing keys); plan_id, every registration_id, records, results, ledger lines,
+//   chain and claim follow, with renamed attempt IDs carried into results and lines.
+// - events: one attempt's records events (extra keys, wrong kinds, reordered artifact events,
+//   boolean fields, missing, duplicated or dropped events); records root, count, bytes and
+//   hash and everything after follow.
 
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -261,42 +268,37 @@ function mutateClaim(claim) {
   }
 }
 
-async function semanticInput(base) {
-  const o = clone(base);
-  const k = int(o.attempts.length);
-  const item = o.attempts[k];
-  let r;
-  try { r = JSON.parse(item.result); } catch { return toBytes(o); }
-  let recordsEdit = null;
-  if (chance(0.9)) for (let n = 1 + int(2); n > 0; n--) recordsEdit = mutateResult(r, item) ?? recordsEdit;
-  // Rebuild the records the protocol generates for this result, then every hash after it.
-  if (chance(0.95) && isObject(r.inventory)) {
-    const paths = Object.keys(r.inventory).sort(utf8Order);
-    const head = { format: 'prove.event.v1', registration_id: r.registration_id, attempt_id: r.attempt_id };
-    const events = paths.map((p, index) => ({ ...head, index, kind: 'artifact', path: p,
-      sha256: r.inventory[p]?.sha256, bytes: r.inventory[p]?.bytes }));
-    events.push({ ...head, index: paths.length, kind: 'attempt_end', outcome: r.outcome, reason: r.reason });
-    if (chance(0.05)) events[int(events.length)].index += 1;
-    const lines = events.map((e) => canonicalize(e));
-    item.records = lines.map((l) => l + '\n').join('');
-    if (isObject(r.records)) {
-      r.records = { path: 'records.jsonl', sha256: await sha(item.records), bytes: enc(item.records).length,
-        count: lines.length, tree_algorithm: 'rfc9162-sha256', root: toHex(await merkleRoot(lines.map(enc))) };
-    }
+// The records the protocol generates for a result, in the generator's shape.
+function generatedEvents(r) {
+  const inv = isObject(r.inventory) ? r.inventory : {};
+  const paths = Object.keys(inv).sort(utf8Order);
+  const head = { format: 'prove.event.v1', registration_id: r.registration_id, attempt_id: r.attempt_id };
+  const events = paths.map((p, index) => ({ ...head, index, kind: 'artifact', path: p,
+    sha256: inv[p]?.sha256, bytes: inv[p]?.bytes }));
+  events.push({ ...head, index: paths.length, kind: 'attempt_end', outcome: r.outcome, reason: r.reason });
+  return events;
+}
+
+// Write events as the attempt's records text and bind the result's records fields to it.
+async function sealRecords(item, r, events) {
+  const lines = events.map((e) => canonicalize(e));
+  item.records = lines.map((l) => l + '\n').join('');
+  if (isObject(r.records)) {
+    r.records = { path: 'records.jsonl', sha256: await sha(item.records), bytes: enc(item.records).length,
+      count: lines.length, tree_algorithm: 'rfc9162-sha256', root: toHex(await merkleRoot(lines.map(enc))) };
   }
-  if (recordsEdit && isObject(r.records)) {
-    const f = pick(['count', 'tree_algorithm', 'path']);
-    r.records[f] = { count: r.records.count + pick([-1, 1]), tree_algorithm: 'other', path: 'x.jsonl' }[f];
-  }
-  item.result = canonicalize(r);
+}
+
+// Re-seal results into their attempts, then every ledger line's receipt_id, the prev_sha256
+// chain and the claim. edits: Map attempt index -> result object; edit(line, k, r) adjusts lines.
+async function finish(o, edits, edit = () => {}) {
+  for (const [k, r] of edits) o.attempts[k].result = canonicalize(r);
   const lines = o.ledger.map((l) => JSON.parse(l));
-  const line = lines[k];
-  if (isObject(line)) {
-    line.receipt_id = await sha(item.result);
-    if (chance(0.9) && typeof r.outcome === 'string') line.outcome = r.outcome;
-    const ta = isObject(r.metadata) && isObject(r.metadata.tallylock_attempt) ? r.metadata.tallylock_attempt : {};
-    if (chance(0.9)) for (const f of ['exit_code', 'duration_ms', 'score', 'argv']) if (f in ta) line[f] = ta[f];
-    if (chance(0.03)) line.exit_code = 77;
+  for (let k = 0; k < lines.length; k++) {
+    const line = lines[k];
+    if (!isObject(line)) continue;
+    if (edits.has(k)) line.receipt_id = await sha(o.attempts[k].result);
+    edit(line, k, edits.get(k));
   }
   let prev = null;
   o.ledger = [];
@@ -306,9 +308,161 @@ async function semanticInput(base) {
     prev = await sha(text);
     o.ledger.push(text);
   }
-  if (chance(0.85)) o.claim = (await autoClaim(o, o.ledger)) ?? o.claim;
+  // A mutated plan may have no metadata object for the claim's plan number.
+  if (chance(0.85)) { try { o.claim = (await autoClaim(o, o.ledger)) ?? o.claim; } catch { /* keep the claim */ } }
   if (typeof o.claim === 'string' && chance(0.3)) o.claim = mutateClaim(o.claim);
   return toBytes(o, chance(0.2));
+}
+
+// Branch 1: one result, its ledger line or the claim.
+async function resultInput(o) {
+  const k = int(o.attempts.length);
+  const item = o.attempts[k];
+  let r;
+  try { r = JSON.parse(item.result); } catch { return toBytes(o); }
+  let recordsEdit = null;
+  if (chance(0.9)) for (let n = 1 + int(2); n > 0; n--) recordsEdit = mutateResult(r, item) ?? recordsEdit;
+  if (chance(0.95) && isObject(r.inventory)) {
+    const events = generatedEvents(r);
+    if (chance(0.05)) events[int(events.length)].index += 1;
+    await sealRecords(item, r, events);
+  }
+  if (recordsEdit && isObject(r.records)) {
+    const f = pick(['count', 'tree_algorithm', 'path']);
+    r.records[f] = { count: r.records.count + pick([-1, 1]), tree_algorithm: 'other', path: 'x.jsonl' }[f];
+  }
+  return finish(o, new Map([[k, r]]), (line, at) => {
+    if (at !== k) return;
+    if (chance(0.9) && typeof r.outcome === 'string') line.outcome = r.outcome;
+    const ta = isObject(r.metadata) && isObject(r.metadata.tallylock_attempt) ? r.metadata.tallylock_attempt : {};
+    if (chance(0.9)) for (const f of ['exit_code', 'duration_ms', 'score', 'argv']) if (f in ta) line[f] = ta[f];
+    if (chance(0.03)) line.exit_code = 77;
+  });
+}
+
+const PLAN_VALUES = [0, 1, 2, 3, 4, 7, 8, -1, 2 ** 53, '3', '', 'x', true, false, null, [], {}, ['a'], { a: 1 }];
+
+// Change plan / tallylock_plan fields and return { old: new } for renamed attempt IDs.
+function mutatePlan(plan) {
+  const renames = {};
+  const tp = isObject(plan.metadata) && isObject(plan.metadata.tallylock_plan) ? plan.metadata.tallylock_plan : null;
+  const atts = Array.isArray(plan.attempts) ? plan.attempts : null;
+  for (let n = 1 + int(2); n > 0; n--) {
+    switch (int(12)) {
+      case 0: if (tp) tp.max_attempts = pick([...PLAN_VALUES, (atts?.length ?? 3) - 1, (atts?.length ?? 3) + 1]); break;
+      case 1: if (tp) tp.plan_number = pick(PLAN_VALUES); break;
+      case 2: if (tp) {
+        const f = pick(['format', 'argv', 'head', 'key', 'diff_sha256', 'configs', 'git_head', 'setup', 'extra']);
+        tp[f] = pick([...PLAN_VALUES, 'tallylock.plan.v2', 'tallylock.plan.v1', 'a'.repeat(40), 'f'.repeat(64),
+          ['python3', 'x.py'], ['python3', 1]]);
+      } break;
+      case 3: if (tp) delete tp[pick(Object.keys(tp))]; break;
+      case 4: if (atts && atts.length) {
+        const i = int(atts.length);
+        const old = atts[i]?.id;
+        const id = pick([`run-${atts.length + 1}`, 'run-1', `run-0${i + 1}`, `Run-${i + 1}`, '', 1, null, `run-${i + 2}`]);
+        if (isObject(atts[i])) atts[i].id = id;
+        if (typeof old === 'string' && typeof id === 'string' && !Object.values(renames).includes(id)) renames[old] = id;
+      } break;
+      case 5: if (atts && atts.length > 1) { const i = int(atts.length - 1); [atts[i], atts[i + 1]] = [atts[i + 1], atts[i]]; } break;
+      case 6: if (atts) {
+        if (chance(0.5) && atts.length) atts.pop();
+        else atts.push({ id: `run-${atts.length + 1}`, sample_ids: [] });
+        if (tp && chance(0.6)) tp.max_attempts = atts.length;
+      } break;
+      case 7: if (atts && atts.length) {
+        const a = atts[int(atts.length)];
+        if (isObject(a)) a[pick(['extra', 'sample_ids', 'id'])] = pick([...PLAN_VALUES, ['s1'], ['s1', 's1']]);
+      } break;
+      case 8: plan[pick(['extra', 'profile', 'format', 'nonce', 'name', 'description', 'stopping_rule'])] =
+        pick([...PLAN_VALUES, 'trace-v1', 'artifacts-v1', 'prove.manifest.v2', '0'.repeat(32), 'Z'.repeat(32)]); break;
+      case 9: {
+        const f = pick(['dataset', 'model', 'harness', 'generation', 'scorer', 'analysis', 'budget']);
+        if (isObject(plan[f]) && chance(0.7)) {
+          const keys = Object.keys(plan[f]);
+          plan[f][chance(0.3) || !keys.length ? 'extra' : pick(keys)] = pick([...PLAN_VALUES, 'fixture-exact-v1', 'f'.repeat(64)]);
+        } else plan[f] = pick(PLAN_VALUES);
+      } break;
+      case 10: if (isObject(plan.metadata)) {
+        if (chance(0.3)) plan.metadata.tallylock_plan = pick(PLAN_VALUES);
+        else plan.metadata[pick(['extra', 'tallylock_attempt'])] = pick(PLAN_VALUES);
+      } else plan.metadata = pick(PLAN_VALUES); break;
+      default: delete plan[pick(Object.keys(plan))];
+    }
+  }
+  return renames;
+}
+
+// Branch 2: the plan. Every registration_id, plan_id, result, record, ledger line and the claim follow it.
+async function manifestInput(o) {
+  let plan;
+  try { plan = JSON.parse(o.plan); } catch { return toBytes(o); }
+  const renames = mutatePlan(plan);
+  try { o.plan = chance(0.97) ? canonicalize(plan) : JSON.stringify(plan, null, 1); } catch { o.plan = JSON.stringify(plan); }
+  const planId = await sha(o.plan);
+  if (chance(0.97)) o.plan_id = planId;
+  const follow = chance(0.8);
+  const edits = new Map();
+  for (let k = 0; k < o.attempts.length; k++) {
+    const item = o.attempts[k];
+    let r;
+    try { r = JSON.parse(item.result); } catch { continue; }
+    if (!isObject(r)) continue;
+    if (chance(0.98)) r.registration_id = planId;
+    if (follow && typeof r.attempt_id === 'string' && Object.hasOwn(renames, r.attempt_id)) {
+      r.attempt_id = renames[r.attempt_id];
+      item.attempt_id = r.attempt_id;
+    }
+    if (isObject(r.inventory)) await sealRecords(item, r, generatedEvents(r));
+    edits.set(k, r);
+  }
+  return finish(o, edits, (line, k, r) => {
+    if (chance(0.98)) line.plan_id = planId;
+    if (r && follow && typeof line.attempt_id === 'string' && Object.hasOwn(renames, line.attempt_id)) {
+      line.attempt_id = renames[line.attempt_id];
+    }
+  });
+}
+
+// Branch 3: the records events of one attempt; records root, count, bytes and hash and everything after follow.
+async function eventInput(o) {
+  const k = int(o.attempts.length);
+  const item = o.attempts[k];
+  let r;
+  try { r = JSON.parse(item.result); } catch { return toBytes(o); }
+  if (!isObject(r)) return toBytes(o);
+  const events = generatedEvents(r);
+  const artifacts = events.length - 1;
+  for (let n = 1 + int(2); n > 0; n--) {
+    const e = events[int(events.length)];
+    switch (int(10)) {
+      case 0: e[pick(['extra', 'note', 'path', 'outcome', 'reason', 'sha256', 'bytes'])] = pick([1, null, 'x', true, '']); break;
+      case 1: e.kind = pick(['artifact', 'attempt_end', 'end', 'Artifact', '', 1, null]); break;
+      case 2: if (artifacts > 1) {
+        const i = int(artifacts - 1);
+        [events[i], events[i + 1]] = [events[i + 1], events[i]];
+        if (chance(0.5)) { events[i].index = i; events[i + 1].index = i + 1; }
+      } break;
+      case 3: e[pick(['index', 'bytes', 'sha256', 'outcome', 'reason', 'path'])] = pick([true, false]); break;
+      case 4: delete e[pick(Object.keys(e))]; break;
+      case 5: events.splice(int(events.length + 1), 0, { ...pick(events) }); break;
+      case 6: if (events.length > 1) events.splice(int(events.length), 1); break;
+      case 7: e[pick(['registration_id', 'attempt_id', 'format'])] = pick(['c'.repeat(64), 'run-9', 'prove.event.v2', '', null]); break;
+      case 8: if (typeof e.path === 'string') e.path = pick([e.path.toUpperCase(), e.path.normalize('NFD'), `${e.path}/x`]); break;
+      default: e.index = pick([e.index + 1, e.index - 1, -1, '0', null]);
+    }
+  }
+  try { await sealRecords(item, r, events); } catch { return toBytes(o); }
+  if (chance(0.1) && isObject(r.records)) r.records.count = events.length + pick([-1, 1]);
+  return finish(o, new Map([[k, r]]));
+}
+
+async function semanticInput(base) {
+  const o = clone(base);
+  const branch = int(10);
+  if (branch < 2) return manifestInput(o);
+  if (branch < 4) return eventInput(o);
+  return resultInput(o);
 }
 
 async function semanticBases() {
