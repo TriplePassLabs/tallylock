@@ -135,6 +135,14 @@ async function check(file) {
 function setup() {
   const drop = $('drop');
   const input = $('file');
+  // Path rules follow Unicode 15.0.0. An engine older than that leaves U+1E08F (class 230, new in
+  // 15.0) before U+0316 (class 220), so it could accept a path the reference rejects.
+  if ('\u{1E08F}̖'.normalize('NFC') !== '̖\u{1E08F}') {
+    for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
+    $('pick').disabled = true;
+    $('status').textContent = "This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.";
+    return;
+  }
   $('pick').addEventListener('click', () => input.click());
   input.addEventListener('change', () => {
     if (input.files && input.files[0]) check(input.files[0]);
