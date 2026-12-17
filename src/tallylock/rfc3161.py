@@ -401,24 +401,38 @@ def _attributes(content: bytes) -> dict[str, list[tuple[int, bytes, bytes]]]:
 
 
 def _bound(attributes, signer: _Certificate) -> None:
+    """The signing-certificate attribute (v2 wins over v1): one value, its first ESSCertID names the signer."""
     if _SIGNING_CERT_V2 in attributes:
-        certs = _items(_expect(attributes[_SIGNING_CERT_V2][0], 0x30))
-        parts = _items(_expect(_items(_expect(certs[0], 0x30))[0], 0x30))
-        hasher = hashlib.sha256
-        if parts[0][0] == 0x30:
-            name = _algorithm(parts[0][1])
-            if name not in _HASHES:
-                _fail("unsupported", "the timestamp binds its certificate with an unsupported hash")
-            hasher = getattr(hashlib, _HASHES[name][0])
-            parts = parts[1:]
+        values, hasher = attributes[_SIGNING_CERT_V2], hashlib.sha256
     elif _SIGNING_CERT in attributes:
-        certs = _items(_expect(attributes[_SIGNING_CERT][0], 0x30))
-        parts = _items(_expect(_items(_expect(certs[0], 0x30))[0], 0x30))
-        hasher = hashlib.sha1
+        values, hasher = attributes[_SIGNING_CERT], hashlib.sha1
     else:
         _fail("binding", "the timestamp does not name its signing certificate")
+    if len(values) != 1:
+        _fail("malformed", "the timestamp signing-certificate attribute must hold one value")
+    certs = _items(_expect(values[0], 0x30))
+    parts = _items(_expect(_items(_expect(certs[0], 0x30))[0], 0x30))
+    if _SIGNING_CERT_V2 in attributes and parts[0][0] == 0x30:
+        name = _algorithm(parts[0][1])
+        if name not in _HASHES:
+            _fail("unsupported", "the timestamp binds its certificate with an unsupported hash")
+        hasher = getattr(hashlib, _HASHES[name][0])
+        parts = parts[1:]
     if _expect(parts[0], 0x04) != hasher(signer.raw).digest():
         _fail("binding", "the timestamp names a different signing certificate")
+    if len(parts) > 2:
+        _fail("malformed", "the timestamp signing-certificate ID has unexpected fields")
+    if len(parts) == 2:
+        # IssuerSerial: exactly one directoryName equal to the signer's issuer, and the signer's serial.
+        names, number = _items(_expect(parts[1], 0x30))
+        general = _items(_expect(names, 0x30))
+        if len(general) != 1:
+            _fail("malformed", "the timestamp issuerSerial must name one issuer")
+        issuer = _items(_expect(general[0], 0xa4))
+        if len(issuer) != 1:
+            _fail("malformed", "the timestamp issuerSerial issuer is not one name")
+        if issuer[0][2] != signer.issuer or _int(_expect(number, 0x02)) != signer.serial:
+            _fail("binding", "the timestamp issuerSerial names a different signing certificate")
 
 
 def verify(data: bytes, digest: bytes, *, nonce: int | None = None, roots=None) -> dict:

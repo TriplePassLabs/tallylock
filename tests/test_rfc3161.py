@@ -604,3 +604,51 @@ def test_largest_allowed_rsa_key_verifies():
     assert key.size_in_bits() == 8192 and key.e == (1 << 17) - 1
     forge = Forge(signer_key=key)
     assert api().verify(forge.reply(DIGEST), DIGEST, roots=[forge.root])["tsa"] == "Synthetic Test TSA"
+
+
+# 1B binding (r2 resolution 8): one attribute value, IssuerSerial checked when present.
+
+def bound(forge, value):
+    """Replace the signingCertificateV2 attribute of the default reply with value."""
+    return lambda items: [items[0], items[1], value]
+
+
+def test_issuer_serial_must_name_the_signer():
+    rfc3161 = api()
+    forge = Forge()
+    good = ess_v2(forge.signer, issuer_serial=issuer_serial(forge.issuer_name, 2))
+    assert rfc3161.verify(forge.reply(DIGEST, attributes=bound(forge, good)), DIGEST, roots=[forge.root])
+    cases = [
+        (issuer_serial(forge.issuer_name, 3), "binding"),
+        (issuer_serial(name("Someone Else"), 2), "binding"),
+        (issuer_serial(forge.issuer_name, 2, general_names=[tlv(0xa4, forge.issuer_name)] * 2), "malformed"),
+        (issuer_serial(forge.issuer_name, 2, general_names=[tlv(0x86, b"https://example.test")]), "malformed"),
+        (issuer_serial(forge.issuer_name, 2, extra=tlv(0x03, b"\x00\x01")), "malformed"),
+        (seq(seq(tlv(0xa4, forge.issuer_name)), octets(b"\x02")), "malformed"),
+    ]
+    for value, kind in cases:
+        attribute = ess_v2(forge.signer, issuer_serial=value)
+        assert failure_kind(forge.reply(DIGEST, attributes=bound(forge, attribute)), [forge.root]) == kind
+    extra = seq(oid(SIGNING_CERT_V2), der_set(seq(seq(seq(octets(hashlib.sha256(forge.signer).digest()),
+                                                          seq(seq(tlv(0xa4, forge.issuer_name)), integer(2)),
+                                                          octets(b"x"))))))
+    assert failure_kind(forge.reply(DIGEST, attributes=bound(forge, extra)), [forge.root]) == "malformed"
+
+
+def test_binding_attribute_shapes():
+    rfc3161 = api()
+    forge = Forge()
+    two = ess_v2(forge.signer, values=2)
+    assert failure_kind(forge.reply(DIGEST, attributes=bound(forge, two)), [forge.root]) == "malformed"
+    unknown = ess_v2(forge.signer, algorithm=seq(oid("1.2.3.4"), b"\x05\x00"))
+    assert failure_kind(forge.reply(DIGEST, attributes=bound(forge, unknown)), [forge.root]) == "unsupported"
+    sha384 = ess_v2(forge.signer, algorithm=SHA384_ALG, digest=hashlib.sha384(forge.signer).digest())
+    assert rfc3161.verify(forge.reply(DIGEST, attributes=bound(forge, sha384)), DIGEST, roots=[forge.root])
+    v1 = lambda items: [items[0], items[1], ess_v1(forge.signer)]
+    assert rfc3161.verify(forge.reply(DIGEST, attributes=v1), DIGEST, roots=[forge.root])
+    v1_wrong_v2_right = lambda items: [*items, ess_v1(forge.root)]
+    assert rfc3161.verify(forge.reply(DIGEST, attributes=v1_wrong_v2_right), DIGEST, roots=[forge.root])
+    none = lambda items: items[:2]
+    assert failure_kind(forge.reply(DIGEST, attributes=none), [forge.root]) == "binding"
+    v1_serial = lambda items: [items[0], items[1], ess_v1(forge.signer, issuer_serial=issuer_serial(forge.issuer_name, 9))]
+    assert failure_kind(forge.reply(DIGEST, attributes=v1_serial), [forge.root]) == "binding"
