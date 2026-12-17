@@ -86,3 +86,21 @@ jobs:
           pip_install "$source_env/bin/python" "$dist_dir"/*.tar.gz
           "$source_env/bin/python" -m pip check
           python tools/check_install.py --python "$source_env/bin/python" --expected-version "$expected_version"
+
+  js-verifier:
+    # The independent browser verifier must agree with the Python reference on every shared vector.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Run the JS verifier tests and shared vectors
+        run: node --test tests/js/
