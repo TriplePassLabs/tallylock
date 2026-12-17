@@ -1,0 +1,10 @@
+{
+  "inspect": {
+    "kind": "digest_mismatch",
+    "code": 2
+  },
+  "verify": {
+    "kind": "digest_mismatch",
+    "code": 2
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds all 17 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 17,
+  "max_attempts": 17,
+  "recovered": [],
+  "proofs": {
+    "code": 2,
+    "time": {
+      "state": "mismatch",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "not_checked",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": "ots_digest",
+    "proof_mismatch_seq": 17,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 34
+    }
+  }
+}

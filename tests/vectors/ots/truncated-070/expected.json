@@ -1,0 +1,10 @@
+{
+  "inspect": {
+    "kind": "malformed",
+    "code": 2
+  },
+  "verify": {
+    "kind": "malformed",
+    "code": 2
+  }
+}

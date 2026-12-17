@@ -38,14 +38,13 @@ GENERATOR = _load_generator()
 
 @pytest.mark.parametrize("case", CASE_DIRS, ids=lambda path: path.name)
 def test_every_vector_gives_its_expected_rows(case):
-    report = receipt.verify_bytes(GENERATOR.materialize(case))
-    assert GENERATOR.expected(report) == json.loads((case/"expected.json").read_text())
+    assert GENERATOR.verdict(case) == json.loads((case/"expected.json").read_text())
 
 
 def test_vector_corpus_covers_every_category_and_reason():
     names = [case.name for case in CASE_DIRS]
     counts = {kind: sum(name.startswith(kind + "-") for name in names)
-              for kind in ("valid", "invalid", "unsupported", "claim")}
+              for kind in ("valid", "invalid", "unsupported", "claim", "proofs", "budget")}
     assert sum(counts.values()) == len(names) and all(counts.values())
     reasons = {json.loads((case/"expected.json").read_text())["reason"] for case in CASE_DIRS}
     assert reasons == {None, "too_large", "malformed", "plan_invalid", "unsupported", "duplicated", "removed",
@@ -459,3 +458,4 @@ def test_online_check_refuses_more_than_303_headers_before_any_request(stamped, 
     monkeypatch.setattr(anchors, "heights", lambda stamp: list(range(1000, 1017)))
     report = receipt.verify_file(out, check_proofs=True, online=True)
     assert "too many separate blocks" in report["bitcoin"]["text"] and len(calls) == 1
+

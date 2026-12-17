@@ -1,0 +1,10 @@
+{
+  "inspect": {
+    "kind": "unsupported",
+    "code": 4
+  },
+  "verify": {
+    "kind": "unsupported",
+    "code": 4
+  }
+}

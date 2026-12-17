@@ -1,0 +1,28 @@
+{
+  "format": "prove.chain.v1",
+  "exported_at": "2026-11-06T00:00:00Z",
+  "source": "synthetic test cache, not independent node evidence",
+  "tip": {
+    "height": 6,
+    "hash": "abababababababababababababababababababababababababababababababab"
+  },
+  "node": {
+    "chain": "main",
+    "initialblockdownload": false,
+    "blocks": 6,
+    "headers": 6,
+    "verificationprogress": "1"
+  },
+  "blocks": {
+    "1": {
+      "header": "02000000000000000000000000000000000000000000000000000000000000000000000005794fa8e961b0692a309f27fe480645619492b5f6a815afa427f952b98ecf8f00f153650000000000000000",
+      "hash": "2c187370f962aa7bdd3f11add37afd774980d78a62e7aab4d6df19d47c2a0308",
+      "confirmations": 6
+    },
+    "3": {
+      "header": "02000000000000000000000000000000000000000000000000000000000000000000000005794fa8e961b0692a309f27fe480645619492b5f6a815afa427f952b98ecf8f00f153650000000000000000",
+      "hash": "2c187370f962aa7bdd3f11add37afd774980d78a62e7aab4d6df19d47c2a0308",
+      "confirmations": 4
+    }
+  }
+}

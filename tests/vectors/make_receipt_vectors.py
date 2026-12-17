@@ -16,7 +16,7 @@ import shutil
 import sys
 
 HERE = Path(__file__).resolve().parent
-for _path in (HERE.parent.parent/"src", HERE.parent):
+for _path in (HERE.parent.parent/"src", HERE.parent, HERE):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
@@ -24,6 +24,11 @@ from Cryptodome.Hash import SHA256  # noqa: E402
 from Cryptodome.PublicKey import ECC  # noqa: E402
 from Cryptodome.Signature import DSS  # noqa: E402
 import rfc8785  # noqa: E402
+
+from opentimestamps.core.notary import BitcoinBlockHeaderAttestation, PendingAttestation, UnknownAttestation  # noqa: E402
+from opentimestamps.core.op import OpSHA256  # noqa: E402
+from opentimestamps.core.serialize import BytesSerializationContext  # noqa: E402
+from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp  # noqa: E402
 
 from tallylock import canonical, ledger, receipt, records, tally, timestamping  # noqa: E402
 import test_rfc3161  # noqa: E402
@@ -564,17 +569,209 @@ def cases(build: Builder):
         yield case(f"claim-df-{df}", build.doc(scores), claim="match")
 
 
-def _write_case(directory: Path, data, verdict: dict) -> None:
+SAMPLE = HERE.parent/"fixtures"/"receipts"/"de3de50a.tallylock.json"
+SAMPLE_REPLIES = HERE.parent/"fixtures"/"headers"/"sample-replies.json"
+MAGIC = DetachedTimestampFile.HEADER_MAGIC
+
+
+def _detached(digest: str, attestations=(), message=None) -> bytes:
+    stamp = Timestamp(bytes.fromhex(digest) if message is None else message)
+    for item in attestations:
+        stamp.attestations.add(item)
+    ctx = BytesSerializationContext()
+    DetachedTimestampFile(OpSHA256(), stamp).serialize(ctx)
+    return ctx.getbytes()
+
+
+def _varuint(value: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte, value = value & 0x7f, value >> 7
+        out.append(byte | (0x80 if value else 0))
+        if not value:
+            return bytes(out)
+
+
+_LEAF = b"\x00" + PendingAttestation.TAG + _varuint(2) + _varuint(1) + b"a"
+
+
+def _tree(digest: str, branches) -> bytes:
+    """A detached proof: the root node's entries are the given (op bytes, chain bytes) branches, each ending in a
+    pending attestation."""
+    entries = [op + chain + _LEAF for op, chain in branches]
+    return MAGIC + b"\x01\x08" + bytes.fromhex(digest) + b"".join(b"\xff" + e for e in entries[:-1]) + entries[-1]
+
+
+def bytes_budget_proof(digest: str, last: int) -> bytes:
+    """65 branches: append a distinct 4064-byte argument to the 32-byte digest, then reverse the 4096-byte message
+    254 times (63 or 64 on the last branch). Every op reads 4096 bytes; 16384 ops read exactly 64 MiB."""
+    rounds = [254] * 64 + [last]
+    return _tree(digest, [(b"\xf0" + _varuint(4064) + bytes([i]) * 4064, b"\xf2" * r) for i, r in enumerate(rounds)])
+
+
+def ops_budget_proof(digest: str, ops: int) -> bytes:
+    """Branches of one 2-byte append and up to 254 SHA-256 ops, ops op entries in all."""
+    branches, left = [], ops
+    while left:
+        size = min(255, left)
+        branches.append((b"\xf0\x02" + len(branches).to_bytes(2, "big"), b"\x08" * (size - 1)))
+        left -= size
+    return _tree(digest, branches)
+
+
+def budget_tokens(build, label: str, digests: list[str], count: int) -> list[list[str]]:
+    """count tokens over the heads, 8 per head: each signed by a fresh signer whose pool also holds 31 CA
+    certificates named as its issuer, none of which signed it. Each token costs 32 counted checks."""
+    rfc = test_rfc3161
+    issuer = rfc.name(f"{label} Budget Issuer")
+    signer_issuer_key = _key(f"{label} issuer")
+    cas = [rfc.certificate(100 + j, issuer, issuer, ("210101000000Z", "391231235959Z"),
+                           _key(f"{label} ca {j}").public_key(), _key(f"{label} ca {j}"), [rfc.CA]) for j in range(31)]
+    heads = [[] for _ in digests]
+    for number in range(count):
+        key = _key(f"{label} signer {number}")
+        tsa = rfc.Forge.__new__(rfc.Forge)
+        tsa.signer_key, tsa.issuer_name, tsa.ski, tsa.serial, tsa.intermediates = key, issuer, None, 100, []
+        tsa.root = b""
+        tsa.signer = rfc.certificate(2, issuer, rfc.name(f"{label} TSA {number}"), ("210101000000Z", "391231235959Z"),
+                                     key.public_key(), signer_issuer_key,
+                                     [rfc.extension("2.5.29.19", rfc.seq()), rfc.STAMPING])
+        index = number // 8
+        heads[index].append(b64(tsa.reply(bytes.fromhex(digests[index]), certs=(tsa.signer, *cas))))
+    return heads
+
+
+def cases_1b(build: Builder):
+    """Yield (name, data, intent, extras) for the 1B receipt-file additions (spec 8.5)."""
+    forge = build.forge
+    three = [{"score": (371, 500)}, {"exit": 1}, {"score": (74, 100)}]
+    base = build.doc(three, heads=(3,))
+    digests = [sha(line.encode()) for line in base["ledger"]]
+    roots = {"roots": [forge.root]}
+
+    def case(name, value, extras=None, **expect):
+        data = value if isinstance(value, bytes) else encode(value)
+        intent = {"integrity": "intact", "reason": None, "stage": None, "claim": "match"}
+        for key, paths in expect.items():
+            intent[key] = paths
+        return name, data, intent, extras
+
+    def changed(doc, fn):
+        clone = copy.deepcopy(doc)
+        fn(clone)
+        return clone
+
+    sample = json.loads(SAMPLE_REPLIES.read_text())
+    from datetime import datetime, timezone
+    import make_header_vectors
+    now = int(datetime.strptime(sample["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+    sample_online = {"now": now, "replies": make_header_vectors.script(sample["providers"], sample["heights"], 100)}
+    yield case("proofs-sample-real", SAMPLE.read_bytes(), {"online": sample_online},
+               proofs={"time.state": "checked", "time.seq": 5, "bitcoin.state": "insufficient_chain", "code": 0},
+               proofs_online={"bitcoin.state": "anchored", "bitcoin.seq": 5, "code": 0})
+
+    # Time row with the test TSA's own root.
+    yield case("proofs-time-checked-head-m", base, roots, proofs={"time.state": "checked", "time.seq": 3})
+    yield case("proofs-time-older-head-only", build.doc(three, heads=(1,)), roots,
+               proofs={"time.state": "older_head", "time.seq": 1, "code": 0})
+    broken = b64(forge.reply(bytes.fromhex(digests[2]), break_signature=True))
+    yield case("proofs-time-verified-and-rejected-on-head-m", changed(base, lambda d: d["heads"][0]["tsr"].append(broken)),
+               roots, proofs={"time.state": "checked", "time.tokens.1.reason": "signature"})
+    other = b64(forge.reply(bytes.fromhex(digests[1])))
+    yield case("proofs-time-token-for-another-head", changed(base, lambda d: d["heads"][0].update(tsr=[other])), roots,
+               proofs={"time.state": "mismatch", "proof_mismatch_kind": "tsr_imprint", "proof_mismatch_seq": 3, "code": 2})
+    yield case("proofs-time-broken-signature-only", changed(base, lambda d: d["heads"][0].update(tsr=[broken])), roots,
+               proofs={"time.state": "not_verified", "bitcoin.state": "pending"})
+
+    # Bitcoin row.
+    yield case("proofs-ots-pending-on-head-m", base, proofs={"bitcoin.state": "pending", "time.state": "not_verified"})
+    yield case("proofs-ots-pending-on-older-head-only", build.doc(three, heads=(1,)),
+               proofs={"bitcoin.state": "not_anchored", "code": 0})
+    moved = changed(base, lambda d: d["heads"][0].update(seq=2, tsr=[]))
+    yield case("proofs-ots-moved-to-another-head", moved,
+               proofs={"proof_mismatch_kind": "ots_digest", "proof_mismatch_seq": 2, "code": 2})
+    yield case("proofs-ots-unreadable", changed(base, lambda d: d["heads"][0].update(ots=b64(b"not a proof"))),
+               proofs={"proof_mismatch_kind": "ots_unreadable", "proof_mismatch_seq": 3, "code": 2})
+    unknown = _detached(digests[2], [UnknownAttestation(b"unknown!", b"x")])
+    yield case("proofs-ots-unsupported-attestations-only", changed(base, lambda d: d["heads"][0].update(ots=b64(unknown))),
+               proofs={"proof_mismatch_kind": "ots_unreadable", "code": 2})
+    wrong = _detached(digests[2], [BitcoinBlockHeaderAttestation(975020), BitcoinBlockHeaderAttestation(975026)])
+    yield case("proofs-ots-wrong-recorded-header-online", changed(base, lambda d: d["heads"][0].update(ots=b64(wrong))),
+               {"online": {"now": now, "replies": make_header_vectors.script(sample["providers"], [975020, 975026], 100)}},
+               proofs={"bitcoin.state": "insufficient_chain"},
+               proofs_online={"proof_mismatch_kind": "ots_unreadable", "proof_mismatch_seq": 3, "code": 2})
+
+    # Signature budget (2.8a).
+    def time_budget(n_heads, count, label):
+        doc = build.doc([{"score": (k, 20)} for k in range(1, n_heads + 1)], heads=())
+        lines = [sha(line.encode()) for line in doc["ledger"]]
+        tokens = budget_tokens(build, label, lines, count)
+        doc["heads"] = [{"seq": seq, "ots": None, "tsr": tokens[seq - 1]} for seq in range(1, n_heads + 1)]
+        return doc, lines
+    exceeded, lines = time_budget(17, 130, "exceeded")
+    yield case("budget-time-signature-exceeded", exceeded,
+               proofs={"time.state": "unsupported", "code": 4, "bitcoin.state": "no_proof"})
+    at_limit, _ = time_budget(16, 125, "at-limit")
+    yield case("budget-time-signature-at-limit", at_limit, proofs={"time.state": "not_verified", "code": 0})
+    wrong_ots = b64(_detached(lines[15], [PendingAttestation("https://a.example")]))
+    yield case("budget-time-stop-then-ots-mismatch", changed(exceeded, lambda d: d["heads"][16].update(ots=wrong_ots)),
+               proofs={"time.state": "mismatch", "proof_mismatch_kind": "ots_digest", "proof_mismatch_seq": 17,
+                       "code": 2})
+    good_ots = b64(_detached(lines[16], [PendingAttestation("https://a.example")]))
+    yield case("budget-time-stop-with-bitcoin-row", changed(exceeded, lambda d: d["heads"][16].update(ots=good_ots)),
+               proofs={"time.state": "unsupported", "bitcoin.state": "pending", "code": 4})
+
+    # OpenTimestamps evaluation budget (3.3a).
+    def ots_budget(n_heads, make):
+        doc = build.doc([{"score": (k, 20)} for k in range(1, n_heads + 1)], heads=())
+        lines = [sha(line.encode()) for line in doc["ledger"]]
+        doc["heads"] = [{"seq": seq, "ots": b64(make(seq, lines[seq - 1])), "tsr": []} for seq in range(1, n_heads + 1)]
+        return doc
+    yield case("budget-ots-bytes-exceeded", ots_budget(1, lambda seq, d: bytes_budget_proof(d, 64)),
+               proofs={"bitcoin.state": "unsupported", "code": 4})
+    yield case("budget-ots-bytes-at-limit", ots_budget(1, lambda seq, d: bytes_budget_proof(d, 63)),
+               proofs={"bitcoin.state": "pending", "code": 0})
+    no_requests = {"online": {"now": now, "replies": {}}}
+    yield case("budget-ots-ops-exceeded", ots_budget(11, lambda seq, d: ops_budget_proof(d, 91000)), no_requests,
+               proofs={"bitcoin.state": "unsupported", "code": 4},
+               proofs_online={"bitcoin.state": "unsupported", "code": 4})
+    yield case("budget-ots-ops-at-limit", ots_budget(11, lambda seq, d: ops_budget_proof(d, 91000 if seq < 11 else 90000)),
+               proofs={"bitcoin.state": "pending", "code": 0})
+
+
+def _write_case(directory: Path, data, extras: dict | None = None) -> None:
     directory.mkdir(parents=True)
     if isinstance(data, dict):
         (directory/"recipe.json").write_text(json.dumps(data["recipe"], indent=2) + "\n")
     else:
         (directory/FILE).write_bytes(data)
-    (directory/"expected.json").write_text(json.dumps(verdict, indent=2, ensure_ascii=False) + "\n")
+    extras = extras or {}
+    if extras.get("roots") is not None:
+        (directory/"roots").mkdir()
+        (directory/"roots"/"ROOTS").write_text(f"{len(extras['roots'])}\n")
+        for number, root in enumerate(extras["roots"], 1):
+            (directory/"roots"/f"{number}.der").write_bytes(root)
+    if extras.get("online") is not None:
+        (directory/"request.json").write_text(json.dumps({"now": extras["online"]["now"]}, indent=1) + "\n")
+        (directory/"replies.json").write_text(json.dumps(extras["online"]["replies"], indent=1, sort_keys=True) + "\n")
+
+
+def proofs(report: dict) -> dict:
+    """The proof rows another verifier must reproduce: states and fields, never texts (spec 1B, 8.1)."""
+    time, bitcoin = report["time"], report["bitcoin"]
+    return {"code": report["code"],
+            "time": {"state": time["state"], "seq": time.get("seq"),
+                     "tokens": [{key: item[key] for key in ("seq", "state", "time", "signer", "root_sha256", "reason")}
+                                for item in time.get("tokens", [])]},
+            "bitcoin": {"state": bitcoin["state"], "seq": bitcoin.get("seq"),
+                        "checked_against": bitcoin.get("checked_against"), "heads": bitcoin.get("heads", []),
+                        "providers": bitcoin.get("providers")},
+            "proof_mismatch_kind": report.get("proof_mismatch_kind"),
+            "proof_mismatch_seq": report.get("proof_mismatch_seq"), "artifacts": report["artifacts"]}
 
 
 def expected(report: dict) -> dict:
-    """The rows another verifier must reproduce exactly, from the Python reference report."""
+    """The integrity and claim rows another verifier must reproduce exactly, from the Python reference report."""
     claim = report["claim"]
     return {"integrity": report["integrity"], "reason": report["reason"], "stage": report["stage"],
             "exit_code": report["code"], "claim": None if claim is None else claim["state"],
@@ -592,6 +789,29 @@ def materialize(case_dir: Path) -> bytes:
     return (case_dir/FILE).read_bytes()
 
 
+def roots_of(case_dir: Path):
+    if not (case_dir/"roots").is_dir():
+        return None
+    count = int((case_dir/"roots"/"ROOTS").read_text())
+    return [(case_dir/"roots"/f"{number}.der").read_bytes() for number in range(1, count + 1)]
+
+
+def verdict(case_dir: Path) -> dict:
+    """Every expected.json field for one case, from the Python reference."""
+    data = materialize(case_dir)
+    result = expected(receipt.verify_bytes(data))
+    roots = roots_of(case_dir)
+    result["proofs"] = proofs(receipt.verify_data(data, check_proofs=True, roots=roots))
+    if (case_dir/"replies.json").exists():
+        import make_header_vectors
+        replay = make_header_vectors.Replay(json.loads((case_dir/"replies.json").read_text()))
+        now = json.loads((case_dir/"request.json").read_text())["now"]
+        options = {"fetch": replay.fetch, "sleep": replay.sleep, "clock": replay.clock, "now": lambda: now}
+        result["proofs_online"] = proofs(receipt.verify_data(data, check_proofs=True, online=True, roots=roots,
+                                                             observe_options=options))
+    return result
+
+
 def generate(out: Path = OUT) -> list[str]:
     """Write every case under out, replacing old cases; each verdict is checked against the intended result first."""
     out.mkdir(parents=True, exist_ok=True)
@@ -600,22 +820,26 @@ def generate(out: Path = OUT) -> list[str]:
             shutil.rmtree(old)
     names = []
     with fixed_forge() as forge:
-        for name, data, intent in cases(Builder(forge)):
+        build = Builder(forge)
+        for name, data, intent, *rest in (*cases(build), *cases_1b(build)):
+            extras = rest[0] if rest else None
             assert name not in names, name
             names.append(name)
-            if isinstance(data, dict) and "recipe" in data:
-                _write_case(out/name, data, {})
-                report = receipt.verify_bytes(materialize(out/name))
-            else:
-                report = receipt.verify_bytes(data)
-            got = {"integrity": report["integrity"], "reason": report["reason"], "stage": report["stage"],
-                   "claim": None if report["claim"] is None else report["claim"]["state"]}
-            if got != intent:
-                raise SystemExit(f"{name}: expected {intent}, got {got}: {report['message']}")
-            if isinstance(data, dict):
-                (out/name/"expected.json").write_text(json.dumps(expected(report), indent=2, ensure_ascii=False) + "\n")
-            else:
-                _write_case(out/name, data, expected(report))
+            _write_case(out/name, data, extras)
+            result = verdict(out/name)
+            got = {"integrity": result["integrity"], "reason": result["reason"], "stage": result["stage"],
+                   "claim": result["claim"]}
+            want = {key: intent[key] for key in got}
+            if got != want:
+                raise SystemExit(f"{name}: expected {want}, got {got}")
+            for key in ("proofs", "proofs_online"):
+                for path, value in (intent.get(key) or {}).items():
+                    found = result[key]
+                    for part in path.split("."):
+                        found = found[int(part)] if isinstance(found, list) else found[part]
+                    if found != value:
+                        raise SystemExit(f"{name}: expected {key}.{path} = {value!r}, got {found!r}")
+            (out/name/"expected.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     return names
 
 

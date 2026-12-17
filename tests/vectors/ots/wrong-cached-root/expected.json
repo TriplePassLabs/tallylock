@@ -1,0 +1,16 @@
+{
+  "inspect": {
+    "format": "prove.ots-inspection.v1",
+    "sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+    "bytes": 76,
+    "bitcoin_heights": [
+      1
+    ],
+    "pending_count": 0,
+    "unsupported_attestations": 0
+  },
+  "verify": {
+    "kind": "contradicted",
+    "code": 2
+  }
+}

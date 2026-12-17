@@ -1,0 +1,24 @@
+{
+  "inspect": {
+    "format": "prove.ots-inspection.v1",
+    "sha256": "03ba204e50d126e4674c005e04d82e84c21366780af1f43bd54a37816b6ab340",
+    "bytes": 688,
+    "bitcoin_heights": [
+      358391
+    ],
+    "pending_count": 0,
+    "unsupported_attestations": 0
+  },
+  "verify": {
+    "state": "anchored",
+    "height": 358391,
+    "hash": "000000000000000003e892881a8cdcdc117c06d444057c98b6f04a9ee75a2319",
+    "time": 1432827678,
+    "confirmations": 616600,
+    "required_heights": [
+      358391
+    ],
+    "ignored_invalid_attestations": 0,
+    "unsupported_attestations": 0
+  }
+}

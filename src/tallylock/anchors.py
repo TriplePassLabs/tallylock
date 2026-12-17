@@ -48,6 +48,13 @@ class EvaluationBudget:
             raise BudgetExceeded()
 
 
+def _error(message: str, kind: str, code: int = 2) -> TallyLockError:
+    """An OpenTimestamps failure with its 1B kind: malformed, unsupported, digest_mismatch, no_witness or contradicted."""
+    error = TallyLockError(message, code=code)
+    error.kind = kind
+    return error
+
+
 def _expected_digest(value: str) -> None:
     if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
         raise TallyLockError("expected SHA256 must be exactly 64 lowercase hex characters")
@@ -57,13 +64,13 @@ def _detached_header(ctx, expected_sha256: str) -> bytes:
     ctx.assert_magic(DetachedTimestampFile.HEADER_MAGIC)
     major = ctx.read_uint8()
     if major != DetachedTimestampFile.MAJOR_VERSION:
-        raise TallyLockError(f"unsupported detached timestamp major version: {major}", code=4)
+        raise _error(f"unsupported detached timestamp major version: {major}", "unsupported", 4)
     file_hash_op = CryptOp.deserialize(ctx)
     if not isinstance(file_hash_op, OpSHA256):
-        raise TallyLockError("unsupported detached file hash algorithm", code=4)
+        raise _error("unsupported detached file hash algorithm", "unsupported", 4)
     digest = ctx.read_bytes(file_hash_op.DIGEST_LENGTH)
     if digest.hex() != expected_sha256:
-        raise TallyLockError(DIGEST_MISMATCH)
+        raise _error(DIGEST_MISMATCH, "digest_mismatch")
     return digest
 
 
@@ -137,9 +144,9 @@ def _load(data: bytes, expected_sha256: str, budget: EvaluationBudget | None = N
     """Header and pass 1 (framing, lengths and cost), then the budget, then pass 2 (upstream evaluation)."""
     _expected_digest(expected_sha256)
     if not isinstance(data, bytes):
-        raise TallyLockError("detached timestamp must be bytes")
+        raise _error("detached timestamp must be bytes", "malformed")
     if len(data) > MAX_PROOF_BYTES:
-        raise TallyLockError("detached timestamp exceeds 16 MiB")
+        raise _error("detached timestamp exceeds 16 MiB", "malformed")
     try:
         ctx = BytesDeserializationContext(data)
         _detached_header(ctx, expected_sha256)
@@ -153,8 +160,12 @@ def _load(data: bytes, expected_sha256: str, budget: EvaluationBudget | None = N
         stamp = Timestamp.deserialize(ctx, digest, _recursion_limit=MAX_TIMESTAMP_DEPTH)
         ctx.assert_eof()
         return stamp
+    except TallyLockError as error:
+        if error.kind is None:
+            error.kind = "malformed"
+        raise
     except (DeserializationError, ValueError) as error:
-        raise TallyLockError(f"invalid detached timestamp: {error}") from error
+        raise _error(f"invalid detached timestamp: {error}", "malformed") from error
 
 
 def parse_timestamp(data: bytes, commitment: bytes) -> Timestamp:
@@ -189,17 +200,18 @@ def _evidence(stamp: Timestamp):
     return bitcoin, heights, pending, unsupported
 
 
-def evaluate(data: bytes, expected_sha256: str, budget: EvaluationBudget | None = None) -> Timestamp:
-    """Read and evaluate one detached proof once; a proof with no Bitcoin or pending witness fails here."""
-    stamp = _load(data, expected_sha256, budget)
-    bitcoin, _, pending, _ = _evidence(stamp)
-    if not bitcoin and not pending:
-        raise TallyLockError("proof contains no supported Bitcoin or pending witness", code=4)
-    return stamp
+def evaluate(data: bytes, expected_sha256: str, budget: EvaluationBudget | None = None) -> tuple:
+    """Read and evaluate one detached proof once and keep only its evidence, not the tree.
+
+    A proof with no Bitcoin or pending witness fails here."""
+    evidence = _evidence(_load(data, expected_sha256, budget))
+    if not evidence[0] and not evidence[2]:
+        raise _error("proof contains no supported Bitcoin or pending witness", "no_witness", 4)
+    return evidence
 
 
-def heights(stamp: Timestamp) -> list[int]:
-    return _evidence(stamp)[1]
+def heights(evidence: tuple) -> list[int]:
+    return evidence[1]
 
 
 def inspect(data: bytes, expected_sha256: str) -> dict:
@@ -228,17 +240,17 @@ def verify(
     }
     if data is None:
         return result
-    return _verified(_load(data, expected_sha256, budget), chain_view, minimum_confirmations, result)
+    return _verified(_evidence(_load(data, expected_sha256, budget)), chain_view, minimum_confirmations, result)
 
 
-def verify_evaluated(stamp: Timestamp, chain_view: ChainView | None, *, minimum_confirmations: int = 6) -> dict:
+def verify_evaluated(evidence: tuple, chain_view: ChainView | None, *, minimum_confirmations: int = 6) -> dict:
     """verify() for a proof already read by evaluate(), so no proof is evaluated twice."""
     result = verify(None, "0" * 64, chain_view, minimum_confirmations=minimum_confirmations)
-    return _verified(stamp, chain_view, minimum_confirmations, result)
+    return _verified(evidence, chain_view, minimum_confirmations, result)
 
 
-def _verified(stamp: Timestamp, chain_view, minimum_confirmations: int, result: dict) -> dict:
-    bitcoin, heights, pending, unsupported = _evidence(stamp)
+def _verified(evidence: tuple, chain_view, minimum_confirmations: int, result: dict) -> dict:
+    bitcoin, heights, pending, unsupported = evidence
     result["required_heights"] = heights
     result["unsupported_attestations"] = unsupported
     valid = []
@@ -263,11 +275,11 @@ def _verified(stamp: Timestamp, chain_view, minimum_confirmations: int, result: 
             confirmations=selected.confirmations, ignored_invalid_attestations=invalid,
         )
     elif invalid:
-        raise TallyLockError("no valid cached Bitcoin witness; a cached header contradicts the proof")
+        raise _error("no valid cached Bitcoin witness; a cached header contradicts the proof", "contradicted")
     elif bitcoin:
         result["state"] = "insufficient_chain"
     elif pending:
         result["state"] = "pending"
     else:
-        raise TallyLockError("proof contains no supported Bitcoin or pending witness", code=4)
+        raise _error("proof contains no supported Bitcoin or pending witness", "no_witness", 4)
     return result

@@ -8,5 +8,27 @@
   "completeness": "This file holds 3 of the 5 attempts this plan allows. It cannot rule out later attempts left out of the file.",
   "attempts_in_file": 3,
   "max_attempts": 5,
-  "recovered": []
+  "recovered": [],
+  "proofs": {
+    "code": 0,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "no_proof",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 6
+    }
+  }
 }

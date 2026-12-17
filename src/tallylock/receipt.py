@@ -430,7 +430,26 @@ def _time_row(heads: list[dict], m: int, roots, budget: rfc3161.SignatureBudget 
     return row
 
 
-def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_confirmations: int) -> dict:
+def observe_online(heights, **options):
+    """The online header check of a receipt file: the height and request limits, then observe and check.
+
+    options go to headers.observe (blocks_on_top, fetch, sleep, clock, now); the page uses the defaults.
+    """
+    from . import headers
+    heights = sorted(set(heights))
+    blocks_on_top = options.get("blocks_on_top", headers.BLOCKS_ON_TOP)
+    _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3,
+             kind="too_many_heights")
+    # Request limit: with no tip every range runs to height + blocks on top; more headers than three full ranges
+    # cannot be fetched serially within the deadline, so nothing is sent.
+    ranges = headers._ranges(heights, blocks_on_top, heights[-1] + blocks_on_top)
+    _require(sum(top - start + 1 for start, top in ranges) <= MAX_ONLINE_HEADERS, TOO_MANY_HEADERS, code=3,
+             kind="too_many_headers")
+    return headers.check(headers.observe(heights, **options))
+
+
+def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_confirmations: int,
+                 observe_options: dict | None = None) -> dict:
     """OpenTimestamps proofs checked as directory verification does; positive only for head M."""
     proofs = [head for head in heads if head["ots"] is not None]
     checked_against = "chain_cache" if chain_cache is not None else "online" if online else None
@@ -449,18 +468,10 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
         except anchors.BudgetExceeded:
             return {**row, "state": "unsupported", "reason": "ots_budget", "text": OTS_BUDGET_TEXT}
     if online:
-        from . import headers
         heights = sorted({height for stamp in stamps.values() for height in anchors.heights(stamp)})
         try:
             if heights:
-                _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3,
-                         kind="too_many_heights")
-                # Request limit: without a tip every range runs to height + 100; more headers than three full
-                # ranges cannot be fetched serially within the deadline, so nothing is sent.
-                ranges = headers._ranges(heights, headers.BLOCKS_ON_TOP, heights[-1] + headers.BLOCKS_ON_TOP)
-                _require(sum(top - start + 1 for start, top in ranges) <= MAX_ONLINE_HEADERS, TOO_MANY_HEADERS, code=3,
-                         kind="too_many_headers")
-                observed = headers.check(headers.observe(heights))
+                observed = observe_online(heights, **(observe_options or {}))
                 view, row["providers"] = observed.view, observed.summary
         except TallyLockError as error:
             return {**row, "state": "failed", "text": f"The online check failed: {error.message}"}
@@ -500,17 +511,22 @@ def _require(condition, message, code=2, kind=None):
         raise error
 
 
-def verify_file(path, *, check_proofs: bool = False, chain_cache: dict | None = None, online: bool = False,
-                minimum_confirmations: int = 6, roots=None) -> dict:
+def verify_file(path, **options) -> dict:
     """Verify one receipt file; with check_proofs, also check its timestamp proofs on head M."""
-    data = _read(Path(path))
+    return verify_data(_read(Path(path)), **options)
+
+
+def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | None = None, online: bool = False,
+                minimum_confirmations: int = 6, roots=None, observe_options: dict | None = None) -> dict:
+    """verify_file for bytes already read. roots replaces the pinned TSA roots and observe_options go to the
+    online header check; both exist for conformance vectors only."""
     report, state = _inspect(data)
     if state is None or not check_proofs:
         return report
     heads, m = _heads(state), report["attempts_in_file"]
     try:
         report["time"] = _time_row(heads, m, roots)
-        report["bitcoin"] = _bitcoin_row(heads, m, chain_cache, online, minimum_confirmations)
+        report["bitcoin"] = _bitcoin_row(heads, m, chain_cache, online, minimum_confirmations, observe_options)
     except _Mismatch as error:
         report.update(code=2, time={"state": "mismatch", "text": str(error)}, bitcoin={"state": "not_checked"})
         report.update(proof_mismatch=str(error), proof_mismatch_kind=error.kind, proof_mismatch_seq=error.seq)

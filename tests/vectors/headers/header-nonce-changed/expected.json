@@ -1,0 +1,18 @@
+{
+ "ok": false,
+ "kind": "header_mismatch",
+ "code": 2,
+ "summary": null,
+ "requests": [
+  "https://blockstream.info/api/blocks/tip/height",
+  "https://blockstream.info/api/blocks/tip/hash",
+  "https://mempool.space/api/blocks/tip/height",
+  "https://mempool.space/api/blocks/tip/hash",
+  "https://blockstream.info/api/block-height/358391",
+  "https://blockstream.info/api/block-height/358401",
+  "https://mempool.space/api/block-height/358391",
+  "https://mempool.space/api/block-height/358401",
+  "https://blockstream.info/api/block/00000000000000000829e286c712448f6a45edbf5899b34e5f2c712523c470fb/header"
+ ],
+ "sleeps": []
+}

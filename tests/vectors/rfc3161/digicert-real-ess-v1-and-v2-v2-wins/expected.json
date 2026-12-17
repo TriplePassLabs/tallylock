@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "kind": null,
+  "time": "2026-11-07T21:32:18Z",
+  "tsa": "DigiCert SHA256 RSA4096 Timestamp Responder 2026 1",
+  "policy": "2.16.840.1.114412.7.1",
+  "serial": "4d474fae414fe6a10e9b7dac61bf87ac",
+  "root_sha256": "552f7bdcf1a7af9e6ce672017f4f12abf77240c78e761ac203d1d9d20ac89988"
+}

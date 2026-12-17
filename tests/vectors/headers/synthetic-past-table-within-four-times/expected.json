@@ -1,0 +1,51 @@
+{
+ "ok": true,
+ "kind": null,
+ "code": 0,
+ "summary": {
+  "state": "checked",
+  "providers": [
+   "https://blockstream.info/api",
+   "https://mempool.space/api"
+  ],
+  "observed_at": "2026-11-07T21:31:50Z",
+  "tip": {
+   "height": 2026,
+   "hash": "27f7ba8abd13ba136a857f98d58382f4feb68d961a3b309fdde5af902f17cad4"
+  },
+  "tip_heights": [
+   2026,
+   2026
+  ],
+  "headers_checked": 11,
+  "proof_of_work": "checked",
+  "links": "checked",
+  "blocks_on_top": {
+   "2016": 10
+  },
+  "providers_agreed": true,
+  "consensus": "full consensus not validated"
+ },
+ "requests": [
+  "https://blockstream.info/api/blocks/tip/height",
+  "https://blockstream.info/api/blocks/tip/hash",
+  "https://mempool.space/api/blocks/tip/height",
+  "https://mempool.space/api/blocks/tip/hash",
+  "https://blockstream.info/api/block-height/2016",
+  "https://blockstream.info/api/block-height/2026",
+  "https://mempool.space/api/block-height/2016",
+  "https://mempool.space/api/block-height/2026",
+  "https://blockstream.info/api/block/27f7ba8abd13ba136a857f98d58382f4feb68d961a3b309fdde5af902f17cad4/header",
+  "https://blockstream.info/api/block/3909eabaf71b36941850b0abc629151ce4ec4d9ce24b85f09c2c1146111a25fd/header",
+  "https://blockstream.info/api/block/1e83503e5d5e2b525d56defdbebf86b87a007193ad99f9fadc62492c1586f4a7/header",
+  "https://blockstream.info/api/block/24359b471ed83a82330e15e42cf3e26f4ce7e21aff83cde8762b90be22b477cd/header",
+  "https://blockstream.info/api/block/2a352ef92b7027adc52a6d77eeb7a33ffde31ed86d36ea5c5661fda10bb9eb27/header",
+  "https://blockstream.info/api/block/1177fc2c9c701dfbbee012c619b88357cc533b166780fce57ad442cc37640273/header",
+  "https://blockstream.info/api/block/33886374bb5d3583f8a1cb55f081fd7f5f0227eeb7e48d35a54a11d8d4aa83d3/header",
+  "https://blockstream.info/api/block/2ca44f7e5b7c21122a2e37812eeb7d2b16ed3b0f86f1c04316ff8ad99eb75e60/header",
+  "https://blockstream.info/api/block/0c59810fa3c8610ca085cc6fde45746d70a8e0bd7281c73e66fffc0a4fd42e62/header",
+  "https://blockstream.info/api/block/26677c54e755c5f2a93e1f4b08e1b87cf30eeeaafd5b929819aaf94cfe19e244/header",
+  "https://blockstream.info/api/block/0c2181fda65779c75f2e9d7d1f7dd071d0c42d804bc7d106a5a518a4c9c33753/header"
+ ],
+ "sleeps": []
+}

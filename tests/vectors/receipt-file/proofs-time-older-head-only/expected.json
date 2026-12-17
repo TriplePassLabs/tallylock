@@ -1,0 +1,51 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds all 3 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 3,
+  "max_attempts": 3,
+  "recovered": [],
+  "proofs": {
+    "code": 0,
+    "time": {
+      "state": "older_head",
+      "seq": 1,
+      "tokens": [
+        {
+          "seq": 1,
+          "state": "verified",
+          "time": "2026-11-07T12:00:00Z",
+          "signer": "Receipt Vectors Test TSA",
+          "root_sha256": "fbcf98ec826deb040c4ee57dd319ed33141f422a35e2174e430f4f5159c024ad",
+          "reason": null
+        }
+      ]
+    },
+    "bitcoin": {
+      "state": "not_anchored",
+      "seq": null,
+      "checked_against": null,
+      "heads": [
+        {
+          "seq": 1,
+          "state": "pending",
+          "height": null,
+          "confirmations": null,
+          "time": null
+        }
+      ],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 6
+    }
+  }
+}

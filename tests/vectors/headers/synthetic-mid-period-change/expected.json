@@ -1,0 +1,28 @@
+{
+ "ok": false,
+ "kind": "difficulty",
+ "code": 2,
+ "summary": null,
+ "requests": [
+  "https://blockstream.info/api/blocks/tip/height",
+  "https://blockstream.info/api/blocks/tip/hash",
+  "https://mempool.space/api/blocks/tip/height",
+  "https://mempool.space/api/blocks/tip/hash",
+  "https://blockstream.info/api/block-height/2016",
+  "https://blockstream.info/api/block-height/2026",
+  "https://mempool.space/api/block-height/2016",
+  "https://mempool.space/api/block-height/2026",
+  "https://blockstream.info/api/block/3867a044816ccfb640dc83ed916d089e97d5b9d662c5cfbc6c87e1d1b0504f5f/header",
+  "https://blockstream.info/api/block/333a0cd6334e75e21090ccfc4dd2ea3404406b7d2f24e73812f9803824a5b4f3/header",
+  "https://blockstream.info/api/block/26242f055fb47499700e7f5838c2a66e6afca9a8683ae56560059ecc6f98e7f7/header",
+  "https://blockstream.info/api/block/12b39b4602c03cab888ed2416b5ad6afebd9fb0f02946d47ee30a3bc8f6a7090/header",
+  "https://blockstream.info/api/block/1fd37579a99fb1af8e2b8999c25d2437929367d64d66c4ddede25a55efa7584f/header",
+  "https://blockstream.info/api/block/27f97c85ef5fda1da0212b486036a13d1e278123d95b2d4ebfacceb7a36becb2/header",
+  "https://blockstream.info/api/block/1b7d557e56d7befe29c26dfbf1e47be96819f2fc61afbda3693e09321a7f0566/header",
+  "https://blockstream.info/api/block/2ca44f7e5b7c21122a2e37812eeb7d2b16ed3b0f86f1c04316ff8ad99eb75e60/header",
+  "https://blockstream.info/api/block/0c59810fa3c8610ca085cc6fde45746d70a8e0bd7281c73e66fffc0a4fd42e62/header",
+  "https://blockstream.info/api/block/26677c54e755c5f2a93e1f4b08e1b87cf30eeeaafd5b929819aaf94cfe19e244/header",
+  "https://blockstream.info/api/block/0c2181fda65779c75f2e9d7d1f7dd071d0c42d804bc7d106a5a518a4c9c33753/header"
+ ],
+ "sleeps": []
+}

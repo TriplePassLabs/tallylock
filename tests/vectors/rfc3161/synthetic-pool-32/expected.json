@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "kind": null,
+  "time": "2026-11-07T12:00:00Z",
+  "tsa": "Vector Test TSA",
+  "policy": "1.3.6.1.4.1.99999.1",
+  "serial": "65",
+  "root_sha256": "84e29c911bd33bb459e8bfec9cd37a39a72b76f59b120c4b4de201d9e3aa2be1"
+}

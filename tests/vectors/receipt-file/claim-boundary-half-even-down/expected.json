@@ -8,5 +8,27 @@
   "completeness": "This file holds all 1 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
   "attempts_in_file": 1,
   "max_attempts": 1,
-  "recovered": []
+  "recovered": [],
+  "proofs": {
+    "code": 0,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "no_proof",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 2
+    }
+  }
 }

@@ -1,0 +1,44 @@
+{
+ "ok": true,
+ "kind": null,
+ "code": 0,
+ "summary": {
+  "state": "checked",
+  "providers": [
+   "https://blockstream.info/api",
+   "https://mempool.space/api"
+  ],
+  "observed_at": "2026-11-07T21:31:50Z",
+  "tip": {
+   "height": 974990,
+   "hash": "00000000000000000000060a86c8d28dce411044214051e27c27947ed3ea26c5"
+  },
+  "tip_heights": [
+   974990,
+   974990
+  ],
+  "headers_checked": 4,
+  "proof_of_work": "checked",
+  "links": "checked",
+  "blocks_on_top": {
+   "0": 3
+  },
+  "providers_agreed": true,
+  "consensus": "full consensus not validated"
+ },
+ "requests": [
+  "https://blockstream.info/api/blocks/tip/height",
+  "https://blockstream.info/api/blocks/tip/hash",
+  "https://mempool.space/api/blocks/tip/height",
+  "https://mempool.space/api/blocks/tip/hash",
+  "https://blockstream.info/api/block-height/0",
+  "https://blockstream.info/api/block-height/3",
+  "https://mempool.space/api/block-height/0",
+  "https://mempool.space/api/block-height/3",
+  "https://blockstream.info/api/block/0000000082b5015589a3fdf2d4baff403e6f0be035a5d9742c1cae6295464449/header",
+  "https://blockstream.info/api/block/000000006a625f06636b8bb6ac7b960a8d03705d1ace08b1a19da3fdcc99ddbd/header",
+  "https://blockstream.info/api/block/00000000839a8e6886ab5951d76f411475428afc90947ee320161bbf18eb6048/header",
+  "https://blockstream.info/api/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f/header"
+ ],
+ "sleeps": []
+}

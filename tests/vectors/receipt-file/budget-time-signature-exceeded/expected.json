@@ -1,0 +1,1035 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds all 17 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 17,
+  "max_attempts": 17,
+  "recovered": [],
+  "proofs": {
+    "code": 4,
+    "time": {
+      "state": "unsupported",
+      "seq": null,
+      "tokens": [
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 1,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 2,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 3,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 4,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 5,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 6,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 7,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 8,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 9,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 10,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 11,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 12,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 13,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 14,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 15,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 16,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 16,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 16,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 16,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        },
+        {
+          "seq": 16,
+          "state": "rejected",
+          "time": null,
+          "signer": null,
+          "root_sha256": null,
+          "reason": "untrusted"
+        }
+      ]
+    },
+    "bitcoin": {
+      "state": "no_proof",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 34
+    }
+  }
+}

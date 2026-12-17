@@ -45,10 +45,41 @@ or `claim-...`. A folder holds:
 The Python report also names a `seq`, a `field` and a message for each failure. Those help
 people find the problem; they are not compared across verifiers.
 
-Proof rows (RFC 3161 and Bitcoin) are not part of these results. In 1A only `tallylock verify
-FILE` checks them. Heads in these files carry a real pending OpenTimestamps proof and a token
-from an explicitly synthetic test TSA, so the command reports the time row as rejected
-(untrusted root) and the Bitcoin row as pending.
+## Proof rows (1B)
+
+Since release 1B every `expected.json` also has `proofs`: the proof rows of `tallylock verify FILE`
+offline (spec docs/roadmap/V0.2_STEP1B_PROOFS.md, Part 1 and 8.1). Heads in the 1A cases carry a real
+pending OpenTimestamps proof and a token from an explicitly synthetic test TSA, so with the pinned roots
+the time row is `not_verified` (the token is rejected as `untrusted`) and the Bitcoin row `pending`.
+
+| Field of `proofs` | Meaning |
+|---|---|
+| `code` | the exit code with proofs checked (Part 1 and its precedence rule) |
+| `time` | `{state, seq, tokens}`; `seq` is null unless the state names a head; `tokens` lists `{seq, state, time, signer, root_sha256, reason}` for every token checked, in head and array order (empty when not checked) |
+| `bitcoin` | `{state, seq, checked_against, heads, providers}`; `heads` lists `{seq, state, height, confirmations, time}` per proof verified; `providers` is the online summary or null |
+| `proof_mismatch_kind`, `proof_mismatch_seq` | `tsr_imprint`, `ots_digest` or `ots_unreadable` and the head, or null |
+| `artifacts` | the report's artifacts row, or null when integrity failed |
+
+Row texts are never compared. Optional files in a case folder:
+
+- `roots/`: replaces the pinned TSA roots, as in `tests/vectors/rfc3161/README.md` (`roots/ROOTS` holds
+  the count, then `1.der` and so on).
+- `request.json` (`{"now": EPOCH}`) and `replies.json` (the format of `tests/vectors/headers/README.md`):
+  the case is also checked online, with blocks on top 100, the recorded replies served in order and a fake
+  clock. The result is `proofs_online`. `replies.json` may be `{}`: then any request is an error, which is
+  how `budget-ots-ops-exceeded` shows that a budget stop sends nothing.
+
+1B cases are named `proofs-...` and `budget-...` (and `outputs-...` from build step 8).
+`proofs-sample-real` is the README sample receipt (`tests/fixtures/receipts/de3de50a.tallylock.json`, the
+0.2.0a1 board build) with the provider replies recorded on 2026-12-16
+(`tests/fixtures/headers/sample-replies.json`).
+
+The budget cases are large on purpose. `budget-time-signature-exceeded` holds 130 tokens on 17 heads;
+each token's pool is its own signer and 31 CA certificates named as the signer's issuer that did not sign
+it, so each token costs 32 counted checks and the budget stops at the 126th. `budget-ots-bytes-*` hold one
+proof of 65 branches whose ops each read 4,096 bytes (16,384 ops read exactly 64 MiB at the limit).
+`budget-ots-ops-*` hold 11 proofs of 91,000 cheap ops (the last 90,000 at the limit, 1,000,000 in all);
+the spec's "100,000 ops each" cannot fit the 100,000-item limit per proof.
 
 ## Notes for an independent verifier
 

@@ -1,0 +1,24 @@
+{
+  "inspect": {
+    "format": "prove.ots-inspection.v1",
+    "sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+    "bytes": 4143,
+    "bitcoin_heights": [
+      1
+    ],
+    "pending_count": 0,
+    "unsupported_attestations": 0
+  },
+  "verify": {
+    "state": "insufficient_chain",
+    "height": null,
+    "hash": null,
+    "time": null,
+    "confirmations": null,
+    "required_heights": [
+      1
+    ],
+    "ignored_invalid_attestations": 0,
+    "unsupported_attestations": 0
+  }
+}
