@@ -438,3 +438,24 @@ def test_a_proof_without_a_witness_is_a_mismatch_offline_and_online(stamped, mon
     for online in (False, True):
         report = receipt.verify_file(out, check_proofs=True, online=online)
         assert report["code"] == 2 and report["proof_mismatch_kind"] == "ots_unreadable"
+
+
+def test_online_check_refuses_more_than_303_headers_before_any_request(stamped, monkeypatch):
+    from tallylock import anchors, headers
+    out, _ = stamped(3)
+    calls = []
+
+    def observe(heights, **options):
+        calls.append(heights)
+        raise TallyLockError("stop here", code=5)
+    monkeypatch.setattr(headers, "observe", observe)
+    monkeypatch.setattr(anchors, "heights", lambda stamp: [1000, 1200, 1400, 1600])
+    report = receipt.verify_file(out, check_proofs=True, online=True)
+    assert report["bitcoin"]["state"] == "failed" and report["code"] == 3 and calls == []
+    assert report["bitcoin"]["text"] == "The online check failed: " + receipt.TOO_MANY_HEADERS
+    monkeypatch.setattr(anchors, "heights", lambda stamp: [1000, 1200, 1400])   # three full ranges, 303 headers
+    report = receipt.verify_file(out, check_proofs=True, online=True)
+    assert report["bitcoin"]["text"] == "The online check failed: stop here" and len(calls) == 1
+    monkeypatch.setattr(anchors, "heights", lambda stamp: list(range(1000, 1017)))
+    report = receipt.verify_file(out, check_proofs=True, online=True)
+    assert "too many separate blocks" in report["bitcoin"]["text"] and len(calls) == 1

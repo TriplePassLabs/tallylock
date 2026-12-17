@@ -380,6 +380,10 @@ def _moment(item: dict) -> tuple[str, int]:
     return seconds, int(fraction.ljust(6, "0"))
 
 
+MAX_ONLINE_HEADERS = 303
+TOO_MANY_HEADERS = ("the proofs name blocks too far apart to check in one run. Check them with "
+                    "`tallylock verify FILE --chain-cache CACHE` (the command does not take `--online` and "
+                    "`--chain-cache` together), or one head at a time.")
 SIGNATURE_BUDGET_TEXT = ("Not checked: this file needs more than 4,000 signature checks, more than any real receipt. "
                          "Tokens checked before the limit are listed.")
 OTS_BUDGET_TEXT = ("Not checked: proof too large to evaluate. The OpenTimestamps proofs in this file need more than "
@@ -451,6 +455,11 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
             if heights:
                 _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3,
                          kind="too_many_heights")
+                # Request limit: without a tip every range runs to height + 100; more headers than three full
+                # ranges cannot be fetched serially within the deadline, so nothing is sent.
+                ranges = headers._ranges(heights, headers.BLOCKS_ON_TOP, heights[-1] + headers.BLOCKS_ON_TOP)
+                _require(sum(top - start + 1 for start, top in ranges) <= MAX_ONLINE_HEADERS, TOO_MANY_HEADERS, code=3,
+                         kind="too_many_headers")
                 observed = headers.check(headers.observe(heights))
                 view, row["providers"] = observed.view, observed.summary
         except TallyLockError as error:
