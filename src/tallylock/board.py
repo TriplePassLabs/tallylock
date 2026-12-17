@@ -5,11 +5,9 @@ deep links, the Esc key and copy buttons; it never inserts entry text into the p
 """
 from __future__ import annotations
 
-import base64
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
-import hashlib
 from html import escape
 import json
 from pathlib import Path
@@ -240,19 +238,16 @@ def receipt_recheck_command(plan_id: str) -> str:
 
 def _receipt_facts(path: Path) -> dict:
     """What a board row reads from a receipt-file entry: the ledger, the plan facts and the proofs, offline."""
-    from . import anchors, canonical
+    from . import canonical
     doc = json.loads(path.read_bytes())
     report = receipt.verify_file(path, check_proofs=True)
     entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
     info = canonical.loads(doc["plan"].encode("utf-8"))["metadata"]["tallylock_plan"]
     stamps = [{"seq": t["seq"], "tsa": None, "state": t["state"], "time": t["time"], "signer": t["signer"]}
               for t in report["time"].get("tokens", [])]
-    bitcoin = []
-    for head in sorted(doc["heads"], key=lambda item: item["seq"]):
-        if head["ots"] is not None:
-            digest = hashlib.sha256(doc["ledger"][head["seq"] - 1].encode("utf-8")).hexdigest()
-            checked = anchors.verify(base64.b64decode(head["ots"]), digest, None)
-            bitcoin.append({"seq": head["seq"], "state": checked["state"], "heights": checked["required_heights"]})
+    # The report already evaluated every proof once under the run budget; read the heights from it.
+    bitcoin = [{"seq": head["seq"], "state": head["state"], "heights": head["required_heights"]}
+               for head in report["bitcoin"].get("heads", [])]
     return {"ledger": entries, "info": info, "instant_timestamps": stamps, "bitcoin": bitcoin}
 
 

@@ -2,6 +2,8 @@
 import json
 import re
 
+import pytest
+
 from test_ledger import three_runs, edit_line
 from tallylock import board, receipt, registry
 
@@ -281,3 +283,28 @@ def test_record_counts_tsa_services_by_signer_and_does_not_claim_unchecked_block
     board.build(reg, out)
     page = (out / "index.html").read_text()
     assert "naming Bitcoin block" not in page and "newest ledger update has no Bitcoin proof yet" in page
+
+
+def test_receipt_rows_read_proof_heights_from_the_report_without_a_second_evaluation(monkeypatch):
+    import base64
+    import hashlib
+    from pathlib import Path
+    from tallylock import anchors
+    path = Path(__file__).parent/"vectors"/"receipt-file"/"proofs-ots-wrong-recorded-header-online"/"receipt.tallylock.json"
+    doc = json.loads(path.read_bytes())
+    want = []
+    for head in doc["heads"]:
+        digest = hashlib.sha256(doc["ledger"][head["seq"] - 1].encode("utf-8")).hexdigest()
+        checked = anchors.verify(base64.b64decode(head["ots"]), digest, None)
+        want.append({"seq": head["seq"], "state": checked["state"], "heights": checked["required_heights"]})
+    assert want and all(item["heights"] for item in want)
+    calls, evaluate, verify = [], anchors.evaluate, anchors.verify
+    monkeypatch.setattr(anchors, "evaluate", lambda *a, **k: calls.append(1) or evaluate(*a, **k))
+
+    def verify_evaluated_only(proof, *a, **k):
+        # verify_evaluated passes no proof bytes; any bytes here would be a second evaluation.
+        assert proof is None, "a proof was evaluated a second time"
+        return verify(proof, *a, **k)
+    monkeypatch.setattr(anchors, "verify", verify_evaluated_only)
+    assert board._receipt_facts(path)["bitcoin"] == want
+    assert len(calls) == len(want)

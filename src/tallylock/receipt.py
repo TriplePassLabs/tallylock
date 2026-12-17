@@ -506,7 +506,8 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
             raise _ots_problem(head["seq"], error) from None
         results[head["seq"]] = result
         row["heads"].append({"seq": head["seq"], "state": result["state"], "height": result["height"],
-                             "confirmations": result["confirmations"], "time": result["time"]})
+                             "confirmations": result["confirmations"], "time": result["time"],
+                             "required_heights": result["required_heights"]})
     anchored = [seq for seq, result in results.items() if result["state"] == "anchored"]
     online_note = (" Two public servers agreed on this block. That is not the same as checking the chain yourself."
                    if checked_against == "online" else "")

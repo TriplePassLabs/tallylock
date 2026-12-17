@@ -809,7 +809,9 @@ def proofs(report: dict) -> dict:
                      "tokens": [{key: item[key] for key in ("seq", "state", "time", "signer", "root_sha256", "reason")}
                                 for item in time.get("tokens", [])]},
             "bitcoin": {"state": bitcoin["state"], "seq": bitcoin.get("seq"),
-                        "checked_against": bitcoin.get("checked_against"), "heads": bitcoin.get("heads", []),
+                        "checked_against": bitcoin.get("checked_against"),
+                        "heads": [{key: item[key] for key in ("seq", "state", "height", "confirmations", "time")}
+                                  for item in bitcoin.get("heads", [])],
                         "providers": bitcoin.get("providers")},
             "proof_mismatch_kind": report.get("proof_mismatch_kind"),
             "proof_mismatch_seq": report.get("proof_mismatch_seq"), "artifacts": report["artifacts"]}
