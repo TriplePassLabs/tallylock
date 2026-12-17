@@ -368,6 +368,64 @@ These points were open in spec r5 and are fixed here as built:
 - Claim `best`, `mean` and `half` are compared as integer counts of thousandths, so `00.742` matches `0.742`. Counts are compared as integers. The 0.1 command `tallylock check` still compares those three as display text; receipt files follow the spec.
 - A claim row of `mismatch` or not a claim line gives exit 3, as `tallylock check` does for a claim that does not match.
 
+### Proof checks after 1B (short form)
+
+Release 1B (spec docs/roadmap/V0.2_STEP1B_PROOFS.md, r4) changes these Python rules. They also apply to
+directory verification, which uses the same RFC 3161 and OpenTimestamps code. The full rules will be written
+out here in build step 12.
+
+RFC 3161 tokens:
+
+- Certificates must be version 3 (`[0] EXPLICIT INTEGER 2`), with SEQUENCE issuer, subject and key, and the
+  inner TBS signature algorithm equal to the outer one, byte for byte. A critical flag is present only as DER
+  TRUE (`01 01 ff`); an extension has 2 or 3 items. At most 32 certificates per token. Anything else is
+  `malformed`.
+- `genTime` must be GeneralizedTime. Certificate times follow RFC 5280: UTCTime through 2049,
+  GeneralizedTime without a fraction from 2050. A fraction never ends in 0. Otherwise `malformed`.
+- The signer name is the first common name, decoded by its string type: UTF8String as UTF-8 with
+  replacement, PrintableString and IA5String as ASCII (other bytes become U+FFFD), BMPString as UTF-16BE with
+  replacement. Any other string type is shown with every byte outside printable ASCII, and the backslash,
+  written as `\xHH`. A missing or empty name is shown as "an unnamed signer".
+- SignedData version must be 1 or 3 (`unsupported` otherwise), and its digestAlgorithms must list the
+  SignerInfo digest algorithm by OID (`malformed`). These are checked right after the SignerInfo digest
+  algorithm. A signature algorithm that names a hash must use that same digest (`unsupported`).
+- Keys are read only as SubjectPublicKeyInfo. RSA moduli must have 2048 to 8192 bits and exponents must be
+  odd from 3 to 2^17 - 1 (`unsupported`). An RSA signature must be exactly the PKCS#1 v1.5 encoding with a
+  DigestInfo that carries NULL parameters; no other form verifies. ECDSA keys must be uncompressed P-256 or
+  P-384 points, and signatures need 0 < r, s < n.
+- The binding attribute (signingCertificateV2, else signingCertificate) must hold exactly one value. After
+  the certHash, its first ESSCertID may hold only an IssuerSerial: one `[4]` directoryName equal to the
+  signer's issuer and the signer's serial (`binding` when they differ, `malformed` for any other shape). The
+  certHash is checked before the IssuerSerial.
+- Signature budget per receipt file: at most 4,000 counted signature checks across all tokens, with repeated
+  identical checks counted once. Over the budget the time row is `unsupported` (reason `signature_budget`),
+  the tokens checked so far are listed and later tokens are not read.
+- The time row picks the earliest token time by parsed time, not by string.
+
+OpenTimestamps proofs:
+
+- The framing pass also tracks every message length and applies the 4096-byte (2048 for hexlify) limits, so
+  evaluation can no longer fail on a length. It counts the proof's ops and the bytes those ops read.
+- One evaluation budget per run, over proofs in seq order: 1,000,000 ops and 64 MiB. Over it the Bitcoin row
+  is `unsupported` (reason `ots_budget`), later proofs are not read and no request is sent. Directory
+  verification applies the same budget across one plan's head proofs (exit 4 when exceeded).
+- Each proof is evaluated once. Online, every proof is evaluated first, including the check that it has a
+  Bitcoin or pending witness, so a proof with no supported witness is the same mismatch offline and online.
+- Online, a receipt file whose proofs need more than 303 headers (ranges counted with no tip, top = height +
+  100) fails at once with kind `too_many_headers`, code 3, and sends nothing.
+
+Report and errors:
+
+- A proof mismatch also gives `proof_mismatch_kind` (`tsr_imprint`, `ots_digest` or `ots_unreadable`) and
+  `proof_mismatch_seq`. Online check errors carry a `kind` (Part 4 and 7.2 of the spec).
+- Precedence: a proof mismatch wins; otherwise an `unsupported` row makes the exit at least 4.
+
+Other:
+
+- Export reads artifact files through the no-follow directory reader, so a link anywhere on the path is
+  refused.
+- Registry titles follow the receipt label text rule.
+
 ### Appendix: claim math
 
 - Eligible scores: attempts with outcome `completed` and a non-null score. Each score is the exact fraction numerator/denominator from its ledger line.
