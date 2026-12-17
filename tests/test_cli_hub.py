@@ -64,6 +64,8 @@ def test_registry_verify_fails_on_tampered_entry(repo, tmp_path, capsys):
     stored.write_bytes(data)
     code, migrated = call(capsys, "registry", "migrate", "--json", str(registry), "--dry-run")
     assert code == 0 and migrated["format"] == "tallylock.registry-migration.v1" and migrated["already_receipts"] == 1
+    assert cli.main(["registry", "migrate", "--human", str(registry), "--dry-run"]) == 0
+    assert "Would convert 0 plan-folder entries" in capsys.readouterr().out
 
 
 def test_export_intoto_statement(repo, tmp_path, capsys):

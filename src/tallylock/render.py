@@ -233,7 +233,18 @@ def _receipt_file(report):
 
 
 def _registry_entry(report):
-    return [f"Added '{report['title']}' to the registry.", f"Claim: {report['claim']}"]
+    lines = [f"Added '{report['title']}' to the registry.", f"Claim: {report['claim']}"]
+    if report.get('stored'):
+        lines.append(f"Stored as a {report['stored']}")
+    return lines
+
+
+def _registry_migration(report):
+    verb = 'Would convert' if report['dry_run'] else 'Converted'
+    lines = [f"{verb} {len(report['migrated'])} plan-folder entries to receipt files; "
+             f"{report['already_receipts']} were receipt files already."]
+    lines += [f"- {item['plan_id'][:8]} stays a plan folder: {item['reason']}" for item in report['kept_as_folders']]
+    return lines
 
 
 def _registry_check(report):
@@ -267,6 +278,7 @@ def _capabilities(report):
 _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
         'tallylock.receipt-verification.v1': _receipt_file,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
+        'tallylock.registry-migration.v1': _registry_migration,
         'tallylock.board.v1': _board, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
         'tallylock.capabilities.v1': _capabilities, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
 
