@@ -19,7 +19,7 @@ pipx install tallylock        # or: uv tool install tallylock
 tallylock --version
 ```
 
-Version `0.1.0a5` is an alpha for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
+Version `0.2.0a1` is an alpha for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
 
 ## Record every run
 
@@ -66,7 +66,7 @@ It proves that the plan, the attempts and their outputs existed by a stated time
 
 ## Check a receipt file
 
-This section needs TallyLock 0.2, which is not on PyPI yet. Version `0.1.0a5`, the one in Install above, does not have these commands. Until 0.2 is out, install from a checkout of this repository with `pipx install .`.
+Receipt files arrived in TallyLock 0.2.0a1. Earlier versions do not have these commands, so check `tallylock --version` first.
 
 A receipt file is one JSON file named `<plan8>.tallylock.json`. It holds a plan, its ledger, each attempt's result and records, and any timestamp proofs. You can check it on its own, without the repository.
 
