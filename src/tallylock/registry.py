@@ -68,6 +68,11 @@ def export(repo: Path, plan_id: str, out_dir: Path) -> Path:
 
 
 def _text(value, name):
+    if name == "title":
+        # Titles become receipt-file labels, so they follow the receipt label text rule.
+        from .receipt import text_ok
+        _require(text_ok(value, _LIMITS[name]), f"{name} must be plain text on one line, at most {_LIMITS[name]} characters")
+        return value
     _require(isinstance(value, str) and value.strip() == value and value and value.isprintable(),
              f"{name} must be plain text on one line")
     _require(len(value) <= _LIMITS[name], f"{name} is too long")

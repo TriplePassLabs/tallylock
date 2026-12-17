@@ -153,3 +153,32 @@ def test_claims_from_multi_plan_repos_verify_and_say_other_plans_are_absent(tmp_
     report = registry.verify_registry(reg)
     assert report["verified"] == 1
     assert report["entries"][0]["other_plans_not_in_bundle"] is True
+
+
+def test_titles_follow_the_receipt_label_text_rule(tmp_path):
+    """1B (r2 resolution 21): a title is valid exactly when it is a valid receipt label title."""
+    from tallylock import receipt
+    for title in ("Private use  glyph", "Plain ASCII title", "x" * 200):
+        assert receipt.text_ok(title, 200) and registry._text(title, "title") == title
+    for title in ("zero​width", "no break", " leading", "x" * 201, "", "tab\tinside"):
+        assert not receipt.text_ok(title, 200)
+        with pytest.raises(TallyLockError):
+            registry._text(title, "title")
+
+
+def test_export_reads_the_score_file_without_following_links(tmp_path, monkeypatch):
+    from tallylock import receipt
+    project, plan, _ = three_runs(tmp_path)
+    # Isolate the export reader from the ledger check, which refuses links on its own.
+    monkeypatch.setattr(ledger, "verify_ledger", lambda repo, plan_id: {"entries": 3})
+    # A link anywhere on the path, here the artifacts folder itself, is refused; 0.2.0a1 checked only the file.
+    artifacts = plan.directory / "attempts" / "run-1" / "artifacts"
+    moved = tmp_path / "elsewhere"
+    artifacts.rename(moved)
+    artifacts.symlink_to(moved, target_is_directory=True)
+    assert (artifacts / "score.json").is_file()
+    with pytest.raises(TallyLockError):
+        receipt.build(project.repo, plan.plan_id)
+    artifacts.unlink()
+    moved.rename(artifacts)
+    assert receipt.build(project.repo, plan.plan_id)[1]["attempts_in_file"] == 3

@@ -539,6 +539,17 @@ def _read_limited(path: Path, limit: int, what: str) -> bytes:
     return path.read_bytes()
 
 
+def _read_artifact(receipt: Path, path: str, limit: int, what: str) -> bytes:
+    """Read artifacts/<path> of one attempt with the no-follow directory reader that verify.full uses."""
+    from .filesystem import Directory
+    try:
+        with Directory(receipt) as directory:
+            return directory.read(f"artifacts/{path}", limit)
+    except TallyLockError as error:
+        _require("exceeds read limit" not in error.message, f"too_large: {what} is over its size limit", code=4)
+        raise TallyLockError(f"{what} could not be read: {error.message}", code=error.code) from None
+
+
 def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = None) -> tuple[bytes, dict]:
     """Build the receipt-file bytes for one verified plan; nothing is written.
 
@@ -571,7 +582,7 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
         if result["score"] is not None:
             _require(result["score"]["bytes"] <= MAX_SCORE_BYTES,
                      f"too_large: the score file of {entry['attempt_id']} is over 1 MiB", code=4)
-            raw = _read_limited(receipt/"artifacts"/result["score"]["path"], MAX_SCORE_BYTES, "a score file")
+            raw = _read_artifact(receipt, result["score"]["path"], MAX_SCORE_BYTES, "a score file")
             artifact = base64.b64encode(raw).decode("ascii")
         attempts.append({"attempt_id": entry["attempt_id"], "result": result_bytes.decode("utf-8"),
                          "records": _read_limited(receipt/"records.jsonl", MAX_FILE_BYTES, "records").decode("utf-8"),
