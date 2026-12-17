@@ -92,7 +92,7 @@ test('accepted: exact request sequence, fetch options and summary', async () => 
   const g = r.view.get(0);
   assert.equal(g.hash, HASHES[0]);
   assert.equal(g.confirmations, 4);
-  assert.equal(g.time, '2009-01-03T18:15:05Z');
+  assert.equal(g.time, 1231006505); // the header nTime, as Python's CachedBlock.time
   assert.equal(Buffer.from(g.merkle).toString('hex'), '3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a');
   assert.equal(r.count, 11);
 });

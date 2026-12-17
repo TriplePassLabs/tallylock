@@ -62,7 +62,7 @@ test('pending only and Bitcoin attestations, offline', () => {
   assert.equal(verifyEvidence(ev, null).state, 'insufficient_chain');
   assert.deepEqual(inspect(proof(D, [bitcoin(5), pending('u'), ['att', TAG.litecoin, varuint(3)], ['att', TAG.unknown, enc('x')]]), D), {
     format: 'prove.ots-inspection.v1',
-    sha256: hx(sha256(proof(D, [bitcoin(5), pending('u'), ['att', TAG.litecoin, varuint(3)], ['att', TAG.unknown, enc('x')]]))),
+    sha256: hx(D), // the expected digest, as anchors.inspect reports it
     bytes: proof(D, [bitcoin(5), pending('u'), ['att', TAG.litecoin, varuint(3)], ['att', TAG.unknown, enc('x')]]).length,
     bitcoin_heights: [5], pending_count: 1, unsupported_attestations: 2,
   });
@@ -172,7 +172,8 @@ test('verify against a view: confirmations, extra witnesses, contradictions', ()
   const p = proof(D, [bitcoin(100)]);
   assert.equal(run(p, view(block(100, 5))).state, 'insufficient_confirmations');
   assert.equal(run(p, view(block(100, 6))).state, 'anchored');
-  assert.deepEqual(run(p, view(block(100, 7))), { state: 'anchored', height: 100, hash: 'h'.repeat(64), time: '2015-05-28T15:00:00Z', confirmations: 7 });
+  assert.deepEqual(run(p, view(block(100, 7))), { state: 'anchored', height: 100, hash: 'h'.repeat(64), time: '2015-05-28T15:00:00Z', confirmations: 7,
+    required_heights: [100], ignored_invalid_attestations: 0, unsupported_attestations: 0 });
   assert.equal(run(p, new Map()).state, 'insufficient_chain');
   // An invalid extra witness is ignored when a valid one exists.
   assert.equal(run(proof(D, [bitcoin(100), bitcoin(101)]), view(block(100, 6), block(101, 5, new Uint8Array(32)))).state, 'anchored');

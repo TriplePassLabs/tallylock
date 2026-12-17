@@ -319,7 +319,8 @@ test('signer name rules (r2 resolution 7)', async () => {
   assert.equal(await withSubject(seq(set(seq(oidEl(OIDS.o), utf8('Org'))))), 'an unnamed signer');
   assert.equal(await withSubject(seq(rdn(0x0c, new TextEncoder().encode('First')), rdn(0x0c, new TextEncoder().encode('Second')))), 'First');
   assert.equal(await withSubject(seq(rdn(0x1e, [0, 0x41, 0x04, 0x10]))), 'AА');
-  assert.equal(await withSubject(seq(rdn(0x14, [0x41, 0xff]))), '\\x41\\xff');
+  assert.equal(await withSubject(seq(rdn(0x14, [0x41, 0x5c, 0x1f, 0xff]))), 'A\\x5c\\x1f\\xff');
+  assert.equal(await withSubject(seq(rdn(0x13, [0x41, 0xc3, 0xa9]))), 'A\ufffd\ufffd');
   assert.equal(await withSubject(seq(rdn(0x0c, [0x41, 0xff]))), 'A�');
   assert.equal(await withSubject(seq(rdn(0x0c, []))), 'an unnamed signer');
 });

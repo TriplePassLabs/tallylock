@@ -104,8 +104,10 @@ function isCa(c) {
 // 2.4 C6.
 function canStamp(c) {
   const eku = extOf(c, 'eku');
-  if (!eku || !eku.critical) return false;
-  return items(one(eku.value, 0x30)).map(oid).some((v) => is(v, 'timeStamping'));
+  if (!eku) return false;
+  // The value is read even when the extension is not critical, as rfc3161.py can_stamp does.
+  const usages = items(one(eku.value, 0x30)).map(oid);
+  return eku.critical && usages.some((v) => is(v, 'timeStamping'));
 }
 
 // 2.4 C7.
@@ -127,9 +129,14 @@ export function signerName(c) {
   if (cn === null) return UNNAMED;
   const v = content(cn);
   let s;
-  if (cn.t === 0x0c || cn.t === 0x13 || cn.t === 0x16) s = utf8.decode(v);
+  // UTF8String as UTF-8 with replacement; PrintableString and IA5String one byte each, U+FFFD
+  // above 0x7f; BMPString as UTF-16BE; any other type with each byte outside 0x20 to 0x7e, and
+  // the backslash, written \\xHH (rfc3161/README.md, as rfc3161.py _string does).
+  const hex = (x) => `\\x${x.toString(16).padStart(2, '0')}`;
+  if (cn.t === 0x0c) s = utf8.decode(v);
+  else if (cn.t === 0x13 || cn.t === 0x16) s = [...v].map((x) => (x < 0x80 ? String.fromCharCode(x) : '\ufffd')).join('');
   else if (cn.t === 0x1e) s = new TextDecoder('utf-16be', { fatal: false, ignoreBOM: true }).decode(v);
-  else s = [...v].map((x) => `\\x${x.toString(16).padStart(2, '0')}`).join('');
+  else s = [...v].map((x) => (x >= 0x20 && x <= 0x7e && x !== 0x5c ? String.fromCharCode(x) : hex(x))).join('');
   return s === '' ? UNNAMED : s;
 }
 
@@ -366,7 +373,9 @@ export async function verifyToken(tok, expected, roots, budget, nonce = null) {
   // r2 resolution 11: SignedData version 1 or 3, digestAlgorithms lists the SignerInfo digest.
   const sdv = integer(signed[0]);
   if (sdv !== 1n && sdv !== 3n) bad('unsupported');
-  if (!items(need(signed[1], 0x31)).some((a) => eq(oid(at(items(need(a, 0x30)), 0)), dOid))) bad();
+  // Every listed identifier is read before the search (rfc3161.py reads them into a set).
+  const listed = items(need(signed[1], 0x31)).map((a) => oid(at(items(need(a, 0x30)), 0)));
+  if (!listed.some((x) => eq(x, dOid))) bad();
 
   need(sAttrs, 0xa0);
   const attrs = new Map();

@@ -4,8 +4,8 @@
 
 import { ProofError } from './der.js';
 import { verifyToken, newBudget, BudgetStop, pinnedRoots } from './rfc3161.js';
-import { framePass, evaluate, verifyEvidence, newOtsBudget } from './ots.js';
-import { observe, requestPlan, OnlineError, ONLINE, PROVIDERS } from './headers.js';
+import { framePass, evaluate, verifyEvidence, newOtsBudget, noWitness } from './ots.js';
+import { observeOnline, requestPlan, OnlineError } from './headers.js';
 import { DIFFICULTY } from './difficulty.js';
 import { decodeCanonicalBase64 } from './base64.js';
 
@@ -72,20 +72,45 @@ async function timeRow(heads, digests, roots, M) {
   return { state: 'no_proof', seq: null, tokens, text: 'No RFC 3161 timestamp in this file.' };
 }
 
-// Part 1, Bitcoin row, with the 3.3a budget and the online check of part 4.
+// Part 1, Bitcoin row, with the 3.3a budget and the online check of part 4. As in Python
+// (receipt.py _bitcoin_row), every proof is framed, budgeted and evaluated in seq order first,
+// in every mode, and a proof with no Bitcoin or pending witness fails there (r2 resolution 18);
+// then, online, the heights are observed; then each proof is verified.
 async function bitcoinRow(heads, digests, M, opts) {
   const online = opts.online ?? null;
-  const base = { checked_against: online ? 'online' : null, providers: online ? PROVIDERS.slice() : null };
+  const base = { checked_against: online ? 'online' : null, providers: null, summary: null };
   const proofs = heads.filter((h) => h.ots !== null);
-  if (!proofs.length) return { state: 'no_proof', seq: null, ...base, providers: null, heads: [], heights: [], text: 'No OpenTimestamps proof in this file.' };
+  if (!proofs.length) return { state: 'no_proof', seq: null, ...base, heads: [], heights: [], items: [], text: 'No OpenTimestamps proof in this file.' };
   const budget = newOtsBudget();
   const evaluated = [];
-  const stopped = () => ({ state: 'unsupported', reason: 'ots_budget', seq: null, ...base, heads: [], heights: [],
-    text: 'Not checked: proof too large to evaluate. The OpenTimestamps proofs in this file need more than 1,000,000 operations or 64 MiB of hashing.' });
+  for (const p of proofs) {
+    let ev;
+    try {
+      const framed = framePass(decodeCanonicalBase64(p.ots), digests.get(p.seq));
+      if (!budget.add(framed)) {
+        return { state: 'unsupported', reason: 'ots_budget', seq: null, ...base, heads: [], heights: [], items: [],
+          text: 'Not checked: proof too large to evaluate. The OpenTimestamps proofs in this file need more than 1,000,000 operations or 64 MiB of hashing.' };
+      }
+      ev = evaluate(framed);
+      if (!ev.pairs.length && !ev.pending) throw noWitness();
+    } catch (e) {
+      throw otsMismatch(e, p.seq);
+    }
+    evaluated.push([p, ev]);
+  }
+  const heights = [...new Set(evaluated.flatMap(([, ev]) => ev.heights))].sort((a, b) => a - b);
+  let view = null;
+  let summary = null;
+  if (online && heights.length) {
+    try {
+      ({ view, summary } = await (opts.observe ?? observeOnline)(heights, online, { blocksOnTop: opts.blocksOnTop, table: opts.table }));
+    } catch (e) {
+      if (!(e instanceof OnlineError)) throw e;
+      return { state: 'failed', kind: e.kind, seq: null, ...base, heads: [], heights, items: [], text: `The online check failed: ${e.message}` };
+    }
+  }
   const items = [];
-  // Offline each proof is framed, evaluated and verified in seq order. Online every proof is
-  // evaluated first, then the heights are observed, then each proof is verified (r2 resolution 18).
-  const verifyOne = (p, ev, view) => {
+  for (const [p, ev] of evaluated) {
     let v;
     try {
       v = verifyEvidence(ev, view);
@@ -93,40 +118,8 @@ async function bitcoinRow(heads, digests, M, opts) {
       throw otsMismatch(e, p.seq);
     }
     items.push({ seq: p.seq, state: v.state, height: v.height, confirmations: v.confirmations, time: v.time, heights: ev.heights });
-  };
-  for (const p of proofs) {
-    let framed;
-    try {
-      framed = framePass(decodeCanonicalBase64(p.ots), digests.get(p.seq));
-    } catch (e) {
-      throw otsMismatch(e, p.seq);
-    }
-    if (!budget.add(framed)) return stopped();
-    const ev = evaluate(framed);
-    evaluated.push([p, ev]);
-    if (!online) verifyOne(p, ev, null);
   }
-  const heights = [...new Set(evaluated.flatMap(([, ev]) => ev.heights))].sort((a, b) => a - b);
-  let view = null;
-  let summary = null;
-  if (online) {
-    view = new Map();
-    if (heights.length) {
-      const failed = (message, kind) => ({ state: 'failed', kind, seq: null, ...base, heads: [], heights, text: `The online check failed: ${message}` });
-      if (heights.length > ONLINE.maxHeights) return failed('too many separate blocks to check at once', 'too_many_heights');
-      if (requestPlan(heights).headers > ONLINE.maxHeaders) {
-        return failed('the proofs name blocks too far apart to check in one run. Check them with `tallylock verify FILE --chain-cache CACHE` (the command does not take `--online` and `--chain-cache` together), or one head at a time.', 'too_many_headers');
-      }
-      try {
-        ({ view, summary } = await (opts.observe ?? observe)(heights, online, { blocksOnTop: opts.blocksOnTop, table: opts.table }));
-      } catch (e) {
-        if (!(e instanceof OnlineError)) throw e;
-        return failed(e.message, e.kind);
-      }
-    }
-    for (const [p, ev] of evaluated) verifyOne(p, ev, view);
-  }
-  const row = { ...base, heads: items.map(({ heights: _, ...x }) => x), heights, summary, items };
+  const row = { ...base, providers: summary, summary, heads: items.map(({ heights: _, ...x }) => x), heights, items };
   const last = items.find((x) => x.seq === M);
   const note = online ? ONLINE_NOTE : '';
   if (last && last.state === 'anchored') return { ...row, state: 'anchored', seq: M, height: last.height, text: `Attempts 1 to ${M} are in Bitcoin block ${last.height}.${note}` };

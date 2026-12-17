@@ -63,7 +63,7 @@ test('time row states with synthetic roots', async () => {
   assert.deepEqual(await state(async (d) => [{ seq: 3, ots: null, tsr: [await tsr(d[3], { sigEdit: broken })] }]),
     [0, 'not_verified', null, ['signature'], null, null]);
   assert.deepEqual(await state(async (d) => [{ seq: 1, ots: null, tsr: [await tsr(d[1])] }, { seq: 3, ots: null, tsr: [await tsr(d[2])] }]),
-    [2, 'mismatch', null, null, 'tsr_imprint', 3]);
+    [2, 'mismatch', null, [], 'tsr_imprint', 3]);
   // The earliest time on head M is chosen by parsed time, not by string (r2 resolution 1).
   const r = await run(await receipt(1, async (d) => [{ seq: 1, ots: null, tsr: [await tsr(d[1], { genTime: '20261107213218.5Z' }), await tsr(d[1], { genTime: '20261107213218Z' })] }]));
   assert.equal(r.proofs.time.text, 'Attempts 1 to 1 signed at 2026-11-07T21:32:18Z by Test TSA.');

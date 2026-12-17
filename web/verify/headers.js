@@ -156,85 +156,113 @@ export function difficulty(height, bits, known, table) {
   known.set(period, bits);
 }
 
-const isoOf = (secs) => new Date(secs * 1000).toISOString().replace('.000Z', 'Z');
 
-// 4.2 to 4.4. deps: {fetch, sleep, clock, now, wall?, signal?, onRequest?}. Returns {summary, view, count}.
-export async function observe(heights, deps, { blocksOnTop = ONLINE.blocksOnTop, table = DIFFICULTY.bits } = {}) {
+// 4.2: fetch the evidence object Python builds (headers.py:205-209), then check it (4.4).
+// deps: {fetch, sleep, clock, now, wall?, signal?, onRequest?}. Returns {summary, view, count, evidence}.
+export async function observe(heights, deps, { blocksOnTop = ONLINE.blocksOnTop, table = DIFFICULTY.bits, powLimit } = {}) {
   const ctx = { deps, deadline: deps.clock() + ONLINE.deadline, count: 0 };
+  const sorted = [...new Set(heights)].sort((a, b) => a - b);
   const observedAt = deps.now();
   const tips = [];
-  for (const p of PROVIDERS) {
-    const height = await request(ctx, p, '/blocks/tip/height', TIP);
-    tips.push({ height: BigInt(height), hash: await request(ctx, p, '/blocks/tip/hash', HASH) });
+  for (const provider of PROVIDERS) {
+    const height = await request(ctx, provider, '/blocks/tip/height', TIP);
+    // A1, checked as soon as the height is read, before its hash is asked for (headers.py:190).
+    if (BigInt(height) > BigInt(Number.MAX_SAFE_INTEGER)) fail('invalid_tip', 2, 'provider evidence has an invalid tip observation');
+    tips.push({ provider, height: Number(height), hash: await request(ctx, provider, '/blocks/tip/hash', HASH) });
   }
-  const low = tips.reduce((a, b) => (b.height < a.height ? b : a));
-  const tip = Number(low.height);
-  const rs = ranges(heights, blocksOnTop, tip);
-  const answers = PROVIDERS.map(() => new Map());
-  for (const [i, p] of PROVIDERS.entries()) {
+  const rs = ranges(sorted, blocksOnTop, Math.min(...tips.map((t) => t.height)));
+  const answers = {};
+  for (const provider of PROVIDERS) {
+    answers[provider] = {};
     for (const r of rs) {
-      for (const h of [r.start, r.top]) answers[i].set(h, await request(ctx, p, `/block-height/${h}`, HASH));
+      for (const h of [r.start, r.top]) answers[provider][h] = await request(ctx, provider, `/block-height/${h}`, HASH);
     }
   }
   const primary = PROVIDERS[0];
   const segments = [];
   for (const r of rs) {
-    let name = answers[0].get(r.top);
+    let name = answers[primary][r.top];
     const kept = [];
     for (let k = r.top; k >= r.start; k--) {
-      const header = hexBytes(await request(ctx, primary, `/block/${name}/header`, HEADER));
+      const text = await request(ctx, primary, `/block/${name}/header`, HEADER);
+      const header = hexBytes(text);
       if (reversedHex(dsha(header)) !== name) fail('header_mismatch', 2, `${primary} returned a header that does not match the requested block`);
-      kept.push(header);
+      kept.push(text);
       name = reversedHex(header.subarray(4, 36));
     }
     segments.push({ start: r.start, headers: kept.reverse() });
   }
+  const evidence = { observed_at: observedAt, providers: PROVIDERS.slice(), heights: sorted, blocks_on_top: blocksOnTop, tips, segments, answers };
+  return { ...check(evidence, { table, powLimit }), count: ctx.count, evidence };
+}
 
-  // A1 to A6.
-  if (tips.some((t) => t.height > BigInt(Number.MAX_SAFE_INTEGER))) fail('invalid_tip', 2, 'a provider reported a tip height that cannot be right');
-  const again = ranges(heights, blocksOnTop, tip);
-  if (again.length !== segments.length || again.some((r, i) => r.start !== segments[i].start
-    || r.top - r.start + 1 !== segments[i].headers.length)) fail('invalid_evidence', 2, 'the header segments do not cover the ranges');
+const POW_LIMIT = 2n ** 224n - 1n;
+
+// 4.4 A1 to A6 over an evidence object (headers.py:240-282). opts.table and opts.powLimit exist
+// for vectors only. Returns {summary, view}.
+export function check(evidence, { table = DIFFICULTY.bits, powLimit = POW_LIMIT } = {}) {
+  const { heights, tips, segments, answers } = evidence;
+  const onTopCount = evidence.blocks_on_top;
+  if (tips.some((t) => !Number.isSafeInteger(t.height) || t.height < 0)) fail('invalid_tip', 2, 'provider evidence has an invalid tip observation');
+  const tip = Math.min(...tips.map((t) => t.height));
+  const rs = ranges(heights, onTopCount, tip);
+  if (rs.length !== segments.length || rs.some((r, i) => r.start !== segments[i].start
+    || r.top - r.start + 1 !== segments[i].headers.length)) fail(null, 2, 'provider evidence segments do not match its heights, blocks on top and tip');
   const known = new Map();
   const view = new Map();
-  let checked = 0;
   for (const seg of segments) {
     let below = null;
-    seg.headers.forEach((header, k) => {
+    seg.headers.forEach((text, k) => {
+      const header = hexBytes(text);
       const height = seg.start + k;
       const dv = new DataView(header.buffer, header.byteOffset, 80);
       const bits = dv.getUint32(72, true);
       difficulty(height, bits, known, table);
       const target = compactTarget(bits);
       const hash = dsha(header);
-      if (target <= 0n || target > 2n ** 224n - 1n || leInt(hash) > target) {
+      if (target <= 0n || target > powLimit || leInt(hash) > target) {
         fail('work', 2, `header at height ${height} does not meet its proof-of-work target`);
       }
-      if (k > 0 && toHex(header.subarray(4, 36)) !== toHex(below)) fail('link', 2, `header at height ${height} does not link to the previous header`);
+      if (below !== null && toHex(header.subarray(4, 36)) !== toHex(below)) fail('link', 2, `header at height ${height} does not link to the previous header`);
       below = hash;
-      checked++;
       view.set(height, {
         height, hash: reversedHex(hash), header, confirmations: tip - height + 1,
-        time: isoOf(dv.getUint32(68, true)), merkle: header.slice(36, 68),
+        time: dv.getUint32(68, true), merkle: header.slice(36, 68),
       });
     });
   }
-  for (const a of answers) {
-    for (const h of [...a.keys()].sort((x, y) => x - y)) {
-      if (!view.has(h) || view.get(h).hash !== a.get(h)) fail('disagree', 3, `providers disagree on the block at height ${h}`);
+  const expected = new Set(rs.flatMap((r) => [String(r.start), String(r.top)]));
+  for (const provider of evidence.providers) {
+    const table2 = answers[provider];
+    const keys = Object.keys(table2);
+    if (keys.length !== expected.size || keys.some((k) => !expected.has(k))) fail(null, 2, `provider evidence lacks answers from ${provider}`);
+    for (const h of keys.map(Number).sort((x, y) => x - y)) {
+      if (!view.has(h) || view.get(h).hash !== table2[h]) fail('disagree', 3, `providers disagree on the block at height ${h}`);
     }
   }
-  const hi = tips.reduce((a, b) => (b.height > a.height ? b : a));
-  if (hi.height - low.height > 1n) fail('tips_apart', 3, 'provider tips differ by more than one block');
+  const all = tips.map((t) => t.height);
+  if (Math.max(...all) - tip > 1) fail('tips_apart', 3, 'provider tips differ by more than one block');
+  const low = tips.find((t) => t.height === tip);
   const onTop = {};
-  for (const h of [...new Set(heights)].sort((a, b) => a - b)) if (h <= tip) onTop[h] = Math.min(h + blocksOnTop, tip) - h;
+  for (const h of heights) if (h <= tip) onTop[h] = Math.min(h + onTopCount, tip) - h;
   return {
     view,
-    count: ctx.count,
     summary: {
-      state: 'checked', providers: PROVIDERS.slice(), observed_at: observedAt, tip: { height: tip, hash: low.hash },
-      tip_heights: tips.map((t) => Number(t.height)), headers_checked: checked, proof_of_work: 'checked',
+      state: 'checked', providers: evidence.providers.slice(), observed_at: evidence.observed_at, tip: { height: tip, hash: low.hash },
+      tip_heights: all, headers_checked: view.size, proof_of_work: 'checked',
       links: 'checked', blocks_on_top: onTop, providers_agreed: true, consensus: 'full consensus not validated',
     },
   };
 }
+
+// The online check of a receipt file (receipt.py observe_online): the 16-height limit, the
+// 303-header request limit of 4.1 (ranges with no tip), then observe. Nothing is sent past a limit.
+export async function observeOnline(heights, deps, opts = {}) {
+  const sorted = [...new Set(heights)].sort((a, b) => a - b);
+  const blocksOnTop = opts.blocksOnTop ?? ONLINE.blocksOnTop;
+  if (sorted.length > ONLINE.maxHeights) fail('too_many_heights', 3, 'too many separate blocks to check at once');
+  if (requestPlan(sorted, blocksOnTop).headers > ONLINE.maxHeaders) fail('too_many_headers', 3, TOO_MANY_HEADERS);
+  return observe(sorted, deps, { ...opts, blocksOnTop });
+}
+
+export const TOO_MANY_HEADERS = 'the proofs name blocks too far apart to check in one run. Check them with `tallylock verify FILE --chain-cache CACHE` (the command does not take `--online` and `--chain-cache` together), or one head at a time.';

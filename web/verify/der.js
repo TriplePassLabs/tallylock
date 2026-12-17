@@ -139,6 +139,7 @@ const GEN = /^([0-9]{14})(?:\.([0-9]{1,6}))?Z$/;
 // Returns {text, key}; key compares as a string in time order.
 export function time(el, mode) {
   if (el.t !== 0x17 && el.t !== 0x18) bad();
+  if (el.e - el.c > 32) bad(); // longer than any time form; keeps the spread below small
   const s = String.fromCharCode(...content(el));
   let digits, frac = '';
   if (el.t === 0x17) {

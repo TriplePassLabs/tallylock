@@ -457,30 +457,20 @@ export async function verifyReceiptBytes(input, opts = {}) {
   return out;
 }
 
-const pick = (o, keys) => (o ? Object.fromEntries(keys.map((k) => [k, o[k] ?? null])) : null);
+const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? null]));
 
-// Part 8: the proof fields vectors compare, in the shape of expected.json `proofs`.
+// Part 8.1: the proof fields vectors compare, in the shape of expected.json `proofs`. A row that
+// was not reached (integrity failed, or a mismatch ended the check) has no tokens or heads.
 export function proofsExpected(result) {
-  const p = result.proofs;
-  if (p === null) {
-    return {
-      code: result.exit_code,
-      time: { state: 'not_checked', seq: null, tokens: null },
-      bitcoin: { state: 'not_checked', seq: null, checked_against: null, heads: null, providers: null },
-      proof_mismatch_kind: null,
-      proof_mismatch_seq: null,
-      artifacts: null,
-    };
-  }
+  const p = result.proofs ?? { code: result.exit_code, time: { state: 'not_checked' }, bitcoin: { state: 'not_checked' } };
+  const tokens = (p.time.tokens ?? []).map((t) => pick(t, ['seq', 'state', 'time', 'signer', 'root_sha256', 'reason']));
+  const heads = (p.bitcoin.heads ?? []).map((h) => pick(h, ['seq', 'state', 'height', 'confirmations', 'time']));
   return {
     code: p.code,
-    time: { ...pick(p.time, ['state', 'seq']), tokens: p.time.tokens ? p.time.tokens.map((t) => pick(t, ['seq', 'state', 'time', 'signer', 'root_sha256', 'reason'])) : null },
-    bitcoin: {
-      ...pick(p.bitcoin, ['state', 'seq', 'checked_against', 'providers']),
-      heads: p.bitcoin.heads ? p.bitcoin.heads.map((h) => pick(h, ['seq', 'state', 'height', 'confirmations', 'time'])) : null,
-    },
-    proof_mismatch_kind: p.proof_mismatch_kind,
-    proof_mismatch_seq: p.proof_mismatch_seq,
+    time: { ...pick(p.time, ['state', 'seq']), tokens },
+    bitcoin: { ...pick(p.bitcoin, ['state', 'seq', 'checked_against']), heads, providers: p.bitcoin.providers ?? null },
+    proof_mismatch_kind: p.proof_mismatch_kind ?? null,
+    proof_mismatch_seq: p.proof_mismatch_seq ?? null,
     artifacts: result.artifacts,
   };
 }

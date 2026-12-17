@@ -73,13 +73,16 @@ function attestation(r) {
   const tag = toHex(r.take(8));
   const payload = r.varbytes(0, OTS_LIMITS.payload);
   const p = new Reader(payload);
+  // key: equal attestations in upstream's sense (same height, same URI, or same unknown payload).
   const att = { tag, key: tag + toHex(payload) };
   if (HEIGHT_TAGS.includes(tag)) {
     att.height = p.varuint();
     if (att.height > OTS_LIMITS.height) bad();
+    att.key = `${tag}:${att.height}`;
   } else if (tag === PENDING) {
     const uri = p.varbytes(0, OTS_LIMITS.uri);
     if (!URI.test(String.fromCharCode(...uri))) bad();
+    att.key = `${tag}:${toHex(uri)}`;
   } else return att;
   if (p.p !== p.end) bad();
   return att;
@@ -163,7 +166,7 @@ export const newOtsBudget = () => ({
 export function inspect(bytes, expected, framed = framePass(bytes, expected), ev = evaluate(framed)) {
   return {
     format: 'prove.ots-inspection.v1',
-    sha256: toHex(sha256(bytes)),
+    sha256: toHex(framed.digest),
     bytes: bytes.length,
     bitcoin_heights: ev.heights,
     pending_count: ev.pending,
@@ -183,17 +186,21 @@ export function verifyEvidence(ev, view, minimum = 6) {
       else invalid++;
     }
   }
+  const base = { required_heights: ev.heights, ignored_invalid_attestations: 0, unsupported_attestations: ev.unsupported };
   if (valid.length) {
     const q = valid.filter((b) => b.confirmations >= minimum);
     const pick = (q.length ? q : valid).reduce((a, b) => (b.height < a.height ? b : a));
     return {
       state: q.length ? 'anchored' : 'insufficient_confirmations',
       height: pick.height, hash: pick.hash, time: pick.time, confirmations: pick.confirmations,
+      ...base, ignored_invalid_attestations: invalid,
     };
   }
   if (invalid) throw new ProofError('contradicted', 'no valid cached Bitcoin witness; a cached header contradicts the proof');
-  const none = { height: null, hash: null, time: null, confirmations: null };
+  const none = { height: null, hash: null, time: null, confirmations: null, ...base };
   if (ev.pairs.length) return { state: 'insufficient_chain', ...none };
   if (ev.pending) return { state: 'pending', ...none };
-  throw new ProofError('no_witness', 'proof contains no supported Bitcoin or pending witness');
+  throw noWitness();
 }
+
+export const noWitness = () => new ProofError('no_witness', 'proof contains no supported Bitcoin or pending witness');
