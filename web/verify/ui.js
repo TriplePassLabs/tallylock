@@ -3,6 +3,7 @@
 // as an attribute, link, style or HTML.
 
 import { verifyReceiptBytes, LIMITS } from './verify.js';
+import { timeLines, bitcoinLines, onlinePlan } from './proofs.js';
 import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 
@@ -13,6 +14,9 @@ const SHOW_MAX = 600;
 const SAMPLE_URL = 'sample.tallylock.json';
 // The last file checked, sample or chosen; "Tamper with it" always starts from it.
 let original = null;
+// The file shown now with its offline result, and the online run in progress (an AbortController).
+let shownNow = null;
+let running = null;
 
 // File text for display: escaped, and cut short when very long.
 function shown(s) {
@@ -63,13 +67,79 @@ function renderRows(res) {
   }
   claim.append(el('p', res.claim_plans_line, 'note'));
 
-  $('row-time').textContent = res.proofs.time;
-  $('row-bitcoin').textContent = res.proofs.bitcoin;
-  if (res.heads.length) {
-    const seqs = res.heads.map((h) => h.seq).join(', ');
-    $('row-time').append(el('p', `The file includes proof data for head ${seqs}. It is not checked here.`, 'note'));
-  }
+  const M = res.attempts_in_file;
+  const t = res.proofs ? res.proofs.time.state : null;
+  lines($('row-time'), timeLines(res.proofs, M), t === 'checked' ? 'state-ok' : t === 'mismatch' ? 'state-bad'
+    : ['unsupported', 'roots_damaged'].includes(t) ? 'state-warn' : null);
+  const b = res.proofs ? res.proofs.bitcoin.state : null;
+  lines($('row-bitcoin'), bitcoinLines(res.proofs, M), b === 'anchored' ? 'state-ok' : b === 'failed' ? 'state-bad'
+    : b === 'unsupported' ? 'state-warn' : null);
+  onlineBox(res);
   $('time-note').textContent = res.time_note;
+}
+
+// One paragraph per line; later lines are notes.
+function lines(dd, list, cls) {
+  dd.replaceChildren(...list.map((text, i) => el('p', shown(text), i === 0 ? cls : 'note')));
+}
+
+// 4.1: the button, what it sends, and its progress.
+function onlineBox(res) {
+  const plan = onlinePlan(res.proofs);
+  if (plan === null) return;
+  const box = el('div', null, 'online');
+  box.append(
+    el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${plan.heights.join(', ')}. `
+      + 'It sends no part of your file. These servers see your IP address and the heights. '
+      + `This makes at most ${plan.requests} requests.`, 'note'),
+  );
+  const button = el('button', running ? 'Stop' : 'Check Bitcoin online');
+  button.type = 'button';
+  button.id = 'online';
+  button.addEventListener('click', checkOnline);
+  box.append(button, el('p', '', 'note progress'));
+  $('row-bitcoin').append(box);
+}
+
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  const t = setTimeout(resolve, ms);
+  signal.addEventListener('abort', () => {
+    clearTimeout(t);
+    reject(signal.reason);
+  }, { once: true });
+});
+
+async function checkOnline() {
+  if (running) {
+    running.abort();
+    return;
+  }
+  if (shownNow === null) return;
+  const ctrl = new AbortController();
+  running = ctrl;
+  const now = shownNow;
+  $('online').textContent = 'Stop';
+  const progress = $('row-bitcoin').querySelector('.progress');
+  progress.textContent = 'Checking: 0 requests so far.';
+  const deps = {
+    fetch: (url, opts) => fetch(url, opts),
+    sleep: (ms) => sleep(ms, ctrl.signal),
+    clock: () => performance.now(),
+    now: () => new Date().toISOString().replace(/\.[0-9]{3}Z$/, 'Z'),
+    signal: ctrl.signal,
+    onRequest: (n) => { progress.textContent = `Checking: ${n} requests so far.`; },
+  };
+  let res = null;
+  try {
+    res = await verifyReceiptBytes(now.bytes, { online: deps });
+  } catch (e) {
+    if (!ctrl.signal.aborted) $('status').textContent = `The online check could not run: ${shown(e && e.message ? e.message : String(e))}`;
+  }
+  running = null;
+  if (shownNow !== now) return;
+  renderRows(ctrl.signal.aborted || res === null ? now.res : res);
+  if (!ctrl.signal.aborted && res !== null) $('status').textContent = `Online check done. Bitcoin: ${res.proofs ? res.proofs.bitcoin.state : 'not checked'}.`;
+  if ($('online')) $('online').focus();
 }
 
 function renderDetails(res) {
@@ -90,15 +160,17 @@ function renderDetails(res) {
   fact(facts, 'Dataset', shown(`${p.dataset.name}${p.dataset.sha256 ? `, sha256 ${p.dataset.sha256}` : ', no digest'}`));
   for (const [k, v] of Object.entries(p.plan_fields)) fact(facts, shown(k), shown(json(v)));
 
+  $('output-line').textContent = res.output_line;
   const body = $('attempts').tBodies[0];
   body.replaceChildren();
   for (const a of res.attempts) {
     const tr = document.createElement('tr');
     const outcome = a.recovered ? `${a.outcome} (recovered after a crash)` : a.outcome;
-    const checked = a.artifacts.filter((x) => x.status === 'checked').length;
-    const other = a.artifacts.length - checked;
+    const checked = a.artifacts.filter((x) => x.status === 'checked').length - (a.score === null ? 0 : 1);
+    const other = a.artifacts.length - checked - (a.score === null ? 0 : 1);
     const parts = [];
-    if (checked) parts.push('score artifact checked');
+    if (a.score !== null) parts.push('score artifact checked');
+    if (checked) parts.push(`${checked} output files checked`);
     if (other) parts.push(`${other} committed, bytes not included`);
     tr.append(el('td', String(a.seq)), el('td', outcome), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
     body.append(tr);
@@ -120,7 +192,9 @@ function renderDetails(res) {
 }
 
 async function show(bytes, fileLine, done) {
+  if (running) running.abort();
   const res = await verifyReceiptBytes(bytes);
+  shownNow = { bytes, res };
   $('file-name').textContent = fileLine;
   renderRows(res);
   renderDetails(res);

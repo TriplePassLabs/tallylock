@@ -35,15 +35,3 @@ export function fakeNet(replies, { now = '2026-12-16T12:00:00Z' } = {}) {
   };
   return net;
 }
-
-// Replies for a consistent chain: headers is a list of 80-byte hex headers from height `base`.
-const P = ['https://blockstream.info/api', 'https://mempool.space/api'];
-export function chainReplies({ headers, base = 0, tips, hashes }) {
-  const r = {};
-  const add = (url, reply) => { (r[url] ??= []).push(reply); };
-  P.forEach((p, i) => {
-    add(`${p}/blocks/tip/height`, { status: 200, body: String(tips[i]) });
-    add(`${p}/blocks/tip/hash`, { status: 200, body: 'a'.repeat(64) });
-  });
-  return { replies: r, add, hashAt: (h) => hashes[h - base] };
-}

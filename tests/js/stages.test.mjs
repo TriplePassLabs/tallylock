@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyReceiptBytes, toExpected, completenessText, PROOF_ROW_TEXT } from '../../web/verify/verify.js';
+import { verifyReceiptBytes, toExpected, completenessText } from '../../web/verify/verify.js';
 import { encodeBase64 } from '../../web/verify/base64.js';
 import { fold, nfc, validInventoryPath } from '../../web/verify/protocol.js';
 import { makeReceipt, toBytes, rechain, ARGV } from './helpers/make_receipt.mjs';
@@ -22,13 +22,20 @@ const sc = (numerator, denominator) => ({ numerator, denominator });
 
 test('valid: one attempt', async () => {
   const r = await run(await makeReceipt());
-  assert.deepEqual(toExpected(r), {
+  const { proofs, ...rest } = toExpected(r);
+  assert.deepEqual(rest, {
     integrity: 'intact', reason: null, stage: null, exit_code: 0, claim: 'match', claim_fields: [],
     completeness: completenessText(1, 1), attempts_in_file: 1, max_attempts: 1, recovered: [], seq: null, field: null,
   });
+  assert.deepEqual(proofs, {
+    code: 0,
+    time: { state: 'no_proof', seq: null, tokens: [] },
+    bitcoin: { state: 'no_proof', seq: null, checked_against: null, providers: null, heads: [] },
+    proof_mismatch_kind: null,
+    proof_mismatch_seq: null,
+    artifacts: { score: 'checked', other: 'committed, bytes not included', other_count: 1, other_checked: 0 },
+  });
   assert.equal(r.completeness, 'This file holds all 1 attempts this plan allows. Runs made outside TallyLock can never be ruled out.');
-  assert.equal(r.proofs.time, PROOF_ROW_TEXT);
-  assert.equal(r.proofs.bitcoin, 'Not checked in this page yet. The command `tallylock verify FILE` checks them.');
   assert.equal(r.plan.name, 'demo plan');
   assert.equal(r.plan.plan_fields.git_head, 'a'.repeat(40));
   assert.deepEqual(r.attempts[0].artifacts.map((a) => a.status).sort(), ['checked', 'committed, bytes not included']);
@@ -355,8 +362,8 @@ test('stage 17: digest matches but length does not', async () => {
   assert.equal(r.detail, 'bytes');
 });
 
-test('stage 18: outputs not null is unsupported (exit 4)', async () => {
-  await expectFail(await makeReceipt({ editOuter: (o) => { o.attempts[0].outputs = {}; } }), 18, 'unsupported', 'outputs');
+test('stage 18: outputs missing a path is artifact_mismatch (1B; was unsupported in 1A)', async () => {
+  await expectFail(await makeReceipt({ editOuter: (o) => { o.attempts[0].outputs = {}; } }), 18, 'artifact_mismatch', 'outputs');
 });
 
 // ---- stage 19 to 21 ----

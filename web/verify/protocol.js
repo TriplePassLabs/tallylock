@@ -207,7 +207,7 @@ export function validateResult(r, manifest, planId) {
   return null;
 }
 
-const utf8Compare = (a, b) => {
+export const utf8Compare = (a, b) => {
   const x = utf8Encode(a), y = utf8Encode(b);
   const n = Math.min(x.length, y.length);
   for (let i = 0; i < n; i++) if (x[i] !== y[i]) return x[i] - y[i];

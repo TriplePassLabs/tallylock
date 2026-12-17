@@ -91,6 +91,7 @@ async function request(ctx, provider, path, pattern) {
   const url = `${provider}${path}`;
   const { deps } = ctx;
   for (let attempt = 1; ; attempt++) {
+    if (deps.signal) deps.signal.throwIfAborted();
     if (deps.clock() >= ctx.deadline) fail('deadline', 5, 'provider requests passed the 120 second limit');
     const ctrl = new AbortController();
     const stop = () => ctrl.abort();
