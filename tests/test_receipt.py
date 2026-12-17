@@ -397,3 +397,44 @@ def test_signature_budget_stop_makes_the_time_row_unsupported(stamped, monkeypat
     out.write_bytes(GENERATOR.encode(doc))
     report = receipt.verify_file(out, check_proofs=True)
     assert report["code"] == 2 and report["proof_mismatch_kind"] == "tsr_imprint" and report["proof_mismatch_seq"] == 1
+
+
+def test_ots_budget_stop_makes_the_bitcoin_row_unsupported_before_any_request(stamped, monkeypatch):
+    from tallylock import anchors, headers
+    out, _ = stamped(1, 2, 3)
+    ops = anchors._preflight_timestamp
+    costs = []
+
+    def counted(ctx, size=32):
+        costs.append(ops(ctx, size))
+        return costs[-1]
+    monkeypatch.setattr(anchors, "_preflight_timestamp", counted)
+    receipt.verify_file(out, check_proofs=True)
+    first_two = sum(cost[0] for cost in costs[:2])
+    monkeypatch.setattr(anchors, "MAX_RUN_OPS", first_two)
+    monkeypatch.setattr(headers, "observe", lambda *a, **k: pytest.fail("no request after a budget stop"))
+    for online in (False, True):
+        report = receipt.verify_file(out, check_proofs=True, online=online)
+        assert report["bitcoin"]["state"] == "unsupported" and report["bitcoin"]["reason"] == "ots_budget"
+        assert report["bitcoin"]["heads"] == [] and report["bitcoin"]["text"] == receipt.OTS_BUDGET_TEXT
+        assert report["time"]["state"] == "checked" and report["code"] == 4
+
+
+def test_a_proof_without_a_witness_is_a_mismatch_offline_and_online(stamped, monkeypatch):
+    from tallylock import headers
+    from opentimestamps.core.notary import UnknownAttestation
+    from opentimestamps.core.op import OpSHA256
+    from opentimestamps.core.serialize import BytesSerializationContext
+    from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
+    out, _ = stamped(3)
+    doc = json.loads(out.read_bytes())
+    stamp = Timestamp(bytes.fromhex(hashlib.sha256(doc["ledger"][2].encode()).hexdigest()))
+    stamp.attestations.add(UnknownAttestation(b"unknown!", b""))
+    ctx = BytesSerializationContext()
+    DetachedTimestampFile(OpSHA256(), stamp).serialize(ctx)
+    doc["heads"][0]["ots"] = GENERATOR.b64(ctx.getbytes())
+    out.write_bytes(GENERATOR.encode(doc))
+    monkeypatch.setattr(headers, "observe", lambda *a, **k: pytest.fail("evaluation must come before observation"))
+    for online in (False, True):
+        report = receipt.verify_file(out, check_proofs=True, online=online)
+        assert report["code"] == 2 and report["proof_mismatch_kind"] == "ots_unreadable"

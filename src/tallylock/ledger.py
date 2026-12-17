@@ -719,17 +719,19 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
             raise LedgerError("removed", f"sealed attempt {path.name} is missing from the ledger")
     view = _view(chain_cache)
     proofs = []
-    for path in directory.iterdir():
-        match = _PROOF.fullmatch(path.name)
-        if match is None:
-            continue
-        seq = int(match.group(1))
+    # One OpenTimestamps evaluation budget covers this plan's head proofs, read in seq order (1B).
+    budget = anchors.EvaluationBudget()
+    found = [(int(match.group(1)), path) for path in directory.iterdir() if (match := _PROOF.fullmatch(path.name))]
+    for seq, path in sorted(found, key=lambda item: item[0]):
         if seq > len(lines):
             raise LedgerError("removed", f"anchored ledger head {seq} is missing from the ledger")
         _require(path.stat().st_size <= anchors.MAX_PROOF_BYTES, "ledger head proof exceeds its byte limit")
         try:
             checked = anchors.verify(path.read_bytes(), hashlib.sha256(lines[seq - 1]).hexdigest(), view,
-                                     minimum_confirmations=minimum_confirmations)
+                                     minimum_confirmations=minimum_confirmations, budget=budget)
+        except anchors.BudgetExceeded:
+            raise TallyLockError("the ledger head proofs are too large to evaluate: more than 1,000,000 operations "
+                                 "or 64 MiB of hashing", code=4) from None
         except TallyLockError:
             raise LedgerError("anchor_mismatch", f"anchored ledger head {seq} does not match the ledger") from None
         proofs.append({"seq": seq, "state": checked["state"], "heights": checked["required_heights"]})

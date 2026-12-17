@@ -284,3 +284,50 @@ def test_non_sha256_intermediate_bitcoin_message_is_invalid(modules):
     stamp = Timestamp(bytes.fromhex(DIGEST))
     stamp.ops.add(OpSHA1()).attestations.add(BitcoinBlockHeaderAttestation(1))
     assert_error(lambda: anchors.verify(detached(stamp), DIGEST, chain.prepare(cache_for())))
+
+
+# 1B: pass-1 message lengths and the per-run evaluation budget (r2 resolution 12).
+
+def test_pass_one_tracks_lengths_and_cost_without_evaluating(modules, monkeypatch):
+    anchors, _ = modules
+    att = b"\x00" + encode(BitcoinBlockHeaderAttestation(1))
+    proof = PREFIX + b"\xf0\x03abc" + b"\x08" + b"\xf3" + b"\xf2" + att      # append, sha256, hexlify, reverse
+    ctx = BytesDeserializationContext(proof)
+    anchors._detached_header(ctx, DIGEST)
+    # Reads: append 32 + 3, sha256 35, hexlify 32, reverse 64.
+    assert anchors._preflight_timestamp(ctx) == (4, (32 + 3) + 35 + 32 + 64)
+    monkeypatch.setattr(Op, "__call__", lambda *args: pytest.fail("evaluated in pass 1"))
+    for bad in (PREFIX + b"\xf0\xe0\x1f" + b"x" * 4064 + b"\xf0\x01y" + att,      # result 4097
+                PREFIX + b"\xf0\xe0\x0f" + b"x" * 2016 + b"\xf0\x01y" + b"\xf3" + att):  # hexlify input 2049
+        ctx = BytesDeserializationContext(bad)
+        anchors._detached_header(ctx, DIGEST)
+        with pytest.raises(TallyLockError):
+            anchors._preflight_timestamp(ctx)
+
+
+def test_evaluation_budget_stops_before_evaluating_the_proof_that_passes_it(monkeypatch):
+    from tallylock import anchors
+    att = b"\x00" + encode(BitcoinBlockHeaderAttestation(1))
+    proof = PREFIX + b"\x08" * 10 + att
+    monkeypatch.setattr(anchors, "MAX_RUN_OPS", 25)
+    budget = anchors.EvaluationBudget()
+    anchors.evaluate(proof, DIGEST, budget)
+    anchors.evaluate(proof, DIGEST, budget)
+    assert (budget.ops, budget.bytes) == (20, 640)
+    monkeypatch.setattr(Timestamp, "deserialize", lambda *a, **k: pytest.fail("evaluated past the budget"))
+    with pytest.raises(anchors.BudgetExceeded):
+        anchors.evaluate(proof, DIGEST, budget)
+    monkeypatch.setattr(anchors, "MAX_RUN_OPS", 10 ** 6)
+    monkeypatch.setattr(anchors, "MAX_RUN_BYTES", 32 * 10 - 1)
+    with pytest.raises(anchors.BudgetExceeded):
+        anchors.evaluate(proof, DIGEST, anchors.EvaluationBudget())
+
+
+def test_evaluate_refuses_a_proof_without_a_witness_and_verify_reuses_the_tree(modules):
+    anchors, chain = modules
+    att = b"\x00" + encode(UnknownAttestation(b"unknown!", b""))
+    assert_error(lambda: anchors.evaluate(PREFIX + att, DIGEST), 4)
+    stamp, header = synthetic_witness()
+    tree = anchors.evaluate(detached(stamp), DIGEST)
+    view = chain.prepare(cache_for({1: header}))
+    assert anchors.verify_evaluated(tree, view) == anchors.verify(detached(stamp), DIGEST, view)

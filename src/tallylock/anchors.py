@@ -9,7 +9,9 @@ from opentimestamps.core.notary import (
     BitcoinBlockHeaderAttestation, PendingAttestation, TimeAttestation,
     VerificationError,
 )
-from opentimestamps.core.op import CryptOp, Op, OpSHA256
+from opentimestamps.core.op import (
+    BinaryOp, CryptOp, Op, OpAppend, OpHexlify, OpKECCAK256, OpPrepend, OpReverse, OpRIPEMD160, OpSHA1, OpSHA256,
+)
 from opentimestamps.core.serialize import BytesDeserializationContext, DeserializationError
 from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
 
@@ -23,6 +25,27 @@ MAX_PROOF_BYTES = 16 * 1024 * 1024
 MAX_TIMESTAMP_DEPTH = 256
 MAX_TIMESTAMP_ITEMS = 100000
 DIGEST_MISMATCH = "detached timestamp digest differs from the expected core SHA256"
+# Per-run evaluation budget across every proof one verification reads (1B, r2 resolution 12).
+MAX_RUN_OPS = 1_000_000
+MAX_RUN_BYTES = 64 * 1024 * 1024
+_MESSAGE_LIMIT = 4096
+
+
+class BudgetExceeded(Exception):
+    """The proofs of one verification run need more than MAX_RUN_OPS operations or MAX_RUN_BYTES hashed."""
+
+
+class EvaluationBudget:
+    """Totals of op entries and bytes read by ops, summed over the proofs of one run in seq order."""
+
+    def __init__(self) -> None:
+        self.ops = self.bytes = 0
+
+    def add(self, ops: int, size: int) -> None:
+        self.ops += ops
+        self.bytes += size
+        if self.ops > MAX_RUN_OPS or self.bytes > MAX_RUN_BYTES:
+            raise BudgetExceeded()
 
 
 def _expected_digest(value: str) -> None:
@@ -44,9 +67,33 @@ def _detached_header(ctx, expected_sha256: str) -> bytes:
     return digest
 
 
-def _preflight_timestamp(ctx) -> None:
-    """Walk upstream framing and bounds, without invoking any proof operation."""
-    items = 0
+def _length(operation: Op, size: int) -> int:
+    """The output length of one op on a message of size bytes, with the upstream message limits applied."""
+    limit = _MESSAGE_LIMIT // 2 if isinstance(operation, OpHexlify) else _MESSAGE_LIMIT
+    if size > limit or size == 0 and isinstance(operation, (OpReverse, OpHexlify)):
+        raise TallyLockError("timestamp operation message is too long or empty")
+    if isinstance(operation, (OpSHA1, OpRIPEMD160)):
+        result = 20
+    elif isinstance(operation, (OpSHA256, OpKECCAK256)):
+        result = 32
+    elif isinstance(operation, (OpAppend, OpPrepend)):
+        result = size + len(operation[0])
+    elif isinstance(operation, OpHexlify):
+        result = 2 * size
+    else:
+        result = size
+    if result > _MESSAGE_LIMIT:
+        raise TallyLockError("timestamp operation result is too long")
+    return result
+
+
+def _preflight_timestamp(ctx, size: int = 32) -> tuple[int, int]:
+    """Walk upstream framing and bounds, without invoking any proof operation.
+
+    Tracks every message length from size, the root message length, and returns the evaluation cost:
+    the number of op entries and the bytes those ops read (input plus argument).
+    """
+    items = ops = read = 0
 
     def count_item():
         nonlocal items
@@ -54,13 +101,15 @@ def _preflight_timestamp(ctx) -> None:
         if items > MAX_TIMESTAMP_ITEMS:
             raise TallyLockError("timestamp exceeds the aggregate item limit")
 
-    def node(depth):
+    def node(depth, size):
+        nonlocal ops, read
         if depth > MAX_TIMESTAMP_DEPTH:
             raise TallyLockError("timestamp exceeds the depth limit")
         count_item()
         operations = set()
 
         def entry(tag):
+            nonlocal ops, read
             if tag == b"\x00":
                 count_item()
                 TimeAttestation.deserialize(ctx)
@@ -69,7 +118,10 @@ def _preflight_timestamp(ctx) -> None:
                 if operation in operations:
                     raise TallyLockError("timestamp repeats an operation at the same node")
                 operations.add(operation)
-                node(depth + 1)
+                result = _length(operation, size)
+                ops += 1
+                read += size + (len(operation[0]) if isinstance(operation, BinaryOp) else 0)
+                node(depth + 1, result)
 
         tag = ctx.read_bytes(1)
         while tag == b"\xff":
@@ -77,10 +129,12 @@ def _preflight_timestamp(ctx) -> None:
             tag = ctx.read_bytes(1)
         entry(tag)
 
-    node(1)
+    node(1, size)
+    return ops, read
 
 
-def _load(data: bytes, expected_sha256: str) -> Timestamp:
+def _load(data: bytes, expected_sha256: str, budget: EvaluationBudget | None = None) -> Timestamp:
+    """Header and pass 1 (framing, lengths and cost), then the budget, then pass 2 (upstream evaluation)."""
     _expected_digest(expected_sha256)
     if not isinstance(data, bytes):
         raise TallyLockError("detached timestamp must be bytes")
@@ -89,8 +143,10 @@ def _load(data: bytes, expected_sha256: str) -> Timestamp:
     try:
         ctx = BytesDeserializationContext(data)
         _detached_header(ctx, expected_sha256)
-        _preflight_timestamp(ctx)
+        cost = _preflight_timestamp(ctx)
         ctx.assert_eof()
+        if budget is not None:
+            budget.add(*cost)
         # Only fully bounded framing reaches upstream operation evaluation.
         ctx = BytesDeserializationContext(data)
         digest = _detached_header(ctx, expected_sha256)
@@ -109,7 +165,7 @@ def parse_timestamp(data: bytes, commitment: bytes) -> Timestamp:
         raise TallyLockError("invalid calendar commitment")
     try:
         ctx = BytesDeserializationContext(data)
-        _preflight_timestamp(ctx)
+        _preflight_timestamp(ctx, len(commitment))
         ctx.assert_eof()
         ctx = BytesDeserializationContext(data)
         stamp = Timestamp.deserialize(ctx, commitment, _recursion_limit=MAX_TIMESTAMP_DEPTH)
@@ -133,6 +189,19 @@ def _evidence(stamp: Timestamp):
     return bitcoin, heights, pending, unsupported
 
 
+def evaluate(data: bytes, expected_sha256: str, budget: EvaluationBudget | None = None) -> Timestamp:
+    """Read and evaluate one detached proof once; a proof with no Bitcoin or pending witness fails here."""
+    stamp = _load(data, expected_sha256, budget)
+    bitcoin, _, pending, _ = _evidence(stamp)
+    if not bitcoin and not pending:
+        raise TallyLockError("proof contains no supported Bitcoin or pending witness", code=4)
+    return stamp
+
+
+def heights(stamp: Timestamp) -> list[int]:
+    return _evidence(stamp)[1]
+
+
 def inspect(data: bytes, expected_sha256: str) -> dict:
     stamp = _load(data, expected_sha256)
     _, heights, pending, unsupported = _evidence(stamp)
@@ -145,7 +214,7 @@ def inspect(data: bytes, expected_sha256: str) -> dict:
 
 def verify(
     data: bytes | None, expected_sha256: str, chain_view: ChainView | None,
-    *, minimum_confirmations: int = 6,
+    *, minimum_confirmations: int = 6, budget: EvaluationBudget | None = None,
 ) -> dict:
     _expected_digest(expected_sha256)
     if type(minimum_confirmations) is not int or not 1 <= minimum_confirmations <= MAX_SAFE_INTEGER:
@@ -159,7 +228,17 @@ def verify(
     }
     if data is None:
         return result
-    bitcoin, heights, pending, unsupported = _evidence(_load(data, expected_sha256))
+    return _verified(_load(data, expected_sha256, budget), chain_view, minimum_confirmations, result)
+
+
+def verify_evaluated(stamp: Timestamp, chain_view: ChainView | None, *, minimum_confirmations: int = 6) -> dict:
+    """verify() for a proof already read by evaluate(), so no proof is evaluated twice."""
+    result = verify(None, "0" * 64, chain_view, minimum_confirmations=minimum_confirmations)
+    return _verified(stamp, chain_view, minimum_confirmations, result)
+
+
+def _verified(stamp: Timestamp, chain_view, minimum_confirmations: int, result: dict) -> dict:
+    bitcoin, heights, pending, unsupported = _evidence(stamp)
     result["required_heights"] = heights
     result["unsupported_attestations"] = unsupported
     valid = []

@@ -435,26 +435,30 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     if not proofs:
         return row
     view = None if chain_cache is None else chain.prepare(chain_cache)
+    # Every proof is read and evaluated once, in seq order, under one budget for the run, before any request.
+    budget, stamps = anchors.EvaluationBudget(), {}
+    for head in proofs:
+        try:
+            stamps[head["seq"]] = anchors.evaluate(head["ots"], head["digest"], budget)
+        except TallyLockError as error:
+            raise _ots_problem(head["seq"], error) from None
+        except anchors.BudgetExceeded:
+            return {**row, "state": "unsupported", "reason": "ots_budget", "text": OTS_BUDGET_TEXT}
     if online:
         from . import headers
-        heights = set()
-        for head in proofs:
-            try:
-                heights.update(anchors.inspect(head["ots"], head["digest"])["bitcoin_heights"])
-            except TallyLockError as error:
-                raise _ots_problem(head["seq"], error) from None
+        heights = sorted({height for stamp in stamps.values() for height in anchors.heights(stamp)})
         try:
             if heights:
                 _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3,
                          kind="too_many_heights")
-                observed = headers.check(headers.observe(sorted(heights)))
+                observed = headers.check(headers.observe(heights))
                 view, row["providers"] = observed.view, observed.summary
         except TallyLockError as error:
             return {**row, "state": "failed", "text": f"The online check failed: {error.message}"}
     results = {}
     for head in proofs:
         try:
-            result = anchors.verify(head["ots"], head["digest"], view, minimum_confirmations=minimum_confirmations)
+            result = anchors.verify_evaluated(stamps[head["seq"]], view, minimum_confirmations=minimum_confirmations)
         except TallyLockError as error:
             raise _ots_problem(head["seq"], error) from None
         results[head["seq"]] = result
