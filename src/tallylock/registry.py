@@ -1,6 +1,7 @@
 """Exported plan bundles and a registry of entries that each verify on their own."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,8 @@ from .errors import TallyLockError
 
 ENTRY_FORMAT = "tallylock.registry-entry.v1"
 REPORT_FORMAT = "tallylock.registry-verification.v1"
+MIGRATION_FORMAT = "tallylock.registry-migration.v1"
+RECEIPT_FILE = "receipt.tallylock.json"
 TRUSTS = ("anchored", "signed", "declared")
 MAX_BUNDLE_BYTES = 512 * 1024 * 1024
 MAX_BUNDLE_FILES = 100000
@@ -111,8 +114,40 @@ def _check_entry(root: Path, plan_id: str, claim: str) -> dict:
     return {"ok": False, "reason": f"the claim does not match the ledger: {item['field']} says {item['claimed']}, ledger says {item['actual']}"}
 
 
-def add_entry(registry: Path, bundle_or_repo: Path, plan_id: str, meta: dict) -> dict:
-    """Verify one plan, store its bundle under entries/<plan_id> and write entry.json."""
+def _label(entry: dict) -> dict:
+    return {"title": entry["title"], "submitted_by": entry["submitted_by"], "links": entry["links"]}
+
+
+def _receipt_bytes(source: Path, plan_id: str, entry: dict) -> bytes:
+    """The receipt file for an entry: the call the board makes, never with outputs. Raises code 4 when the plan
+    cannot be one file."""
+    from . import receipt
+    data, info = receipt.build(source, plan_id, label=_label(entry), plans=tally.parse_claim(entry["claim"])["plans"])
+    _require(info["claim"] == entry["claim"], "the receipt file's claim differs from the entry claim", code=3)
+    return data
+
+
+def _publish(entries: Path, final: Path, fill) -> None:
+    """Fill a staging folder, then rename it into place; a failure leaves nothing behind."""
+    staging = entries/f".adding-{secrets.token_hex(8)}"
+    try:
+        fill(staging)
+        os.rename(staging, final)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def _write_entry(folder: Path, entry: dict) -> None:
+    (folder/"entry.json").write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
+
+
+def add_entry(registry: Path, bundle_or_repo: Path, plan_id: str, meta: dict, *, folder: bool = False) -> dict:
+    """Verify one plan and store it under entries/<plan_id> with entry.json.
+
+    The entry is a receipt file (entry.json and receipt.tallylock.json). A plan that cannot be one file
+    (exit 4), or folder=True, stores the plan folder as before; the result then says why under "stored".
+    """
     clean = _meta(meta)
     source = Path(bundle_or_repo)
     ledger.load_plan(source, plan_id)
@@ -127,15 +162,25 @@ def add_entry(registry: Path, bundle_or_repo: Path, plan_id: str, meta: dict) ->
     entry = {"format": ENTRY_FORMAT, "plan_id": plan_id, "claim": claim, "source": clean["source"],
              "trust": clean["trust"], "title": clean["title"], "submitted_by": clean["submitted_by"],
              "links": clean["links"]}
-    staging = entries/f".adding-{secrets.token_hex(8)}"
-    try:
-        export(source, plan_id, staging)
-        (staging/"entry.json").write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
-        os.rename(staging, final)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
-    return entry
+    data, stored = None, "plan folder: requested"
+    if not folder:
+        try:
+            data = _receipt_bytes(source, plan_id, entry)
+        except TallyLockError as error:
+            if error.code != 4:
+                raise
+            stored = f"plan folder: {error.message}"
+
+    def fill(staging):
+        if data is None:
+            export(source, plan_id, staging)
+        else:
+            staging.mkdir(parents=True)
+            (staging/RECEIPT_FILE).write_bytes(data)
+        _write_entry(staging, entry)
+    entries.mkdir(parents=True, exist_ok=True)
+    _publish(entries, final, fill)
+    return entry if data is not None else {**entry, "stored": stored}
 
 
 def read_entry(registry: Path, plan_id: str) -> dict:
@@ -150,6 +195,49 @@ def read_entry(registry: Path, plan_id: str) -> dict:
     return entry
 
 
+def entry_kind(folder: Path) -> str:
+    """receipt (exactly entry.json and receipt.tallylock.json) or folder (entry.json and .tallylock/)."""
+    names = set(os.listdir(folder))
+    receipt_file, plan_folder = RECEIPT_FILE in names, ".tallylock" in names
+    _require(receipt_file != plan_folder, "the entry must hold either a receipt file or a plan folder")
+    if plan_folder:
+        return "folder"
+    _require(names == {"entry.json", RECEIPT_FILE}, "a receipt entry holds only entry.json and receipt.tallylock.json")
+    for name in names:
+        path = folder/name
+        _require(path.is_file() and not path.is_symlink(), "a receipt entry holds only regular files")
+    return "receipt"
+
+
+def _check_receipt_entry(folder: Path, plan_id: str, entry: dict) -> dict:
+    """6.3: the receipt file verifies offline, matches its claim and the entry, and is for this plan."""
+    from . import receipt
+    report = receipt.verify_file(folder/RECEIPT_FILE, check_proofs=True)
+    if report["integrity"] != "intact":
+        return {"ok": False, "reason": f"the receipt file is {report['integrity']}: {report['message']}"}
+    if report.get("proof_mismatch"):
+        return {"ok": False, "reason": f"a proof does not match: {report['proof_mismatch']}"}
+    if report["plan_id"] != plan_id:
+        return {"ok": False, "reason": "the receipt file is for a different plan"}
+    doc = json.loads((folder/RECEIPT_FILE).read_bytes())
+    if doc["claim"] != entry["claim"]:
+        return {"ok": False, "reason": "the receipt file's claim differs from entry.json"}
+    if report["claim"]["state"] != "match":
+        return {"ok": False, "reason": f"the claim does not match the receipt file ({report['claim']['state']})"}
+    if doc["label"] != _label(entry):
+        return {"ok": False, "reason": "the receipt file's label differs from entry.json"}
+    return {"ok": True, "other_plans_not_in_bundle": tally.parse_claim(entry["claim"])["plans"] > 1,
+            "summary": receipt_summary(doc)}
+
+
+def receipt_summary(doc: dict) -> dict:
+    """The tally summary of a receipt file's ledger, in the shape tally.plan_summary gives for a folder."""
+    from . import canonical
+    entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
+    manifest = canonical.loads(doc["plan"].encode("utf-8"))
+    return tally._summary(doc["plan_id"], manifest["metadata"]["tallylock_plan"]["plan_number"], entries)
+
+
 def verify_registry(registry: Path) -> dict:
     """Reverify every entry with the ledger and claim checks; entries that fail are reported, never hidden."""
     root = Path(registry)/"entries"
@@ -160,11 +248,18 @@ def verify_registry(registry: Path) -> dict:
             continue
         item = {"plan_id": name, "ok": False}
         try:
-            _check_tree(root/name)
+            kind = item["kind"] = entry_kind(root/name)
+            if kind == "folder":
+                _check_tree(root/name)
             entry = read_entry(registry, name)
-            item.update(_check_entry(root/name, name, entry["claim"]))
-            if item["ok"]:
-                item.update(entry=entry, summary=tally.plan_summary(root/name, name))
+            if kind == "receipt":
+                item.update(_check_receipt_entry(root/name, name, entry))
+                if item["ok"]:
+                    item["entry"] = entry
+            else:
+                item.update(_check_entry(root/name, name, entry["claim"]))
+                if item["ok"]:
+                    item.update(entry=entry, summary=tally.plan_summary(root/name, name))
         except TallyLockError as error:
             item["reason"] = error.message
         except (OSError, ValueError):
@@ -172,3 +267,49 @@ def verify_registry(registry: Path) -> dict:
         results.append(item)
     verified = sum(1 for item in results if item["ok"])
     return {"format": REPORT_FORMAT, "verified": verified, "failed": len(results) - verified, "entries": results}
+
+
+def migrate(registry: Path, *, dry_run: bool = False) -> dict:
+    """Convert every folder entry that verifies into a receipt-file entry (6.5); others stay folders and are listed.
+
+    Each conversion builds the receipt as registry add does, verifies it as registry verify does, checks that its
+    tally summary equals the folder's, and swaps a staging copy into place; the old folder goes only after the swap.
+    """
+    root = Path(registry)/"entries"
+    report = verify_registry(registry)
+    migrated, kept = [], []
+    for item in report["entries"]:
+        name = item["plan_id"]
+        if item.get("kind") != "folder":
+            continue
+        if not item["ok"]:
+            kept.append({"plan_id": name, "reason": item.get("reason", "the entry does not verify")})
+            continue
+        folder = root/name
+        try:
+            data = _receipt_bytes(folder, name, item["entry"])
+            staging = root/f".migrating-{secrets.token_hex(8)}"
+            staging.mkdir()
+            try:
+                (staging/RECEIPT_FILE).write_bytes(data)
+                shutil.copyfile(folder/"entry.json", staging/"entry.json")
+                checked = _check_receipt_entry(staging, name, item["entry"])
+                _require(checked["ok"], checked.get("reason", "the receipt file does not verify"))
+                _require(checked["summary"] == item["summary"], "the receipt file's tally differs from the folder's")
+                if not dry_run:
+                    retired = root/f".retired-{secrets.token_hex(8)}"
+                    os.rename(folder, retired)
+                    try:
+                        os.rename(staging, folder)
+                    except BaseException:
+                        os.rename(retired, folder)
+                        raise
+                    shutil.rmtree(retired)
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+        except TallyLockError as error:
+            kept.append({"plan_id": name, "reason": error.message})
+            continue
+        migrated.append({"plan_id": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    return {"format": MIGRATION_FORMAT, "dry_run": dry_run, "migrated": migrated, "kept_as_folders": kept,
+            "already_receipts": sum(1 for item in report["entries"] if item.get("kind") == "receipt")}

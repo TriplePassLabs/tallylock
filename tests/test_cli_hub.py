@@ -55,11 +55,15 @@ def test_registry_verify_fails_on_tampered_entry(repo, tmp_path, capsys):
     registry = tmp_path/"registry"
     call(capsys, "registry", "add", "--json", str(registry), str(repo), plan[:8],
          "--title", "Demo", "--trust", "declared", "--submitted-by", "tests")
-    ledger_file = next((registry/"entries"/plan).rglob("ledger.jsonl"))
-    lines = ledger_file.read_bytes().splitlines(keepends=True)
-    ledger_file.write_bytes(lines[0] + lines[1].replace(b'"exit_code":0', b'"exit_code":1') + b"".join(lines[2:]))
+    stored = registry/"entries"/plan/"receipt.tallylock.json"
+    data = stored.read_bytes()
+    stored.write_bytes(data.replace(b'\\"exit_code\\":0', b'\\"exit_code\\":1', 1))
+    assert stored.read_bytes() != data
     code, checked = call(capsys, "registry", "verify", "--json", str(registry))
-    assert code == 3 and checked["failed"] == 1
+    assert code == 3 and checked["failed"] == 1 and "broken" in checked["entries"][0]["reason"]
+    stored.write_bytes(data)
+    code, migrated = call(capsys, "registry", "migrate", "--json", str(registry), "--dry-run")
+    assert code == 0 and migrated["format"] == "tallylock.registry-migration.v1" and migrated["already_receipts"] == 1
 
 
 def test_export_intoto_statement(repo, tmp_path, capsys):

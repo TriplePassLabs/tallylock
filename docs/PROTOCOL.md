@@ -432,6 +432,26 @@ Outputs:
   in the file and matched, `committed, bytes not included` when none were, and `K of N checked; the rest
   committed, bytes not included` otherwise.
 
+Registry entries as receipt files:
+
+- `registry/entries/<plan_id>/` holds either exactly `entry.json` and `receipt.tallylock.json` (a receipt
+  entry) or `entry.json` and `.tallylock/` (a plan-folder entry, verified as before). Both, neither, or any
+  other file in a receipt entry fails: "the entry must hold either a receipt file or a plan folder".
+- `registry add` stores a receipt entry, built as the board builds receipts (label = the entry's title,
+  submitter and links; plan count from the claim; never with outputs), and falls back to a plan folder when the
+  plan cannot be one file (exit 4), saying why under `stored`.
+- `registry verify` checks a receipt entry offline with proofs: integrity intact, no proof mismatch, the plan
+  ID equals the folder name, the file's claim and label equal entry.json, and the claim row matches. Its
+  `summary` is the tally of the file's ledger. Each entry result names its `kind`.
+- `board` reads receipt entries from the file, copies the stored bytes unchanged to
+  `receipts/<plan8>.tallylock.json`, sets `instant_timestamps[].tsa` to null, and rechecks with
+  `tallylock verify REGISTRY/entries/<plan_id>/receipt.tallylock.json`.
+- `tallylock registry migrate REGISTRY [--dry-run]` turns every plan-folder entry that verifies into a receipt
+  entry: it builds the receipt as `registry add` does, verifies it as `registry verify` does, checks the tally
+  summary equals the folder's, keeps entry.json byte for byte, and swaps a staging copy into place; the old
+  folder is removed only after the swap. Entries that cannot convert stay folders and are reported (exit 3).
+  `--dry-run` writes nothing.
+
 Other:
 
 - Export reads artifact files through the no-follow directory reader, so a link anywhere on the path is

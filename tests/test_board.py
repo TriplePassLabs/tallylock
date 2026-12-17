@@ -9,10 +9,10 @@ META = {"source": "tallylock", "trust": "anchored", "title": "Demo model", "subm
         "links": ["https://example.org/paper"]}
 
 
-def make_registry(tmp_path):
+def make_registry(tmp_path, *, folder=False):
     project, plan, _ = three_runs(tmp_path)
     reg = tmp_path / "reg"
-    registry.add_entry(reg, project.repo, plan.plan_id, META)
+    registry.add_entry(reg, project.repo, plan.plan_id, META, folder=folder)
     return reg, plan
 
 
@@ -30,10 +30,15 @@ def test_build_writes_index_and_entries(tmp_path):
     assert row["best"] == "0.742" and row["runs"] == 3 and row["failed"] == 1
     assert row["trust"] == "anchored" and row["source"] == "tallylock"
     assert re.fullmatch(r"[0-9]+\.[0-9]{3}", row["score"]) and row["range"] is not None
-    assert "tallylock check" in row["recheck"]
+    # 1B: a registry entry is a receipt file, rechecked with tallylock verify; plan-folder entries keep tallylock check.
+    assert row["recheck"] == f"tallylock verify REGISTRY/entries/{plan.plan_id}/receipt.tallylock.json"
     for text in ("Demo model", "0.742", "anchored", "alice", row["claim"].split(";")[0]):
         assert text in page
-    assert "tallylock check" in page
+    assert "tallylock verify REGISTRY/entries/" in page
+    (tmp_path / "folders").mkdir()
+    folders, _ = make_registry(tmp_path / "folders", folder=True)
+    board.build(folders, tmp_path / "folder-site")
+    assert "tallylock check" in json.loads((tmp_path / "folder-site" / "entries.json").read_text())["rows"][0]["recheck"]
 
 
 def test_page_is_static_and_themed(tmp_path):
@@ -64,7 +69,7 @@ def test_hostile_strings_are_escaped(tmp_path):
 
 
 def test_rows_that_fail_verification_are_listed_apart(tmp_path):
-    reg, plan = make_registry(tmp_path)
+    reg, plan = make_registry(tmp_path, folder=True)
     ledger_file = reg / "entries" / plan.plan_id / ".tallylock" / "plans" / plan.plan_id / "ledger.jsonl"
     lines = ledger_file.read_bytes().splitlines(keepends=True)
     ledger_file.write_bytes(b"".join([lines[0], edit_line(lines[1], exit_code=0), lines[2]]))
@@ -113,7 +118,7 @@ def test_each_entry_gets_a_receipt_file_that_verifies(tmp_path):
 
 
 def test_a_plan_too_large_for_one_file_gets_no_receipt_link(tmp_path, monkeypatch):
-    reg, plan = make_registry(tmp_path)
+    reg, plan = make_registry(tmp_path, folder=True)
     monkeypatch.setattr(receipt, "MAX_FILE_BYTES", 10)
     out = tmp_path / "site"
     result = board.build(reg, out)
@@ -246,7 +251,7 @@ def test_failed_runs_and_bitcoin_state_show_in_the_record(tmp_path):
 
 def test_record_counts_tsa_services_by_signer_and_does_not_claim_unchecked_blocks(tmp_path, monkeypatch):
     from tallylock import rfc3161
-    reg, plan = make_registry(tmp_path)
+    reg, plan = make_registry(tmp_path, folder=True)
     folder = reg / "entries" / plan.plan_id / ".tallylock" / "plans" / plan.plan_id
     # One token copied under two service names is still one service.
     for name in ("ledger-head-3.freetsa.org.tsr", "ledger-head-3.timestamp.digicert.com.tsr"):

@@ -5,9 +5,11 @@ deep links, the Esc key and copy buttons; it never inserts entry text into the p
 """
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
+import hashlib
 from html import escape
 import json
 from pathlib import Path
@@ -232,26 +234,58 @@ def _fraction(score):
     return None if score is None else Fraction(score["numerator"], score["denominator"])
 
 
+def receipt_recheck_command(plan_id: str) -> str:
+    return f"tallylock verify REGISTRY/entries/{plan_id}/{registry_module.RECEIPT_FILE}"
+
+
+def _receipt_facts(path: Path) -> dict:
+    """What a board row reads from a receipt-file entry: the ledger, the plan facts and the proofs, offline."""
+    from . import anchors, canonical
+    doc = json.loads(path.read_bytes())
+    report = receipt.verify_file(path, check_proofs=True)
+    entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
+    info = canonical.loads(doc["plan"].encode("utf-8"))["metadata"]["tallylock_plan"]
+    stamps = [{"seq": t["seq"], "tsa": None, "state": t["state"], "time": t["time"], "signer": t["signer"]}
+              for t in report["time"].get("tokens", [])]
+    bitcoin = []
+    for head in sorted(doc["heads"], key=lambda item: item["seq"]):
+        if head["ots"] is not None:
+            digest = hashlib.sha256(doc["ledger"][head["seq"] - 1].encode("utf-8")).hexdigest()
+            checked = anchors.verify(base64.b64decode(head["ots"]), digest, None)
+            bitcoin.append({"seq": head["seq"], "state": checked["state"], "heights": checked["required_heights"]})
+    return {"ledger": entries, "info": info, "instant_timestamps": stamps, "bitcoin": bitcoin}
+
+
 def _row(item: dict, root: Path) -> dict:
     entry = item["entry"]
     claim = tally.parse_claim(entry["claim"])
     scored = claim["mean"] != "unscored"
     folder = root/"entries"/entry["plan_id"]
-    checked = ledger.verify_ledger(folder, entry["plan_id"])
-    info = ledger.load_plan(folder, entry["plan_id"])["metadata"]["tallylock_plan"]
+    if item.get("kind") == "receipt":
+        facts = _receipt_facts(folder/registry_module.RECEIPT_FILE)
+        recheck = receipt_recheck_command(entry["plan_id"])
+    else:
+        checked = ledger.verify_ledger(folder, entry["plan_id"])
+        facts = {"ledger": checked["ledger"],
+                 "info": ledger.load_plan(folder, entry["plan_id"])["metadata"]["tallylock_plan"],
+                 "instant_timestamps": [{k: s[k] for k in ("seq", "tsa", "state", "time", "signer")}
+                                        for s in checked["instant_timestamps"]],
+                 "bitcoin": [{"seq": a["seq"], "state": a["state"], "heights": a["heights"]} for a in checked["anchors"]]}
+        recheck = recheck_command(entry["plan_id"], entry["claim"])
+    info = facts["info"]
     attempts = [{"seq": e["seq"], "outcome": e["outcome"], "duration_ms": e["duration_ms"],
-                 "score": None if e["score"] is None else tally._display(_fraction(e["score"]))} for e in checked["ledger"]]
+                 "score": None if e["score"] is None else tally._display(_fraction(e["score"]))} for e in facts["ledger"]]
     return {"plan_id": entry["plan_id"], "title": entry["title"], "claim": entry["claim"],
             "best": claim["best"], "score": claim["mean"] if scored else None,
             "range": claim["half"], "runs": claim["runs"], "completed": claim["completed"],
             "failed": claim["failed"], "unscored": claim["unscored"], "trust": entry["trust"],
             "source": entry["source"], "submitted_by": entry["submitted_by"], "links": entry["links"],
             "other_plans_not_in_bundle": item["other_plans_not_in_bundle"],
-            "recheck": recheck_command(entry["plan_id"], entry["claim"]),
+            "recheck": recheck,
             "attempts": attempts, "setup": info.get("setup"), "head": info.get("head"), "argv": info.get("argv"),
-            "instant_timestamps": [{k: s[k] for k in ("seq", "tsa", "state", "time", "signer")} for s in checked["instant_timestamps"]],
-            "bitcoin": [{"seq": a["seq"], "state": a["state"], "heights": a["heights"]} for a in checked["anchors"]],
-            "_scores": [_fraction(e["score"]) for e in checked["ledger"] if e["outcome"] == "completed" and e["score"] is not None]}
+            "instant_timestamps": facts["instant_timestamps"], "bitcoin": facts["bitcoin"],
+            "_kind": item.get("kind", "folder"),
+            "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None]}
 
 
 def _cell(text):
@@ -387,7 +421,9 @@ def _timeline(row):
             blocks = ", ".join(f"{h:,}" for h in heights)
             # Building the page reads the proofs offline; it never checks that the named blocks exist.
             steps.append(("done", "Bitcoin timestamp", f'Every ledger update has a proof naming Bitcoin block {blocks}. '
-                          'This page did not check the blocks; check them with <span class="mono">tallylock check --online</span>.'))
+                          'This page did not check the blocks; check them with <span class="mono">'
+                          + ("tallylock verify FILE --online" if row.get("_kind") == "receipt" else "tallylock check --online")
+                          + '</span>.'))
         else:
             waiting = sum(1 for p in proofs if not p["heights"])
             steps.append(("wait", "Bitcoin timestamp", f'{waiting} of {len(proofs)} proofs still waiting for a Bitcoin block. '
@@ -562,6 +598,12 @@ def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) ->
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir/"receipts").mkdir(exist_ok=True)
     for row in rows:
+        if row["_kind"] == "receipt":
+            # A receipt-file entry is copied unchanged.
+            row["_receipt"] = receipt.default_name(row["plan_id"])
+            data = (registry/"entries"/row["plan_id"]/registry_module.RECEIPT_FILE).read_bytes()
+            (out_dir/"receipts"/row["_receipt"]).write_bytes(data)
+            continue
         # A plan that is unsupported or too large for one file gets no receipt file and no link.
         try:
             label = receipt.make_label(row["title"], row["submitted_by"], row["links"])

@@ -98,6 +98,19 @@ def _side(side):
     return info, summary, scores
 
 
+def _entry_side(folder: Path, plan_id: str):
+    """A registry entry's side: from its receipt file when it is a receipt-file entry, else from its plan folder."""
+    path = folder/registry_module.RECEIPT_FILE
+    if not path.is_file():
+        return _side((folder, plan_id))
+    from . import canonical
+    import json
+    doc = json.loads(path.read_bytes())
+    entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
+    info = canonical.loads(doc["plan"].encode("utf-8"))["metadata"]["tallylock_plan"]
+    return info, registry_module.receipt_summary(doc), tally._scores(entries)
+
+
 def compare(left, right) -> dict:
     """Compare two (repo_root, plan_id) sides; never ranks across a blocking difference."""
     (info_a, _, scores_a), (info_b, _, scores_b) = _side(left), _side(right)
@@ -147,7 +160,7 @@ def groups_for_board(registry: Path, *, report: dict | None = None) -> list[dict
     registry = Path(registry)
     report = registry_module.verify_registry(registry) if report is None else report
     ids = [item["plan_id"] for item in report["entries"] if item["ok"]]
-    sides = {plan_id: _side((registry/"entries"/plan_id, plan_id)) for plan_id in ids}
+    sides = {plan_id: _entry_side(registry/"entries"/plan_id, plan_id) for plan_id in ids}
     ties, warnings = [], []
     for index, first in enumerate(ids):
         for second in ids[index + 1:]:

@@ -164,6 +164,9 @@ def _parser():
     registry_add.add_argument('--submitted-by', required=True)
     registry_verify = registry_actions.add_parser('verify', parents=[common])
     registry_verify.add_argument('registry', type=_path)
+    registry_migrate = registry_actions.add_parser('migrate', parents=[common])
+    registry_migrate.add_argument('registry', type=_path)
+    registry_migrate.add_argument('--dry-run', action='store_true')
     board = commands.add_parser('board', help='Build the static Receipts Board from a registry')
     board.add_argument('registry', type=_path)
     board.add_argument('--out', required=True, type=_path)
@@ -183,7 +186,8 @@ def _recognized(argv):
     if argv and argv[0] in COMMANDS:
         return argv[0]
     if len(argv) >= 2 and (argv[0], argv[1]) in {('proof', 'create'), ('evidence', 'export'), ('registry', 'add'),
-                                                  ('registry', 'verify'), ('adapters', 'import')}:
+                                                  ('registry', 'verify'), ('registry', 'migrate'),
+                                                  ('adapters', 'import')}:
         return '.'.join(argv[:2])
     return None
 
@@ -412,7 +416,8 @@ def _dispatch(args, report, phase):
         return doctor.report(checks)
     if command in ('run', 'score', 'check', 'refresh', 'export', 'compare'):
         return _tally_command(command, args, phase)
-    if command in ('registry.add', 'registry.verify', 'board', 'adapters.import', 'capabilities', 'agent-guide'):
+    if command in ('registry.add', 'registry.verify', 'registry.migrate', 'board', 'adapters.import', 'capabilities',
+                   'agent-guide'):
         return _hub_command(command, args, phase)
     if command == 'evidence.export':
         from . import evidence
@@ -679,6 +684,10 @@ def _hub(command, args, phase):
         result = registry.verify_registry(args.registry)
         failed = [item for item in result.get('entries', []) if not item.get('ok')]
         return {**result, 'code': 3 if failed else 0}
+    if command == 'registry.migrate':
+        from . import registry
+        result = registry.migrate(args.registry, dry_run=args.dry_run)
+        return {**result, 'code': 3 if result['kept_as_folders'] else 0}
     if command == 'board':
         from . import board
         return {**board.build(args.registry, args.out), 'code': 0}

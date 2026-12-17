@@ -126,7 +126,7 @@ def test_verify_registry_flags_edited_entries_and_claims(tmp_path):
 def test_verify_registry_flags_a_tampered_ledger_and_junk_entries(tmp_path):
     project, plan, _ = three_runs(tmp_path)
     reg = tmp_path / "reg"
-    registry.add_entry(reg, project.repo, plan.plan_id, META)
+    registry.add_entry(reg, project.repo, plan.plan_id, META, folder=True)
     bundle_ledger = reg / "entries" / plan.plan_id / ".tallylock" / "plans" / plan.plan_id / "ledger.jsonl"
     lines = bundle_ledger.read_bytes().splitlines(keepends=True)
     bundle_ledger.write_bytes(b"".join([lines[0], edit_line(lines[1], exit_code=0), lines[2]]))
@@ -182,3 +182,124 @@ def test_export_reads_the_score_file_without_following_links(tmp_path, monkeypat
     artifacts.unlink()
     moved.rename(artifacts)
     assert receipt.build(project.repo, plan.plan_id)[1]["attempts_in_file"] == 3
+
+
+# 1B receipt-file entries (Part 6) and migration.
+
+def tree(root):
+    return {str(path.relative_to(root)): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def test_receipt_entry_is_stored_and_verifies(tmp_path):
+    from tallylock import receipt
+    project, plan, _ = three_runs(tmp_path)
+    reg = tmp_path / "reg"
+    entry = registry.add_entry(reg, project.repo, plan.plan_id, META)
+    folder = reg / "entries" / plan.plan_id
+    assert sorted(path.name for path in folder.iterdir()) == ["entry.json", "receipt.tallylock.json"]
+    data = (folder / "receipt.tallylock.json").read_bytes()
+    label = {"title": META["title"], "submitted_by": META["submitted_by"], "links": META["links"]}
+    assert data == receipt.build(project.repo, plan.plan_id, label=label, plans=1)[0]
+    assert json.loads(data)["claim"] == entry["claim"] and json.loads(data)["attempts"][0]["outputs"] is None
+    report = registry.verify_registry(reg)
+    item = report["entries"][0]
+    assert report["verified"] == 1 and item["kind"] == "receipt" and item["other_plans_not_in_bundle"] is False
+    assert item["summary"] == tally.plan_summary(project.repo, plan.plan_id) and item["entry"] == entry
+
+
+@pytest.mark.parametrize("change, reason", [
+    (lambda entry: {**entry, "claim": entry["claim"].replace("0.742 best", "0.999 best")}, "claim differs"),
+    (lambda entry: {**entry, "title": "Another title"}, "label differs"),
+    (lambda entry: {**entry, "links": []}, "label differs"),
+])
+def test_receipt_entry_must_match_entry_json(tmp_path, change, reason):
+    project, plan, _ = three_runs(tmp_path)
+    reg = tmp_path / "reg"
+    registry.add_entry(reg, project.repo, plan.plan_id, META)
+    path = reg / "entries" / plan.plan_id / "entry.json"
+    path.write_text(json.dumps(change(json.loads(path.read_text()))))
+    item = registry.verify_registry(reg)["entries"][0]
+    assert item["ok"] is False and reason in item["reason"]
+
+
+def test_entry_folders_hold_one_kind_and_nothing_else(tmp_path):
+    project, plan, _ = three_runs(tmp_path)
+    reg = tmp_path / "reg"
+    registry.add_entry(reg, project.repo, plan.plan_id, META)
+    folder = reg / "entries" / plan.plan_id
+    (folder / "notes.txt").write_text("extra")
+    assert "only entry.json and receipt.tallylock.json" in registry.verify_registry(reg)["entries"][0]["reason"]
+    (folder / "notes.txt").unlink()
+    registry.export(project.repo, plan.plan_id, tmp_path / "bundle")
+    shutil.copytree(tmp_path / "bundle" / ".tallylock", folder / ".tallylock")
+    assert "either a receipt file or a plan folder" in registry.verify_registry(reg)["entries"][0]["reason"]
+    (folder / "receipt.tallylock.json").unlink()
+    assert registry.verify_registry(reg)["verified"] == 1          # now a plain folder entry
+    shutil.rmtree(folder / ".tallylock")
+    assert "either a receipt file or a plan folder" in registry.verify_registry(reg)["entries"][0]["reason"]
+
+
+def test_add_falls_back_to_a_plan_folder_when_the_plan_cannot_be_one_file(tmp_path, monkeypatch):
+    from tallylock import receipt
+    project, plan, _ = three_runs(tmp_path)
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", 1000)
+    reg = tmp_path / "reg"
+    entry = registry.add_entry(reg, project.repo, plan.plan_id, META)
+    assert entry["stored"].startswith("plan folder: too_large")
+    assert (reg / "entries" / plan.plan_id / ".tallylock").is_dir()
+    assert json.loads((reg / "entries" / plan.plan_id / "entry.json").read_text()) == {
+        key: value for key, value in entry.items() if key != "stored"}
+
+
+def test_mixed_registry_gives_the_same_board(tmp_path):
+    from tallylock import board
+    project, plan, _ = three_runs(tmp_path)
+    folders, mixed = tmp_path / "folders", tmp_path / "mixed"
+    registry.add_entry(folders, project.repo, plan.plan_id, META, folder=True)
+    registry.add_entry(mixed, project.repo, plan.plan_id, META)
+    board.build(folders, tmp_path / "site-a")
+    board.build(mixed, tmp_path / "site-b")
+    a = json.loads((tmp_path / "site-a" / "entries.json").read_text())
+    b = json.loads((tmp_path / "site-b" / "entries.json").read_text())
+    for row in a["rows"] + b["rows"]:
+        row.pop("recheck")
+        for stamp in row["instant_timestamps"]:
+            stamp.pop("tsa")
+    assert a == b
+    assert tree(tmp_path / "site-a" / "receipts") == tree(tmp_path / "site-b" / "receipts")
+    assert "tallylock verify REGISTRY/entries/" in (tmp_path / "site-b" / "index.html").read_text()
+
+
+def test_migrate_converts_folder_entries_and_dry_run_writes_nothing(tmp_path):
+    from tallylock import board
+    project, plan, _ = three_runs(tmp_path)
+    reg = tmp_path / "reg"
+    registry.add_entry(reg, project.repo, plan.plan_id, META, folder=True)
+    board.build(reg, tmp_path / "before")
+    before = tree(reg)
+    report = registry.migrate(reg, dry_run=True)
+    assert report["dry_run"] is True and [item["plan_id"] for item in report["migrated"]] == [plan.plan_id]
+    assert tree(reg) == before
+    report = registry.migrate(reg)
+    folder = reg / "entries" / plan.plan_id
+    assert sorted(path.name for path in folder.iterdir()) == ["entry.json", "receipt.tallylock.json"]
+    assert (folder / "entry.json").read_bytes() == before[f"entries/{plan.plan_id}/entry.json"]
+    receipt_bytes = (folder / "receipt.tallylock.json").read_bytes()
+    assert receipt_bytes == (tmp_path / "before" / "receipts" / f"{plan.plan_id[:8]}.tallylock.json").read_bytes()
+    assert registry.verify_registry(reg)["verified"] == 1
+    board.build(reg, tmp_path / "after")
+    assert tree(tmp_path / "after" / "receipts") == tree(tmp_path / "before" / "receipts")
+    again = registry.migrate(reg)
+    assert again["migrated"] == [] and again["already_receipts"] == 1 and list((reg / "entries").iterdir()) == [folder]
+
+
+def test_migrate_keeps_entries_that_cannot_convert(tmp_path, monkeypatch):
+    from tallylock import receipt
+    project, plan, _ = three_runs(tmp_path)
+    reg = tmp_path / "reg"
+    registry.add_entry(reg, project.repo, plan.plan_id, META, folder=True)
+    before = tree(reg)
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", 1000)
+    report = registry.migrate(reg)
+    assert report["migrated"] == [] and report["kept_as_folders"][0]["reason"].startswith("too_large")
+    assert tree(reg) == before
