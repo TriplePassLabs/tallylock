@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none'; connect-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>TallyLock receipt check</title>
@@ -44,6 +44,7 @@
       <dl id="facts" class="facts"></dl>
 
       <h3>Attempts in this file</h3>
+      <p id="output-line" class="note"></p>
       <div class="table-wrap">
         <table id="attempts">
           <thead><tr><th scope="col">Seq</th><th scope="col">Outcome</th><th scope="col">Score</th><th scope="col">Artifacts</th></tr></thead>

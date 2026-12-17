@@ -1,14 +1,15 @@
-// TallyLock receipt file v1 verifier (release 1A): integrity stages 1 to 21
-// in the fixed spec order, completeness wording and the claim row.
-// verifyReceiptBytes(Uint8Array) -> Promise<result> works in Node 22 and browsers.
+// TallyLock receipt file v1 verifier: integrity stages 1 to 21 in the fixed spec order
+// (stage 18 checks outputs since 1B), completeness wording, the claim row and the proof rows.
+// verifyReceiptBytes(Uint8Array, opts) -> Promise<result> works in Node 22 and browsers.
 
 import { parseStrict, JsonError } from './strict-json.js';
 import { parseCanonicalCore, isObj, isInt, isStr, hasExactKeys } from './canonical.js';
 import { canonicalBase64Length, decodeCanonicalBase64 } from './base64.js';
 import { sha256Hex } from './sha256.js';
 import { isTextField } from './text.js';
-import { validateManifest, validateResult, bindRecords, isAggregate, OUTCOMES, DIGEST } from './protocol.js';
+import { validateManifest, validateResult, bindRecords, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
 import { tally, compareClaim, formatThousandths } from './claim.js';
+import { checkProofs } from './proofs.js';
 
 const MiB = 1024 * 1024;
 export const LIMITS = {
@@ -20,7 +21,6 @@ export const LIMITS = {
   tsrCount: 8,
 };
 
-export const PROOF_ROW_TEXT = 'Not checked in this page yet. The command `tallylock verify FILE` checks them.';
 export const CLAIM_PLANS_LINE = 'Number of plans in the repository: not checkable from one file.';
 export const TIME_NOTE =
   'No timestamp proof was checked here. A file whose hashes agree does not show when it was made, ' +
@@ -215,6 +215,7 @@ async function checkIntegrity(bytes, st) {
   st.M = M;
   st.lines = lines.map((l) => l.value);
   st.headHex = lineHash[M - 1];
+  st.lineHashes = lineHash;
 
   // Stage 14: attempts[] shape.
   const items = top.attempts;
@@ -284,8 +285,24 @@ async function checkIntegrity(bytes, st) {
     }
   }
 
-  // Stage 18: outputs must be null in 1A.
-  for (let i = 0; i < M; i++) if (items[i].outputs !== null) fail(18, 'unsupported', 'outputs', i + 1);
+  // Stage 18: outputs, when present, hold exactly the non-score inventory paths with matching bytes.
+  for (let i = 0; i < M; i++) {
+    const seq = i + 1;
+    const o = items[i].outputs;
+    if (o === null) continue;
+    const r = results[i].value;
+    const expected = outputPaths(r);
+    if (Object.keys(o).length !== expected.length || !expected.every((p) => Object.hasOwn(o, p))) {
+      fail(18, 'artifact_mismatch', 'outputs', seq, 'the output paths differ from the inventory');
+    }
+    for (const p of expected) {
+      const bytes = isStr(o[p]) ? decodeCanonicalBase64(o[p]) : null;
+      if (bytes === null) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: not canonical base64`);
+      if (bytes.length !== r.inventory[p].bytes) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: bytes`);
+      if ((await sha256Hex(bytes)) !== r.inventory[p].sha256) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: sha256`);
+    }
+  }
+  st.outputs = items.map((it) => it.outputs !== null);
 
   // Stage 19: heads, structural only.
   const headSeqs = new Set();
@@ -304,6 +321,9 @@ async function checkIntegrity(bytes, st) {
   if (lErr) fail(21, 'label_invalid', `label.${lErr}`);
   st.label = top.label;
 }
+
+// 5.1: the output paths of one result, in UTF-8 byte order.
+const outputPaths = (r) => Object.keys(r.inventory).filter((p) => r.score === null || p !== r.score.path).sort(utf8Compare);
 
 export function completenessText(M, N) {
   return M < N
@@ -341,7 +361,9 @@ function buildResult(st, f) {
     plan: null,
     heads: [],
     label: null,
-    proofs: { time: PROOF_ROW_TEXT, bitcoin: PROOF_ROW_TEXT },
+    proofs: null,
+    artifacts: null,
+    output_line: null,
     time_note: TIME_NOTE,
   };
   if (f !== null) return out;
@@ -365,7 +387,7 @@ function buildResult(st, f) {
       recovered: l.format === RECOVERED,
       artifacts: Object.keys(r.inventory).map((p) => ({
         path: p,
-        status: p === scorePath ? 'checked' : 'committed, bytes not included',
+        status: p === scorePath || st.outputs[i] ? 'checked' : 'committed, bytes not included',
       })),
     };
   });
@@ -383,6 +405,16 @@ function buildResult(st, f) {
     dataset: { name: manifest.dataset.name, sha256: manifest.dataset.sha256 },
     plan_fields: extra,
   };
+  const other = results.map((r) => outputPaths(r).length);
+  const n = other.reduce((a, b) => a + b, 0);
+  const k = other.reduce((a, b, i) => a + (st.outputs[i] ? b : 0), 0);
+  out.artifacts = {
+    score: 'checked',
+    other: k === n ? 'checked' : k === 0 ? 'committed, bytes not included' : `${k} of ${n} checked; the rest committed, bytes not included`,
+    other_count: n,
+    other_checked: k,
+  };
+  out.output_line = `Output bytes: ${k} of ${n} output files are in this file and match their hashes.`;
   out.heads = st.heads.map((h) => ({ seq: h.seq, ots: h.ots !== null, tsr: h.tsr.length }));
   out.label = { title: st.label.title, submitted_by: st.label.submitted_by, links: st.label.links.slice() };
 
@@ -408,7 +440,9 @@ function buildResult(st, f) {
   return out;
 }
 
-export async function verifyReceiptBytes(input) {
+// opts: {roots, online, blocksOnTop, table} for the proof rows (see proofs.js). The page passes
+// only `online`, after the button is pressed.
+export async function verifyReceiptBytes(input, opts = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const st = {};
   try {
@@ -417,7 +451,38 @@ export async function verifyReceiptBytes(input) {
     if (e instanceof Fail) return buildResult(st, e);
     throw e;
   }
-  return buildResult(st, null);
+  const out = buildResult(st, null);
+  out.proofs = await checkProofs(st, out.exit_code, opts);
+  if (out.proofs.consistency) out.time_note = out.proofs.consistency;
+  return out;
+}
+
+const pick = (o, keys) => (o ? Object.fromEntries(keys.map((k) => [k, o[k] ?? null])) : null);
+
+// Part 8: the proof fields vectors compare, in the shape of expected.json `proofs`.
+export function proofsExpected(result) {
+  const p = result.proofs;
+  if (p === null) {
+    return {
+      code: result.exit_code,
+      time: { state: 'not_checked', seq: null, tokens: null },
+      bitcoin: { state: 'not_checked', seq: null, checked_against: null, heads: null, providers: null },
+      proof_mismatch_kind: null,
+      proof_mismatch_seq: null,
+      artifacts: null,
+    };
+  }
+  return {
+    code: p.code,
+    time: { ...pick(p.time, ['state', 'seq']), tokens: p.time.tokens ? p.time.tokens.map((t) => pick(t, ['seq', 'state', 'time', 'signer', 'root_sha256', 'reason'])) : null },
+    bitcoin: {
+      ...pick(p.bitcoin, ['state', 'seq', 'checked_against', 'providers']),
+      heads: p.bitcoin.heads ? p.bitcoin.heads.map((h) => pick(h, ['seq', 'state', 'height', 'confirmations', 'time'])) : null,
+    },
+    proof_mismatch_kind: p.proof_mismatch_kind,
+    proof_mismatch_seq: p.proof_mismatch_seq,
+    artifacts: result.artifacts,
+  };
 }
 
 // The single place that maps a result to the corpus expected.json names.
@@ -435,5 +500,6 @@ export function toExpected(result) {
     recovered: result.recovered,
     seq: result.seq,
     field: result.field,
+    proofs: proofsExpected(result),
   };
 }

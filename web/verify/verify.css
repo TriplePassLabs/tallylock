@@ -142,3 +142,6 @@ ul.plain { margin: 0; padding-left: 1.2em; }
   .row, .facts > div { grid-template-columns: 1fr; }
   th, td { padding: 6px 4px; }
 }
+
+.online { margin-top: 8px; }
+.online button { margin: 4px 0; }
