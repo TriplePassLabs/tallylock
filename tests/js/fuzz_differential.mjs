@@ -1,6 +1,7 @@
 // Differential fuzz: JS verifier against the Python reference.
 //
 //   node tests/js/fuzz_differential.mjs [--n 1000] [--seed 1] [--out DIR] [--keep] [--semantic] [--dump DIR]
+//   node tests/js/fuzz_differential.mjs --tokens|--proofs --dump DIR [--n N] [--seed S]
 //
 // Generates N bounded inputs (random JSON-ish bytes, random receipt-shaped
 // objects, and mutated copies of corpus files), writes each to a temp dir,
@@ -21,6 +22,13 @@
 // - events: one attempt's records events (extra keys, wrong kinds, reordered artifact events,
 //   boolean fields, missing, duplicated or dropped events); records root, count, bytes and
 //   hash and everything after follow.
+//
+// --tokens (step 10): RFC 3161 tokens, real and synthetic from tests/vectors/rfc3161 and freshly
+// signed by the test forge, with DER-aware mutations (helpers/fuzz_tokens.mjs). --proofs:
+// OpenTimestamps proofs from tests/vectors/ots and random trees, with grammar-aware mutations
+// (helpers/fuzz_proofs.mjs). Both need --dump: tests/vectors/fuzz_compare.py --tokens or --proofs
+// then checks every input in one Python process. Every mode prints the SHA-256 of its corpus file
+// list (path and content digest per file), because the corpus is part of what a seed means.
 
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -31,6 +39,12 @@ import { verifyReceiptBytes, toExpected } from '../../web/verify/verify.js';
 import { canonicalize } from '../../web/verify/canonical.js';
 import { sha256Hex, merkleRoot, toHex } from '../../web/verify/sha256.js';
 import { makeReceipt, toBytes, autoClaim } from './helpers/make_receipt.mjs';
+import { createHash } from 'node:crypto';
+import { relative } from 'node:path';
+import { pinnedRoots } from '../../web/verify/rfc3161.js';
+import { tokenResult, proofResult, chainView } from './helpers/vector_io.mjs';
+import { tokenCorpus, mutateToken, tokenForge, forgedToken } from './helpers/fuzz_tokens.mjs';
+import { proofCorpus, syntheticProof, mutateProof } from './helpers/fuzz_proofs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CORPUS = join(here, '..', 'vectors', 'receipt-file');
@@ -48,6 +62,19 @@ const KEEP = process.argv.includes('--keep');
 const DUMP = arg('dump', null);
 const OUT = arg('out', null);
 const SEMANTIC = process.argv.includes('--semantic');
+const TOKENS = process.argv.includes('--tokens');
+const PROOFS = process.argv.includes('--proofs');
+const VECTORS = join(here, '..', 'vectors');
+// Every corpus file read, for the corpus list digest.
+const corpusFiles = new Set();
+const readCorpus = (file) => {
+  corpusFiles.add(file);
+  return readFileSync(file);
+};
+function corpusDigest() {
+  const lines = [...corpusFiles].map((f) => `${relative(join(here, '..', '..'), f)}\t${createHash('sha256').update(readFileSync(f)).digest('hex')}\n`).sort();
+  return { files: lines.length, sha256: createHash('sha256').update(lines.join('')).digest('hex') };
+}
 
 // mulberry32: small, seeded, reproducible.
 function rng(seed) {
@@ -160,7 +187,7 @@ async function bases() {
       const dir = join(CORPUS, d);
       if (!statSync(dir).isDirectory()) continue;
       for (const f of readdirSync(dir).sort()) {
-        if (f !== 'expected.json' && statSync(join(dir, f)).isFile()) out.push(new Uint8Array(readFileSync(join(dir, f))));
+        if (f !== 'expected.json' && statSync(join(dir, f)).isFile()) out.push(new Uint8Array(readCorpus(join(dir, f))));
       }
     }
   }
@@ -470,7 +497,7 @@ async function semanticBases() {
   if (existsSync(CORPUS)) {
     for (const d of readdirSync(CORPUS).sort()) {
       const file = join(CORPUS, d, 'receipt.tallylock.json');
-      if (d.startsWith('valid-') && existsSync(file)) out.push(JSON.parse(readFileSync(file, 'utf8')));
+      if (d.startsWith('valid-') && existsSync(file)) out.push(JSON.parse(readCorpus(file).toString('utf8')));
     }
   }
   const sc = (numerator, denominator) => ({ numerator, denominator });
@@ -551,6 +578,8 @@ async function main() {
     if (!KEEP) rmSync(file);
   }
   writeFileSync(join(outDir, 'report.json'), JSON.stringify({ seed: SEED, n: N, crashes, compared, disagreements, reasons, cases: report }, null, 2));
+  const cd = corpusDigest();
+  console.log(`corpus: ${cd.files} files, file list sha256 ${cd.sha256}`);
   console.log(`seed ${SEED}: ${N} inputs, ${crashes} JS crashes, ${py ? `${compared} compared with Python, ${disagreements} disagreements` : 'PY_VERIFY_CMD not set, JS only'}`);
   console.log(`JS results by reason: ${JSON.stringify(reasons)}`);
   console.log(`report: ${join(outDir, 'report.json')}`);
@@ -558,4 +587,100 @@ async function main() {
   process.exitCode = crashes || disagreements ? 1 : 0;
 }
 
-await main();
+// --tokens and --proofs: one dump per input plus its JS result, for fuzz_compare.py.
+async function mainProofs() {
+  if (!DUMP) throw new Error('--tokens and --proofs need --dump DIR');
+  mkdirSync(join(DUMP, 'roots'), { recursive: true });
+  const R = { rand, int, pick, chance };
+  const hex = (b) => Buffer.from(b).toString('hex');
+  let crashes = 0;
+  const kinds = {};
+  const rootNames = new Map();
+  const rootFiles = (list) => list && list.map((der) => {
+    const h = createHash('sha256').update(der).digest('hex').slice(0, 24);
+    if (!rootNames.has(h)) {
+      writeFileSync(join(DUMP, 'roots', `${h}.der`), der);
+      rootNames.set(h, true);
+    }
+    return `roots/${h}.der`;
+  });
+  let corpus, forge, pinned, views;
+  if (TOKENS) {
+    corpus = tokenCorpus(join(VECTORS, 'rfc3161'));
+    for (const c of corpus) for (const f of ['reply.tsr', 'digest.hex']) corpusFiles.add(join(VECTORS, 'rfc3161', c.name, f));
+    for (const c of corpus) if (c.roots) c.roots.forEach((_, i) => corpusFiles.add(join(VECTORS, 'rfc3161', c.name, 'roots', `${i + 1}.der`)));
+    forge = await tokenForge();
+    pinned = await pinnedRoots();
+  } else {
+    corpus = proofCorpus(join(VECTORS, 'ots'));
+    views = new Map();
+    for (const c of corpus) {
+      for (const f of ['proof.ots', 'digest.hex']) corpusFiles.add(join(VECTORS, 'ots', c.name, f));
+      if (c.chain) {
+        const file = join(VECTORS, 'ots', c.name, 'chain.json');
+        views.set(c.name, chainView(JSON.parse(readCorpus(file).toString('utf8'))));
+      }
+    }
+  }
+  const chains = [...(views?.keys() ?? [])];
+  // Bases that pass framing are picked more often, so mutations reach the later checks.
+  const good = [];
+  for (const c of corpus) {
+    const r = TOKENS ? await tokenResult(c.bytes, c.digest, c.roots ? c.roots.map((der) => ({ name: null, der })) : pinned)
+      : proofResult(c.bytes, c.digest, null).inspect;
+    if (r.kind !== 'malformed') good.push(c);
+  }
+  const base0 = () => (chance(0.7) && good.length ? pick(good) : pick(corpus));
+  const out = [];
+  for (let i = 0; i < N; i++) {
+    const name = `case-${String(i).padStart(6, '0')}.bin`;
+    let record, bytes;
+    try {
+      if (TOKENS) {
+        let base;
+        const forged = chance(0.4);
+        if (forged) {
+          const digest = Uint8Array.from({ length: 32 }, () => int(256));
+          base = { digest, ...(await forgedToken(R, forge, digest)) };
+        } else base = base0();
+        bytes = chance(forged ? 0.5 : 0.9) ? mutateToken(R, base.bytes) : base.bytes;
+        const roots = base.roots;
+        const js = await tokenResult(bytes, base.digest, roots ? roots.map((der) => ({ name: null, der })) : pinned);
+        record = { file: name, digest: hex(base.digest), roots: rootFiles(roots), js };
+        kinds[js.kind ?? 'ok'] = (kinds[js.kind ?? 'ok'] ?? 0) + 1;
+      } else {
+        let base;
+        if (chance(0.3)) base = { ...syntheticProof(R), chain: chance(0.3) && chains.length ? pick(chains) : null };
+        else {
+          const c = base0();
+          base = { ...c, chain: c.chain && chance(0.8) ? c.chain : chance(0.1) && chains.length ? pick(chains) : null };
+        }
+        bytes = chance(0.9) ? mutateProof(R, base.bytes) : base.bytes;
+        const js = proofResult(bytes, base.digest, base.chain ? views.get(base.chain) : null);
+        record = { file: name, digest: hex(base.digest), chain: base.chain, js };
+        const key = `${js.inspect.kind ?? 'ok'}/${js.verify.kind ?? js.verify.state}`;
+        kinds[key] = (kinds[key] ?? 0) + 1;
+      }
+    } catch (e) {
+      crashes++;
+      writeFileSync(join(DUMP, `crash-${String(i).padStart(6, '0')}.bin`), bytes ?? new Uint8Array(0));
+      console.log(`crash ${i}: ${e && e.stack ? e.stack : e}`);
+      continue;
+    }
+    writeFileSync(join(DUMP, name), bytes);
+    out.push(JSON.stringify(record));
+    if (out.length >= 1000) {
+      appendFileSync(join(DUMP, 'js.jsonl'), out.join('\n') + '\n');
+      out.length = 0;
+    }
+  }
+  if (out.length) appendFileSync(join(DUMP, 'js.jsonl'), out.join('\n') + '\n');
+  const cd = corpusDigest();
+  console.log(`corpus: ${cd.files} files, file list sha256 ${cd.sha256}`);
+  console.log(`seed ${SEED} ${TOKENS ? 'tokens' : 'proofs'}: ${N} inputs, ${crashes} JS crashes`);
+  console.log(`JS results: ${JSON.stringify(kinds)}`);
+  process.exitCode = crashes ? 1 : 0;
+}
+
+if (TOKENS || PROOFS) await mainProofs();
+else await main();
