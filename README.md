@@ -66,13 +66,15 @@ It proves that the plan, the attempts and their outputs existed by a stated time
 
 ## Check a receipt file
 
-Receipt files arrived in TallyLock 0.2.0a1. Earlier versions do not have these commands, so check `tallylock --version` first.
+Receipt files arrived in TallyLock 0.2.0a1. Proof checks in the browser page, the **Check Bitcoin online** button and `export --with-outputs` arrive in 0.2.0a2. Earlier versions do not have these, so check `tallylock --version` first.
 
 A receipt file is one JSON file named `<plan8>.tallylock.json`. It holds a plan, its ledger, each attempt's result and records, and any timestamp proofs. You can check it on its own, without the repository.
 
 ```sh
-tallylock export PLAN_ID --format receipt   # writes <plan8>.tallylock.json
-tallylock verify FILE                       # checks it
+tallylock export PLAN_ID --format receipt                  # writes <plan8>.tallylock.json
+tallylock export PLAN_ID --format receipt --with-outputs   # also puts the bytes of every output file in it
+tallylock verify FILE                                      # checks it
+tallylock verify FILE --online                             # also checks the Bitcoin blocks its proofs name
 ```
 
 A sample is in this repository at [web/verify/sample.tallylock.json](web/verify/sample.tallylock.json). It is a real entry from the Receipts Board. On a terminal, `tallylock verify web/verify/sample.tallylock.json` prints the text below. When the output is piped, it prints the same result as one JSON line instead; add `--human` to get this text:
@@ -85,18 +87,24 @@ Claim: receipt fields match.
 Number of plans in the repository: not checkable from one file.
 Time (RFC 3161): Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by www.freetsa.org.
 Bitcoin: Not checked against Bitcoin. Pass --chain-cache FILE or --online.
+Other output files: committed, bytes not included.
+Committed in the plan, not proof it is true: ./eval.sh grace {seed}
+Label supplied by the file, not checked: 'Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset' from 'TriplePass Labs (Colony Zero founders)'.
 ```
 
 What each line means:
 
-- **Integrity.** `intact` means every hash in the file agrees: the plan, attempts 1 to M in order, and their results and records. `broken` names the first check that failed, such as `edited at seq 1`. `unsupported` means this version cannot check that kind of plan. Exit codes: 0 intact, 2 broken, 3 the claim line does not match or a requested Bitcoin check found no anchor, 4 unsupported.
+- **Integrity.** `intact` means every hash in the file agrees: the plan, attempts 1 to M in order, and their results and records. `broken` names the first check that failed, such as `edited at seq 1`. `unsupported` means this version cannot check that kind of plan. Exit codes: 0 intact, 2 broken or a proof that does not match its attempt, 3 the claim line does not match or a requested Bitcoin check found no anchor, 4 unsupported or a proof too large to check.
 - **Completeness.** A file can hold fewer attempts than its plan allows, and a shorter file is still valid. So the result always says how many it holds, in one of two sentences. With M of N attempts: "This file holds M of the N attempts this plan allows. It cannot rule out later attempts left out of the file." With all N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." The sample holds 5 of 100, so later attempts could exist that are not in it.
 - **Claim.** The claim line is checked field by field against what the file recomputes: best, runs, mean, range, completed, failed, unscored, plan, plan number and ledger. The number of plans in the repository cannot be checked from one file.
 - **Time (RFC 3161) and Bitcoin.** These are the proof rows, checked on the latest attempt, head M. Without a proof, a file only shows that it agrees with itself, and anyone can build a fresh file that does. A proof on head M shows that attempts 1 to M existed by the time it states. If only an older head K has a proof, the row says that attempts after K have no proof in the file. Add `--online` or `--chain-cache FILE` to check the Bitcoin proof.
+- **Other output files.** Without `--with-outputs`, the file holds only the hashes of the output files, so this line says `committed, bytes not included`. With it, the file also holds their bytes, stdout and stderr included, and `verify` checks each one against its hash. The file must still fit in 16 MiB.
+
+`tallylock verify FILE --online` asks two public servers, blockstream.info and mempool.space, for the Bitcoin block headers at the heights the proofs name. It sends block heights, and block hashes those servers sent back, never any part of the file. It checks each header's proof of work against a difficulty table built into TallyLock and checks that the headers link. Both servers must agree. A positive Bitcoin line then ends with this sentence: "Two public servers agreed on this block. That is not the same as checking the chain yourself." To check against your own node's data instead, use `--chain-cache FILE`.
 
 What it does not prove: who made the file, who ran the evaluation, or that it ran honestly. It cannot rule out runs made outside TallyLock. The label in the file (title, submitter, links) is shown but not checked.
 
-You can also check a file in your browser at [triplepasslabs.com/tallylock/verify/](https://triplepasslabs.com/tallylock/verify/). The page does not send your file anywhere. Press **Try a sample** to load the sample above from the same site, or **Choose a file** for your own. Then press **Tamper with it**: the page changes one digit in a copy and checks the copy again, and the result turns to broken. The page checks integrity, completeness and the claim. It does not check the time or Bitcoin proofs yet; for those, use `tallylock verify FILE`. Every entry on the Receipts Board links to its receipt file.
+You can also check a file in your browser at [triplepasslabs.com/tallylock/verify/](https://triplepasslabs.com/tallylock/verify/). The page does not send your file anywhere. Press **Try a sample** to load the sample above from the same site, or **Choose a file** for your own. Then press **Tamper with it**: the page changes one digit in a copy and checks the copy again, and the result turns to broken. The page checks integrity, completeness and the claim. It also checks the timestamp proofs on its own, with no requests: the time row shows when the latest attempt was signed and by which service, and the Bitcoin row names the blocks the proofs point to. To check those blocks, press **Check Bitcoin online**. Before it sends anything, the page lists the block heights it will ask about. It sends only block heights, and block hashes those servers sent back, to blockstream.info and mempool.space. It never sends any part of your file. Those servers see your IP address and the heights. When the check passes, the Bitcoin row says: "Two public servers agreed on this block. That is not the same as checking the chain yourself." Every entry on the Receipts Board links to its receipt file.
 
 ## Documentation
 

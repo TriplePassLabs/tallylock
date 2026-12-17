@@ -189,7 +189,7 @@ Every embedded core is stored as a string of its exact bytes (plan, ledger lines
 | `attempts[].result` | string, at most 8 MiB, canonical |
 | `attempts[].records` | string, protocol v1 records text, counted against the 16 MiB file limit |
 | `attempts[].score_artifact` | canonical base64 of at most 1 MiB decoded, or null. It is null exactly when `result.score` is null |
-| `attempts[].outputs` | object or null (stage 14). In 1A anything but null is `unsupported` (stage 18) |
+| `attempts[].outputs` | object or null (stage 14). From 1B an object holds output bytes, checked at stage 18; in 1A anything but null was `unsupported` |
 | `heads` | array, possibly empty, of objects with exactly `seq`, `ots`, `tsr` |
 | `heads[].seq` | integer from 1 to M (M = ledger length), unique across `heads` |
 | `heads[].ots` | canonical base64 of at most 16 MiB decoded, or null |
@@ -338,12 +338,12 @@ Each level gets its own row. There is no single "verified" badge.
 |---|---|
 | Integrity | intact / broken: `<reason>` at `<seq, field>` / unsupported |
 | Claim | receipt fields match / do not match (naming the field) / not a TallyLock claim line / no claim. A second line always reads "Number of plans in the repository: not checkable from one file." The claim row never changes the integrity result |
-| Time (RFC 3161) | checked by `tallylock verify FILE` in 1A; a browser page in 1A says "Not checked in this page yet" |
-| Bitcoin | checked by `tallylock verify FILE` with `--chain-cache` or `--online` in 1A; a browser page in 1A says "Not checked in this page yet" |
+| Time (RFC 3161) | checked by `tallylock verify FILE` and, from 1B, by the page, offline in both. States in "Proof checks after 1B" |
+| Bitcoin | `tallylock verify FILE` and the page check the proofs offline and name the blocks. The blocks are checked with `--chain-cache` or `--online`; the page checks them online only when the reader presses "Check Bitcoin online". States in "Proof checks after 1B" |
 
 The claim is checked field by field against what the file recomputes: best, runs, mean, half width, completed, failed, unscored, plan prefix, plan number and ledger prefix. The plan number comes from the committed `tallylock_plan.plan_number`. The "of P plans in repo" count is never compared.
 
-Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rfc3161.verify` against the pinned roots for each token, and the OpenTimestamps checks against an explicit `--chain-cache`, or the `--online` header check. A head entry must have a unique `seq` from 1 to M. A row is positive only for the latest head, seq M. If only an older head K has a proof, the row reads: "Attempts 1 to K signed at T (or in block H). Attempts K+1 to M have no proof in this file."
+Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rfc3161.verify` against the pinned roots for each token, and the OpenTimestamps checks against an explicit `--chain-cache`, or the `--online` header check. From 1B the page runs the same checks; "Proof checks after 1B" below gives the rules. A head entry must have a unique `seq` from 1 to M. A row is positive only for the latest head, seq M. If only an older head K has a proof, the row reads: "Attempts 1 to K signed at T (or in block H). Attempts K+1 to M have no proof in this file."
 
 ### Exit codes of `tallylock verify FILE`
 
@@ -353,8 +353,9 @@ Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rf
 | Integrity broken | 2 |
 | Integrity intact but a token or OTS proof in the file does not match its ledger head, as in directory verification | 2 |
 | Integrity intact but the claim row is `mismatch` or not a TallyLock claim line | 3 |
-| Integrity intact, `--chain-cache` or `--online` given, and head M is not anchored | 3 |
+| Integrity intact, `--chain-cache` or `--online` given, and head M is not anchored (this includes a failed online check) | 3 |
 | `unsupported` or `too_large` | 4 |
+| Integrity intact, no proof mismatch, and a proof row is `unsupported` because a check budget ran out (from 1B) | 4 |
 | I/O or other operational failure | 5 |
 
 `tallylock export PLAN --format receipt` exits 4 with `too_large` or `unsupported` and writes nothing.
@@ -370,93 +371,234 @@ These points were open in spec r5 and are fixed here as built:
 
 ### Proof checks after 1B (short form)
 
-Release 1B (spec docs/roadmap/V0.2_STEP1B_PROOFS.md, r4) changes these Python rules. They also apply to
-directory verification, which uses the same RFC 3161 and OpenTimestamps code. The full rules will be written
-out here in build step 12.
+Release 1B checks the proofs in a receipt file in the Python reference and in the browser page, and both give the same states, kinds and codes. The full contract is docs/roadmap/V0.2_STEP1B_PROOFS.md (spec r4 plus its "Build notes (r4.1)"). It gives every rule below in full, with the Python line it comes from, and a third implementation should code from it. This section names each rule with its limit or its failure kind. The RFC 3161 and OpenTimestamps rules also apply to directory verification, which uses the same code. Directory verification, `tallylock check` and protocol v1 are otherwise unchanged.
 
-RFC 3161 tokens:
+#### Flow and precedence (spec Part 1)
 
-- Certificates must be version 3 (`[0] EXPLICIT INTEGER 2`), with SEQUENCE issuer, subject and key, and the
-  inner TBS signature algorithm equal to the outer one, byte for byte. A critical flag is present only as DER
-  TRUE (`01 01 ff`); an extension has 2 or 3 items. At most 32 certificates per token. Anything else is
-  `malformed`.
-- `genTime` must be GeneralizedTime. Certificate times follow RFC 5280: UTCTime through 2049,
-  GeneralizedTime without a fraction from 2050. A fraction never ends in 0. Otherwise `malformed`.
-- The signer name is the first common name, decoded by its string type: UTF8String as UTF-8 with
-  replacement, PrintableString and IA5String as ASCII (other bytes become U+FFFD), BMPString as UTF-16BE with
-  replacement. Any other string type is shown with every byte outside printable ASCII, and the backslash,
-  written as `\xHH`. A missing or empty name is shown as "an unnamed signer".
-- SignedData version must be 1 or 3 (`unsupported` otherwise), and its digestAlgorithms must list the
-  SignerInfo digest algorithm by OID (`malformed`). These are checked right after the SignerInfo digest
-  algorithm. A signature algorithm that names a hash must use that same digest (`unsupported`).
-- Keys are read only as SubjectPublicKeyInfo. RSA moduli must have 2048 to 8192 bits and exponents must be
-  odd from 3 to 2^17 - 1 (`unsupported`). An RSA signature must be exactly the PKCS#1 v1.5 encoding with a
-  DigestInfo that carries NULL parameters; no other form verifies. ECDSA keys must be uncompressed P-256 or
-  P-384 points, and signatures need 0 < r, s < n.
-- The binding attribute (signingCertificateV2, else signingCertificate) must hold exactly one value. After
-  the certHash, its first ESSCertID may hold only an IssuerSerial: one `[4]` directoryName equal to the
-  signer's issuer and the signer's serial (`binding` when they differ, `malformed` for any other shape). The
-  certHash is checked before the IssuerSerial.
-- Signature budget per receipt file: at most 4,000 counted signature checks across all tokens, with repeated
-  identical checks counted once. Over the budget the time row is `unsupported` (reason `signature_budget`),
-  the tokens checked so far are listed and later tokens are not read.
-- The time row picks the earliest token time by parsed time, not by string.
+`tallylock verify FILE` always checks proofs. The page runs the same checks when a file is dropped, and makes no request for them.
 
-OpenTimestamps proofs:
+1. Integrity runs first. If it fails, both rows are `not_checked`, with `tokens: []` and `heads: []`, and `seq`, `checked_against` and `providers` null.
+2. Heads are taken in `seq` order. Each head's digest is the SHA-256 of the UTF-8 bytes of ledger line `seq`.
+3. The time row checks every token of every head: heads in `seq` order, tokens in array order, with no nonce.
+4. The Bitcoin row then checks every head that has an `ots`. Every proof is framed, budgeted and evaluated in `seq` order before any request and before any verification, offline and online alike.
+5. A mismatch ends the proof check. It is an RFC 3161 `imprint` on any head, or any OpenTimestamps failure kind. The report gets code 2, `time` = `{"state": "mismatch", "text": <message>}`, `bitcoin` = `{"state": "not_checked"}`, `proof_mismatch` = the message, `proof_mismatch_kind` (`tsr_imprint`, `ots_digest` or `ots_unreadable`) and `proof_mismatch_seq`. The messages are "the timestamp token on head S does not match the ledger", "the OpenTimestamps proof on head S does not match the ledger" (a digest mismatch), and "the OpenTimestamps proof on head S could not be checked: <detail>". The detail differs between verifiers, so vectors compare the kind and seq only.
 
-- The framing pass also tracks every message length and applies the 4096-byte (2048 for hexlify) limits, so
-  evaluation can no longer fail on a length. It counts the proof's ops and the bytes those ops read.
-- One evaluation budget per run, over proofs in seq order: 1,000,000 ops and 64 MiB. Over it the Bitcoin row
-  is `unsupported` (reason `ots_budget`), later proofs are not read and no request is sent. Directory
-  verification applies the same budget across one plan's head proofs (exit 4 when exceeded).
-- Each proof is evaluated once. Online, every proof is evaluated first, including the check that it has a
-  Bitcoin or pending witness, so a proof with no supported witness is the same mismatch offline and online.
-- Online, a receipt file whose proofs need more than 303 headers (ranges counted with no tip, top = height +
-  100) fails at once with kind `too_many_headers`, code 3, and sends nothing.
+Precedence, in this order:
 
-Report and errors:
+1. A mismatch wins over everything. Only checks that actually ran can raise one.
+2. Otherwise, if either row is `unsupported` (a budget stop), the code becomes at least 4. The page's `roots_damaged` has the same effect. An `unsupported` row never sets the consistency line.
+3. Otherwise, if the time row is `checked` or the Bitcoin row is `anchored`, the consistency line becomes "A timestamp proof on head M was checked, so attempts 1 to M existed by the time it shows."
+4. Then, if the Bitcoin row was checked against something (`online` or `chain_cache`) and is not `anchored`, the code becomes at least 3.
 
-- A proof mismatch also gives `proof_mismatch_kind` (`tsr_imprint`, `ots_digest` or `ots_unreadable`) and
-  `proof_mismatch_seq`. Online check errors carry a `kind` (Part 4 and 7.2 of the spec).
-- Precedence: a proof mismatch wins; otherwise an `unsupported` row makes the exit at least 4.
+The time row runs before the Bitcoin row. A stop in one row does not stop or undo the other.
 
-Outputs:
+#### RFC 3161 tokens (spec Part 2)
 
-- `tallylock export PLAN --format receipt --with-outputs` puts the bytes of every output file (every inventory
-  path but the score file, so stdout and stderr too) in `attempts[].outputs`, keys in UTF-8 byte order, values
-  canonical base64. `{}` means included with no output files; null means not included. Export never mixes them.
-  A file that would pass 16 MiB exits 4 with `too_large` and writes nothing. `--with-outputs` without
-  `--format receipt` exits 2.
-- `tallylock verify FILE` checks outputs whenever they are present (stage 18). The report's `artifacts` row
-  is `{score, other, other_count, other_checked}`; `other` is `checked` when all `other_count` output files were
-  in the file and matched, `committed, bytes not included` when none were, and `K of N checked; the rest
-  committed, bytes not included` otherwise.
+Limits:
 
-Registry entries as receipt files:
+| Item | Limit |
+|---|---|
+| Token (the whole TimeStampResp) | 128 KiB; larger is `malformed` |
+| Tokens per head | 8 (stage 19) |
+| DER long-form length | 1 to 4 length bytes |
+| Certificates in one token | 32 |
+| Chain | 8 rounds, so at most 7 intermediates |
+| Counted signature checks per file | 4,000 |
+| RSA keys | modulus 2048 to 8192 bits; exponent odd, 3 to 2^17 - 1 |
+| EC keys | P-256 and P-384 only, uncompressed points |
 
-- `registry/entries/<plan_id>/` holds either exactly `entry.json` and `receipt.tallylock.json` (a receipt
-  entry) or `entry.json` and `.tallylock/` (a plan-folder entry, verified as before). Both, neither, or any
-  other file in a receipt entry fails: "the entry must hold either a receipt file or a plan folder".
-- `registry add` stores a receipt entry, built as the board builds receipts (label = the entry's title,
-  submitter and links; plan count from the claim; never with outputs), and falls back to a plan folder when the
-  plan cannot be one file (exit 4), saying why under `stored`.
-- `registry verify` checks a receipt entry offline with proofs: integrity intact, no proof mismatch, the plan
-  ID equals the folder name, the file's claim and label equal entry.json, and the claim row matches. Its
-  `summary` is the tally of the file's ledger. Each entry result names its `kind`.
-- `board` reads receipt entries from the file, copies the stored bytes unchanged to
-  `receipts/<plan8>.tallylock.json`, sets `instant_timestamps[].tsa` to null, and rechecks with
-  `tallylock verify REGISTRY/entries/<plan_id>/receipt.tallylock.json`.
-- `tallylock registry migrate REGISTRY [--dry-run]` turns every plan-folder entry that verifies into a receipt
-  entry: it builds the receipt as `registry add` does, verifies it as `registry verify` does, checks the tally
-  summary equals the folder's, keeps entry.json byte for byte, and swaps a staging copy into place; the old
-  folder is removed only after the swap. Entries that cannot convert stay folders and are reported (exit 3).
-  `--dry-run` writes nothing.
+DER subset (spec 2.2, rules R1 to R10). Every failure here is `malformed` unless named.
 
-Other:
+- The reader is not recursive and reads one element where the structure expects one. Bounds are checked before every read.
+- The high-tag-number form is refused. Tags are compared as whole bytes.
+- A length is one byte below `0x80`, or a long form of 1 to 4 bytes with no leading `00` and a value of at least 128. Indefinite length is refused. Content must fit.
+- INTEGER: not empty and minimal two's complement, of any length (use big integers).
+- OBJECT IDENTIFIER: not empty, last byte without the `0x80` bit, and no subidentifier starting with `0x80`. Every OID read is validated, including unknown ones.
+- AlgorithmIdentifier: 1 or 2 items, the first an OID. A second item that is not exactly `05 00` is `unsupported`.
+- Times: UTCTime `[0-9]{12}Z` and GeneralizedTime `[0-9]{14}(\.[0-9]{1,6})?Z`, with a real proleptic Gregorian date and no leap second. `genTime` must be GeneralizedTime. Certificate times follow RFC 5280: UTCTime through 2049, GeneralizedTime without a fraction from 2050. A fraction never ends in 0.
+- Accepted although not DER: explicit DEFAULT values, unsorted SET OF, unused-bit counts in KeyUsage, and anything inside elements the checklist skips.
 
-- Export reads artifact files through the no-follow directory reader, so a link anywhere on the path is
-  refused.
-- Registry titles follow the receipt label text rule.
+Certificates (spec 2.4, resolutions 2 and 3, build notes 13, 14 and 17):
+
+- Exactly one SEQUENCE of `tbs`, `algorithm` and a BIT STRING signature whose first content byte is `00`.
+- Version 3 only (`[0] EXPLICIT INTEGER 2`). A missing version element is malformed.
+- Issuer, subject and SubjectPublicKeyInfo are SEQUENCEs. The inner TBS signature algorithm equals the outer one byte for byte.
+- Extensions sit in `[3]` and have 2 or 3 items. A critical flag is present only as DER TRUE (`01 01 ff`). An extension name seen twice is malformed.
+- A CA needs basicConstraints with cA TRUE and, when keyUsage is present, keyCertSign. The signer needs a critical extKeyUsage that includes id-kp-timeStamping. The extKeyUsage value is read even when it is not critical. An unknown critical extension anywhere on the chain is `untrusted`.
+- The signer name is the first commonName, decoded by its string type. UTF8String and BMPString decode with replacement. PrintableString and IA5String map each byte above `0x7f` to U+FFFD. Any other type shows each byte outside `0x20` to `0x7e`, and the backslash, as lowercase `\xHH`. A missing or empty name reads "an unnamed signer".
+
+Keys and signatures (spec 2.5, resolutions 4 and 5, build note 21):
+
+- Keys are read only as SubjectPublicKeyInfo: one SEQUENCE of an AlgorithmIdentifier and a BIT STRING that starts with `00`. A grammar failure, or an import the crypto library refuses, makes the check false.
+- RSA: the key OID is rsaEncryption with parameters exactly NULL (`unsupported` otherwise), and the key is a SEQUENCE of two positive INTEGERs. Out-of-range sizes or exponents are `unsupported`. The signature must be exactly k bytes and below n. The decoded block must equal PKCS#1 v1.5 with a DigestInfo that carries NULL parameters; no other form verifies.
+- ECDSA: id-ecPublicKey with the P-256 or P-384 curve (another curve is `unsupported`). The signature is one SEQUENCE of two INTEGERs with 0 < r, s < n.
+- Allowed digests: SHA-256, SHA-384 and SHA-512. Allowed signature algorithms: sha256, sha384 and sha512 WithRSAEncryption, rsaEncryption with the SignerInfo digest, and ecdsa-with-SHA256, SHA384 and SHA512. RSA-PSS, DSA, Ed25519, Ed448 and anything else are `unsupported`.
+
+The checklist (spec 2.6, 31 steps, plus build notes 15 and 16). The first failure ends the check. In order:
+
+1. Token size, then the TimeStampResp, PKIStatusInfo and ContentInfo shapes (`malformed`). A status other than 0 or 1 is `rejected`.
+2. EncapsulatedContentInfo is id-ct-TSTInfo. TSTInfo version must be 1 (`unsupported` if it is another INTEGER).
+3. The imprint algorithm must be SHA-256 and the imprint must equal the head digest, else `imprint`. A non-SHA-256 algorithm is `imprint` before the imprint value is read.
+4. Serial, `genTime` and the stamped nonce are read. Receipt verification passes no nonce, so `nonce` cannot occur.
+5. Every certificate in the token is parsed, and any parse failure is `malformed`, even for a certificate never used. CRLs are skipped.
+6. Exactly one SignerInfo (`unsupported` otherwise). Its digest algorithm is SHA-256, SHA-384 or SHA-512.
+7. SignedData version must be 1 or 3 (`unsupported`; `malformed` if not an INTEGER), and digestAlgorithms must list the SignerInfo digest (`malformed`).
+8. Signed attributes have no duplicate types. contentType is id-ct-TSTInfo. messageDigest equals the SignerInfo hash of the TSTInfo DER, else `digest`.
+9. The signer is found by subjectKeyIdentifier (SignerInfo version 3 with a `[0]` sid), or by issuer and serial. The sid serial is read before any certificate is compared. No signer is `untrusted`.
+10. Binding (below).
+11. A signature algorithm that names a hash must use the SignerInfo digest (`unsupported`). The signature over the signed attributes, with the first byte set to `0x31`, must verify (`signature`).
+12. Chain (below), then the signer name.
+
+Output: `time` as `YYYY-MM-DDTHH:MM:SS[.f]Z` with trailing fraction zeros removed, `tsa` (the signer name), `policy` as dotted text, `serial` as lowercase hex with `-` when negative, and `root_sha256`.
+
+Binding (spec 2.7, resolution 8, build note 18):
+
+- signingCertificateV2 wins over signingCertificate. Neither present is `binding`. The attribute used must hold exactly one value (more is `malformed`). Only the first ESSCertID is checked.
+- The hash is SHA-1 for v1, and SHA-256 for v2 unless an AlgorithmIdentifier names SHA-384 or SHA-512 (another hash is `unsupported`).
+- The certHash must equal the hash of the signer certificate (`binding`). It is compared before anything after it is read.
+- After the certHash, at most one more item: an IssuerSerial of exactly 2 items. Its GeneralNames holds exactly one `[4]` directoryName, which must equal the signer's issuer (`binding`). Its serial must equal the signer's serial (`binding`). Any other shape is `malformed`.
+
+Chain (spec 2.8):
+
+- The signer must be allowed to stamp, else `untrusted`.
+- Each round checks the current certificate. An unknown critical extension is `untrusted`. A `genTime` outside its validity, both ends inclusive, is `expired`.
+- A root whose subject equals the current issuer, byte for byte, and whose key verifies the current signature ends the chain. It is `expired` if `genTime` is outside the root's validity.
+- Otherwise the next certificate is the first one in the token, not yet used, that is a CA and signed the current one. None is `untrusted`. More than 8 rounds is `untrusted`.
+- Validity is checked at `genTime`, never at the current time. Revocation (CRL or OCSP), name constraints, pathLenConstraint and EKU on intermediates are not checked. The page says "Revocation is not checked."
+
+Signature budget (spec 2.8a). One counter per verified file. Each call of the signature check counts: step 11 above, and each chain check whose names match. A chain check refused as `unsupported` before the signature check does not count. A call with the same key, algorithm, message, signature and digest as an earlier call reuses that result and does not count. When the counter is at 4,000, the next counted call is not made. The time row becomes `unsupported` with reason `signature_budget`. Tokens checked so far stay listed, and later tokens are not read, not even their imprint.
+
+Pinned roots (spec 2.9), in this order:
+
+| Order | Name shown | File | Certificate SHA-256 |
+|---|---|---|---|
+| 1 | DigiCert Trusted Root G4 | `digicert-trusted-root-g4.crt` | `552f7bdcf1a7af9e6ce672017f4f12abf77240c78e761ac203d1d9d20ac89988` |
+| 2 | FreeTSA Root CA | `freetsa-root.pem` | `a6379e7cecc05faa3cbf076013d745e327bbbaa38c0b9af22469d4701d18aabc` |
+
+The page ships them in `web/verify/tsa-roots.js` and checks each digest at load. A failure is `roots_damaged` (page only, code at least 4). Adding a TSA is a page release. Only test vectors may replace the roots.
+
+Token kinds: `malformed`, `rejected`, `unsupported`, `imprint`, `nonce`, `digest`, `untrusted`, `binding`, `signature` and `expired`. `imprint` is a mismatch for the whole report. Any other kind rejects only that token: `{seq, state: "rejected", time: null, signer: null, root_sha256: null, reason: <kind>}`. A token that passes is `{seq, state: "verified", time, signer, root_sha256, reason: null}`.
+
+Time row (spec 7.3). The row carries `tokens`, every item in order.
+
+| State, chosen in this order | When | CLI text |
+|---|---|---|
+| `checked`, seq M | a verified token on head M | `Attempts 1 to M signed at T by CN.` |
+| `older_head`, seq K | a verified token on an older head only; K is the largest | `Attempts 1 to K signed at T. Attempts K+1 to M have no proof in this file.` |
+| `not_verified` | tokens, none verified | `No timestamp token in this file passed its check.` |
+| `no_proof` | no tokens | `No RFC 3161 timestamp in this file.` |
+| `unsupported`, reason `signature_budget` | the budget ran out | `Not checked: this file needs more than 4,000 signature checks, more than any real receipt. Tokens checked before the limit are listed.` |
+
+T is the earliest verified time on that head, compared as parsed times, never as strings. It is shown as UTC text, never converted.
+
+#### OpenTimestamps proofs (spec Part 3)
+
+Grammar (spec 3.1; upstream `opentimestamps==0.5.0`):
+
+```
+proof        = magic major file_hash digest timestamp EOF
+magic        = 00 "OpenTimestamps" 00 00 "Proof" 00 bf 89 e2 e8 84 e8 92 94    ; 31 bytes
+major        = u8                       ; must be 1
+file_hash    = u8                       ; 08 = SHA-256; 02 and 03 parse, then are refused
+digest       = 32 bytes                 ; must equal the head digest
+node         = *( ff entry ) entry
+entry        = 00 attestation / op node
+op           = unary_tag / binary_tag varbytes(1..4096)
+unary_tag    = 02 SHA-1 / 03 RIPEMD-160 / 08 SHA-256 / 67 Keccak-256 / f2 reverse / f3 hexlify
+binary_tag   = f0 append / f1 prepend
+attestation  = tag8 varbytes(0..8192)
+varuint      = 1 to 9 bytes, 7 bits each, least significant group first
+```
+
+- Header checks, in order: magic (`malformed`), major 1 (`unsupported`), a file-hash tag of `02`, `03` or `08` (`malformed` otherwise), SHA-256 only (`02` and `03` are `unsupported`), then the digest (`digest_mismatch`).
+- Keccak-256 uses the original Keccak padding, not SHA3-256. Reverse and hexlify of an empty message are `malformed`. Any other op tag is `malformed`.
+- Non-minimal varuints are accepted, as upstream does. Values can have 63 bits.
+- Attestations: Bitcoin (`0588960d73d71901`) and Litecoin and Ethereum carry a height of at most 2^32 - 1. Pending (`83dfe30d2ef90c8e`) carries a URI of at most 1000 bytes from `A-Z a-z 0-9 - . _ / :`. The payload must be used up exactly, except for unknown tags. Litecoin, Ethereum and unknown tags are counted as unsupported attestations and never used.
+
+Limits per proof: 16 MiB; node depth 256 (the root node is depth 1); 100,000 items (nodes plus attestations); op argument 1 to 4096 bytes; message in at most 4096 bytes (2048 for hexlify); message out at most 4096 bytes; attestation payload 8192 bytes.
+
+Two passes (spec 3.3, resolution 12). Pass 1 frames the proof without computing any op. It reads the header, counts items, checks depth, parses every attestation, and refuses an op equal to an earlier op entry of the same node. It also tracks each message length and applies the message limits, so pass 2 can never fail on a length. It counts the proof's cost, and nothing may be left after the walk. Pass 2 evaluates the ops from the digest and records each attestation with its message. Pass 2 never starts after a pass 1 failure.
+
+Evaluation budget (spec 3.3a, build note 22). Cost of one proof:
+
+- `ops` = the op entries in the tree, with each Keccak-256 entry counted as 6.
+- `bytes` = the sum of each op's input message length plus its argument length.
+
+One pair of totals covers a run: one `tallylock verify FILE`, one page check after a drop, or one press of the button. For each proof in `seq` order, pass 1 runs first and its cost is added. If the totals pass 1,000,000 ops or 67,108,864 bytes (64 MiB), that proof is not evaluated, later proofs are not read, and no request is sent. The Bitcoin row is then `unsupported` with reason `ots_budget`. Directory verification applies the same budget across one plan's head proofs, with exit 4. Each proof is evaluated at most once per run.
+
+Evaluation result (spec 3.4). Without a view of the chain, a proof that names a Bitcoin block is `insufficient_chain`, else one with a Pending attestation is `pending`. A proof with neither fails `no_witness` during evaluation, so offline and online give the same mismatch. With a view, a Bitcoin attestation is valid when its 32-byte message equals the block header's merkle root (header bytes 36 to 67). The lowest valid height with at least 6 confirmations wins (`anchored`); a valid one with fewer is `insufficient_confirmations`. When none is valid and a checked header contradicts one, the kind is `contradicted`.
+
+OpenTimestamps kinds: `malformed`, `unsupported`, `digest_mismatch`, `no_witness` and `contradicted`. Inside a receipt file each one is a mismatch: `digest_mismatch` is `ots_digest`, and the rest are `ots_unreadable`.
+
+#### The online Bitcoin check (spec Part 4)
+
+Offline, neither verifier sends anything. `tallylock verify FILE --online` checks the blocks the proofs name against two public servers. The page does the same only when the reader presses "Check Bitcoin online".
+
+Before any request:
+
+- The heights are the union of Bitcoin heights from every proof, older heads included. More than 16 fails with kind `too_many_heights`.
+- The ranges are built with no tip, each top = height + 100, and `top - start + 1` is summed over them. More than 303 headers fails with kind `too_many_headers` and sends nothing. Within that limit a run makes at most 319 requests. Directory verification keeps only the 16-height rule.
+
+Requests (spec 4.2). Providers in order: `https://blockstream.info/api` (primary), then `https://mempool.space/api`. Requests are sent one at a time:
+
+1. From each provider: `GET {p}/blocks/tip/height`, then `GET {p}/blocks/tip/hash`. A tip height above 2^53 - 1 fails `invalid_tip` at once.
+2. `tip` = the lowest tip height. Ranges (spec 4.3): for each sorted height at or below `tip`, `top` = min(height + 100, tip); a height at most one above the previous top extends the previous range. A height above the tip makes no request and stays `insufficient_chain`.
+3. From each provider, for each range: `GET {p}/block-height/{h}` for the start and the top.
+4. From the primary only, walking down from the top's hash: `GET {primary}/block/{hash}/header`. The double SHA-256 of each 80-byte header must equal the hash asked for (`header_mismatch`).
+
+Only block heights from the proofs, and block hashes the same provider returned, ever appear in a path. No digest, plan ID, file name or file byte is sent.
+
+Each request: at most 3 attempts, a 10-second timeout, and a 120-second deadline for the run (`deadline`). No response, 403, 429 and 5xx are retried after 1 second, then 2 seconds, or later if a readable `Retry-After` asks (`still_failing` after 3 attempts, `wait_too_long` past the deadline). A redirect or any other status fails at once (`http_status`). A reply over 256 bytes is `unreadable`. A reply is trimmed of ASCII whitespace and must fully match its pattern (`malformed_reply`): height `0|[1-9][0-9]{0,15}`, hash `[0-9a-f]{64}`, header `[0-9a-f]{160}`.
+
+Acceptance (spec 4.4), in this order:
+
+- The segments must cover exactly the recomputed ranges (kind null).
+- For each header from the lowest height up: the difficulty rule; proof of work against the compact target, which must be above 0 and at most 2^224 - 1 (`work`); and the link to the header below (`link`).
+- Every provider's answer for every height must equal the recorded hash (`disagree`).
+- The two tip heights may differ by at most 1 (`tips_apart`). Tip hashes are not compared.
+
+Difficulty rule, with `period` = height div 2016. A period in the bundled table must use its nBits (`difficulty`). More than 26 periods past the table fails `table_too_old`. A period already seen in this run must repeat its nBits. A new later period may change the target by at most a factor of 4 per period from the last known one, and may never be more than 4 times easier than the table's last entry (`difficulty`). The spec gives the exact integer tests.
+
+The bundled table is `src/tallylock/data/difficulty.json` (`tallylock.difficulty-table.v1`): the nBits of the first block of 483 periods, heights 0 to 971712, built 2026-11-07T21:57:45Z, SHA-256 `f1befb1f8be1dda7beaeb52c0338bf17f54d0e7245a4779471a2a1da1eeb5d51`. It is usable until period 508, height 1,026,143. Every page release refreshes it. The page ships it as `web/verify/difficulty.js` and shows the table line under every online result.
+
+Online kinds: `deadline`, `unreadable`, `malformed_reply`, `http_status`, `still_failing`, `wait_too_long`, `header_mismatch`, `invalid_tip`, `work`, `link`, `difficulty`, `table_too_old`, `disagree`, `tips_apart`, `too_many_heights` and `too_many_headers`. The spec lists a code and message for each. Any one fails the whole check. There is no partial result and no fallback to one provider. In a receipt-file report the row is then `failed`, with "The online check failed: <message>", and the exit is at least 3. After a successful check, `providers` holds the acceptance summary, else it is null.
+
+After a successful online check, every positive Bitcoin row text ends with this sentence: "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+
+#### Bitcoin row (spec 1 and 7.4)
+
+The row has `state`, `checked_against` (`online`, `chain_cache` or null), `providers`, `heads` and `text`. Each `heads` item is `{seq, state, height, confirmations, time}`, where `time` is the header nTime as an integer. Python also adds `required_heights`, which is not compared and not shown.
+
+| State, chosen in this order | When | CLI text |
+|---|---|---|
+| `no_proof` | no head has an `ots` | `No OpenTimestamps proof in this file.` |
+| `unsupported`, reason `ots_budget` | the evaluation budget ran out | `Not checked: proof too large to evaluate. The OpenTimestamps proofs in this file need more than 1,000,000 operations or 64 MiB of hashing.` |
+| `failed` | the online check failed | `The online check failed: <message>` |
+| `anchored`, seq M | head M is anchored | `Attempts 1 to M are in Bitcoin block H.` plus the sentence above when online |
+| `older_head`, seq K | an older head K is anchored only; K is the largest | `Attempts 1 to K are in Bitcoin block H. Attempts K+1 to M have no proof in this file.` plus the sentence when online |
+| head M's state | not checked against anything | `Not checked against Bitcoin. Pass --chain-cache FILE or --online.` |
+| head M's state | checked, head M has a proof | `The proof on head M is not anchored yet (<state>).` |
+| `not_anchored` | checked, head M has no proof | `Head M has no Bitcoin proof.` |
+
+The page keeps these states and uses its own sentences where the CLI names flags or raw states (spec 7.3 and 7.4). Vectors compare states and fields, never texts.
+
+Exit precedence for proofs, in one place: a mismatch gives 2; else an `unsupported` row gives at least 4; else a Bitcoin row checked against something but not `anchored` gives at least 3. Integrity and claim codes come first, as in "Exit codes" above.
+
+#### Outputs: `--with-outputs` and stage 18 (spec Part 5)
+
+- `tallylock export PLAN --format receipt --with-outputs` puts the bytes of every output file in `attempts[].outputs`. Output files are every inventory path except the score path when `result.score` is not null, so stdout and stderr count too. Keys are in UTF-8 byte order and values are canonical base64. `{}` means included with no output files; null means not included. Export never mixes the two. Every file is read through the no-follow directory reader, so a link anywhere on the path is refused.
+- The file limit stays 16 MiB, with no limit per output. A file that would pass it exits 4 with `too_large` and writes nothing. `--with-outputs` without `--format receipt` exits 2.
+- `tallylock verify FILE` checks outputs whenever they are present, at stage 18 (see "Reason codes and order"). A value that is not a JSON string fails as non-canonical base64.
+- The report's `artifacts` row is `{score, other, other_count, other_checked}`. `other` is `checked` when all `other_count` output files were in the file and matched, `committed, bytes not included` when none were, and `K of N checked; the rest committed, bytes not included` otherwise. The page never displays, previews or offers the bytes.
+
+#### Registry entries as receipt files (spec Part 6)
+
+- `registry/entries/<plan_id>/` holds either exactly `entry.json` and `receipt.tallylock.json` (a receipt entry), or `entry.json` and `.tallylock/` (a plan-folder entry, verified as before). Both, neither, or any other file in a receipt entry fails: "the entry must hold either a receipt file or a plan folder".
+- `registry add` stores a receipt entry, built as the board builds receipts: the label is the entry's title, submitter and links, the plan count comes from the claim, and it is never built with outputs. When the plan cannot be one file (exit 4), it stores a plan folder and says why under `stored`. Registry titles follow the receipt label text rule.
+- `registry verify` checks a receipt entry offline with proofs. It requires integrity intact, no proof mismatch, a plan ID equal to the folder name, a claim and label equal to entry.json, and a matching claim row. Its `summary` is the tally of the file's ledger, and each entry result names its `kind`.
+- `board` reads receipt entries from the file and copies the stored bytes unchanged to `receipts/<plan8>.tallylock.json`. It sets `instant_timestamps[].tsa` to null and reads Bitcoin heights from the report, never evaluating a proof twice. The recheck command is `tallylock verify REGISTRY/entries/<plan_id>/receipt.tallylock.json`.
+- `tallylock registry migrate REGISTRY [--dry-run]` turns every plan-folder entry that verifies into a receipt entry. It builds the receipt as `registry add` does and verifies it as `registry verify` does. It checks that the tally summary equals the folder's, keeps entry.json byte for byte, and swaps a staging copy into place. The old folder is removed only after the swap. Entries that cannot convert stay folders and are reported (exit 3). `--dry-run` writes nothing.
+- A `migrate` that did not finish leaves `.migrating-*` or `.retired-*` folders in `entries/`. `registry verify` lists them under `leftovers` (exit 3 even when every entry verifies). `registry migrate`, also with `--dry-run`, lists them and refuses to run (exit 2) until they are removed.
 
 ### Appendix: claim math
 
