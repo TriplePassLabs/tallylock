@@ -28,6 +28,8 @@ DIGEST_MISMATCH = "detached timestamp digest differs from the expected core SHA2
 # Per-run evaluation budget across every proof one verification reads (1B, r2 resolution 12).
 MAX_RUN_OPS = 1_000_000
 MAX_RUN_BYTES = 64 * 1024 * 1024
+# A Keccak-256 op counts as this many ops: pure-JS Keccak costs about six SHA-256 ops of the same size (r4.1 note 22).
+KECCAK_OP_WEIGHT = 6
 _MESSAGE_LIMIT = 4096
 
 
@@ -98,7 +100,8 @@ def _preflight_timestamp(ctx, size: int = 32) -> tuple[int, int]:
     """Walk upstream framing and bounds, without invoking any proof operation.
 
     Tracks every message length from size, the root message length, and returns the evaluation cost:
-    the number of op entries and the bytes those ops read (input plus argument).
+    the number of op entries, each Keccak-256 entry counted KECCAK_OP_WEIGHT times, and the bytes those ops read
+    (input plus argument).
     """
     items = ops = read = 0
 
@@ -126,7 +129,7 @@ def _preflight_timestamp(ctx, size: int = 32) -> tuple[int, int]:
                     raise TallyLockError("timestamp repeats an operation at the same node")
                 operations.add(operation)
                 result = _length(operation, size)
-                ops += 1
+                ops += KECCAK_OP_WEIGHT if isinstance(operation, OpKECCAK256) else 1
                 read += size + (len(operation[0]) if isinstance(operation, BinaryOp) else 0)
                 node(depth + 1, result)
 

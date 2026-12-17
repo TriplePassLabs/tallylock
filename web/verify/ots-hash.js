@@ -140,42 +140,47 @@ const RC = [];
   }
 }
 
-function rot64(lo, hi, n) {
-  if (n === 0) return [lo, hi];
-  if (n >= 32) [lo, hi, n] = [hi, lo, n - 32];
-  if (n === 0) return [lo, hi];
-  return [(lo << n) | (hi >>> (32 - n)), (hi << n) | (lo >>> (32 - n))];
-}
+// pi: lane i moves to lane PI[i]; theta and chi neighbours as pair offsets. Kept allocation-free:
+// a 4096-byte message takes 31 permutations, and 3.3a lets one run hash 64 MiB.
+const PI = Array.from({ length: 25 }, (_, i) => (i / 5 | 0) + 5 * ((2 * (i % 5) + 3 * (i / 5 | 0)) % 5));
+const C = new Int32Array(10);
+const B = new Int32Array(50);
 
 function keccakF(s) {
-  const c = new Int32Array(10);
-  const b = new Int32Array(50);
   for (let round = 0; round < 24; round++) {
+    for (let i = 0; i < 10; i++) C[i] = s[i] ^ s[i + 10] ^ s[i + 20] ^ s[i + 30] ^ s[i + 40];
     for (let x = 0; x < 5; x++) {
-      c[2 * x] = s[2 * x] ^ s[2 * x + 10] ^ s[2 * x + 20] ^ s[2 * x + 30] ^ s[2 * x + 40];
-      c[2 * x + 1] = s[2 * x + 1] ^ s[2 * x + 11] ^ s[2 * x + 21] ^ s[2 * x + 31] ^ s[2 * x + 41];
-    }
-    for (let x = 0; x < 5; x++) {
-      const p = (x + 4) % 5, q = (x + 1) % 5;
-      const [rl, rh] = rot64(c[2 * q], c[2 * q + 1], 1);
-      const dl = c[2 * p] ^ rl, dh = c[2 * p + 1] ^ rh;
-      for (let y = 0; y < 25; y += 5) {
-        s[2 * (x + y)] ^= dl;
-        s[2 * (x + y) + 1] ^= dh;
+      const p = 2 * ((x + 4) % 5), q = 2 * ((x + 1) % 5);
+      const ql = C[q], qh = C[q + 1];
+      const dl = C[p] ^ ((ql << 1) | (qh >>> 31)), dh = C[p + 1] ^ ((qh << 1) | (ql >>> 31));
+      for (let y = 2 * x; y < 50; y += 10) {
+        s[y] ^= dl;
+        s[y + 1] ^= dh;
       }
     }
-    for (let x = 0; x < 5; x++) {
-      for (let y = 0; y < 5; y++) {
-        const i = x + 5 * y;
-        const j = y + 5 * ((2 * x + 3 * y) % 5);
-        [b[2 * j], b[2 * j + 1]] = rot64(s[2 * i], s[2 * i + 1], ROT[i]);
+    for (let i = 0; i < 25; i++) {
+      const lo = s[2 * i], hi = s[2 * i + 1], j = 2 * PI[i];
+      let n = ROT[i];
+      if (n === 0) {
+        B[j] = lo;
+        B[j + 1] = hi;
+      } else if (n < 32) {
+        B[j] = (lo << n) | (hi >>> (32 - n));
+        B[j + 1] = (hi << n) | (lo >>> (32 - n));
+      } else if (n === 32) {
+        B[j] = hi;
+        B[j + 1] = lo;
+      } else {
+        n -= 32;
+        B[j] = (hi << n) | (lo >>> (32 - n));
+        B[j + 1] = (lo << n) | (hi >>> (32 - n));
       }
     }
-    for (let y = 0; y < 25; y += 5) {
+    for (let y = 0; y < 50; y += 10) {
       for (let x = 0; x < 5; x++) {
-        const i = 2 * (x + y), j = 2 * (((x + 1) % 5) + y), k = 2 * (((x + 2) % 5) + y);
-        s[i] = b[i] ^ (~b[j] & b[k]);
-        s[i + 1] = b[i + 1] ^ (~b[j + 1] & b[k + 1]);
+        const i = y + 2 * x, j = y + 2 * ((x + 1) % 5), k = y + 2 * ((x + 2) % 5);
+        s[i] = B[i] ^ (~B[j] & B[k]);
+        s[i + 1] = B[i + 1] ^ (~B[j + 1] & B[k + 1]);
       }
     }
     s[0] ^= RC[2 * round];

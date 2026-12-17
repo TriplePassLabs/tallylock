@@ -323,6 +323,15 @@ def test_evaluation_budget_stops_before_evaluating_the_proof_that_passes_it(monk
         anchors.evaluate(proof, DIGEST, anchors.EvaluationBudget())
 
 
+def test_keccak_ops_count_six_times_in_the_evaluation_budget():
+    from tallylock import anchors
+    att = b"\x00" + encode(BitcoinBlockHeaderAttestation(1))
+    for chain, ops in ((b"\x67" * 3, 18), (b"\x08\x67\xf2\x67", 14), (b"\xf0\x01a\x67", 7)):
+        ctx = BytesDeserializationContext(PREFIX + chain + att)
+        anchors._detached_header(ctx, DIGEST)
+        assert anchors._preflight_timestamp(ctx)[0] == ops
+
+
 def test_evaluate_refuses_a_proof_without_a_witness_and_verify_reuses_the_tree(modules):
     anchors, chain = modules
     att = b"\x00" + encode(UnknownAttestation(b"unknown!", b""))

@@ -12,6 +12,8 @@ const MAGIC = [0, ...new TextEncoder().encode('OpenTimestamps'), 0, 0, ...new Te
 export const OTS_LIMITS = { proof: 16 * 1024 * 1024, depth: 256, items: 100000, arg: 4096, msg: 4096, hexIn: 2048,
   payload: 8192, uri: 1000, height: 2 ** 32 - 1 };
 export const OTS_BUDGET = { ops: 1000000, bytes: 64 * 1024 * 1024 };
+// 3.3a: a Keccak-256 op (tag 0x67) counts as 6 ops; pure-JS Keccak costs about six SHA-256 ops of the same size.
+export const KECCAK_OP_WEIGHT = 6;
 
 const BITCOIN = '0588960d73d71901';
 const PENDING = '83dfe30d2ef90c8e';
@@ -108,7 +110,7 @@ function frame(r, depth, len, st) {
       seen.add(key);
       const out = OUT_LEN[tag](len, arg.length);
       if (len > (tag === 0xf3 ? OTS_LIMITS.hexIn : OTS_LIMITS.msg) || len === 0 || out > OTS_LIMITS.msg) bad();
-      st.ops++;
+      st.ops += tag === 0x67 ? KECCAK_OP_WEIGHT : 1;
       st.bytes += len + arg.length;
       node.ops.push({ tag, arg, child: frame(r, depth + 1, out, st) });
     }

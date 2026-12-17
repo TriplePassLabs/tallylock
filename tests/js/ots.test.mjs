@@ -166,6 +166,13 @@ test('pass 1 computes ops and bytes (3.3a) and the budget totals', () => {
   assert.equal(c.add({ ops: 0, bytes: 1 }), false);
 });
 
+test('a Keccak-256 op counts as 6 ops in pass 1 (3.3a)', () => {
+  const chain = (tags) => tags.reduceRight((inner, tag) => [op(tag, tag === 0xf0 ? enc('a') : null, inner)], [bitcoin(1)]);
+  assert.equal(framePass(proof(D, chain([0x67, 0x67, 0x67])), D).ops, 18);
+  assert.equal(framePass(proof(D, chain([0x08, 0x67, 0xf2, 0x67])), D).ops, 14);
+  assert.equal(framePass(proof(D, chain([0xf0, 0x67])), D).ops, 7);
+});
+
 test('verify against a view: confirmations, extra witnesses, contradictions', () => {
   const block = (height, confirmations, merkle = D) => ({ height, hash: 'h'.repeat(64), merkle, time: '2015-05-28T15:00:00Z', confirmations });
   const view = (...bs) => new Map(bs.map((b) => [b.height, b]));

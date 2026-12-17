@@ -616,12 +616,12 @@ def bytes_budget_proof(digest: str, last: int) -> bytes:
     return _tree(digest, [(b"\xf0" + _varuint(4064) + bytes([i]) * 4064, b"\xf2" * r) for i, r in enumerate(rounds)])
 
 
-def ops_budget_proof(digest: str, ops: int) -> bytes:
-    """Branches of one 2-byte append and up to 254 SHA-256 ops, ops op entries in all."""
+def ops_budget_proof(digest: str, ops: int, op: bytes = b"\x08") -> bytes:
+    """Branches of one 2-byte append and up to 254 SHA-256 ops (or op), ops op entries in all."""
     branches, left = [], ops
     while left:
         size = min(255, left)
-        branches.append((b"\xf0\x02" + len(branches).to_bytes(2, "big"), b"\x08" * (size - 1)))
+        branches.append((b"\xf0\x02" + len(branches).to_bytes(2, "big"), op * (size - 1)))
         left -= size
     return _tree(digest, branches)
 
@@ -778,6 +778,10 @@ def cases_1b(build: Builder):
                proofs_online={"bitcoin.state": "unsupported", "code": 4})
     yield case("budget-ots-ops-at-limit", ots_budget(11, lambda seq, d: ops_budget_proof(d, 91000 if seq < 11 else 90000)),
                proofs={"bitcoin.state": "pending", "code": 0})
+    # 2 x (357 appends + 90643 Keccak-256 ops): 182000 entries, but 1088430 counted ops at weight 6.
+    yield case("budget-ots-keccak-weight-exceeded", ots_budget(2, lambda seq, d: ops_budget_proof(d, 91000, b"\x67")),
+               no_requests, proofs={"bitcoin.state": "unsupported", "code": 4},
+               proofs_online={"bitcoin.state": "unsupported", "code": 4})
 
 
 def _write_case(directory: Path, data, extras: dict | None = None) -> None:

@@ -1,0 +1,58 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds all 2 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 2,
+  "max_attempts": 2,
+  "recovered": [],
+  "proofs": {
+    "code": 4,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "unsupported",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 4,
+      "other_checked": 0
+    }
+  },
+  "proofs_online": {
+    "code": 4,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "unsupported",
+      "seq": null,
+      "checked_against": "online",
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 4,
+      "other_checked": 0
+    }
+  }
+}
