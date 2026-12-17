@@ -106,7 +106,8 @@
     "artifacts": {
       "score": "checked",
       "other": "committed, bytes not included",
-      "other_count": 22
+      "other_count": 22,
+      "other_checked": 0
     }
   }
 }

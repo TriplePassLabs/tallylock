@@ -44,7 +44,7 @@ def test_every_vector_gives_its_expected_rows(case):
 def test_vector_corpus_covers_every_category_and_reason():
     names = [case.name for case in CASE_DIRS]
     counts = {kind: sum(name.startswith(kind + "-") for name in names)
-              for kind in ("valid", "invalid", "unsupported", "claim", "proofs", "budget")}
+              for kind in ("valid", "invalid", "unsupported", "claim", "proofs", "budget", "outputs")}
     assert sum(counts.values()) == len(names) and all(counts.values())
     reasons = {json.loads((case/"expected.json").read_text())["reason"] for case in CASE_DIRS}
     assert reasons == {None, "too_large", "malformed", "plan_invalid", "unsupported", "duplicated", "removed",
@@ -459,3 +459,49 @@ def test_online_check_refuses_more_than_303_headers_before_any_request(stamped, 
     report = receipt.verify_file(out, check_proofs=True, online=True)
     assert "too many separate blocks" in report["bitcoin"]["text"] and len(calls) == 1
 
+
+# 1B outputs (Part 5).
+
+def test_export_with_outputs_round_trips_and_every_output_is_checked(tmp_path):
+    project, plan, _ = three_runs(tmp_path)
+    out = tmp_path/"outputs.tallylock.json"
+    receipt.export(project.repo, plan.plan_id, out, with_outputs=True)
+    doc = json.loads(out.read_bytes())
+    for item, number in zip(doc["attempts"], (1, 2, 3)):
+        result = json.loads(item["result"])
+        artifacts = plan.directory/"attempts"/f"run-{number}"/"artifacts"
+        assert list(item["outputs"]) == receipt.output_paths(result)
+        assert all(GENERATOR.b64((artifacts/path).read_bytes()) == value for path, value in item["outputs"].items())
+    report = receipt.verify_file(out, check_proofs=True)
+    count = report["artifacts"]["other_count"]
+    assert report["code"] == 0 and report["artifacts"] == {"score": "checked", "other": "checked", "other_count": count,
+                                                           "other_checked": count}
+    doc["attempts"][1]["outputs"] = None
+    report = receipt.verify_bytes(GENERATOR.encode(doc))
+    some = sum(len(item["outputs"]) for item in doc["attempts"] if item["outputs"] is not None)
+    assert report["artifacts"]["other"] == f"{some} of {count} checked; the rest committed, bytes not included"
+    plain = receipt.build(project.repo, plan.plan_id)[0]
+    assert receipt.verify_bytes(plain)["artifacts"]["other"] == receipt.NOT_INCLUDED
+
+
+def test_too_large_export_with_outputs_writes_nothing(tmp_path, monkeypatch):
+    project, plan, _ = three_runs(tmp_path)
+    plain, _ = receipt.build(project.repo, plan.plan_id)
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", len(plain) + 10)
+    target = tmp_path/"out"
+    target.mkdir()
+    with pytest.raises(TallyLockError) as error:
+        receipt.export(project.repo, plan.plan_id, target/"big.tallylock.json", with_outputs=True)
+    assert error.value.code == 4 and error.value.message.startswith("too_large")
+    assert "without --with-outputs" in error.value.message and list(target.iterdir()) == []
+
+
+def test_cli_with_outputs_needs_the_receipt_format(repo, tmp_path, capsys):
+    plan = recorded(capsys)
+    code, text = call(capsys, "export", "--json", plan[:8], "--out", str(tmp_path/"b"), "--with-outputs")
+    assert code == 2 and "--with-outputs applies to --format receipt only" in json.loads(text)["errors"][0]["message"]
+    out = tmp_path/"o.tallylock.json"
+    code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt", "--out", str(out), "--with-outputs")
+    assert code == 0 and "every output file" in json.loads(text)["note"]
+    code, text = call(capsys, "verify", "--json", str(out))
+    assert code == 0 and json.loads(text)["artifacts"]["other"] == "checked"

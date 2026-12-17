@@ -1,8 +1,8 @@
 {
-  "integrity": "unsupported",
-  "reason": "unsupported",
+  "integrity": "broken",
+  "reason": "artifact_mismatch",
   "stage": 18,
-  "exit_code": 4,
+  "exit_code": 2,
   "claim": null,
   "claim_fields": [],
   "completeness": null,
@@ -10,7 +10,7 @@
   "max_attempts": null,
   "recovered": [],
   "proofs": {
-    "code": 4,
+    "code": 2,
     "time": {
       "state": "not_checked",
       "seq": null,

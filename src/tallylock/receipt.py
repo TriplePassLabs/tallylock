@@ -104,6 +104,12 @@ def _core(text: str, limit: int = MAX_CORE_BYTES):
     return (value if encoded == data else None), data
 
 
+def output_paths(result: dict) -> list[str]:
+    """The paths an attempt's outputs carry: every inventory path but the score file, in UTF-8 byte order."""
+    score = result["score"]["path"] if result["score"] is not None else None
+    return sorted((path for path in result["inventory"] if path != score), key=lambda path: path.encode("utf-8"))
+
+
 def _integrity(data: bytes) -> dict:
     """Run the ordered predicate table; the first failing stage raises _Broken."""
     _check(len(data) <= MAX_FILE_BYTES, 1, "too_large", f"the file is {len(data)} bytes, over the 16 MiB limit")
@@ -223,9 +229,22 @@ def _integrity(data: bytes) -> dict:
                    and len(decoded) == result["score"]["bytes"], 17, "artifact_mismatch",
                    f"attempt {seq} score artifact differs from its digest or length", seq=seq, field="score_artifact")
 
-    for seq, item in enumerate(items, 1):
-        _check(item["outputs"] is None, 18, "unsupported", f"attempt {seq} includes outputs, which 1A cannot check",
-               seq=seq, field="outputs")
+    for seq, (item, (result, _)) in enumerate(zip(items, results), 1):
+        outputs = item["outputs"]
+        if outputs is None:
+            continue
+        expected = output_paths(result)
+        _check(set(outputs) == set(expected), 18, "artifact_mismatch",
+               f"attempt {seq} outputs must name exactly the output files of its inventory", seq=seq, field="outputs")
+        for path in expected:
+            entry = result["inventory"][path]
+            decoded = _base64(outputs[path])
+            _check(decoded is not None, 18, "artifact_mismatch", f"attempt {seq} output {path} is not canonical base64",
+                   seq=seq, field="outputs")
+            _check(len(decoded) == entry["bytes"], 18, "artifact_mismatch",
+                   f"attempt {seq} output {path} differs from its inventory length", seq=seq, field="outputs")
+            _check(hashlib.sha256(decoded).hexdigest() == entry["sha256"], 18, "artifact_mismatch",
+                   f"attempt {seq} output {path} differs from its inventory digest", seq=seq, field="outputs")
 
     seen = set()
     heads = []
@@ -322,10 +341,14 @@ def _inspect(data: bytes) -> tuple[dict, dict | None]:
     m, n = len(entries), len(manifest["attempts"])
     claim = _claim(state)
     others = sum(len(result["inventory"]) - (result["score"] is not None) for result, _ in state["results"])
+    included = sum(len(output_paths(result)) for item, (result, _) in zip(doc["attempts"], state["results"])
+                   if item["outputs"] is not None)
+    other = ("checked" if included == others else NOT_INCLUDED if included == 0
+             else f"{included} of {others} checked; the rest {NOT_INCLUDED}")
     report.update(plan_id=doc["plan_id"], attempts_in_file=m, max_attempts=n, completeness=completeness(m, n),
                   consistency=CONSISTENT, claim=claim, committed=_committed(manifest), label=doc["label"],
                   recovered=[entry["seq"] for entry in entries if entry["format"] == ledger.RECOVERED_FORMAT],
-                  artifacts={"score": "checked", "other": NOT_INCLUDED, "other_count": others},
+                  artifacts={"score": "checked", "other": other, "other_count": others, "other_checked": included},
                   code=3 if claim["state"] in ("mismatch", "not_a_claim") else 0)
     return report, state
 
@@ -566,10 +589,12 @@ def _read_artifact(receipt: Path, path: str, limit: int, what: str) -> bytes:
         raise TallyLockError(f"{what} could not be read: {error.message}", code=error.code) from None
 
 
-def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = None) -> tuple[bytes, dict]:
+def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = None,
+          with_outputs: bool = False) -> tuple[bytes, dict]:
     """Build the receipt-file bytes for one verified plan; nothing is written.
 
     plans is the number of plans in the source repository for the claim line, counted in repo when None.
+    with_outputs includes the bytes of every output file of every attempt.
     """
     repo = Path(repo)
     manifest = ledger.load_plan(repo, plan_id)
@@ -589,6 +614,7 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
     total = sum((directory/"attempts"/entry["attempt_id"]/"records.jsonl").stat().st_size for entry in entries)
     _require(total <= MAX_FILE_BYTES, f"too_large: the records alone are {total} bytes, over the 16 MiB file limit. "
                                       "Export a bundle instead.", code=4)
+    too_large = ("Export without --with-outputs, or as a bundle." if with_outputs else "Export a bundle instead.")
     attempts = []
     for entry in entries:
         receipt = directory/"attempts"/entry["attempt_id"]
@@ -600,9 +626,17 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
                      f"too_large: the score file of {entry['attempt_id']} is over 1 MiB", code=4)
             raw = _read_artifact(receipt, result["score"]["path"], MAX_SCORE_BYTES, "a score file")
             artifact = base64.b64encode(raw).decode("ascii")
+        outputs = None
+        if with_outputs:
+            paths = output_paths(result)
+            total += sum(4 * -(-result["inventory"][path]["bytes"] // 3) for path in paths)
+            _require(total <= MAX_FILE_BYTES, f"too_large: the records and outputs are over {total} bytes, over the "
+                                              f"16 MiB file limit. {too_large}", code=4)
+            outputs = {path: base64.b64encode(_read_artifact(receipt, path, MAX_FILE_BYTES, f"output {path}"))
+                       .decode("ascii") for path in paths}
         attempts.append({"attempt_id": entry["attempt_id"], "result": result_bytes.decode("utf-8"),
                          "records": _read_limited(receipt/"records.jsonl", MAX_FILE_BYTES, "records").decode("utf-8"),
-                         "score_artifact": artifact, "outputs": None})
+                         "score_artifact": artifact, "outputs": outputs})
     heads = []
     for seq in range(1, len(lines) + 1):
         ots = directory/f"ledger-head-{seq}.ots"
@@ -623,7 +657,7 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
            "claim": claim, "label": label}
     data = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
     _require(len(data) <= MAX_FILE_BYTES, f"too_large: the receipt file would be {len(data)} bytes, over the "
-                                          "16 MiB limit. Export a bundle instead.", code=4)
+                                          f"16 MiB limit. {too_large}", code=4)
     report = verify_bytes(data)
     _require(report["integrity"] == "intact" and report["claim"]["state"] == "match",
              "the exported receipt file did not verify", code=5)
@@ -635,10 +669,10 @@ def default_name(plan_id: str) -> str:
     return f"{plan_id[:8]}.tallylock.json"
 
 
-def export(repo, plan_id: str, out_file=None, *, label: dict | None = None) -> dict:
+def export(repo, plan_id: str, out_file=None, *, label: dict | None = None, with_outputs: bool = False) -> dict:
     """Write one plan as a receipt file; nothing is written when it is unsupported or too large."""
     from .filesystem import Directory
-    data, info = build(repo, plan_id, label=label)
+    data, info = build(repo, plan_id, label=label, with_outputs=with_outputs)
     out = Path(out_file if out_file is not None else default_name(plan_id)).absolute()
     with Directory(out.parent) as parent:
         parent.atomic_write(out.name, data)

@@ -312,7 +312,7 @@ Checks run in this fixed order, and the first failing check ends integrity check
 | 15 | A result is not canonical; fails protocol v1 result validation against `plan` (this includes `registration_id` = `plan_id` and a declared `attempt_id`); its records do not bind; or `tallylock_attempt` fails its table | `receipt_invalid` |
 | 16 | Only the comparisons that protocol validation does not do: `sha256(result)` ≠ `receipt_id`; `result.attempt_id` ≠ the line's; `outcome`; the four `tallylock_attempt` fields; the score aggregate; or the line's `argv` ≠ the plan's `argv`. They are checked in that order, and the report names the field | `edited` |
 | 17 | A score artifact is not canonical base64, decodes to more than 1 MiB, does not match `result.score` being null, or does not match its digest and length (checked in that order) | `artifact_mismatch` |
-| 18 | `outputs` is not null | `unsupported` (exit 4) |
+| 18 | An attempt's `outputs` is not null and its key set differs from the expected path set (every inventory path except the score path), or a value is not canonical base64, or a decoded length differs from the inventory, or a SHA-256 differs (checked in that order, attempts in seq order, paths in UTF-8 byte order). Changed in 1B; 1A refused any non-null `outputs` as `unsupported` | `artifact_mismatch` |
 | 19 | A head fails its row in the field table. Base64 is checked before decoded size, both under this reason | `head_invalid` |
 | 20 | A `claim` that is not null fails its field row (type, length, text rule, or a leading or trailing space). Grammar and comparison are never checked here; they belong to the claim row only | `malformed` |
 | 21 | `label` fails its field row | `label_invalid` |
@@ -364,7 +364,7 @@ Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rf
 These points were open in spec r5 and are fixed here as built:
 
 - `label` is always an object, never null. Export fills a missing title with `TallyLock plan <plan8>`, a missing submitter with `not stated`, and links with an empty list.
-- At stage 14 the right kind for `outputs` is null or an object; stage 18 then rejects anything not null as `unsupported`.
+- At stage 14 the right kind for `outputs` is null or an object; stage 18 then rejects anything not null as `unsupported` (1A only; see stage 18 for 1B).
 - Claim `best`, `mean` and `half` are compared as integer counts of thousandths, so `00.742` matches `0.742`. Counts are compared as integers. The 0.1 command `tallylock check` still compares those three as display text; receipt files follow the spec.
 - A claim row of `mismatch` or not a claim line gives exit 3, as `tallylock check` does for a claim that does not match.
 
@@ -419,6 +419,18 @@ Report and errors:
 - A proof mismatch also gives `proof_mismatch_kind` (`tsr_imprint`, `ots_digest` or `ots_unreadable`) and
   `proof_mismatch_seq`. Online check errors carry a `kind` (Part 4 and 7.2 of the spec).
 - Precedence: a proof mismatch wins; otherwise an `unsupported` row makes the exit at least 4.
+
+Outputs:
+
+- `tallylock export PLAN --format receipt --with-outputs` puts the bytes of every output file (every inventory
+  path but the score file, so stdout and stderr too) in `attempts[].outputs`, keys in UTF-8 byte order, values
+  canonical base64. `{}` means included with no output files; null means not included. Export never mixes them.
+  A file that would pass 16 MiB exits 4 with `too_large` and writes nothing. `--with-outputs` without
+  `--format receipt` exits 2.
+- `tallylock verify FILE` checks outputs whenever they are present (stage 18). The report's `artifacts` row
+  is `{score, other, other_count, other_checked}`; `other` is `checked` when all `other_count` output files were
+  in the file and matched, `committed, bytes not included` when none were, and `K of N checked; the rest
+  committed, bytes not included` otherwise.
 
 Other:
 

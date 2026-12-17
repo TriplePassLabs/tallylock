@@ -107,6 +107,11 @@ def attempt(manifest, seq, spec, *, attempt_id=None, outcome=None, meta=None, ag
     files = {"stdout.log": stdout.encode(), "stderr.log": b"" if exit_code == 0 else b"failed\n"}
     roles = {"stdout.log": "stdout", "stderr.log": "stderr"}
     media = {"stdout.log": "text/plain", "stderr.log": "text/plain"}
+    for path, data in spec.get("extra_files", {}).items():
+        files[path], roles[path], media[path] = data, "output", "application/octet-stream"
+    if spec.get("no_logs"):
+        for path in ("stdout.log", "stderr.log"):
+            del files[path], roles[path], media[path]
     if score is not None:
         files["score.json"] = canonical.dumps({"format": "tallylock.score.v1", "source": "stdout", **score_value})
         roles["score.json"], media["score.json"] = "score", "application/json"
@@ -118,7 +123,7 @@ def attempt(manifest, seq, spec, *, attempt_id=None, outcome=None, meta=None, ag
             "executed_argv": [arg.replace("{seed}", str(seq)) for arg in ARGV], "seed": seq,
             "exit_code": exit_code, "duration_ms": duration, "score": score_value,
             "score_source": None if score is None else "stdout",
-            "streams": {name: {"bytes": len(files[f"{name}.log"]), "captured": len(files[f"{name}.log"]),
+            "streams": {name: {"bytes": len(files.get(f"{name}.log", b"")), "captured": len(files.get(f"{name}.log", b"")),
                                "truncated": False} for name in ("stdout", "stderr")},
             "outputs": None}
     info.update(meta or {})
@@ -129,7 +134,7 @@ def attempt(manifest, seq, spec, *, attempt_id=None, outcome=None, meta=None, ag
               "attempt_id": attempt_id, "profile": manifest["profile"], "outcome": outcome, "reason": reason,
               "inventory": inventory, "records": built.metadata, "resources": built.resources, "score": score_entry,
               "metadata": {"tallylock_attempt": info}}
-    return {"result": canonical.dumps(result), "records": built.data, "score": files.get("score.json")}
+    return {"result": canonical.dumps(result), "records": built.data, "score": files.get("score.json"), "files": files}
 
 
 def line(plan_id, seq, spec, result: bytes, previous, **changes) -> bytes:
@@ -159,7 +164,7 @@ class Builder:
         self.forge = forge
 
     def doc(self, specs, *, n=None, number=1, plans=1, heads=(), claim=AUTO, label=None, manifest=None,
-            overrides=None, lines_changes=None):
+            overrides=None, lines_changes=None, outputs=()):
         """A receipt file as a dict; overrides change one attempt's result, lines_changes one ledger line."""
         n = n or len(specs)
         manifest = manifest or plan(n, number=number)
@@ -171,10 +176,11 @@ class Builder:
             data = line(plan_id, seq, spec, built["result"], previous, **(lines_changes or {}).get(seq, {}))
             previous = sha(data)
             lines.append(data)
+            paths = receipt.output_paths(canonical.loads(built["result"])) if seq in outputs else None
             attempts.append({"attempt_id": f"run-{seq}", "result": built["result"].decode(),
                              "records": built["records"].decode(),
                              "score_artifact": None if built["score"] is None else b64(built["score"]),
-                             "outputs": None})
+                             "outputs": None if paths is None else {path: b64(built["files"][path]) for path in paths}})
         if claim is AUTO:
             entries = [canonical.loads(item) for item in lines]
             claim = tally.format_claim(tally._summary(plan_id, number, entries), {"count": plans})
@@ -450,8 +456,9 @@ def cases(build: Builder):
               "artifact_mismatch", 17)
     yield bad("invalid-base64-bad-padding", changed(fn=lambda d: d["attempts"][0].update(score_artifact="QQ=")),
               "artifact_mismatch", 17)
-    yield bad("invalid-outputs-not-null", changed(fn=lambda d: d["attempts"][0].update(outputs={})), "unsupported", 18,
-              integrity="unsupported")
+    # 1A refused any outputs as unsupported; from 1B an empty object for an attempt with output files fails stage 18.
+    yield bad("invalid-outputs-not-null", changed(fn=lambda d: d["attempts"][0].update(outputs={})), "artifact_mismatch",
+              18)
     for name, value in (("number", 1), ("list", []), ("string", "x"), ("boolean", True)):
         yield bad(f"invalid-outputs-{name}", changed(fn=lambda d, v=value: d["attempts"][0].update(outputs=v)),
                   "malformed", 14)
@@ -700,6 +707,40 @@ def cases_1b(build: Builder):
                {"online": {"now": now, "replies": make_header_vectors.script(sample["providers"], [975020, 975026], 100)}},
                proofs={"bitcoin.state": "insufficient_chain"},
                proofs_online={"proof_mismatch_kind": "ots_unreadable", "proof_mismatch_seq": 3, "code": 2})
+
+    # Outputs (Part 5).
+    every = build.doc(three, outputs=(1, 2, 3))
+    artifacts_checked = {"artifacts.other": "checked"}
+    yield case("outputs-valid-every-attempt", every, proofs=artifacts_checked)
+    extra = [{"score": (1, 2), "extra_files": {"out/answers.jsonl": b'{"a":1}\n', "z\u00e9.bin": b"\x00\xff"}},
+             {"exit": 1}, {"score": (3, 4)}]
+    yield case("outputs-valid-nested-and-non-ascii-paths", build.doc(extra, outputs=(1, 2, 3)), proofs=artifacts_checked)
+    bare = [{"score": (1, 2), "no_logs": True}, {"exit": 1}, {"score": (3, 4)}]
+    yield case("outputs-empty-object-for-attempt-without-output-files", build.doc(bare, outputs=(1, 2, 3)),
+               proofs=artifacts_checked)
+    yield case("outputs-some-attempts-only", build.doc(three, outputs=(1, 3)),
+               proofs={"artifacts.other": "4 of 6 checked; the rest committed, bytes not included"})
+
+    def broken(name, fn, stage=18, reason="artifact_mismatch"):
+        intent = {"integrity": "broken", "reason": reason, "stage": stage, "claim": None}
+        return name, encode(changed(every, fn)), intent, None
+    first = lambda d: d["attempts"][0]["outputs"]
+    yield broken("outputs-missing-key", lambda d: first(d).pop("stdout.log"))
+    yield broken("outputs-extra-key", lambda d: first(d).update({"extra.log": b64(b"")}))
+    yield broken("outputs-score-path-as-key", lambda d: first(d).update({"score.json": d["attempts"][0]["score_artifact"]}))
+    yield broken("outputs-empty-object", lambda d: d["attempts"][0].update(outputs={}))
+    yield broken("outputs-non-canonical-base64", lambda d: first(d).update({"stdout.log": first(d)["stdout.log"].rstrip("=")
+                                                                           + "A="}))
+    yield broken("outputs-wrong-length", lambda d: first(d).update({"stdout.log": b64(b"attempt 1\n")}))
+    yield broken("outputs-wrong-digest", lambda d: first(d).update(
+        {"stdout.log": b64(base64.b64decode(first(d)["stdout.log"])[:-1] + b"?")}))
+    for label, value in (("number", 1), ("null", None), ("object", {})):
+        yield broken(f"outputs-value-{label}", lambda d, v=value: first(d).update({"stdout.log": v}))
+
+    def two_stages(d):
+        first(d).update({"stdout.log": b64(b"wrong")})
+        d["attempts"][2]["score_artifact"] = b64(b"not the score")
+    yield broken("outputs-stage-17-before-stage-18", two_stages, stage=17)
 
     # Signature budget (2.8a).
     def time_budget(n_heads, count, label):

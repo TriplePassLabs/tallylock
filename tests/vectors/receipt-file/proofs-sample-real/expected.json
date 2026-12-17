@@ -145,7 +145,8 @@
     "artifacts": {
       "score": "checked",
       "other": "committed, bytes not included",
-      "other_count": 20
+      "other_count": 20,
+      "other_checked": 0
     }
   },
   "proofs_online": {
@@ -309,7 +310,8 @@
     "artifacts": {
       "score": "checked",
       "other": "committed, bytes not included",
-      "other_count": 20
+      "other_count": 20,
+      "other_checked": 0
     }
   }
 }

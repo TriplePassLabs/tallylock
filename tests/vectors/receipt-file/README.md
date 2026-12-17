@@ -69,7 +69,9 @@ Row texts are never compared. Optional files in a case folder:
   clock. The result is `proofs_online`. `replies.json` may be `{}`: then any request is an error, which is
   how `budget-ots-ops-exceeded` shows that a budget stop sends nothing.
 
-1B cases are named `proofs-...` and `budget-...` (and `outputs-...` from build step 8).
+1B cases are named `proofs-...`, `budget-...` and `outputs-...`. Since 1B the `artifacts` row has
+`other_checked`, and stage 18 checks `outputs` (PROTOCOL.md): `invalid-outputs-not-null` is now
+`artifact_mismatch` at stage 18, not `unsupported`.
 `proofs-sample-real` is the README sample receipt (`tests/fixtures/receipts/de3de50a.tallylock.json`, the
 0.2.0a1 board build) with the provider replies recorded on 2026-12-16
 (`tests/fixtures/headers/sample-replies.json`).
