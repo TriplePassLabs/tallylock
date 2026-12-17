@@ -280,6 +280,11 @@ def test_a_proof_moved_to_another_head_is_a_mismatch(stamped):
     out.write_bytes(GENERATOR.encode(doc))
     report = receipt.verify_file(out, check_proofs=True)
     assert report["integrity"] == "intact" and report["code"] == 2 and report["time"]["state"] == "mismatch"
+    assert (report["proof_mismatch_kind"], report["proof_mismatch_seq"]) == ("tsr_imprint", 2)
+    doc["heads"][0]["tsr"] = []
+    out.write_bytes(GENERATOR.encode(doc))
+    report = receipt.verify_file(out, check_proofs=True)
+    assert report["code"] == 2 and (report["proof_mismatch_kind"], report["proof_mismatch_seq"]) == ("ots_digest", 2)
 
 
 def test_an_unreadable_ots_proof_could_not_be_checked(stamped):
@@ -290,6 +295,7 @@ def test_an_unreadable_ots_proof_could_not_be_checked(stamped):
     report = receipt.verify_file(out, check_proofs=True, chain_cache=cache)
     assert report["integrity"] == "intact" and report["code"] == 2
     assert "could not be checked" in report["proof_mismatch"] and "does not match" not in report["proof_mismatch"]
+    assert (report["proof_mismatch_kind"], report["proof_mismatch_seq"]) == ("ots_unreadable", 3)
 
 
 @pytest.fixture

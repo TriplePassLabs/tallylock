@@ -545,3 +545,41 @@ def test_synthetic_extension_rejects_mid_period_changes_and_large_steps(regtest)
     maps = extension({0: 0x200FFFFF})
     message = failure(lambda: observe(maps, heights=(2016,)), 2)
     assert "height 2016 changes difficulty by more than the consensus limit" in message
+
+
+def kind_of(call):
+    with pytest.raises(TallyLockError) as error:
+        call()
+    return error.value.kind, error.value.code
+
+
+def test_online_failures_name_their_kind():
+    """1B: every provider failure carries the kind the browser verifier reports; messages and codes are unchanged."""
+    def changed(provider, path, value):
+        maps = replies()
+        maps[provider][path] = value
+        return maps
+    assert kind_of(lambda: observe(changed(BLOCKSTREAM, "/blocks/tip/hash", "0" * 300))) == ("unreadable", 5)
+    assert kind_of(lambda: observe(changed(BLOCKSTREAM, "/blocks/tip/hash", TallyLockError("x", code=5)))) == ("unreadable", 5)
+    assert kind_of(lambda: observe(changed(BLOCKSTREAM, "/blocks/tip/hash", "abc"))) == ("malformed_reply", 5)
+    assert kind_of(lambda: observe(changed(MEMPOOL, "/blocks/tip/hash", _http.Response(404, b"", None)))) == ("http_status", 5)
+    assert kind_of(lambda: observe(changed(BLOCKSTREAM, "/blocks/tip/height", _http.NetworkError()))) == ("still_failing", 5)
+    assert kind_of(lambda: observe(changed(MEMPOOL, "/blocks/tip/hash", _http.Response(429, b"", "500")))) == ("wait_too_long", 5)
+    assert kind_of(lambda: observe(changed(BLOCKSTREAM, "/blocks/tip/height", "9007199254740992"))) == ("invalid_tip", 2)
+    clock = Clock()
+    assert kind_of(lambda: observe(fetch=Fetch(replies(), clock=clock, step=10.0), clock=clock)) == ("deadline", 5)
+    assert kind_of(lambda: observe(forged_top(replies()))) == ("work", 2)
+    maps = replies()
+    table = maps[BLOCKSTREAM]
+    table[f"/block/{table['/block-height/358401']}/header"] = header_at(table, 840000)
+    assert kind_of(lambda: observe(maps)) == ("header_mismatch", 2)
+    maps = replies()
+    maps[MEMPOOL]["/block-height/358401"] = maps[MEMPOOL]["/block-height/840000"]
+    assert kind_of(lambda: observe(maps)) == ("disagree", 3)
+    evidence, _ = observe()
+    linked = deepcopy(evidence)
+    linked["segments"][0]["headers"][3] = linked["segments"][0]["headers"][0]
+    assert kind_of(lambda: api().check(linked)) == ("link", 2)
+    apart = deepcopy(evidence)
+    apart["tips"][1]["height"] += 2
+    assert kind_of(lambda: api().check(apart)) == ("tips_apart", 3)

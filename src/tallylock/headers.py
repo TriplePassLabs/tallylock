@@ -42,9 +42,11 @@ _PROVIDER = re.compile(r"https://[a-z0-9.-]{1,253}(/[a-z0-9._-]{1,64}){0,8}")
 _TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
-def _require(condition, message, code=2):
+def _require(condition, message, code=2, kind=None):
     if not condition:
-        raise TallyLockError(message, code=code)
+        error = TallyLockError(message, code=code)
+        error.kind = kind
+        raise error
 
 
 def _table() -> tuple[int, ...]:
@@ -76,20 +78,22 @@ def compact_target(bits: int) -> int:
 def _difficulty(height: int, bits: int, known: dict) -> None:
     period, last = height // PERIOD, len(DIFFICULTY) - 1
     if period <= last:
-        _require(bits == DIFFICULTY[period], f"header at height {height} does not use the known difficulty for its period")
+        _require(bits == DIFFICULTY[period], f"header at height {height} does not use the known difficulty for its period",
+                 kind="difficulty")
         return
-    _require(period - last <= MAX_PERIODS_PAST_TABLE, "difficulty table too old, update TallyLock", 4)
+    _require(period - last <= MAX_PERIODS_PAST_TABLE, "difficulty table too old, update TallyLock", 4, "table_too_old")
     if period in known:
-        _require(bits == known[period], f"header at height {height} changes difficulty inside a retarget period")
+        _require(bits == known[period], f"header at height {height} changes difficulty inside a retarget period",
+                 kind="difficulty")
         return
     base = max([p for p in known if p < period], default=last)
     steps, old, new = period - base, compact_target(known.get(base, DIFFICULTY[last])), compact_target(bits)
     # Compact encoding truncates each retarget slightly below old/4, so allow that rounding.
     _require(new <= old * 4 ** steps and new * 4 ** steps * 2 ** 15 >= old * (2 ** 15 - steps),
-             f"header at height {height} changes difficulty by more than the consensus limit")
+             f"header at height {height} changes difficulty by more than the consensus limit", kind="difficulty")
     # Past the table, work may not fall below a quarter of the last known period, or headers become cheap to mine.
     _require(new <= compact_target(DIFFICULTY[last]) * 4,
-             f"header at height {height} is too easy compared with the known difficulty")
+             f"header at height {height} is too easy compared with the known difficulty", kind="difficulty")
     known[period] = bits
 
 
@@ -108,27 +112,29 @@ class _Client:
         from .transport import _retry_at
         from . import _http
         for attempt in range(3):
-            _require(self.clock() < self.deadline, "provider requests passed the 120 second limit", 5)
+            _require(self.clock() < self.deadline, "provider requests passed the 120 second limit", 5, "deadline")
             try:
                 response = self.fetch(provider + path, deadline=self.deadline)
             except _http.NetworkError:
                 response = None
             except TallyLockError:
-                raise TallyLockError(f"{provider} sent a reply that could not be read", code=5) from None
+                _require(False, f"{provider} sent a reply that could not be read", 5, "unreadable")
             if response is not None:
                 if response.status == 200:
-                    _require(len(response.body) <= MAX_REPLY_BYTES, f"{provider} sent a reply that is too large", 5)
+                    _require(len(response.body) <= MAX_REPLY_BYTES, f"{provider} sent a reply that is too large", 5,
+                             "unreadable")
                     body = response.body.strip()
-                    _require(re.fullmatch(pattern, body) is not None, f"{provider} sent a malformed reply", 5)
+                    _require(re.fullmatch(pattern, body) is not None, f"{provider} sent a malformed reply", 5, "malformed_reply")
                     return body.decode("ascii")
                 _require(response.status in {403, 429} or 500 <= response.status <= 599,
-                         f"{provider} returned HTTP {response.status}", 5)
-            _require(attempt < 2, f"{provider} is still failing after 3 attempts", 5)
+                         f"{provider} returned HTTP {response.status}", 5, "http_status")
+            _require(attempt < 2, f"{provider} is still failing after 3 attempts", 5, "still_failing")
             delay = 2 ** attempt
             due = None if response is None else _retry_at(response.retry_after)
             if due is not None:
                 delay = max(delay, due - time.time())
-            _require(self.clock() + delay < self.deadline, f"{provider} asked to wait past the 120 second limit", 5)
+            _require(self.clock() + delay < self.deadline, f"{provider} asked to wait past the 120 second limit", 5,
+                     "wait_too_long")
             self.sleep(delay)
 
 
@@ -183,6 +189,7 @@ def observe(heights, *, providers=PROVIDERS, blocks_on_top: int = BLOCKS_ON_TOP,
     tips = []
     for provider in providers:
         height = int(client.get(provider, "/blocks/tip/height", _HEIGHT))
+        _require(height <= MAX_SAFE_INTEGER, "provider evidence has an invalid tip observation", kind="invalid_tip")
         tips.append({"provider": provider, "height": height, "hash": client.get(provider, "/blocks/tip/hash", _HASH)})
     ranges = _ranges(heights, blocks_on_top, min(tip["height"] for tip in tips))
     answers = {provider: {} for provider in providers}
@@ -198,7 +205,8 @@ def observe(heights, *, providers=PROVIDERS, blocks_on_top: int = BLOCKS_ON_TOP,
         for _ in range(top - start + 1):
             raw = bytes.fromhex(client.get(primary, f"/block/{name}/header", _HEADER))
             parsed = CBlockHeader.deserialize(raw)
-            _require(b2lx(parsed.GetHash()) == name, f"{primary} returned a header that does not match the requested block")
+            _require(b2lx(parsed.GetHash()) == name, f"{primary} returned a header that does not match the requested block",
+                     kind="header_mismatch")
             headers.append(raw.hex())
             name = b2lx(parsed.hashPrevBlock)
         segments.append({"start": start, "headers": headers[::-1]})
@@ -225,7 +233,7 @@ def _shape(value):
         _require(isinstance(tip, dict) and set(tip) == {"provider", "height", "hash"} and tip["provider"] == provider
                  and type(tip["height"]) is int and 0 <= tip["height"] <= MAX_SAFE_INTEGER
                  and isinstance(tip["hash"], str) and re.fullmatch(_HASH.decode(), tip["hash"]),
-                 "provider evidence has an invalid tip observation")
+                 "provider evidence has an invalid tip observation", kind="invalid_tip")
     segments = value["segments"]
     _require(isinstance(segments, list) and all(
         isinstance(s, dict) and set(s) == {"start", "headers"} and isinstance(s["headers"], list)
@@ -260,18 +268,18 @@ def check(evidence: dict, *, saved: bool = False) -> Checked:
             _difficulty(height, parsed.nBits, known)
             target = compact_target(parsed.nBits)
             _require(0 < target <= POW_LIMIT and int.from_bytes(digest, "little") <= target,
-                     f"header at height {height} does not meet its proof-of-work target")
+                     f"header at height {height} does not meet its proof-of-work target", kind="work")
             _require(previous is None or parsed.hashPrevBlock == previous,
-                     f"header at height {height} does not link to the previous header")
+                     f"header at height {height} does not link to the previous header", kind="link")
             previous = digest
             blocks[height] = CachedBlock(height, b2lx(digest), raw, top - height + 1, parsed.nTime, parsed.hashMerkleRoot)
     expected = {str(h) for pair in ranges for h in pair}
     for provider, table in value["answers"].items():
         _require(set(table) == expected, f"provider evidence lacks answers from {provider}")
         for height, name in sorted(table.items(), key=lambda item: int(item[0])):
-            _require(blocks[int(height)].hash == name, f"providers disagree on the block at height {height}", 3)
+            _require(blocks[int(height)].hash == name, f"providers disagree on the block at height {height}", 3, "disagree")
     heights = [t["height"] for t in value["tips"]]
-    _require(max(heights) - min(heights) <= 1, "provider tips differ by more than one block", 3)
+    _require(max(heights) - min(heights) <= 1, "provider tips differ by more than one block", 3, "tips_apart")
     low = next(t for t in value["tips"] if t["height"] == tip)
     view = ChainView(MappingProxyType(blocks), value["observed_at"], ", ".join(value["providers"]), tip, low["hash"])
     summary = {"state": "checked", "providers": value["providers"], "observed_at": value["observed_at"],

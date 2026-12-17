@@ -360,14 +360,18 @@ def _heads(state: dict) -> list[dict]:
 
 
 class _Mismatch(Exception):
-    pass
+    """A proof that contradicts the ledger or cannot be read; kind is tsr_imprint, ots_digest or ots_unreadable."""
+
+    def __init__(self, message: str, kind: str, seq: int):
+        super().__init__(message)
+        self.kind, self.seq = kind, seq
 
 
-def _ots_problem(seq: int, error: TallyLockError) -> str:
+def _ots_problem(seq: int, error: TallyLockError) -> _Mismatch:
     """Name a digest mismatch as one; every other proof error could not be checked. Both exit 2, as in 0.1."""
     if error.message == anchors.DIGEST_MISMATCH:
-        return f"the OpenTimestamps proof on head {seq} does not match the ledger"
-    return f"the OpenTimestamps proof on head {seq} could not be checked: {error.message}"
+        return _Mismatch(f"the OpenTimestamps proof on head {seq} does not match the ledger", "ots_digest", seq)
+    return _Mismatch(f"the OpenTimestamps proof on head {seq} could not be checked: {error.message}", "ots_unreadable", seq)
 
 
 def _time_row(heads: list[dict], m: int, roots) -> dict:
@@ -382,7 +386,8 @@ def _time_row(heads: list[dict], m: int, roots) -> dict:
                 item.update(time=checked["time"], signer=checked["tsa"], root_sha256=checked["root_sha256"])
             except rfc3161.TSAError as error:
                 if error.kind == "imprint":
-                    raise _Mismatch(f"the timestamp token on head {head['seq']} does not match the ledger") from None
+                    raise _Mismatch(f"the timestamp token on head {head['seq']} does not match the ledger",
+                                    "tsr_imprint", head["seq"]) from None
                 item.update(state="rejected", reason=error.kind)
             stamps.append(item)
     good = [item for item in stamps if item["state"] == "verified"]
@@ -418,10 +423,11 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
             try:
                 heights.update(anchors.inspect(head["ots"], head["digest"])["bitcoin_heights"])
             except TallyLockError as error:
-                raise _Mismatch(_ots_problem(head["seq"], error)) from None
+                raise _ots_problem(head["seq"], error) from None
         try:
             if heights:
-                _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3)
+                _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3,
+                         kind="too_many_heights")
                 observed = headers.check(headers.observe(sorted(heights)))
                 view, row["providers"] = observed.view, observed.summary
         except TallyLockError as error:
@@ -431,7 +437,7 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
         try:
             result = anchors.verify(head["ots"], head["digest"], view, minimum_confirmations=minimum_confirmations)
         except TallyLockError as error:
-            raise _Mismatch(_ots_problem(head["seq"], error)) from None
+            raise _ots_problem(head["seq"], error) from None
         results[head["seq"]] = result
         row["heads"].append({"seq": head["seq"], "state": result["state"], "height": result["height"],
                              "confirmations": result["confirmations"], "time": result["time"]})
@@ -455,9 +461,11 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     return {**row, "state": state, "text": text}
 
 
-def _require(condition, message, code=2):
+def _require(condition, message, code=2, kind=None):
     if not condition:
-        raise TallyLockError(message, code=code)
+        error = TallyLockError(message, code=code)
+        error.kind = kind
+        raise error
 
 
 def verify_file(path, *, check_proofs: bool = False, chain_cache: dict | None = None, online: bool = False,
@@ -473,7 +481,7 @@ def verify_file(path, *, check_proofs: bool = False, chain_cache: dict | None = 
         report["bitcoin"] = _bitcoin_row(heads, m, chain_cache, online, minimum_confirmations)
     except _Mismatch as error:
         report.update(code=2, time={"state": "mismatch", "text": str(error)}, bitcoin={"state": "not_checked"})
-        report["proof_mismatch"] = str(error)
+        report.update(proof_mismatch=str(error), proof_mismatch_kind=error.kind, proof_mismatch_seq=error.seq)
         return report
     if report["time"]["state"] == "checked" or report["bitcoin"]["state"] == "anchored":
         report["consistency"] = (f"A timestamp proof on head {m} was checked, so attempts 1 to {m} "
