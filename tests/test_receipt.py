@@ -417,6 +417,8 @@ def test_ots_budget_stop_makes_the_bitcoin_row_unsupported_before_any_request(st
         assert report["bitcoin"]["state"] == "unsupported" and report["bitcoin"]["reason"] == "ots_budget"
         assert report["bitcoin"]["heads"] == [] and report["bitcoin"]["text"] == receipt.OTS_BUDGET_TEXT
         assert report["time"]["state"] == "checked" and report["code"] == 4
+        # An unsupported row never sets the consistency line, even beside a checked time row (spec 1B Part 1).
+        assert report["consistency"] == receipt.CONSISTENT
 
 
 def test_a_proof_without_a_witness_is_a_mismatch_offline_and_online(stamped, monkeypatch):

@@ -557,7 +557,8 @@ def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | 
     # Precedence (1B): a mismatch wins; then an unsupported row (a budget stop) makes the code at least 4.
     if "unsupported" in (report["time"]["state"], report["bitcoin"]["state"]):
         report["code"] = max(report["code"], 4)
-    if report["time"]["state"] == "checked" or report["bitcoin"]["state"] == "anchored":
+    # An unsupported row never sets the consistency line (spec 1B Part 1, precedence).
+    elif report["time"]["state"] == "checked" or report["bitcoin"]["state"] == "anchored":
         report["consistency"] = (f"A timestamp proof on head {m} was checked, so attempts 1 to {m} "
                                  "existed by the time it shows.")
     if report["bitcoin"]["checked_against"] is not None and report["bitcoin"]["state"] != "anchored":

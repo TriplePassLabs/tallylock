@@ -547,8 +547,10 @@ def _verify(data, digest, nonce, roots, budget):
     if _int(_expect(version, 0x02)) == 3 and sid[0] == 0x80:
         signer = next((c for c in pool if c.extensions.get(_SUBJECT_KEY, (0, b""))[1] == _tlv(0x04, sid[1])), None)
     else:
+        # Step 24: the sid shape, its serial included, is read before any certificate is compared.
         issuer, number = _items(_expect(sid, 0x30))
-        signer = next((c for c in pool if c.issuer == issuer[2] and c.serial == _int(_expect(number, 0x02))), None)
+        serial_number = _int(_expect(number, 0x02))
+        signer = next((c for c in pool if c.issuer == issuer[2] and c.serial == serial_number), None)
     if signer is None:
         _fail("untrusted", "the timestamp token does not include its signing certificate")
     _bound(attributes, signer)

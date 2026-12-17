@@ -683,3 +683,12 @@ def test_signature_budget_counts_failed_and_unsupported_calls_but_not_refused_al
         rfc3161.verify(plain.reply(DIGEST), DIGEST, roots=[plain.root], budget=budget)
     # R8 refuses the child's algorithm before check_signature: not counted, and the token is unsupported
     assert error.value.kind == "unsupported" and budget.used == 1
+
+
+def test_sid_serial_is_read_before_any_certificate_is_compared():
+    """Spec 1B 2.6 step 24: a sid whose serial is not a DER INTEGER is malformed even when no issuer matches."""
+    forge = Forge()
+    bad_serial = forge.reply(DIGEST, signer_info=lambda info: [info[0], seq(name("Nobody"), b"\x02\x02\x00\x01"), *info[2:]])
+    assert failure_kind(bad_serial, [forge.root]) == "malformed"
+    unknown = forge.reply(DIGEST, signer_info=lambda info: [info[0], seq(name("Nobody"), integer(2)), *info[2:]])
+    assert failure_kind(unknown, [forge.root]) == "untrusted"
