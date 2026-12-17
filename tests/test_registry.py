@@ -303,3 +303,27 @@ def test_migrate_keeps_entries_that_cannot_convert(tmp_path, monkeypatch):
     report = registry.migrate(reg)
     assert report["migrated"] == [] and report["kept_as_folders"][0]["reason"].startswith("too_large")
     assert tree(reg) == before
+
+
+@pytest.mark.parametrize("leftover", [".migrating-0123456789abcdef", ".retired-0123456789abcdef"])
+def test_unfinished_migration_folders_are_problems_and_block_migrate(tmp_path, leftover):
+    from tallylock import cli
+    project, plan, _ = three_runs(tmp_path)
+    reg = tmp_path / "reg"
+    registry.add_entry(reg, project.repo, plan.plan_id, META, folder=True)
+    clean = registry.verify_registry(reg)
+    assert clean["leftovers"] == [] and clean["verified"] == 1
+    (reg / "entries" / leftover).mkdir()
+    (reg / "entries" / leftover / "entry.json").write_text("{}")
+    report = registry.verify_registry(reg)
+    assert report["verified"] == 1 and [item["name"] for item in report["leftovers"]] == [leftover]
+    assert cli.main(["registry", "verify", "--json", str(reg)]) == 3
+    before = tree(reg)
+    for dry_run in (True, False):
+        with pytest.raises(TallyLockError) as error:
+            registry.migrate(reg, dry_run=dry_run)
+        assert leftover in error.value.message and error.value.code == 2
+    assert cli.main(["registry", "migrate", "--json", str(reg)]) == 2
+    assert tree(reg) == before
+    shutil.rmtree(reg / "entries" / leftover)
+    assert registry.migrate(reg)["migrated"][0]["plan_id"] == plan.plan_id

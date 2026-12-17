@@ -683,7 +683,7 @@ def _hub(command, args, phase):
         from . import registry
         result = registry.verify_registry(args.registry)
         failed = [item for item in result.get('entries', []) if not item.get('ok')]
-        return {**result, 'code': 3 if failed else 0}
+        return {**result, 'code': 3 if failed or result.get('leftovers') else 0}
     if command == 'registry.migrate':
         from . import registry
         result = registry.migrate(args.registry, dry_run=args.dry_run)

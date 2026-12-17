@@ -161,7 +161,7 @@ _COMMANDS = [
                       _opt("--submitted-by", "Who submitted it", required=True)]),
     _command("registry verify", "Re-verify every entry in a registry.", {"stdout": ["tallylock.registry-verification.v1"]},
              {"reads": "The registry folder."}, arguments=[_arg("registry", "Registry folder")],
-             note="Exit code 3 means at least one entry failed."),
+             note="Exit code 3 means at least one entry failed, or an unfinished migrate left folders in entries/."),
     _command("registry migrate", "Turn every plan-folder entry that verifies into a receipt-file entry.",
              {"stdout": ["tallylock.registry-migration.v1"]},
              {"reads": "The registry folder.", "writes": "entries/<plan_id>/receipt.tallylock.json in place of the plan "

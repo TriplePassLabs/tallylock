@@ -238,6 +238,13 @@ def receipt_summary(doc: dict) -> dict:
     return tally._summary(doc["plan_id"], manifest["metadata"]["tallylock_plan"]["plan_number"], entries)
 
 
+def _leftovers(root: Path) -> list[str]:
+    """Staging and retired folders a crashed migrate left in entries/."""
+    if not root.is_dir():
+        return []
+    return sorted(path.name for path in root.iterdir() if path.name.startswith((".migrating-", ".retired-")))
+
+
 def verify_registry(registry: Path) -> dict:
     """Reverify every entry with the ledger and claim checks; entries that fail are reported, never hidden."""
     root = Path(registry)/"entries"
@@ -266,7 +273,10 @@ def verify_registry(registry: Path) -> dict:
             item["reason"] = "the entry could not be read"
         results.append(item)
     verified = sum(1 for item in results if item["ok"])
-    return {"format": REPORT_FORMAT, "verified": verified, "failed": len(results) - verified, "entries": results}
+    leftovers = [{"name": name, "reason": "a registry migrate that did not finish left this folder; "
+                                          "compare it with its entry and remove it"} for name in _leftovers(root)]
+    return {"format": REPORT_FORMAT, "verified": verified, "failed": len(results) - verified, "entries": results,
+            "leftovers": leftovers}
 
 
 def migrate(registry: Path, *, dry_run: bool = False) -> dict:
@@ -276,6 +286,9 @@ def migrate(registry: Path, *, dry_run: bool = False) -> dict:
     tally summary equals the folder's, and swaps a staging copy into place; the old folder goes only after the swap.
     """
     root = Path(registry)/"entries"
+    leftovers = _leftovers(root)
+    _require(not leftovers, "registry migrate will not run while a migration that did not finish left folders in "
+                            f"entries/: {', '.join(leftovers)}. Compare each with its entry, remove it, then run again.")
     report = verify_registry(registry)
     migrated, kept = [], []
     for item in report["entries"]:

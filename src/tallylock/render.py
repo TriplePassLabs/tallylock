@@ -250,6 +250,7 @@ def _registry_migration(report):
 def _registry_check(report):
     lines = [f"Registry: {report['verified']} entries checked, {report['failed']} failed."]
     lines += [f"- {item['plan_id'][:8]}: {item.get('reason', 'failed')}" for item in report['entries'] if not item['ok']]
+    lines += [f"- {item['name']}: {item['reason']}" for item in report.get('leftovers', [])]
     return lines
 
 
