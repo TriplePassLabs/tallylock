@@ -561,6 +561,21 @@ def test_rsa_key_ranges_are_checked_before_the_signature(n_bits, e, kind):
     assert failure_kind(forge.reply(DIGEST, signature_algorithm=SHA256_RSA), [forge.root]) == kind
 
 
+@pytest.mark.parametrize("parameters, kind", [
+    ((), "unsupported"), ((b"\x05\x00", b"\x05\x00"), "unsupported"), ((b"\x04\x00",), "unsupported"),
+    ((b"\x05\x00",), None),
+])
+def test_rsa_keys_need_exactly_null_parameters(rsa_key, parameters, kind):
+    spki = seq(seq(oid("1.2.840.113549.1.1.1"), *parameters),
+               tlv(0x03, b"\x00" + seq(integer(rsa_key.n), integer(rsa_key.e))))
+    forge = with_signer(Forge(signer_key=rsa_key), key=spki)
+    reply = forge.reply(DIGEST, signature_algorithm=SHA256_RSA)
+    if kind is None:
+        assert api().verify(reply, DIGEST, roots=[forge.root])["tsa"] == "Synthetic Test TSA"
+    else:
+        assert failure_kind(reply, [forge.root]) == kind
+
+
 def test_rsa_digest_info_without_null_is_refused(rsa_key):
     forge = Forge(signer_key=rsa_key)
 

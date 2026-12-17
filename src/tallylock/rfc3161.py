@@ -279,7 +279,10 @@ def _spki(public: bytes) -> tuple[bytes, bytes] | None:
 def _rsa(public: bytes, hasher, message: bytes, signature: bytes) -> bool:
     parsed = _spki(public)
     try:
-        if parsed is None or _algorithm(parsed[0]) != _RSA_KEY:
+        if parsed is None:
+            return False
+        algorithm = _items(parsed[0])
+        if not algorithm or _oid(_expect(algorithm[0], 0x06)) != _RSA_KEY:
             return False
         modulus, exponent = _items(_one(parsed[1], 0x30))
         n, e = _int(_expect(modulus, 0x02)), _int(_expect(exponent, 0x02))
@@ -287,6 +290,8 @@ def _rsa(public: bytes, hasher, message: bytes, signature: bytes) -> bool:
         return False
     if n <= 0 or e <= 0:
         return False
+    if len(algorithm) != 2 or algorithm[1][2] != b"\x05\x00":
+        _fail("unsupported", "the timestamp uses an RSA key without NULL algorithm parameters")
     if not 2048 <= n.bit_length() <= 8192 or e % 2 == 0 or not 3 <= e <= MAX_RSA_EXPONENT:
         _fail("unsupported", "the timestamp uses an RSA key outside 2048 to 8192 bits or an unsupported exponent")
     try:

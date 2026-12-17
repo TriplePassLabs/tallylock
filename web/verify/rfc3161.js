@@ -150,10 +150,9 @@ function parseSpki(spki) {
     const a = items(need(ai, 0x30));
     const kOid = oid(at(a, 0));
     if (is(kOid, 'rsa')) {
-      algorithm(ai);
       const [n, e] = seqItems(one(key, 0x30), 2, true).map(integer);
       if (n <= 0n || e <= 0n) return null;
-      return { type: 'rsa', n, e };
+      return { type: 'rsa', n, e, nullParams: a.length === 2 && eq(whole(a[1]), [5, 0]) };
     }
     if (is(kOid, 'ecKey')) {
       if (a.length !== 2) return null;
@@ -205,6 +204,7 @@ async function checkRaw(spki, algOid, message, signature, dig) {
   const k = parseSpki(spki);
   if (fam === 'RSA') {
     if (!k || k.type !== 'rsa') return false;
+    if (!k.nullParams) bad('unsupported');
     const bits = k.n.toString(2).length;
     if (bits < 2048 || bits > 8192 || !(k.e & 1n) || k.e < 3n || k.e > 2n ** 17n - 1n) bad('unsupported');
     const key = await tryImport(spki, { name: 'RSASSA-PKCS1-v1_5', hash });

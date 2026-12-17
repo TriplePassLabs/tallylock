@@ -342,6 +342,12 @@ def cases():
     yield synthetic("rsa-exponent-2-17-plus-1", crafted_rsa(2048, (1 << 17) + 1), "unsupported")
     yield synthetic("rsa-modulus-8193-bits", crafted_rsa(8193, 65537), "unsupported")
 
+    def rsa_key_without_null():
+        key = rsa_key("rsa2048-a")
+        spki = seq(seq(oid("1.2.840.113549.1.1.1")), tlv(0x03, b"\x00" + seq(integer(key.n), integer(key.e))))
+        return resigned(forge(signer_key=key), key=spki)
+    yield synthetic("rsa-key-without-null-parameters", built(rsa_key_without_null), "unsupported")
+
     def no_null():
         key = rsa_key("rsa2048-a")
         f = forge(signer_key=key)
