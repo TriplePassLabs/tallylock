@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 from Cryptodome.Hash import SHA256
-from Cryptodome.PublicKey import ECC
-from Cryptodome.Signature import DSS
+from Cryptodome.PublicKey import ECC, RSA
+from Cryptodome.Signature import DSS, pkcs1_15
 
 from tallylock import _http
 from tallylock.errors import TallyLockError
@@ -45,6 +45,8 @@ def der_set(*items):
 
 
 def integer(value):
+    if value < 0:
+        return tlv(0x02, value.to_bytes((value + 1).bit_length() // 8 + 1, "big", signed=True))
     return tlv(0x02, value.to_bytes(value.bit_length() // 8 + 1, "big", signed=False))
 
 
@@ -66,12 +68,27 @@ def octets(data):
 
 
 SHA256_ALG = seq(oid("2.16.840.1.101.3.4.2.1"), b"\x05\x00")
+SHA384_ALG = seq(oid("2.16.840.1.101.3.4.2.2"), b"\x05\x00")
+SHA512_ALG = seq(oid("2.16.840.1.101.3.4.2.3"), b"\x05\x00")
 ECDSA_SHA256 = seq(oid("1.2.840.10045.4.3.2"))
+ECDSA_SHA384 = seq(oid("1.2.840.10045.4.3.3"))
+SHA256_RSA = seq(oid("1.2.840.113549.1.1.11"), b"\x05\x00")
+RSA_ENCRYPTION = seq(oid("1.2.840.113549.1.1.1"), b"\x05\x00")
 TSTINFO = "1.2.840.113549.1.9.16.1.4"
+CONTENT_TYPE, MESSAGE_DIGEST = "1.2.840.113549.1.9.3", "1.2.840.113549.1.9.4"
+SIGNING_CERT, SIGNING_CERT_V2 = "1.2.840.113549.1.9.16.2.12", "1.2.840.113549.1.9.16.2.47"
+TIME_STAMPING = "1.3.6.1.5.5.7.3.8"
 
 
-def name(common):
-    return seq(der_set(seq(oid("2.5.4.3"), tlv(0x0c, common.encode()))))
+def name(common, *, tag=0x0c, raw=None):
+    """A Name with one CN, or with the given RDN elements in raw."""
+    if raw is not None:
+        return seq(*raw)
+    return seq(der_set(seq(oid("2.5.4.3"), tlv(tag, common.encode() if isinstance(common, str) else common))))
+
+
+def rdn(dotted, value, tag=0x0c):
+    return der_set(seq(oid(dotted), tlv(tag, value)))
 
 
 def extension(dotted, value, critical=False):
@@ -79,54 +96,129 @@ def extension(dotted, value, critical=False):
 
 
 def sign(key, data):
+    if isinstance(key, RSA.RsaKey):
+        return pkcs1_15.new(key).sign(SHA256.new(data))
     return DSS.new(key, "fips-186-3", encoding="der").sign(SHA256.new(data))
 
 
-def certificate(serial, issuer, subject, valid, public, signer, extensions):
-    tbs = seq(tlv(0xa0, integer(2)), integer(serial), ECDSA_SHA256, issuer,
-              seq(tlv(0x17, valid[0].encode()), tlv(0x17, valid[1].encode())), subject,
-              public.export_key(format="DER"), tlv(0xa3, seq(*extensions)))
-    return seq(tbs, ECDSA_SHA256, tlv(0x03, b"\x00" + sign(signer, tbs)))
+def algorithm_for(key):
+    return SHA256_RSA if isinstance(key, RSA.RsaKey) else ECDSA_SHA256
+
+
+def stamp_time(text):
+    """UTCTime for 13 characters (YYMMDDHHMMSSZ), GeneralizedTime otherwise."""
+    return tlv(0x17 if len(text) == 13 else 0x18, text.encode())
+
+
+def spki(public):
+    return public.export_key(format="DER")
+
+
+def certificate(serial, issuer, subject, valid, public, signer, extensions, *, algorithm=None, inner=None,
+                key=None, edit=None):
+    """A v3 certificate; edit may change the TBS field list before it is signed."""
+    algorithm = algorithm or algorithm_for(signer)
+    fields = [tlv(0xa0, integer(2)), integer(serial), inner or algorithm, issuer,
+              seq(stamp_time(valid[0]), stamp_time(valid[1])), subject,
+              key if key is not None else spki(public), tlv(0xa3, seq(*extensions))]
+    tbs = seq(*(edit(fields) if edit else fields))
+    return seq(tbs, algorithm, tlv(0x03, b"\x00" + sign(signer, tbs)))
+
+
+CA = extension("2.5.29.19", seq(b"\x01\x01\xff"), critical=True)
+STAMPING = extension("2.5.29.37", seq(oid(TIME_STAMPING)), critical=True)
+
+
+def ess_v2(certificate_der, *, algorithm=None, digest=None, issuer_serial=None, values=1):
+    """A signingCertificateV2 attribute naming certificate_der."""
+    body = b"" if algorithm is None else algorithm
+    if digest is None:
+        digest = hashlib.sha256(certificate_der).digest()
+    cert_id = seq(body, octets(digest), issuer_serial or b"")
+    value = seq(seq(cert_id))
+    return seq(oid(SIGNING_CERT_V2), der_set(*([value] * values)))
+
+
+def ess_v1(certificate_der, *, issuer_serial=None):
+    cert_id = seq(octets(hashlib.sha1(certificate_der).digest()), issuer_serial or b"")
+    return seq(oid(SIGNING_CERT), der_set(seq(seq(cert_id))))
+
+
+def issuer_serial(issuer, serial, *, general_names=None, extra=b""):
+    names = general_names if general_names is not None else [tlv(0xa4, issuer)]
+    return seq(seq(*names), integer(serial), extra)
 
 
 class Forge:
-    """An explicitly synthetic test TSA: a P-256 root and a P-256 responder."""
+    """An explicitly synthetic test TSA: a root, optional intermediates and a responder (P-256 unless keys are given)."""
 
-    def __init__(self, *, signer_valid=("210101000000Z", "391231235959Z"), eku=True, label="Synthetic"):
-        self.root_key, self.signer_key = ECC.generate(curve="P-256"), ECC.generate(curve="P-256")
-        self.root_name, self.signer_name = name(f"{label} Test Root"), name(f"{label} Test TSA")
-        self.root = certificate(1, self.root_name, self.root_name, ("200101000000Z", "491231235959Z"),
-                                self.root_key.public_key(), self.root_key,
-                                [extension("2.5.29.19", seq(b"\x01\x01\xff"), critical=True)])
+    def __init__(self, *, signer_valid=("210101000000Z", "391231235959Z"), eku=True, label="Synthetic",
+                 root_key=None, signer_key=None, intermediates=0, signer_extensions=None, signer_subject=None,
+                 root_valid=("200101000000Z", "491231235959Z"), intermediate_extensions=None, ski=None,
+                 signer_certificate=None):
+        self.root_key = root_key or ECC.generate(curve="P-256")
+        self.signer_key = signer_key or ECC.generate(curve="P-256")
+        self.root_name, self.signer_name = name(f"{label} Test Root"), signer_subject or name(f"{label} Test TSA")
+        self.root = certificate(1, self.root_name, self.root_name, root_valid,
+                                self.root_key.public_key(), self.root_key, [CA])
+        issuer_name, issuer_key, self.intermediates = self.root_name, self.root_key, []
+        for number in range(intermediates):
+            key = ECC.generate(curve="P-256")
+            subject = name(f"{label} Test CA {number + 1}")
+            extensions = intermediate_extensions(number) if intermediate_extensions else [CA]
+            self.intermediates.append(certificate(10 + number, issuer_name, subject, root_valid, key.public_key(),
+                                                  issuer_key, extensions))
+            issuer_name, issuer_key = subject, key
+        self.issuer_name, self.issuer_key = issuer_name, issuer_key
         extensions = [extension("2.5.29.19", seq())]
         if eku:
-            extensions.append(extension("2.5.29.37", seq(oid("1.3.6.1.5.5.7.3.8")), critical=True))
-        self.signer = certificate(2, self.root_name, self.signer_name, signer_valid,
-                                  self.signer_key.public_key(), self.root_key, extensions)
+            extensions.append(STAMPING)
+        if ski is not None:
+            extensions.append(extension("2.5.29.14", octets(ski)))
+        if signer_extensions is not None:
+            extensions = signer_extensions(extensions)
+        self.ski = ski
+        self.signer = signer_certificate or certificate(2, issuer_name, self.signer_name, signer_valid,
+                                                        self.signer_key.public_key(), issuer_key, extensions)
         self.serial = 100
 
+    def chain(self):
+        return (self.signer, *reversed(self.intermediates), self.root)
+
     def reply(self, digest, *, nonce=None, gen_time="20261107120000Z", status=0, imprint=None,
-              break_signature=False, wrong_message_digest=False, wrong_binding=False, certs=None):
+              break_signature=False, wrong_message_digest=False, wrong_binding=False, certs=None,
+              time_tag=0x18, tst=None, attributes=None, signer_info=None, signed_data=None,
+              signature_algorithm=None, digest_algorithm=None, signature=None, response=None, content_info=None):
+        """A TimeStampResp. tst, attributes, signer_info, signed_data, response and content_info may edit the
+        element list of that structure before it is encoded; signature may replace the signature bytes."""
         self.serial += 1
-        tst = seq(integer(1), oid("1.3.6.1.4.1.99999.1"), seq(SHA256_ALG, octets(imprint or digest)),
-                  integer(self.serial), tlv(0x18, gen_time.encode()),
-                  integer(nonce) if nonce is not None else b"")
-        content = hashlib.sha256(b"other" if wrong_message_digest else tst).digest()
-        bound = hashlib.sha256(self.root if wrong_binding else self.signer).digest()
-        attributes = [seq(oid("1.2.840.113549.1.9.3"), der_set(oid(TSTINFO))),
-                      seq(oid("1.2.840.113549.1.9.4"), der_set(octets(content))),
-                      seq(oid("1.2.840.113549.1.9.16.2.47"), der_set(seq(seq(seq(octets(bound))))))]
-        signed = der_set(*attributes)
-        signature = sign(self.signer_key, signed)
+        fields = [integer(1), oid("1.3.6.1.4.1.99999.1"), seq(SHA256_ALG, octets(imprint or digest)),
+                  integer(self.serial), tlv(time_tag, gen_time.encode()), integer(nonce) if nonce is not None else b""]
+        tst_bytes = seq(*(tst(fields) if tst else fields))
+        digest_algorithm = digest_algorithm or SHA256_ALG
+        hasher = {SHA256_ALG: hashlib.sha256, SHA384_ALG: hashlib.sha384, SHA512_ALG: hashlib.sha512}.get(
+            digest_algorithm, hashlib.sha256)
+        content = hasher(b"other" if wrong_message_digest else tst_bytes).digest()
+        bound = self.root if wrong_binding else self.signer
+        items = [seq(oid(CONTENT_TYPE), der_set(oid(TSTINFO))),
+                 seq(oid(MESSAGE_DIGEST), der_set(octets(content))),
+                 seq(oid(SIGNING_CERT_V2), der_set(seq(seq(seq(octets(hashlib.sha256(bound).digest()))))))]
+        signed = der_set(*(attributes(items) if attributes else items))
+        value = sign(self.signer_key, signed)
         if break_signature:
-            signature = sign(self.signer_key, signed + b"x")
-        signer_info = seq(integer(1), seq(self.root_name, integer(2)), SHA256_ALG, b"\xa0" + signed[1:],
-                          ECDSA_SHA256, octets(signature))
-        chain = (self.signer, self.root) if certs is None else certs
-        signed_data = seq(integer(3), der_set(SHA256_ALG), seq(oid(TSTINFO), tlv(0xa0, octets(tst))),
-                          tlv(0xa0, b"".join(chain)), der_set(signer_info))
-        token = seq(oid("1.2.840.113549.1.7.2"), tlv(0xa0, signed_data))
-        return seq(seq(integer(status)), token if status in (0, 1) else b"")
+            value = sign(self.signer_key, signed + b"x")
+        if signature is not None:
+            value = signature(signed) if callable(signature) else signature
+        sid = tlv(0x80, self.ski) if self.ski is not None else seq(self.issuer_name, integer(2))
+        info = [integer(3 if self.ski is not None else 1), sid, digest_algorithm, b"\xa0" + signed[1:],
+                signature_algorithm or algorithm_for(self.signer_key), octets(value)]
+        chain = self.chain() if certs is None else certs
+        data = [integer(3), der_set(digest_algorithm), seq(oid(TSTINFO), tlv(0xa0, octets(tst_bytes))),
+                tlv(0xa0, b"".join(chain)), der_set(seq(*(signer_info(info) if signer_info else info)))]
+        outer = [oid("1.2.840.113549.1.7.2"), tlv(0xa0, seq(*(signed_data(data) if signed_data else data)))]
+        token = seq(*(content_info(outer) if content_info else outer))
+        parts = [seq(integer(status)), token if status in (0, 1) else b""]
+        return seq(*(response(parts) if response else parts))
 
 
 @pytest.fixture(scope="module")
@@ -331,3 +423,102 @@ def test_oversized_and_rejected_replies():
     with pytest.raises(rfc3161.TSAError) as error:
         rfc3161.verify(refused, DIGEST)
     assert error.value.kind == "rejected"
+
+
+# 1B parsing and chain rules (r2 resolutions 1, 2, 3, 6, 7, 10 and 11).
+
+def failure_kind(data, roots, digest=DIGEST):
+    rfc3161 = api()
+    with pytest.raises(rfc3161.TSAError) as error:
+        rfc3161.verify(data, digest, roots=roots)
+    return error.value.kind
+
+
+def with_signer(forge, **options):
+    """Re-issue the forge's signer certificate with certificate() options, signed by the same issuer."""
+    extensions = [extension("2.5.29.19", seq()), STAMPING]
+    forge.signer = certificate(2, forge.issuer_name, options.pop("subject", forge.signer_name),
+                               options.pop("valid", ("210101000000Z", "391231235959Z")),
+                               forge.signer_key.public_key(), forge.issuer_key,
+                               options.pop("extensions", extensions), **options)
+    return forge
+
+
+def test_certificate_extensions_must_be_der(forge):
+    critical_01 = with_signer(Forge(), extensions=[extension("2.5.29.19", seq()),
+                                                    seq(oid("2.5.29.37"), b"\x01\x01\x01", octets(seq(oid(TIME_STAMPING))))])
+    assert failure_kind(critical_01.reply(DIGEST), [critical_01.root]) == "malformed"
+    four = with_signer(Forge(), extensions=[extension("2.5.29.19", seq()), STAMPING,
+                                            seq(oid("2.5.29.32"), b"\x01\x01\xff", octets(b""), octets(b""))])
+    assert failure_kind(four.reply(DIGEST), [four.root]) == "malformed"
+    assert api().verify(forge.reply(DIGEST), DIGEST, roots=[forge.root])["tsa"] == "Synthetic Test TSA"
+
+
+@pytest.mark.parametrize("edit", [
+    lambda fields: fields[1:],                                                   # no version element
+    lambda fields: [tlv(0xa0, integer(0)), *fields[1:]],                         # version 1
+    lambda fields: [fields[0], fields[1], ECDSA_SHA384, *fields[3:]],            # inner algorithm differs
+    lambda fields: [*fields[:3], tlv(0x31, fields[3][2:]), *fields[4:]],         # issuer is not a SEQUENCE
+    lambda fields: [*fields[:6], octets(fields[6]), *fields[7:]],                # SPKI is not a SEQUENCE
+])
+def test_certificate_version_names_and_algorithms_are_checked(edit):
+    forged = with_signer(Forge(), edit=edit)
+    assert failure_kind(forged.reply(DIGEST), [forged.root]) == "malformed"
+
+
+def test_times_must_be_der_and_gen_time_generalized():
+    rfc3161 = api()
+    forge = Forge()
+    assert rfc3161.verify(forge.reply(DIGEST, gen_time="20261107120018.5Z"), DIGEST,
+                          roots=[forge.root])["time"] == "2026-11-07T12:00:18.5Z"
+    for gen_time in ("20261107120018.50Z", "20261107120018.0Z", "20261107120060Z"):
+        assert failure_kind(forge.reply(DIGEST, gen_time=gen_time), [forge.root]) == "malformed"
+    assert failure_kind(forge.reply(DIGEST, gen_time="261107120000Z", time_tag=0x17), [forge.root]) == "malformed"
+    early = with_signer(Forge(), valid=("20210101000000Z", "391231235959Z"))   # GeneralizedTime before 2050
+    assert failure_kind(early.reply(DIGEST), [early.root]) == "malformed"
+    late = with_signer(Forge(), valid=("210101000000Z", "20500101000000Z"))
+    assert rfc3161.verify(late.reply(DIGEST), DIGEST, roots=[late.root])
+    fraction = with_signer(Forge(), valid=("210101000000Z", "20500101000000.5Z"))
+    assert failure_kind(fraction.reply(DIGEST), [fraction.root]) == "malformed"
+
+
+@pytest.mark.parametrize("subject, expected", [
+    (name("", raw=[rdn("2.5.4.10", b"No CN Org")]), "an unnamed signer"),
+    (name("", raw=[rdn("2.5.4.3", b"")]), "an unnamed signer"),
+    (name("", raw=[rdn("2.5.4.3", b"First"), rdn("2.5.4.3", b"Second")]), "First"),
+    (name("", raw=[rdn("2.5.4.3", "Zoë".encode("utf-16-be"), 0x1e)]), "Zoë"),
+    (name("", raw=[rdn("2.5.4.3", b"Plain", 0x13)]), "Plain"),
+    (name("", raw=[rdn("2.5.4.3", b"a\\b\xff", 0x14)]), "a\\x5cb\\xff"),
+    (name("", raw=[rdn("2.5.4.3", b"bad \xff utf8")]), "bad � utf8"),
+])
+def test_signer_names_decode_by_string_type(subject, expected):
+    forge = with_signer(Forge(), subject=subject)
+    assert api().verify(forge.reply(DIGEST), DIGEST, roots=[forge.root])["tsa"] == expected
+
+
+def test_signed_data_version_digest_list_and_signature_hash():
+    forge = Forge()
+    version = forge.reply(DIGEST, signed_data=lambda items: [integer(2), *items[1:]])
+    assert failure_kind(version, [forge.root]) == "unsupported"
+    unlisted = forge.reply(DIGEST, signed_data=lambda items: [items[0], der_set(SHA384_ALG), *items[2:]])
+    assert failure_kind(unlisted, [forge.root]) == "malformed"
+    sha384 = forge.reply(DIGEST, signature_algorithm=ECDSA_SHA384)
+    assert failure_kind(sha384, [forge.root]) == "unsupported"
+
+
+def test_pool_holds_at_most_thirty_two_certificates():
+    rfc3161 = api()
+    forge = Forge()
+    extra = certificate(50, forge.root_name, name("Spare"), ("210101000000Z", "391231235959Z"),
+                        ECC.generate(curve="P-256").public_key(), forge.root_key, [CA])
+    full = forge.reply(DIGEST, certs=(forge.signer, *[extra] * 30, forge.root))
+    assert rfc3161.verify(full, DIGEST, roots=[forge.root])
+    assert failure_kind(forge.reply(DIGEST, certs=(forge.signer, *[extra] * 31, forge.root)), [forge.root]) == "malformed"
+
+
+def test_earliest_token_time_compares_parsed_times():
+    from tallylock import receipt
+    forge = Forge()
+    tokens = [forge.reply(DIGEST, gen_time="20261107120018.5Z"), forge.reply(DIGEST, gen_time="20261107120018Z")]
+    row = receipt._time_row([{"seq": 1, "digest": DIGEST.hex(), "tsr": tokens, "ots": None}], 1, [forge.root])
+    assert row["state"] == "checked" and "signed at 2026-11-07T12:00:18Z by" in row["text"]

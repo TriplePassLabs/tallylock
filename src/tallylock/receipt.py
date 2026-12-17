@@ -374,6 +374,12 @@ def _ots_problem(seq: int, error: TallyLockError) -> _Mismatch:
     return _Mismatch(f"the OpenTimestamps proof on head {seq} could not be checked: {error.message}", "ots_unreadable", seq)
 
 
+def _moment(item: dict) -> tuple[str, int]:
+    """A token time as fixed-width seconds and integer microseconds, so 18.5Z sorts after 18Z."""
+    seconds, _, fraction = item["time"][:-1].partition(".")
+    return seconds, int(fraction.ljust(6, "0"))
+
+
 def _time_row(heads: list[dict], m: int, roots) -> dict:
     """RFC 3161 tokens checked offline as directory verification does; positive only for head M."""
     stamps = []
@@ -394,12 +400,12 @@ def _time_row(heads: list[dict], m: int, roots) -> dict:
     latest = [item for item in good if item["seq"] == m]
     row = {"state": "no_proof", "text": "No RFC 3161 timestamp in this file.", "tokens": stamps}
     if latest:
-        first = min(latest, key=lambda item: item["time"])
+        first = min(latest, key=_moment)
         return {**row, "state": "checked", "seq": m,
                 "text": f"Attempts 1 to {m} signed at {first['time']} by {first['signer']}."}
     if good:
         k = max(item["seq"] for item in good)
-        first = min((item for item in good if item["seq"] == k), key=lambda item: item["time"])
+        first = min((item for item in good if item["seq"] == k), key=_moment)
         return {**row, "state": "older_head", "seq": k,
                 "text": f"Attempts 1 to {k} signed at {first['time']}. Attempts {k + 1} to {m} have no proof in this file."}
     if stamps:

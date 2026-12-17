@@ -34,8 +34,11 @@ _SIGNING_CERT_V2 = "1.2.840.113549.1.9.16.2.47"
 _TIME_STAMPING = "1.3.6.1.5.5.7.3.8"
 _BASIC, _KEY_USAGE, _EXTENDED, _SUBJECT_KEY = "2.5.29.19", "2.5.29.15", "2.5.29.37", "2.5.29.14"
 _HANDLED = {_BASIC, _KEY_USAGE, _EXTENDED}
+_COMMON_NAME = "2.5.4.3"
 _PEM = re.compile(rb"-----BEGIN CERTIFICATE-----\r?\n([A-Za-z0-9+/=\r\n]+)-----END CERTIFICATE-----")
 _MAX_CHAIN = 8
+MAX_CERTIFICATES = 32
+UNNAMED = "an unnamed signer"
 
 
 class TSAError(TallyLockError):
@@ -145,19 +148,34 @@ def _algorithm(content: bytes) -> str:
     return _oid(_expect(items[0], 0x06))
 
 
-def _time(tag: int, content: bytes) -> datetime:
+def _time(tag: int, content: bytes, *, certificate: bool = False) -> datetime:
+    """A DER time. Fractions never end in 0. Certificate times follow RFC 5280: UTCTime through 2049,
+    GeneralizedTime without a fraction from 2050."""
     try:
         text = content.decode("ascii")
         if tag == 0x17 and re.fullmatch(r"[0-9]{12}Z", text):
             year = int(text[:2])
             text = ("19" if year >= 50 else "20") + text
-        elif tag != 0x18 or not re.fullmatch(r"[0-9]{14}(\.[0-9]{1,6})?Z", text):
+        elif tag != 0x18 or not re.fullmatch(r"[0-9]{14}(\.[0-9]{0,5}[1-9])?Z", text):
+            raise ValueError(text)
+        elif certificate and (int(text[:4]) < 2050 or len(text) != 15):
             raise ValueError(text)
         moment = datetime.strptime(text[:14], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
         fraction = text[15:-1]
         return moment.replace(microsecond=int(fraction.ljust(6, "0"))) if fraction else moment
     except (UnicodeDecodeError, ValueError):
         _fail("malformed", "the timestamp data has an invalid time")
+
+
+def _string(tag: int, content: bytes) -> str:
+    """A name string by its type; any other type is shown with every byte outside printable ASCII escaped."""
+    if tag == 0x0c:
+        return content.decode("utf-8", "replace")
+    if tag in (0x13, 0x16):
+        return "".join(chr(byte) if byte < 0x80 else "\ufffd" for byte in content)
+    if tag == 0x1e:
+        return content.decode("utf-16-be", "replace")
+    return "".join(chr(byte) if 0x20 <= byte <= 0x7e and byte != 0x5c else f"\\x{byte:02x}" for byte in content)
 
 
 class _Certificate:
@@ -171,36 +189,46 @@ class _Certificate:
             _fail("malformed", "a certificate signature is not whole bytes")
         self.signature = bits[1:]
         fields = _items(tbs[1])
-        if fields and fields[0][0] == 0xa0:
-            fields = fields[1:]
+        # Version 3 only, written as [0] EXPLICIT INTEGER 2.
+        if not fields or fields[0][0] != 0xa0 or _int(_one(fields[0][1], 0x02)) != 2:
+            _fail("malformed", "a certificate is not version 3")
+        fields = fields[1:]
         if len(fields) < 6:
             _fail("malformed", "a certificate is incomplete")
         self.serial = _int(_expect(fields[0], 0x02))
+        if fields[1][0] != 0x30 or fields[1][2] != algorithm[2]:
+            _fail("malformed", "a certificate names two different signature algorithms")
+        for item in (fields[2], fields[4], fields[5]):
+            _expect(item, 0x30)
         self.issuer, self.subject, self.public = fields[2][2], fields[4][2], fields[5][2]
         validity = _items(_expect(fields[3], 0x30))
         if len(validity) != 2:
             _fail("malformed", "a certificate validity is invalid")
-        self.not_before, self.not_after = (_time(tag, body) for tag, body, _ in validity)
+        self.not_before, self.not_after = (_time(tag, body, certificate=True) for tag, body, _ in validity)
         self.extensions = {}
         for tag, body, _ in fields[6:]:
             if tag != 0xa3:
                 continue
             for item in _items(_one(body, 0x30)):
                 parts = _items(_expect(item, 0x30))
-                critical = len(parts) == 3 and _expect(parts[1], 0x01) == b"\xff"
+                # A critical flag is present only as DER TRUE; FALSE is the default and is never written.
+                if len(parts) not in (2, 3) or len(parts) == 3 and (parts[1][0] != 0x01 or parts[1][1] != b"\xff"):
+                    _fail("malformed", "a certificate extension is not DER")
+                critical = len(parts) == 3
                 name = _oid(_expect(parts[0], 0x06))
                 if name in self.extensions:
                     _fail("malformed", "a certificate repeats an extension")
                 self.extensions[name] = (critical, _expect(parts[-1], 0x04))
 
     def name(self) -> str:
-        found = ""
+        """The first common name decoded by its string type, or UNNAMED when it is missing or empty."""
+        found = None
         for rdn in _items(_one(self.subject, 0x30)):
             for attribute in _items(_expect(rdn, 0x31)):
                 kind, value = _items(_expect(attribute, 0x30))
-                if _oid(_expect(kind, 0x06)) == "2.5.4.3":
-                    found = value[1].decode("utf-8", "replace")
-        return found
+                if _oid(_expect(kind, 0x06)) == _COMMON_NAME and found is None:
+                    found = _string(value[0], value[1])
+        return found or UNNAMED
 
     def is_ca(self) -> bool:
         if _BASIC not in self.extensions:
@@ -356,13 +384,18 @@ def _verify(data, digest, nonce, roots):
     if _algorithm(_expect(imprint[0], 0x30)) != _SHA256 or _expect(imprint[1], 0x04) != digest:
         _fail("imprint", "the timestamp is for different data")
     serial = _int(_expect(fields[3], 0x02))
+    if fields[4][0] != 0x18:
+        _fail("malformed", "the timestamp time is not a GeneralizedTime")
     moment = _time(fields[4][0], fields[4][1])
     stamped_nonce = next((_int(body) for tag, body, _ in fields[5:] if tag == 0x02), None)
     if nonce is not None and stamped_nonce != nonce:
         _fail("nonce", "the timestamp reply does not answer this request")
     pool, rest = [], signed[3:]
     if rest and rest[0][0] == 0xa0:
-        pool = [_Certificate(whole) for _, _, whole in _items(rest[0][1])]
+        certificates = _items(rest[0][1])
+        if len(certificates) > MAX_CERTIFICATES:
+            _fail("malformed", f"the timestamp token holds more than {MAX_CERTIFICATES} certificates")
+        pool = [_Certificate(whole) for _, _, whole in certificates]
         rest = rest[1:]
     if rest and rest[0][0] == 0xa1:
         rest = rest[1:]
@@ -377,6 +410,12 @@ def _verify(data, digest, nonce, roots):
     if digest_name not in _HASHES:
         _fail("unsupported", "the timestamp uses an unsupported digest")
     hasher = _HASHES[digest_name][1]
+    # SignedData version 1 or 3, and its digestAlgorithms list the SignerInfo digest.
+    if _int(_expect(signed[0], 0x02)) not in (1, 3):
+        _fail("unsupported", "the timestamp signed data version is not 1 or 3")
+    listed = {_oid(_expect(_items(_expect(item, 0x30))[0], 0x06)) for item in _items(_expect(signed[1], 0x31))}
+    if digest_name not in listed:
+        _fail("malformed", "the timestamp signed data does not list its signer's digest")
     attributes = _attributes(_expect(attributes_item, 0xa0))
     kinds = attributes.get(_CONTENT_TYPE, [])
     digests = attributes.get(_MESSAGE_DIGEST, [])
@@ -393,8 +432,12 @@ def _verify(data, digest, nonce, roots):
         _fail("untrusted", "the timestamp token does not include its signing certificate")
     _bound(attributes, signer)
     message = b"\x31" + attributes_item[2][1:]
-    if not _check_signature(signer.public, _algorithm(_expect(signature_algorithm, 0x30)), message,
-                            _expect(signature, 0x04), hasher):
+    algorithm = _algorithm(_expect(signature_algorithm, 0x30))
+    value = _expect(signature, 0x04)
+    # The signature must hash with the SignerInfo digest, the one the message digest used.
+    if (_RSA.get(algorithm) or _ECDSA.get(algorithm) or hasher) is not hasher:
+        _fail("unsupported", "the timestamp signature hash differs from its digest")
+    if not _check_signature(signer.public, algorithm, message, value, hasher):
         _fail("signature", "the timestamp signature is not valid")
     anchors = [_Certificate(root) for root in roots]
     anchor = _chain(signer, pool, anchors, moment)
