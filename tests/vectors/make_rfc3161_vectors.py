@@ -191,7 +191,7 @@ def cases():
         return make
 
     yield synthetic("synthetic-pool-32", pool(32))
-    yield synthetic("rsa-largest-allowed-key", built(lambda: forge(signer_key=rsa_key("rsa8192-e131071"))))
+    yield synthetic("rsa-largest-allowed-key", built(lambda: forge(signer_key=rsa_key("rsa4096-e131071"))))
 
     # DER, from the real FreeTSA reply.
     _, outer = read(freetsa)
@@ -340,7 +340,7 @@ def cases():
     yield synthetic("rsa-1024", crafted_rsa(1024, 65537), "unsupported")
     yield synthetic("rsa-even-exponent", crafted_rsa(2048, 65536), "unsupported")
     yield synthetic("rsa-exponent-2-17-plus-1", crafted_rsa(2048, (1 << 17) + 1), "unsupported")
-    yield synthetic("rsa-modulus-8193-bits", crafted_rsa(8193, 65537), "unsupported")
+    yield synthetic("rsa-modulus-4097-bits", crafted_rsa(4097, 65537), "unsupported")
 
     def rsa_key_without_null():
         key = rsa_key("rsa2048-a")

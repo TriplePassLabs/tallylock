@@ -206,7 +206,7 @@ async function checkRaw(spki, algOid, message, signature, dig) {
     if (!k || k.type !== 'rsa') return false;
     if (!k.nullParams) bad('unsupported');
     const bits = k.n.toString(2).length;
-    if (bits < 2048 || bits > 8192 || !(k.e & 1n) || k.e < 3n || k.e > 2n ** 17n - 1n) bad('unsupported');
+    if (bits < 2048 || bits > 4096 || !(k.e & 1n) || k.e < 3n || k.e > 2n ** 17n - 1n) bad('unsupported');
     const key = await tryImport(spki, { name: 'RSASSA-PKCS1-v1_5', hash });
     if (!key) return false;
     if (signature.length !== Math.ceil(bits / 8) || big(signature) >= k.n) return false;

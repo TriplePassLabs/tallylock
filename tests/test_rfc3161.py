@@ -552,8 +552,8 @@ def test_rsa_signers_verify_with_either_algorithm_form(rsa_key):
 
 @pytest.mark.parametrize("n_bits, e, kind", [
     (1024, 65537, "unsupported"), (2048, 65536, "unsupported"), (2048, (1 << 17) + 1, "unsupported"),
-    (8193, 65537, "unsupported"), (2048, 1, "unsupported"), (2048, (1 << 17) - 1, "signature"),
-    (8192, 65537, "signature"),
+    (4097, 65537, "unsupported"), (6144, 65537, "unsupported"), (8192, 65537, "unsupported"),
+    (2048, 1, "unsupported"), (2048, (1 << 17) - 1, "signature"), (4096, 65537, "signature"),
 ])
 def test_rsa_key_ranges_are_checked_before_the_signature(n_bits, e, kind):
     n = (1 << (n_bits - 1)) | 1
@@ -615,8 +615,8 @@ def test_unknown_and_parameterized_signature_algorithms_are_unsupported():
 
 
 def test_largest_allowed_rsa_key_verifies():
-    key = RSA.import_key((FIXTURES/"keys"/"rsa8192-e131071.pem").read_bytes())
-    assert key.size_in_bits() == 8192 and key.e == (1 << 17) - 1
+    key = RSA.import_key((FIXTURES/"keys"/"rsa4096-e131071.pem").read_bytes())
+    assert key.size_in_bits() == 4096 and key.e == (1 << 17) - 1
     forge = Forge(signer_key=key)
     assert api().verify(forge.reply(DIGEST), DIGEST, roots=[forge.root])["tsa"] == "Synthetic Test TSA"
 

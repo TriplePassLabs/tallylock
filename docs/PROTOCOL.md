@@ -404,7 +404,7 @@ Limits:
 | Certificates in one token | 32 |
 | Chain | 8 rounds, so at most 7 intermediates |
 | Counted signature checks per file | 4,000 |
-| RSA keys | modulus 2048 to 8192 bits; exponent odd, 3 to 2^17 - 1 |
+| RSA keys | modulus 2048 to 4096 bits; exponent odd, 3 to 2^17 - 1 |
 | EC keys | P-256 and P-384 only, uncompressed points |
 
 DER subset (spec 2.2, rules R1 to R10). Every failure here is `malformed` unless named.

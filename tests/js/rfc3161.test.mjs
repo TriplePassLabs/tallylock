@@ -359,7 +359,8 @@ test('RSA key ranges and the DigestInfo NULL rule', async () => {
   assert.equal(await call(rsaSpki(n2048, 65536)), 'unsupported');
   assert.equal(await call(rsaSpki(n2048, 1n << 17n)), 'unsupported');
   assert.equal(await call(rsaSpki(n2048, (1n << 17n) + 1n)), 'unsupported');
-  assert.equal(await call(rsaSpki((1n << 8192n) + 1n, 65537)), 'unsupported');
+  assert.equal(await call(rsaSpki((1n << 4096n) + 1n, 65537)), 'unsupported');
+  assert.equal(await call(rsaSpki((1n << 8191n) + 1n, 65537)), 'unsupported');
   assert.equal(await call(rsaSpki((1n << 2046n) + 1n, 65537)), 'unsupported');
   // Plain rsaEncryption without a digest (a certificate signed that way) is unsupported.
   assert.equal(await kind(checkSignature(b, rsaSpki(n2048, 65537), oidBytes(OIDS.rsa), msg, new Uint8Array(256), null)), 'unsupported');
