@@ -522,3 +522,85 @@ def test_earliest_token_time_compares_parsed_times():
     tokens = [forge.reply(DIGEST, gen_time="20261107120018.5Z"), forge.reply(DIGEST, gen_time="20261107120018Z")]
     row = receipt._time_row([{"seq": 1, "digest": DIGEST.hex(), "tsr": tokens, "ots": None}], 1, [forge.root])
     assert row["state"] == "checked" and "signed at 2026-11-07T12:00:18Z by" in row["text"]
+
+
+# 1B keys and signatures (r2 resolutions 4 and 5): SubjectPublicKeyInfo only, RSA ranges, DigestInfo with NULL.
+
+P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+
+
+@pytest.fixture(scope="module")
+def rsa_key():
+    return RSA.generate(2048)
+
+
+def rsa_spki(n, e):
+    return seq(RSA_ENCRYPTION, tlv(0x03, b"\x00" + seq(integer(n), integer(e))))
+
+
+def keyed(key_der=None, **options):
+    forge = Forge(**options)
+    return with_signer(forge, key=key_der) if key_der is not None else forge
+
+
+def test_rsa_signers_verify_with_either_algorithm_form(rsa_key):
+    rfc3161 = api()
+    forge = Forge(signer_key=rsa_key)
+    assert rfc3161.verify(forge.reply(DIGEST), DIGEST, roots=[forge.root])["tsa"] == "Synthetic Test TSA"
+    assert rfc3161.verify(forge.reply(DIGEST, signature_algorithm=RSA_ENCRYPTION), DIGEST, roots=[forge.root])
+
+
+@pytest.mark.parametrize("n_bits, e, kind", [
+    (1024, 65537, "unsupported"), (2048, 65536, "unsupported"), (2048, (1 << 17) + 1, "unsupported"),
+    (8193, 65537, "unsupported"), (2048, 1, "unsupported"), (2048, (1 << 17) - 1, "signature"),
+    (8192, 65537, "signature"),
+])
+def test_rsa_key_ranges_are_checked_before_the_signature(n_bits, e, kind):
+    n = (1 << (n_bits - 1)) | 1
+    forge = keyed(rsa_spki(n, e))
+    assert failure_kind(forge.reply(DIGEST, signature_algorithm=SHA256_RSA), [forge.root]) == kind
+
+
+def test_rsa_digest_info_without_null_is_refused(rsa_key):
+    forge = Forge(signer_key=rsa_key)
+
+    def no_null(signed):
+        info = bytes.fromhex("302f300b06096086480165030402010420") + hashlib.sha256(signed).digest()
+        size = rsa_key.size_in_bytes()
+        encoded = b"\x00\x01" + b"\xff" * (size - len(info) - 3) + b"\x00" + info
+        return pow(int.from_bytes(encoded, "big"), rsa_key.d, rsa_key.n).to_bytes(size, "big")
+    assert failure_kind(forge.reply(DIGEST, signature=no_null), [forge.root]) == "signature"
+
+
+def test_ec_keys_curves_and_signature_encodings():
+    rfc3161 = api()
+    forge = Forge()
+    point = forge.signer_key.public_key().pointQ
+    compressed = seq(seq(oid("1.2.840.10045.2.1"), oid("1.2.840.10045.3.1.7")),
+                     tlv(0x03, b"\x00" + bytes([2 + int(point.y) % 2]) + int(point.x).to_bytes(32, "big")))
+    assert failure_kind(keyed(compressed).reply(DIGEST), [forge.root]) == "signature"
+    assert failure_kind(keyed(Forge().root).reply(DIGEST), [forge.root]) == "signature"   # a certificate as the key
+    p521 = Forge(signer_key=ECC.generate(curve="P-521"))
+    assert failure_kind(p521.reply(DIGEST), [p521.root]) == "unsupported"
+    r_of = lambda value: rfc3161._items(rfc3161._one(value, 0x30))[0][1]
+    s_of = lambda value: rfc3161._items(rfc3161._one(value, 0x30))[1][1]
+    for build in (lambda r, s: seq(integer(0), tlv(0x02, s)), lambda r, s: seq(integer(P256_ORDER), tlv(0x02, s)),
+                  lambda r, s: seq(tlv(0x02, b"\x00" + r), tlv(0x02, s))):
+        def edit(signed, build=build):
+            value = sign(forge.signer_key, signed)
+            return build(r_of(value), s_of(value))
+        assert failure_kind(forge.reply(DIGEST, signature=edit), [forge.root]) == "signature"
+
+
+def test_unknown_and_parameterized_signature_algorithms_are_unsupported():
+    forge = Forge()
+    pss = seq(oid("1.2.840.113549.1.1.10"), seq())
+    assert failure_kind(forge.reply(DIGEST, signature_algorithm=pss), [forge.root]) == "unsupported"
+    assert failure_kind(forge.reply(DIGEST, signature_algorithm=seq(oid("1.2.3.4"))), [forge.root]) == "unsupported"
+
+
+def test_largest_allowed_rsa_key_verifies():
+    key = RSA.import_key((FIXTURES/"keys"/"rsa8192-e131071.pem").read_bytes())
+    assert key.size_in_bits() == 8192 and key.e == (1 << 17) - 1
+    forge = Forge(signer_key=key)
+    assert api().verify(forge.reply(DIGEST), DIGEST, roots=[forge.root])["tsa"] == "Synthetic Test TSA"

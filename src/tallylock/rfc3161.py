@@ -11,7 +11,7 @@ import time
 
 from Cryptodome.Hash import SHA256, SHA384, SHA512
 from Cryptodome.PublicKey import ECC, RSA
-from Cryptodome.Signature import DSS, pkcs1_15
+from Cryptodome.Signature import DSS
 
 from . import _http, transport
 from .errors import TallyLockError
@@ -252,29 +252,99 @@ class _Certificate:
         return any(critical and name not in _HANDLED for name, (critical, _) in self.extensions.items())
 
 
-def _check_signature(public: bytes, algorithm: str, message: bytes, signature: bytes, digest=None) -> bool:
-    if algorithm == _RSA_KEY and digest is not None:
-        hasher, family = digest, "rsa"
-    elif algorithm in _RSA:
-        hasher, family = _RSA[algorithm], "rsa"
-    elif algorithm in _ECDSA:
-        hasher, family = _ECDSA[algorithm], "ecdsa"
-    else:
-        _fail("unsupported", "the timestamp uses an unsupported signature algorithm")
+_EC_KEY = "1.2.840.10045.2.1"
+# namedCurve OID: (pycryptodome name, coordinate bytes, group order)
+_CURVES = {
+    "1.2.840.10045.3.1.7": ("NIST P-256", 32, 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551),
+    "1.3.132.0.34": ("NIST P-384", 48, int("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF"
+                                           "581A0DB248B0A77AECEC196ACCC52973", 16)),
+}
+# DigestInfo prefixes with NULL parameters, the only RSA PKCS#1 v1.5 encoding accepted.
+_DIGEST_INFO = {SHA256: bytes.fromhex("3031300d060960864801650304020105000420"),
+                SHA384: bytes.fromhex("3041300d060960864801650304020205000430"),
+                SHA512: bytes.fromhex("3051300d060960864801650304020305000440")}
+MAX_RSA_EXPONENT = (1 << 17) - 1
+
+
+def _spki(public: bytes) -> tuple[bytes, bytes] | None:
+    """SubjectPublicKeyInfo: the AlgorithmIdentifier content and the key bits; None for any other encoding."""
     try:
-        if family == "rsa":
-            key = RSA.import_key(public)
-            if key.size_in_bits() < 2048:
-                _fail("unsupported", "the timestamp uses an RSA key shorter than 2048 bits")
-            pkcs1_15.new(key).verify(hasher.new(message), signature)
-        else:
-            key = ECC.import_key(public)
-            if key.curve not in {"NIST P-256", "NIST P-384"}:
-                _fail("unsupported", "the timestamp uses an unsupported elliptic curve")
-            DSS.new(key, "fips-186-3", encoding="der").verify(hasher.new(message), signature)
-    except (ValueError, TypeError, IndexError):
+        algorithm, bits = _items(_one(public, 0x30))
+        content, key = _expect(algorithm, 0x30), _expect(bits, 0x03)
+    except (TSAError, ValueError):
+        return None
+    return (content, key[1:]) if key and key[0] == 0 else None
+
+
+def _rsa(public: bytes, hasher, message: bytes, signature: bytes) -> bool:
+    parsed = _spki(public)
+    try:
+        if parsed is None or _algorithm(parsed[0]) != _RSA_KEY:
+            return False
+        modulus, exponent = _items(_one(parsed[1], 0x30))
+        n, e = _int(_expect(modulus, 0x02)), _int(_expect(exponent, 0x02))
+    except (TSAError, ValueError):
+        return False
+    if n <= 0 or e <= 0:
+        return False
+    if not 2048 <= n.bit_length() <= 8192 or e % 2 == 0 or not 3 <= e <= MAX_RSA_EXPONENT:
+        _fail("unsupported", "the timestamp uses an RSA key outside 2048 to 8192 bits or an unsupported exponent")
+    try:
+        RSA.construct((n, e))
+    except ValueError:
+        return False
+    size = (n.bit_length() + 7) // 8
+    value = int.from_bytes(signature, "big")
+    if len(signature) != size or value >= n:
+        return False
+    expected = _DIGEST_INFO[hasher] + hasher.new(message).digest()
+    if size < len(expected) + 11:
+        return False
+    return pow(value, e, n).to_bytes(size, "big") == b"\x00\x01" + b"\xff" * (size - len(expected) - 3) + b"\x00" + expected
+
+
+def _ecdsa(public: bytes, hasher, message: bytes, signature: bytes) -> bool:
+    parsed = _spki(public)
+    try:
+        if parsed is None:
+            return False
+        kind, curve = _items(parsed[0])
+        if _oid(_expect(kind, 0x06)) != _EC_KEY:
+            return False
+        curve = _oid(_expect(curve, 0x06))
+    except (TSAError, ValueError):
+        return False
+    if curve not in _CURVES:
+        _fail("unsupported", "the timestamp uses an unsupported elliptic curve")
+    label, width, order = _CURVES[curve]
+    point = parsed[1]
+    if len(point) != 1 + 2 * width or point[0] != 4:
+        return False
+    try:
+        key = ECC.construct(curve=label, point_x=int.from_bytes(point[1:1 + width], "big"),
+                            point_y=int.from_bytes(point[1 + width:], "big"))
+        r, s = (_int(_expect(item, 0x02)) for item in _items(_one(signature, 0x30)))
+    except (TSAError, ValueError):
+        return False
+    if not (0 < r < order and 0 < s < order):
+        return False
+    try:
+        DSS.new(key, "fips-186-3", encoding="binary").verify(hasher.new(message),
+                                                             r.to_bytes(width, "big") + s.to_bytes(width, "big"))
+    except ValueError:
         return False
     return True
+
+
+def _check_signature(public: bytes, algorithm: str, message: bytes, signature: bytes, digest=None) -> bool:
+    """One signature check: the family and hash from algorithm, the key only as SubjectPublicKeyInfo."""
+    if algorithm == _RSA_KEY and digest is not None:
+        return _rsa(public, digest, message, signature)
+    if algorithm in _RSA:
+        return _rsa(public, _RSA[algorithm], message, signature)
+    if algorithm in _ECDSA:
+        return _ecdsa(public, _ECDSA[algorithm], message, signature)
+    _fail("unsupported", "the timestamp uses an unsupported signature algorithm")
 
 
 def _signed_by(child: _Certificate, issuer: _Certificate) -> bool:
