@@ -372,3 +372,28 @@ def test_cli_export_options_keep_bundle_and_intoto_rules(repo, tmp_path, capsys,
     code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt", "--out", str(tmp_path/"r.json"))
     assert code == 4 and json.loads(text)["errors"][0]["message"].startswith("too_large")
     assert not (tmp_path/"r.json").exists()
+
+
+def test_signature_budget_stop_makes_the_time_row_unsupported(stamped, monkeypatch):
+    out, _ = stamped(1, 2, 3)
+    monkeypatch.setattr(rfc3161, "MAX_SIGNATURE_CHECKS", 3)
+    report = receipt.verify_file(out, check_proofs=True)
+    assert report["time"]["state"] == "unsupported" and report["time"]["reason"] == "signature_budget"
+    assert [item["seq"] for item in report["time"]["tokens"]] == [1, 2]
+    assert report["time"]["text"] == receipt.SIGNATURE_BUDGET_TEXT
+    # The Bitcoin row still runs; the unsupported time row makes the exit at least 4.
+    assert report["bitcoin"]["state"] == "insufficient_chain" and len(report["bitcoin"]["heads"]) == 3
+    assert report["code"] == 4 and report["consistency"] == receipt.CONSISTENT
+    # Tokens after the stop are not read, so an imprint mismatch there is never reached. With a budget of 2 the
+    # stop comes at step 28 of the token on head 2; head 3 then holds head 1's token.
+    monkeypatch.setattr(rfc3161, "MAX_SIGNATURE_CHECKS", 2)
+    doc = json.loads(out.read_bytes())
+    doc["heads"][2]["tsr"] = doc["heads"][0]["tsr"]
+    out.write_bytes(GENERATOR.encode(doc))
+    report = receipt.verify_file(out, check_proofs=True)
+    assert report["time"]["state"] == "unsupported" and len(report["time"]["tokens"]) == 1
+    # A mismatch before the stop still wins.
+    doc["heads"][0]["tsr"] = doc["heads"][1]["tsr"]
+    out.write_bytes(GENERATOR.encode(doc))
+    report = receipt.verify_file(out, check_proofs=True)
+    assert report["code"] == 2 and report["proof_mismatch_kind"] == "tsr_imprint" and report["proof_mismatch_seq"] == 1

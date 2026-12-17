@@ -652,3 +652,34 @@ def test_binding_attribute_shapes():
     assert failure_kind(forge.reply(DIGEST, attributes=none), [forge.root]) == "binding"
     v1_serial = lambda items: [items[0], items[1], ess_v1(forge.signer, issuer_serial=issuer_serial(forge.issuer_name, 9))]
     assert failure_kind(forge.reply(DIGEST, attributes=v1_serial), [forge.root]) == "binding"
+
+
+# 1B signature budget per file (2.8a).
+
+def test_signature_budget_counts_checks_and_memoizes_repeats():
+    rfc3161 = api()
+    forge = Forge()
+    budget = rfc3161.SignatureBudget(limit=3)
+    rfc3161.verify(forge.reply(DIGEST), DIGEST, roots=[forge.root], budget=budget)
+    assert budget.used == 2                      # step 28 and the root's signature on the signer
+    rfc3161.verify(forge.reply(DIGEST), DIGEST, roots=[forge.root], budget=budget)
+    assert budget.used == 3                      # the chain step is memoized; only step 28 counts
+    with pytest.raises(rfc3161.SignatureBudgetExceeded):
+        rfc3161.verify(forge.reply(DIGEST), DIGEST, roots=[forge.root], budget=budget)
+    assert budget.used == 3
+
+
+def test_signature_budget_counts_failed_and_unsupported_calls_but_not_refused_algorithms():
+    rfc3161 = api()
+    forge = Forge()
+    budget = rfc3161.SignatureBudget()
+    with pytest.raises(rfc3161.TSAError):
+        rfc3161.verify(forge.reply(DIGEST, signature_algorithm=seq(oid("1.2.3.4"))), DIGEST, roots=[forge.root],
+                       budget=budget)
+    assert budget.used == 1                      # S1 refuses inside check_signature: counted
+    plain = with_signer(Forge(), algorithm=seq(oid("1.2.840.10045.4.3.2"), oid("1.2.3")))
+    budget = rfc3161.SignatureBudget()
+    with pytest.raises(rfc3161.TSAError) as error:
+        rfc3161.verify(plain.reply(DIGEST), DIGEST, roots=[plain.root], budget=budget)
+    # R8 refuses the child's algorithm before check_signature: not counted, and the token is unsupported
+    assert error.value.kind == "unsupported" and budget.used == 1

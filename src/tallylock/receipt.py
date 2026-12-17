@@ -380,21 +380,34 @@ def _moment(item: dict) -> tuple[str, int]:
     return seconds, int(fraction.ljust(6, "0"))
 
 
-def _time_row(heads: list[dict], m: int, roots) -> dict:
-    """RFC 3161 tokens checked offline as directory verification does; positive only for head M."""
+SIGNATURE_BUDGET_TEXT = ("Not checked: this file needs more than 4,000 signature checks, more than any real receipt. "
+                         "Tokens checked before the limit are listed.")
+OTS_BUDGET_TEXT = ("Not checked: proof too large to evaluate. The OpenTimestamps proofs in this file need more than "
+                   "1,000,000 operations or 64 MiB of hashing.")
+
+
+def _time_row(heads: list[dict], m: int, roots, budget: rfc3161.SignatureBudget | None = None) -> dict:
+    """RFC 3161 tokens checked offline as directory verification does; positive only for head M.
+
+    One signature budget covers the whole file; when it runs out the row is unsupported and later tokens are not read.
+    """
+    budget = rfc3161.SignatureBudget() if budget is None else budget
     stamps = []
     for head in heads:
         for token in head["tsr"]:
             item = {"seq": head["seq"], "state": "verified", "time": None, "signer": None, "root_sha256": None,
                     "reason": None}
             try:
-                checked = rfc3161.verify(token, bytes.fromhex(head["digest"]), roots=roots)
+                checked = rfc3161.verify(token, bytes.fromhex(head["digest"]), roots=roots, budget=budget)
                 item.update(time=checked["time"], signer=checked["tsa"], root_sha256=checked["root_sha256"])
             except rfc3161.TSAError as error:
                 if error.kind == "imprint":
                     raise _Mismatch(f"the timestamp token on head {head['seq']} does not match the ledger",
                                     "tsr_imprint", head["seq"]) from None
                 item.update(state="rejected", reason=error.kind)
+            except rfc3161.SignatureBudgetExceeded:
+                return {"state": "unsupported", "reason": "signature_budget", "text": SIGNATURE_BUDGET_TEXT,
+                        "tokens": stamps}
             stamps.append(item)
     good = [item for item in stamps if item["state"] == "verified"]
     latest = [item for item in good if item["seq"] == m]
@@ -489,6 +502,9 @@ def verify_file(path, *, check_proofs: bool = False, chain_cache: dict | None = 
         report.update(code=2, time={"state": "mismatch", "text": str(error)}, bitcoin={"state": "not_checked"})
         report.update(proof_mismatch=str(error), proof_mismatch_kind=error.kind, proof_mismatch_seq=error.seq)
         return report
+    # Precedence (1B): a mismatch wins; then an unsupported row (a budget stop) makes the code at least 4.
+    if "unsupported" in (report["time"]["state"], report["bitcoin"]["state"]):
+        report["code"] = max(report["code"], 4)
     if report["time"]["state"] == "checked" or report["bitcoin"]["state"] == "anchored":
         report["consistency"] = (f"A timestamp proof on head {m} was checked, so attempts 1 to {m} "
                                  "existed by the time it shows.")

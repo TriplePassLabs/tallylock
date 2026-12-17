@@ -347,9 +347,40 @@ def _check_signature(public: bytes, algorithm: str, message: bytes, signature: b
     _fail("unsupported", "the timestamp uses an unsupported signature algorithm")
 
 
-def _signed_by(child: _Certificate, issuer: _Certificate) -> bool:
-    return child.issuer == issuer.subject and _check_signature(
-        issuer.public, _algorithm(child.algorithm), child.tbs, child.signature)
+MAX_SIGNATURE_CHECKS = 4000
+
+
+class SignatureBudgetExceeded(Exception):
+    """One file needs more counted signature checks than MAX_SIGNATURE_CHECKS."""
+
+
+class SignatureBudget:
+    """Counted signature checks across one file. A call equal to an earlier one reuses its outcome uncounted."""
+
+    def __init__(self, limit: int | None = None) -> None:
+        self.limit = MAX_SIGNATURE_CHECKS if limit is None else limit
+        self.used, self.memo = 0, {}
+
+    def check(self, public: bytes, algorithm: str, message: bytes, signature: bytes, digest=None) -> bool:
+        key = (public, algorithm, message, signature, None if digest is None else digest.__name__)
+        if key not in self.memo:
+            if self.used >= self.limit:
+                raise SignatureBudgetExceeded()
+            self.used += 1
+            try:
+                self.memo[key] = _check_signature(public, algorithm, message, signature, digest)
+            except TSAError as error:
+                self.memo[key] = error
+        if isinstance(self.memo[key], TSAError):
+            raise self.memo[key]
+        return self.memo[key]
+
+
+def _signed_by(child: _Certificate, issuer: _Certificate, budget: SignatureBudget) -> bool:
+    if child.issuer != issuer.subject:
+        return False
+    algorithm = _algorithm(child.algorithm)
+    return budget.check(issuer.public, algorithm, child.tbs, child.signature)
 
 
 def _within(certificate: _Certificate, moment: datetime) -> None:
@@ -357,7 +388,8 @@ def _within(certificate: _Certificate, moment: datetime) -> None:
         _fail("expired", "a certificate in the timestamp chain was not valid at the stamped time")
 
 
-def _chain(signer: _Certificate, pool: list[_Certificate], anchors: list[_Certificate], moment: datetime):
+def _chain(signer: _Certificate, pool: list[_Certificate], anchors: list[_Certificate], moment: datetime,
+           budget: SignatureBudget):
     if not signer.can_stamp():
         _fail("untrusted", "the signing certificate is not allowed to make timestamps")
     current, seen = signer, {signer.raw}
@@ -366,10 +398,10 @@ def _chain(signer: _Certificate, pool: list[_Certificate], anchors: list[_Certif
             _fail("untrusted", "a certificate in the timestamp chain has an unknown critical extension")
         _within(current, moment)
         for anchor in anchors:
-            if _signed_by(current, anchor):
+            if _signed_by(current, anchor, budget):
                 _within(anchor, moment)
                 return anchor
-        step = next((c for c in pool if c.raw not in seen and c.is_ca() and _signed_by(current, c)), None)
+        step = next((c for c in pool if c.raw not in seen and c.is_ca() and _signed_by(current, c, budget)), None)
         if step is None:
             _fail("untrusted", "the timestamp does not chain to a trusted root")
         current = step
@@ -435,17 +467,22 @@ def _bound(attributes, signer: _Certificate) -> None:
             _fail("binding", "the timestamp issuerSerial names a different signing certificate")
 
 
-def verify(data: bytes, digest: bytes, *, nonce: int | None = None, roots=None) -> dict:
-    """Check one TimeStampResp offline: status, imprint, nonce, signature and chain to a trusted root."""
+def verify(data: bytes, digest: bytes, *, nonce: int | None = None, roots=None,
+           budget: SignatureBudget | None = None) -> dict:
+    """Check one TimeStampResp offline: status, imprint, nonce, signature and chain to a trusted root.
+
+    budget counts signature checks across every token of one file; SignatureBudgetExceeded ends the file's checks.
+    """
     if not isinstance(data, bytes) or len(data) > TOKEN_LIMIT:
         _fail("malformed", "the timestamp reply is missing or too large")
     try:
-        return _verify(data, digest, nonce, trusted_roots() if roots is None else roots)
+        return _verify(data, digest, nonce, trusted_roots() if roots is None else roots,
+                       SignatureBudget() if budget is None else budget)
     except (ValueError, IndexError, TypeError, UnicodeDecodeError):
         _fail("malformed", "the timestamp reply is not valid")
 
 
-def _verify(data, digest, nonce, roots):
+def _verify(data, digest, nonce, roots, budget):
     response = _items(_one(data, 0x30))
     status = _items(_expect(response[0], 0x30))
     if _int(_expect(status[0], 0x02)) not in (0, 1):
@@ -521,10 +558,10 @@ def _verify(data, digest, nonce, roots):
     # The signature must hash with the SignerInfo digest, the one the message digest used.
     if (_RSA.get(algorithm) or _ECDSA.get(algorithm) or hasher) is not hasher:
         _fail("unsupported", "the timestamp signature hash differs from its digest")
-    if not _check_signature(signer.public, algorithm, message, value, hasher):
+    if not budget.check(signer.public, algorithm, message, value, hasher):
         _fail("signature", "the timestamp signature is not valid")
     anchors = [_Certificate(root) for root in roots]
-    anchor = _chain(signer, pool, anchors, moment)
+    anchor = _chain(signer, pool, anchors, moment, budget)
     stamp = moment.strftime("%Y-%m-%dT%H:%M:%S") + (f".{moment.microsecond:06d}".rstrip("0") if moment.microsecond else "") + "Z"
     return {"time": stamp, "tsa": signer.name(), "hash": "sha256", "policy": policy,
             "serial": format(serial, "x"),
