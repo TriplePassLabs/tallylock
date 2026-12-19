@@ -26,6 +26,11 @@
     <p id="status" class="status" role="status" aria-live="polite"></p>
   </section>
 
+  <section id="signed-label" class="result" aria-labelledby="signed-label-title" hidden>
+    <h2 id="signed-label-title">Signed label</h2>
+    <p>This is a signed TallyLock label, not a receipt file. This page does not check signatures yet. To check it, run <code>pipx install 'tallylock[sign]'</code> and <code>tallylock label verify RECEIPT LABEL --identity ... --issuer ...</code>.</p>
+  </section>
+
   <section id="result" class="result" aria-labelledby="result-title" hidden>
     <h2 id="result-title" tabindex="-1">Result</h2>
     <p id="file-name" class="file-name"></p>

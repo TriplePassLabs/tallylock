@@ -30,7 +30,7 @@ class Node {
 }
 
 const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'file-name', 'row-integrity', 'row-completeness', 'import-row', 'row-import', 'row-claim',
-  'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title'];
+  'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title', 'signed-label'];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
 nodes.attempts.tBodies = [new Node('tbody')];
 const doc = {
@@ -132,4 +132,24 @@ test('ui.js: an import receipt shows the import row, the trust statement and one
   await nodes.sample.click();
   await until(() => nodes.status.textContent.startsWith('Checked the sample'));
   assert.equal(nodes['import-row'].hidden, true);
+});
+
+test('ui.js: a signed label shows only the fixed block (step 5, P-1 and P-2), and a receipt after it hides the block', async () => {
+  const pick = (bytes, name) => {
+    nodes.file.files = [new File([bytes], name)];
+    return Promise.all(nodes.file.handlers.change.map((fn) => fn()));
+  };
+  const asked = fetches.length;
+  nodes['signed-label'].hidden = true;
+  await pick(readFileSync(join(WEB, '..', '..', 'tests', 'vectors', 'label', 'prod-github-builder', 'label.sigstore.json')),
+    'receipt.tallylock.label.sigstore.json');
+  await until(() => nodes['signed-label'].hidden === false);
+  assert.equal(nodes.result.hidden, true);
+  assert.equal(nodes.status.textContent, '');
+  assert.equal(nodes.tamper.disabled, true);
+  assert.equal(fetches.length, asked);
+  await nodes.sample.click();
+  await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  assert.equal(nodes['signed-label'].hidden, true);
+  assert.equal(nodes.result.hidden, false);
 });

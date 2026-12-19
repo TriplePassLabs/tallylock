@@ -7,6 +7,7 @@ import { timeLines, bitcoinLines, onlinePlan } from './proofs.js';
 import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
+import { isSignedLabel } from './label.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -263,6 +264,15 @@ async function checkOriginal(load, what) {
   status.textContent = 'Checking…';
   try {
     const { bytes, name, size } = await load();
+    // P-1: a signed label gets one fixed block and nothing from the file.
+    $('signed-label').hidden = !isSignedLabel(bytes);
+    if (!$('signed-label').hidden) {
+      if (running) running.abort();
+      shownNow = null;
+      $('result').hidden = true;
+      status.textContent = '';
+      return;
+    }
     await show(bytes, `File: ${name} (${size} bytes)`, (res) => `Checked ${what}. Integrity: ${res.integrity}.`);
     original = { bytes, name };
     $('tamper').disabled = false;

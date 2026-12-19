@@ -4,12 +4,15 @@ This folder is the browser page at `triplepasslabs.com/tallylock/verify/`. It is
 
 The page checks a receipt file in the browser: integrity, completeness, the claim, the RFC 3161 timestamp tokens and the OpenTimestamps proofs. These checks make no requests. Bitcoin blocks are checked online only when the reader presses "Check Bitcoin online". The rules are in `docs/PROTOCOL.md` ("Receipt file") and in full in `docs/roadmap/V0.2_STEP1B_PROOFS.md`.
 
+Signed labels (0.2 step 5) are not checked here. A dropped file that is strict JSON with `mediaType` `application/vnd.dev.sigstore.bundle.v0.3+json` gets one fixed block that says so and points to `tallylock label verify`; the page shows no identity, time, subject or other field from it (spec V0.2_STEP5_SIGNED_LABELS.md, Part 5). `label.js` holds the check.
+
 ## Modules
 
 Page shell and 1A checks:
 
 - `index.html`: the page, its Content Security Policy and the buttons.
 - `verify.css`: the styles for both themes and the 320 px layout.
+- `label.js`: recognizes a signed label (step 5, P-1), so the page shows its fixed block instead of a receipt check.
 - `ui.js`: page wiring. File text reaches the page only through `textContent`. It holds the sample request and hands the browser `fetch` to `headers.js` for the button.
 - `verify.js`: the receipt-file verifier. Integrity stages 1 to 21 in spec order (stage 18 checks outputs), completeness wording, the claim row and the proof rows.
 - `strict-json.js`: the strict JSON reader. Byte checks first, then a small parser. `JSON.parse` is never used.
@@ -51,7 +54,7 @@ Add `--check` to either Node command to compare the file with the generator with
 
 ## Size
 
-Budget: 225 KB for all page code and tables (`.js`, `.html` and `.css`), raised from the 200 KB of 1B for the step 2 import row and claim checks. This README and the sample are not served as code and do not count. Measured on this branch: 218,911 bytes. `tests/js/page.test.mjs` fails at 225,000 bytes or more.
+Budget: 225 KB for all page code and tables (`.js`, `.html` and `.css`), raised from the 200 KB of 1B for the step 2 import row and claim checks. This README and the sample are not served as code and do not count. Measured on this branch: 220,134 bytes (step 5 added 1,223 bytes: `label.js` and the signed-label block). `tests/js/page.test.mjs` fails at 225,000 bytes or more.
 
 ## Content Security Policy
 
