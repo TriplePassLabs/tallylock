@@ -1,0 +1,12 @@
+{
+ "argv": [
+  "--identity",
+  "https://github.com/TriplePassLabs/tallylock-action-demo/.github/workflows/sigtest-reusable.yml@refs/heads/sigtest/step5",
+  "--issuer",
+  "https://token.actions.githubusercontent.com"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/staging.json"
+ ]
+}

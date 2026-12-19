@@ -1,0 +1,9 @@
+{
+  "case": "step0-message-signature",
+  "instance": "production",
+  "made_by": "python -m sigstore sign --bundle (sigstore 4.6.0 CLI), build step 0",
+  "signed_file": "signed-file.txt",
+  "GITHUB_REF": "refs/tags/sigtest/s0-light",
+  "GITHUB_SHA": "11783f9bbe63e959627b90dda8bd75a8cf5dd1e1",
+  "run_id": "50523403128"
+}

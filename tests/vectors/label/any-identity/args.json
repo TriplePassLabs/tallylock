@@ -1,0 +1,9 @@
+{
+ "argv": [
+  "--any-identity"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/production.json"
+ ]
+}

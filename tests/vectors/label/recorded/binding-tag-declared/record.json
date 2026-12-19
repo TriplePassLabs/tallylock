@@ -1,0 +1,11 @@
+{
+ "case": "binding-tag-declared",
+ "instance": "staging",
+ "rekor_major": 1,
+ "payload_type": "application/vnd.in-toto+json",
+ "mode": "light",
+ "GITHUB_REF": "refs/tags/sigtest/s3-light",
+ "GITHUB_SHA": "bbc812f9d98d6edf26f51f24a0c5f89ff82f8b41",
+ "GITHUB_EVENT_NAME": "push",
+ "GITHUB_WORKFLOW_REF": "TriplePassLabs/tallylock-action-demo/.github/workflows/sigtest-step3.yml@refs/tags/sigtest/s3-light"
+}

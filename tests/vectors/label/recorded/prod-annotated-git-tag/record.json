@@ -1,0 +1,39 @@
+{
+  "case": "prod-annotated-git-tag",
+  "instance": "production",
+  "made_by": "tallylock label sign --git-tag (branch build 0.2.0b2, step 5)",
+  "GITHUB_REF": "refs/tags/sigtest/s3-annot",
+  "GITHUB_EVENT_NAME": "push",
+  "run_id": "50524929598",
+  "sign_report": {
+    "format": "tallylock.label-sign.v1",
+    "code": 0,
+    "state": "signed",
+    "reason": "Signed label written.",
+    "label_sha256": "709bf1058791bd220109bf1aff7216b0eff47a4c4b45574535a9fda3fdac0f67",
+    "receipt_sha256": "0a4538ba6921d45785e528786e9fbcd427633024764aa1f670e150a7403fa3bf",
+    "identity": "https://github.com/TriplePassLabs/tallylock-action-demo/.github/workflows/sigtest-step3.yml@refs/tags/sigtest/s3-annot",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "log_index": 4493942461,
+    "log_id": "c0d23d6ad406973f9559f3ba2d1ca01f84147d8ffc5b8445c224f98b9591801d",
+    "time": {
+      "not_before": "2026-12-19T18:40:36Z",
+      "not_after": "2026-12-19T18:50:36Z",
+      "source": "log",
+      "time": "2026-12-19T18:40:37Z",
+      "tokens": 1
+    },
+    "git_tag": {
+      "ref": "refs/tags/sigtest/s3-annot",
+      "object": "32e02cccd98a7b11cb2e2783c7a5dc766d88cb14",
+      "commit": "bbc812f9d98d6edf26f51f24a0c5f89ff82f8b41"
+    },
+    "staging": false,
+    "signing_root": {
+      "sha256": "6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66",
+      "date": "2025-09-23"
+    },
+    "bundled_root_verifies": true,
+    "bundled_root_problem": null
+  }
+}

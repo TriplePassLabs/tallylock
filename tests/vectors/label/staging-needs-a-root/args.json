@@ -1,0 +1,8 @@
+{
+ "argv": [
+  "--github",
+  "TriplePassLabs/tallylock-action-demo",
+  "--staging"
+ ],
+ "root_argv": []
+}

@@ -1,0 +1,11 @@
+{
+ "argv": [
+  "--github",
+  "TriplePassLabs/tallylock-action-demo",
+  "--allow-commit-unverified"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/staging.json"
+ ]
+}

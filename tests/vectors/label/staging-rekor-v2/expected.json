@@ -1,0 +1,16 @@
+{
+ "code": 0,
+ "commit_binding": "matched",
+ "field": null,
+ "identity": "https://github.com/TriplePassLabs/tallylock-action-demo/.github/workflows/sigtest-step3.yml@refs/tags/sigtest/s3-light",
+ "issuer": "https://token.actions.githubusercontent.com",
+ "log_index": 3137573,
+ "state": "signed",
+ "time": {
+  "not_after": "2026-12-19T18:48:58Z",
+  "not_before": "2026-12-19T18:38:58Z",
+  "source": "timestamp_authority",
+  "time": "2026-12-19T18:39:00Z",
+  "tokens": 1
+ }
+}

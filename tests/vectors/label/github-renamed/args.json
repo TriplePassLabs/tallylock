@@ -1,0 +1,12 @@
+{
+ "argv": [
+  "--github",
+  "TriplePassLabs/tallylock-demo-renamed",
+  "--repository-id",
+  "1503411597"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/production.json"
+ ]
+}

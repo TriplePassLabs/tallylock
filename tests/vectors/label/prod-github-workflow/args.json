@@ -1,0 +1,14 @@
+{
+ "argv": [
+  "--github",
+  "TriplePassLabs/tallylock-action-demo",
+  "--workflow",
+  "sigtest-step3.yml",
+  "--repository-id",
+  "1503411597"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/production.json"
+ ]
+}

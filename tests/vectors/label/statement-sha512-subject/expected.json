@@ -1,0 +1,5 @@
+{
+ "code": 2,
+ "field": "subject[0].digest",
+ "state": "statement_invalid"
+}

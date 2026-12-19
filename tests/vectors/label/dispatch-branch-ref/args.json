@@ -1,0 +1,12 @@
+{
+ "argv": [
+  "--github",
+  "TriplePassLabs/tallylock-action-demo",
+  "--trigger",
+  "workflow_dispatch"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/staging.json"
+ ]
+}

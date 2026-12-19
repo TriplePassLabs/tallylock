@@ -1,0 +1,10 @@
+{
+ "argv": [
+  "--github",
+  "TriplePassLabs/tallylock-action-demo"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/production.json"
+ ]
+}

@@ -1,0 +1,12 @@
+{
+ "argv": [
+  "--identity",
+  "https://github.com/TriplePassLabs/tallylock-action-demo/.github/workflows/sigtest-step3.yml@refs/tags/sigtest/s3-light",
+  "--issuer",
+  "https://token.actions.githubusercontent.com"
+ ],
+ "root_argv": [
+  "--trusted-root",
+  "../roots/production.json"
+ ]
+}

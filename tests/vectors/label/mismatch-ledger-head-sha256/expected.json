@@ -1,0 +1,5 @@
+{
+ "code": 2,
+ "field": "ledger_head_sha256",
+ "state": "label_mismatch"
+}
