@@ -1,0 +1,36 @@
+[
+ {
+  "example_id": "RGF0YXNldEV4YW1wbGU6MQ==",
+  "repetition_number": 1,
+  "input": {
+   "q": 1
+  },
+  "reference_output": {
+   "a": 1
+  },
+  "output": {
+   "a": 1
+  },
+  "error": null,
+  "latency_ms": 1.5,
+  "start_time": "2026-12-17T09:00:00+00:00",
+  "end_time": "2026-12-17T09:00:01+00:00",
+  "trace_id": "00000000000000000000000000000001",
+  "prompt_token_count": null,
+  "completion_token_count": null,
+  "annotations": [
+   {
+    "name": "exact",
+    "annotator_kind": "CODE",
+    "label": null,
+    "score": true,
+    "explanation": null,
+    "trace_id": null,
+    "error": null,
+    "metadata": {},
+    "start_time": "2026-12-17T09:00:00+00:00",
+    "end_time": "2026-12-17T09:00:01+00:00"
+   }
+  ]
+ }
+]

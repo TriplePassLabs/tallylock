@@ -17,9 +17,10 @@ LIMITATIONS = [
     "Receipt integrity does not prove honest execution or model identity.",
     "Timestamp submission is not completed anchoring; presence is unverified without independently selected chain evidence.",
 ]
+PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
-            'board', 'compare', 'capabilities', 'agent-guide'}
+            'board', 'compare', 'capabilities', 'agent-guide', 'import'}
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -106,6 +107,8 @@ def _parser():
     verify.add_argument('--save-evidence', type=_path, help='Write the provider evidence used to this file')
     verify.add_argument('--chain-cache', type=_path)
     verify.add_argument('--min-confirmations', type=_positive, default=6)
+    verify.add_argument('--reimport', action='store_true',
+                        help='Receipt files of import plans: rerun the importer on the export bytes in the file')
     inspect = commands.add_parser('inspect', help='Bounded local presentation without verification')
     inspect.add_argument('receipt', type=_path)
     proof = commands.add_parser('proof', help='Record inclusion packages')
@@ -136,7 +139,19 @@ def _parser():
     run.add_argument('--setup', type=_path)
     run.add_argument('--no-tsa', action='store_true')
     run.add_argument('--tsa', action='append', default=[])
+    run.add_argument('--lock', type=_path)
+    run.add_argument('--import', dest='import_spec', metavar='PROFILE:PATH[,PATH2]')
+    run.add_argument('--check', action='store_true')
     run.add_argument('argv', nargs=argparse.REMAINDER)
+    importer = commands.add_parser('import', help='Record one attempt from an existing export of a trace or eval tool')
+    importer.add_argument('profile', choices=PROFILES)
+    importer.add_argument('paths', metavar='PATH[,PATH2]')
+    importer.add_argument('--lock', required=True, type=_path)
+    importer.add_argument('--check', action='store_true')
+    importer.add_argument('--max-attempts', type=_positive, default=100)
+    importer.add_argument('--no-anchor', action='store_true')
+    importer.add_argument('--no-tsa', action='store_true')
+    importer.add_argument('--tsa', action='append', default=[])
     score = commands.add_parser('score', help='Show the real score and claim line for a plan')
     score.add_argument('--plan')
     score.add_argument('--online', action='store_true', help='Check Bitcoin proofs of ledger heads against two public providers')
@@ -173,10 +188,25 @@ def _parser():
     compare = commands.add_parser('compare', help='Compare two plans: same setup, and is the gap just noise?')
     compare.add_argument('left')
     compare.add_argument('right')
+    compare.add_argument('--claims', action='store_true',
+                         help='Compare the pass rate, cost and intervention claims of two receipt files or plans')
     adapters = commands.add_parser('adapters', help="Read another tool's records")
     adapter_import = adapters.add_subparsers(dest='action', required=True).add_parser('import', parents=[common])
     adapter_import.add_argument('kind', choices=['inspect', 'proofbundle'])
     adapter_import.add_argument('path', type=_path)
+    locks = commands.add_parser('lock', help='Write a lock for imports: the regression set and the rules')
+    lock_new = locks.add_subparsers(dest='action', required=True).add_parser('new', parents=[common])
+    lock_new.add_argument('--profile', required=True, choices=PROFILES)
+    cases = lock_new.add_mutually_exclusive_group()
+    cases.add_argument('--cases', type=_path)
+    cases.add_argument('--cases-from', type=_path)
+    lock_new.add_argument('--name', required=True)
+    lock_new.add_argument('--pass-rule', required=True, type=_path)
+    for option in ('cost', 'interventions', 'options', 'tolerance'):
+        lock_new.add_argument('--' + option, type=_path)
+    lock_new.add_argument('--tool-ref')
+    lock_new.add_argument('--content-sha256')
+    lock_new.add_argument('--out', required=True, type=_path)
     commands.add_parser('capabilities', help='Print every command as machine-readable JSON')
     commands.add_parser('agent-guide', help='Print the guide for AI assistants')
     return parser
@@ -187,7 +217,7 @@ def _recognized(argv):
         return argv[0]
     if len(argv) >= 2 and (argv[0], argv[1]) in {('proof', 'create'), ('evidence', 'export'), ('registry', 'add'),
                                                   ('registry', 'verify'), ('registry', 'migrate'),
-                                                  ('adapters', 'import')}:
+                                                  ('adapters', 'import'), ('lock', 'new')}:
         return '.'.join(argv[:2])
     return None
 
@@ -375,6 +405,8 @@ def _dispatch(args, report, phase):
         from . import verify
         if args.receipt is not None and _regular_file(args.receipt):
             return _verify_receipt_file(args, phase)
+        if args.reimport:
+            raise _Shown("--reimport applies to receipt files, not receipt folders", code=2)
         if args.online and args.offline:
             raise _Shown("Choose --online or --offline, not both", code=2)
         policy = args.policy or ('provider-pow' if args.online or args.evidence else
@@ -414,10 +446,12 @@ def _dispatch(args, report, phase):
                 states = {target: value['state'] for target, value in inspection['proofs'].items()}
                 checks.append(doctor.timestamp_check(args.receipt, states, inspection['receipt_id'] is not None))
         return doctor.report(checks)
-    if command in ('run', 'score', 'check', 'refresh', 'export', 'compare'):
+    if command == 'compare' and args.claims:
+        return _claims_compare(args, phase)
+    if command in ('run', 'score', 'check', 'refresh', 'export', 'compare', 'import'):
         return _tally_command(command, args, phase)
     if command in ('registry.add', 'registry.verify', 'registry.migrate', 'board', 'adapters.import', 'capabilities',
-                   'agent-guide'):
+                   'agent-guide', 'lock.new'):
         return _hub_command(command, args, phase)
     if command == 'evidence.export':
         from . import evidence
@@ -503,7 +537,7 @@ def _verify_receipt_file(args, phase):
     cache = _json_file(args.chain_cache) if args.chain_cache else None
     phase[0] = 'local'
     return receipt.verify_file(_path(args.receipt), check_proofs=True, chain_cache=cache, online=args.online,
-                               minimum_confirmations=args.min_confirmations)
+                               minimum_confirmations=args.min_confirmations, reimport_exports=args.reimport)
 
 
 def _anchor(receipt, targets, action, report, phase):
@@ -554,20 +588,54 @@ def _tally(command, args, phase):
                 configs.append(config.resolve().relative_to(repo.resolve()))
             except ValueError:
                 raise TallyLockError(f"Config file must be inside the repository: {config}", code=2) from None
+        importing = None
+        if args.lock is not None or args.import_spec is not None:
+            # R-2 and R-4: both or neither, and the profiles must agree, before any command runs.
+            if args.lock is None:
+                raise TallyLockError("--import needs --lock: lock the regression set before the first run", code=2)
+            if args.import_spec is None:
+                raise TallyLockError("A plan with a lock records import attempts: give --import PROFILE:PATH", code=2)
+            if args.score_file is not None:
+                raise TallyLockError("--score-file does not apply to import attempts", code=2)
+            lock = _read_lock(args.lock)
+            profile, paths = _import_spec(args.import_spec)
+            _same_profile(lock, profile)
+            _check_count(lock, paths)
+            importing = ledger.ImportRequest(lock, paths, 'run')
+        if args.check:
+            # Build note 22: check an existing export against the plan this run would use; run nothing.
+            if importing is None:
+                raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
+            return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
+                                 configs=tuple(configs), setup=args.setup)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
-                                 setup=args.setup)
+                                 setup=args.setup, lock=None if importing is None else importing.lock)
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
         results = [ledger.run_attempt(plan, outputs=args.outputs, score_file=args.score_file, stdout=stdout,
-                                      anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None)
+                                      anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None, importing=importing)
                    for _ in range(args.repeat)]
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
+        if code == 0 and any(item['outcome'] != 'completed' for item in results) and importing is not None:
+            code = 3
         report = {**results[-1], 'code': code}
         if args.repeat > 1:
             report['repeat'] = [{key: item[key] for key in ('seq', 'outcome', 'exit_code', 'score')} for item in results]
         return report
+    if command == 'import':
+        lock = _read_lock(args.lock)
+        profile, paths = args.profile, _paths(args.paths)
+        _same_profile(lock, profile)
+        _check_count(lock, paths)
+        argv = ['tallylock', 'import', profile]
+        if args.check:
+            return _import_check(repo, argv, lock, paths, args.max_attempts)
+        plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
+        result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=False if args.no_tsa else None,
+                                    tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'))
+        return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score':
         plans = ledger.list_plans(repo)
         if args.plan:
@@ -584,6 +652,22 @@ def _tally(command, args, phase):
         half = tally._fields(summary, overview['count'])['half'] if summary['attempts'] else None
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
                   'plans_in_repo': overview['count'], 'claim': claim}
+        manifest = ledger.load_plan(repo, plan_id)
+        if 'lock' in manifest['metadata']['tallylock_plan']:
+            from . import claims, importrow, receipt
+            entries = ledger.verify_ledger(repo, plan_id)['ledger']
+            _, row, data = claims.repo_attempts(repo, plan_id, entries)
+            lock = manifest['metadata']['tallylock_plan']['lock']
+            report['import'] = {key: row[key] for key in ('state', 'reason', 'seq', 'field')}
+            report['lock'] = importrow.committed_lock(lock)
+            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [receipt.completeness(
+                len(entries), manifest['metadata']['tallylock_plan']['max_attempts'])]
+            report['identical_case_results'] = row['identical']
+            report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['count'],
+                                                                    summary['ledger_head']))
+                                   if data is not None and entries else None)
+            if row['state'] == 'inconsistent':
+                report['code'] = 2
         if args.online:
             _online(report, repo, plan_id)
         return report
@@ -633,11 +717,91 @@ def _tally(command, args, phase):
         from . import compare
         result = compare.compare((repo, _plan_id(repo, args.left)), (repo, _plan_id(repo, args.right)))
         return {**result, 'code': 0}
-    verdict = tally.check_claim(repo, args.claim)
+    text = args.claim.strip() if isinstance(args.claim, str) else args.claim
+    if tally.claim_fields(text) is not None:
+        verdict = tally.check_claim(repo, args.claim)
+    else:
+        from . import claims
+        verdict = claims.check_set(repo, text)
     report = {**verdict, 'code': 0 if verdict['verdict'] == 'match' else 3}
     if args.online and verdict['verdict'] == 'match':
         _online(report, repo, verdict['plan_id'])
     return report
+
+
+def _claims_compare(args, phase):
+    """Part 4: two receipt files, or two plans of this repository built as receipt files in memory."""
+    from . import claimcompare, receipt
+    sides = []
+    for value in (args.left, args.right):
+        if _regular_file(value):
+            sides.append(receipt._read(_path(value)))
+            continue
+        try:
+            repo = _repo()
+            plan_id = _plan_id(repo, value)
+            sides.append(receipt.build(repo, plan_id, claim=False)[0])
+        except TallyLockError as error:
+            raise _Shown(error.message, code=error.code) from None
+    phase[0] = 'local'
+    result = claimcompare.compare(*sides)
+    states = [result[name]['state'] for name in ('pass_rate', 'cost', 'interventions') if name in result]
+    return {**result, 'code': 0 if all(state == 'not_worse' for state in states) else 3}
+
+
+def _read_lock(path):
+    from .imports import lock as locks
+    return locks.loads(_read(path))
+
+
+def _paths(text):
+    paths = [item for item in text.split(',')]
+    if not 1 <= len(paths) <= 2 or not all(paths):
+        raise TallyLockError("Give one export file, or two separated by a comma", code=2)
+    return tuple(_path(item) for item in paths)
+
+
+def _import_spec(text):
+    profile, colon, rest = text.partition(':')
+    if not colon or profile not in PROFILES:
+        raise TallyLockError("--import takes PROFILE:PATH[,PATH2] with one of the five import profiles", code=2)
+    return profile, _paths(rest)
+
+
+def _same_profile(lock, profile):
+    if lock['profile'] != profile:
+        raise TallyLockError(f"The lock is for {lock['profile']}, not {profile}", code=2)
+
+
+def _check_count(lock, paths):
+    from .imports import check_files
+    check_files(lock, len(paths))
+
+
+def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None):
+    """Parse and print the case results without recording anything; replay checks use the plan the real import
+    would use (`import` or `run --import` with the same command, configs, setup and budget) if it exists."""
+    from . import canonical, imports, ledger
+    _check_count(lock, paths)
+    identity = ledger.plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, lock=lock,
+                                    setup=None if setup is None else ledger.read_setup(setup))
+    prior = []
+    for plan_id in ledger.list_plans(repo):
+        if ledger.load_plan(repo, plan_id)['metadata']['tallylock_plan']['key'] == identity['key']:
+            entries, _ = ledger._read(repo, plan_id)
+            prior = ledger.import_priors(repo, plan_id, lock, entries)
+    files = []
+    for path in paths:
+        data, problem = ledger._read_export(path)
+        if problem is not None:
+            return {'format': 'tallylock.import-check.v1', 'code': 2, 'reason': problem, 'message': path.name,
+                    'case_results': None, 'recorded': False}
+        files.append(data)
+    outcome = imports.run(lock, files, prior)
+    return {'format': 'tallylock.import-check.v1', 'code': 0 if outcome.reason is None else 2,
+            'reason': outcome.reason, 'message': outcome.message,
+            'case_results': None if outcome.case_results is None else canonical.loads(outcome.case_results),
+            'recorded': False}
 
 
 def _online(report, repo, plan_id):
@@ -700,12 +864,48 @@ def _hub(command, args, phase):
         result = verify_proofbundle(args.path)
         return {'format': 'tallylock.adapter-import.v1', 'code': 0 if result['ok'] else 3, 'kind': 'proofbundle',
                 'trust': result.get('trust'), 'result': result}
+    if command == 'lock.new':
+        return _lock_new(args, phase)
     if command == 'capabilities':
         from . import capabilities
         return {**capabilities.capabilities(), 'code': 0}
     from importlib.resources import files
     return {'format': 'tallylock.agent-guide.v1', 'code': 0,
             'markdown': files('tallylock').joinpath('data/agent-guide.md').read_text(encoding='utf-8')}
+
+
+def _lock_new(args, phase):
+    from . import canonical
+    from .imports import lock as locks
+    if args.cases is None and args.cases_from is None:
+        raise TallyLockError("Give --cases FILE, a JSON array of case ID strings, or --cases-from EXPORT", code=2)
+
+    def part(path, what):
+        if path is None:
+            return None
+        try:
+            return canonical.loads(_read(path))
+        except TallyLockError as error:
+            raise TallyLockError(f"The {what} file is not valid JSON: {error.message}. Write decimals as strings.",
+                                 code=2) from None
+
+    if args.cases is not None:
+        case_ids = part(args.cases, 'cases')
+    else:
+        from .imports import case_ids_from
+        case_ids = case_ids_from(args.profile, _read(args.cases_from, 64 * 1024 * 1024),
+                                 part(args.options, 'options'))
+    value = locks.build(args.profile, case_ids, args.name, part(args.pass_rule, 'pass rule'),
+                        cost=part(args.cost, 'cost'), interventions=part(args.interventions, 'interventions'),
+                        options=part(args.options, 'options'), tolerance=part(args.tolerance, 'tolerance'),
+                        tool_ref=args.tool_ref, content_sha256=args.content_sha256)
+    data = canonical.dumps(value)
+    phase[0] = 'output'
+    _write(args.out, data)
+    digest = locks.digest(value)
+    return {'format': 'tallylock.lock-new.v1', 'code': 0, 'out': str(args.out), 'profile': value['profile'],
+            'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'],
+            'warnings': locks.warnings(value)}
 
 
 def _human_mode(argv):

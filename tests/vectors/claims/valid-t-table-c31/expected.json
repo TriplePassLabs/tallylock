@@ -1,0 +1,157 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds all 31 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 31,
+  "max_attempts": 31,
+  "recovered": [],
+  "proofs": {
+    "code": 0,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "no_proof",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 31,
+      "other_checked": 0
+    }
+  },
+  "import": "consistent",
+  "import_reason": null,
+  "import_seq": null,
+  "import_field": null,
+  "claim_segments": [
+    {
+      "segment": 1,
+      "type": "pass_rate",
+      "state": "match",
+      "fields": []
+    }
+  ],
+  "identical_case_results": [
+    {
+      "seq": 4,
+      "same_as": 2
+    },
+    {
+      "seq": 5,
+      "same_as": 1
+    },
+    {
+      "seq": 7,
+      "same_as": 1
+    },
+    {
+      "seq": 8,
+      "same_as": 2
+    },
+    {
+      "seq": 9,
+      "same_as": 3
+    },
+    {
+      "seq": 10,
+      "same_as": 2
+    },
+    {
+      "seq": 11,
+      "same_as": 1
+    },
+    {
+      "seq": 12,
+      "same_as": 6
+    },
+    {
+      "seq": 13,
+      "same_as": 1
+    },
+    {
+      "seq": 14,
+      "same_as": 2
+    },
+    {
+      "seq": 15,
+      "same_as": 3
+    },
+    {
+      "seq": 16,
+      "same_as": 2
+    },
+    {
+      "seq": 17,
+      "same_as": 1
+    },
+    {
+      "seq": 18,
+      "same_as": 6
+    },
+    {
+      "seq": 19,
+      "same_as": 1
+    },
+    {
+      "seq": 20,
+      "same_as": 2
+    },
+    {
+      "seq": 21,
+      "same_as": 3
+    },
+    {
+      "seq": 22,
+      "same_as": 2
+    },
+    {
+      "seq": 23,
+      "same_as": 1
+    },
+    {
+      "seq": 24,
+      "same_as": 6
+    },
+    {
+      "seq": 25,
+      "same_as": 1
+    },
+    {
+      "seq": 26,
+      "same_as": 2
+    },
+    {
+      "seq": 27,
+      "same_as": 3
+    },
+    {
+      "seq": 28,
+      "same_as": 2
+    },
+    {
+      "seq": 29,
+      "same_as": 1
+    },
+    {
+      "seq": 30,
+      "same_as": 6
+    },
+    {
+      "seq": 31,
+      "same_as": 1
+    }
+  ]
+}

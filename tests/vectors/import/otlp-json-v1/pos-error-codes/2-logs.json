@@ -1,0 +1,148 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {},
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "eval"
+     },
+     "logRecords": [
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "doubleValue": 1.0
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000002",
+       "spanId": "0000000200000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "doubleValue": 0.0
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000002",
+       "spanId": "0000000200000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": "TimeoutError"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000003",
+       "spanId": "0000000300000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": ""
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000004",
+       "spanId": "0000000400000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "stringValue": "high"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000005",
+       "spanId": "0000000500000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "intValue": "1"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000006",
+       "spanId": "0000000600000001",
+       "eventName": "gen_ai.evaluation.result"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

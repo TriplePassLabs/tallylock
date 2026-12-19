@@ -12,7 +12,7 @@ import stat
 
 import rfc8785
 
-from . import anchors, canonical, chain, ledger, records, rfc3161, schema, tally
+from . import anchors, canonical, chain, claims, importrow, ledger, records, rfc3161, schema, tally
 from .errors import TallyLockError
 
 
@@ -293,21 +293,60 @@ def _same(name: str, claimed, actual) -> bool:
     return claimed == actual
 
 
-def _claim(state: dict) -> dict:
-    """The claim row: receipt fields only, recomputed from the ledger; never part of integrity."""
+def _classic(state: dict, claimed: dict) -> list[dict]:
     doc, entries = state["doc"], state["entries"]
-    row = {"state": "no_claim", "reasons": [], "note": PLANS_NOTE}
-    if doc["claim"] is None:
-        return row
-    claimed = tally.claim_fields(doc["claim"])
-    if claimed is None:
-        return {**row, "state": "not_a_claim"}
     info = state["manifest"]["metadata"]["tallylock_plan"]
     actual = tally._fields(tally._summary(doc["plan_id"], info["plan_number"], entries), claimed["plans"])
     actual["ledger"] = hashlib.sha256(doc["ledger"][-1].encode("utf-8")).hexdigest()[:8]
-    reasons = [{"field": name, "claimed": tally._text(claimed[name]), "actual": tally._text(actual[name])}
-               for name in _CLAIM_ORDER if not _same(name, claimed[name], actual[name])]
-    return {**row, "state": "mismatch" if reasons else "match", "reasons": reasons}
+    return [{"field": name, "claimed": tally._text(claimed[name]), "actual": tally._text(actual[name])}
+            for name in _CLAIM_ORDER if not _same(name, claimed[name], actual[name])]
+
+
+def _claim(state: dict, row: dict) -> dict:
+    """The claim row: receipt fields only, recomputed from the ledger and the case results; never part of
+    integrity. One classic line behaves exactly as in 1A; a claim set is checked segment by segment (3.4, 3.5)."""
+    doc = state["doc"]
+    base = {"state": "no_claim", "reasons": [], "note": PLANS_NOTE, "segments": []}
+    if doc["claim"] is None:
+        return base
+    segments = claims.parse_set(doc["claim"])
+    if segments is None:
+        return {**base, "state": "not_a_claim"}
+    if len(segments) == 1 and segments[0][0] == "classic":
+        reasons = _classic(state, segments[0][1])
+        state_name = "mismatch" if reasons else "match"
+        return {**base, "state": state_name, "reasons": reasons,
+                "segments": [{"segment": 1, "type": "classic", "state": state_name, "reasons": reasons}]}
+    info = state["manifest"]["metadata"]["tallylock_plan"]
+    lock = info.get("lock")
+    if lock is not None and row["state"] != "consistent":
+        return {**base, "state": "not_checked",
+                "segments": [{"segment": n, "type": kind, "state": "not_checked", "reasons": []}
+                             for n, (kind, _) in enumerate(segments, 1)]}
+    out, reasons = [], []
+    data = None if lock is None else claims.Attempts(lock, state["entries"], row["case_results"])
+    head = hashlib.sha256(doc["ledger"][-1].encode("utf-8")).hexdigest()
+    for number, (kind, claimed) in enumerate(segments, 1):
+        if kind == "classic":
+            found = _classic(state, claimed)
+        elif lock is None:
+            found = [{"field": "lock", "claimed": claimed["lock"], "actual": "none"}]
+        elif (field := claims.enabled(kind, lock)) is not None:
+            found = [{"field": field, "claimed": claims._shown(claimed.get(field)), "actual": "none"}]
+        else:
+            tail = data.tail(doc["plan_id"], info["plan_number"], int(claimed["plans"]), head)
+            found = claims.compare(kind, claimed, claims.actual(kind, data, tail))
+        out.append({"segment": number, "type": kind, "state": "mismatch" if found else "match", "reasons": found})
+        reasons.extend({"segment": number, **item} for item in found)
+    return {**base, "state": "mismatch" if reasons else "match", "reasons": reasons, "segments": out}
+
+
+def import_row(state: dict) -> dict:
+    """The import row (5.1) of an intact receipt file, with each completed attempt's parsed case results."""
+    artifacts = [None if item["score_artifact"] is None else _base64(item["score_artifact"])
+                 for item in state["doc"]["attempts"]]
+    return importrow.check(state["manifest"], state["entries"], [result for result, _ in state["results"]],
+                           artifacts)
 
 
 def completeness(m: int, n: int) -> str:
@@ -319,9 +358,13 @@ def completeness(m: int, n: int) -> str:
 
 def _committed(manifest: dict) -> dict:
     info = manifest["metadata"]["tallylock_plan"]
-    return {"name": manifest["name"], "git_head": info.get("head"), "argv": info["argv"],
-            "model": manifest["model"], "dataset": manifest["dataset"], "setup": info.get("setup"),
-            "note": "Who made this file and what actually ran are not proven."}
+    committed = {"name": manifest["name"], "git_head": info.get("head"), "argv": info["argv"],
+                 "model": manifest["model"], "dataset": manifest["dataset"], "setup": info.get("setup"),
+                 "note": "Who made this file and what actually ran are not proven."}
+    lock = info.get("lock")
+    if isinstance(lock, dict) and importrow.locks.lock_problem(lock) is None:
+        committed["lock"] = importrow.committed_lock(lock)
+    return committed
 
 
 def _inspect(data: bytes) -> tuple[dict, dict | None]:
@@ -329,7 +372,8 @@ def _inspect(data: bytes) -> tuple[dict, dict | None]:
               "seq": None, "field": None, "message": None, "plan_id": None, "attempts_in_file": None,
               "max_attempts": None, "completeness": None, "consistency": None, "recovered": [],
               "claim": None, "committed": None, "label": None, "artifacts": None,
-              "time": {"state": "not_checked"}, "bitcoin": {"state": "not_checked"}}
+              "time": {"state": "not_checked"}, "bitcoin": {"state": "not_checked"},
+              "import": None, "identical_case_results": [], "trust": None}
     try:
         state = _integrity(data)
     except _Broken as broken:
@@ -339,7 +383,9 @@ def _inspect(data: bytes) -> tuple[dict, dict | None]:
         return report, None
     doc, manifest, entries = state["doc"], state["manifest"], state["entries"]
     m, n = len(entries), len(manifest["attempts"])
-    claim = _claim(state)
+    row = import_row(state)
+    state["import"] = row
+    claim = _claim(state, row)
     others = sum(len(result["inventory"]) - (result["score"] is not None) for result, _ in state["results"])
     included = sum(len(output_paths(result)) for item, (result, _) in zip(doc["attempts"], state["results"])
                    if item["outputs"] is not None)
@@ -349,7 +395,14 @@ def _inspect(data: bytes) -> tuple[dict, dict | None]:
                   consistency=CONSISTENT, claim=claim, committed=_committed(manifest), label=doc["label"],
                   recovered=[entry["seq"] for entry in entries if entry["format"] == ledger.RECOVERED_FORMAT],
                   artifacts={"score": "checked", "other": other, "other_count": others, "other_checked": included},
-                  code=3 if claim["state"] in ("mismatch", "not_a_claim") else 0)
+                  code=3 if claim["state"] in ("mismatch", "not_a_claim") else 0,
+                  identical_case_results=row["identical"],
+                  **{"import": {key: row[key] for key in ("state", "reason", "seq", "field")}})
+    lock = manifest["metadata"]["tallylock_plan"].get("lock")
+    if row["state"] != "not_an_import_plan":
+        report["trust"] = importrow.trust(lock, row["state"] == "consistent") + [report["completeness"]]
+    if row["state"] == "inconsistent":
+        report["code"] = 2
     return report, state
 
 
@@ -540,13 +593,47 @@ def verify_file(path, **options) -> dict:
     return verify_data(_read(Path(path)), **options)
 
 
+def reimport(state: dict) -> list[dict]:
+    """--reimport (5.2, Python only): rerun the importer on the export bytes in the file and compare the result with
+    the committed case results byte for byte. The importer version field is shown, never compared."""
+    from . import imports
+    lock = state["manifest"]["metadata"]["tallylock_plan"]["lock"]
+    rows = []
+    for seq, (entry, item, (result, _)) in enumerate(zip(state["entries"], state["doc"]["attempts"],
+                                                         state["results"]), 1):
+        if entry["outcome"] != "completed":
+            continue
+        names = [path for path, value in sorted(result["inventory"].items(), key=lambda pair: pair[0].encode("utf-8"))
+                 if value["role"] == "import-source"]
+        outputs = item["outputs"]
+        if outputs is None or not names or any(name not in outputs for name in names):
+            rows.append({"seq": seq, "state": "not_re_derived", "text": "not re-derived (export bytes not in file)"})
+            continue
+        committed = state["import"]["case_results"][seq]
+        outcome = imports.run(lock, [_base64(outputs[name]) for name in names])
+        same = False
+        if outcome.case_results is not None:
+            fresh = canonical.loads(outcome.case_results)
+            fresh["importer"] = committed["importer"]
+            same = canonical.dumps(fresh) == canonical.dumps(committed)
+        rows.append({"seq": seq, "state": "matches" if same else "differs",
+                     "text": "re-derived: matches" if same else f"re-derived: differs at seq {seq}"})
+    return rows
+
+
 def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | None = None, online: bool = False,
-                minimum_confirmations: int = 6, roots=None, observe_options: dict | None = None) -> dict:
+                minimum_confirmations: int = 6, roots=None, observe_options: dict | None = None,
+                reimport_exports: bool = False) -> dict:
     """verify_file for bytes already read. roots replaces the pinned TSA roots and observe_options go to the
     online header check; both exist for conformance vectors only."""
     report, state = _inspect(data)
+    if state is not None and reimport_exports and report["import"]["state"] == "consistent":
+        report["reimport"] = reimport(state)
+        if any(row["state"] == "differs" for row in report["reimport"]):
+            report["code"] = 2
     if state is None or not check_proofs:
         return report
+    inconsistent = report["code"] == 2
     heads, m = _heads(state), report["attempts_in_file"]
     try:
         report["time"] = _time_row(heads, m, roots)
@@ -564,6 +651,9 @@ def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | 
                                  "existed by the time it shows.")
     if report["bitcoin"]["checked_against"] is not None and report["bitcoin"]["state"] != "anchored":
         report["code"] = max(report["code"], 3)
+    if inconsistent:
+        # Precedence (5.3): an inconsistent import row or a re-derivation difference stays exit 2.
+        report["code"] = 2
     return report
 
 
@@ -592,7 +682,7 @@ def _read_artifact(receipt: Path, path: str, limit: int, what: str) -> bytes:
 
 
 def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = None,
-          with_outputs: bool = False) -> tuple[bytes, dict]:
+          with_outputs: bool = False, claim: bool = True) -> tuple[bytes, dict]:
     """Build the receipt-file bytes for one verified plan; nothing is written.
 
     plans is the number of plans in the source repository for the claim line, counted in repo when None.
@@ -651,8 +741,21 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
                for path in tokens]
         if proof is not None or tsr:
             heads.append({"seq": seq, "ots": proof, "tsr": tsr})
-    claim = tally.format_claim(tally._summary(plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], entries),
-                               {"count": len(ledger.list_plans(repo)) if plans is None else plans})
+    info = manifest["metadata"]["tallylock_plan"]
+    count = len(ledger.list_plans(repo)) if plans is None else plans
+    if not claim:
+        claim = None
+    elif "lock" in info:
+        # 3.4: a plan with a lock exports the pass rate, cost and intervention set, never the classic line.
+        _, row, data = claims.repo_attempts(repo, plan_id, entries)
+        _require(data is not None, f"the plan's case results are not consistent with its lock: {row['reason']}",
+                 code=2)
+        claim = claims.claim_set(data, data.tail(plan_id, info["plan_number"], count,
+                                                 hashlib.sha256(lines[-1]).hexdigest()))
+        _require(len(claim) <= 1000, f"claim_too_long: the claim set is {len(claim)} characters, over the 1000 the "
+                                     "receipt-file claim field holds. Nothing was written.", code=4)
+    else:
+        claim = tally.format_claim(tally._summary(plan_id, info["plan_number"], entries), {"count": count})
     doc = {"format": FORMAT, "plan_id": plan_id,
            "plan": (directory/"manifest.json").read_bytes().decode("utf-8"),
            "ledger": [line.decode("utf-8") for line in lines], "attempts": attempts, "heads": heads,
@@ -661,7 +764,8 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
     _require(len(data) <= MAX_FILE_BYTES, f"too_large: the receipt file would be {len(data)} bytes, over the "
                                           f"16 MiB limit. {too_large}", code=4)
     report = verify_bytes(data)
-    _require(report["integrity"] == "intact" and report["claim"]["state"] == "match",
+    _require(report["integrity"] == "intact" and report["claim"]["state"] in ("match", "no_claim")
+             and (claim is None) == (report["claim"]["state"] == "no_claim"),
              "the exported receipt file did not verify", code=5)
     return data, {"plan_id": plan_id, "bytes": len(data), "attempts_in_file": report["attempts_in_file"],
                   "max_attempts": report["max_attempts"], "claim": claim}

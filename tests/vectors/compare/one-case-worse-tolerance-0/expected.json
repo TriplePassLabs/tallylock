@@ -1,0 +1,20 @@
+{
+  "pass_rate": "worse",
+  "cost": "worse",
+  "interventions": "not_worse",
+  "reason": null,
+  "tests": {
+    "pass_rate": {
+      "mean": "worse",
+      "worst": "worse"
+    },
+    "cost": {
+      "per": "worse",
+      "worst": "worse"
+    },
+    "interventions": {
+      "rate": "not_worse",
+      "worst": "not_worse"
+    }
+  }
+}

@@ -192,12 +192,8 @@ export function parseClaim(text) {
 
 const thousandthsOf = (s) => (s === 'unscored' ? null : BigInt(s.replace('.', '')));
 
-// Compare a claim line with the recomputed fields.
-// Returns { status: 'no_claim' | 'not_a_claim' | 'match' | 'mismatch', fields }.
-export function compareClaim(claim, computed, planId, ledgerHeadHex, planNumber) {
-  if (claim === null) return { status: 'no_claim', fields: [] };
-  const g = parseClaim(claim);
-  if (!g) return { status: 'not_a_claim', fields: [] };
+// The classic segment's mismatched fields, in grammar order.
+function classicFields(g, computed, planId, ledgerHeadHex, planNumber) {
   const bad = [];
   const sameScore = (text, value) => {
     const k = thousandthsOf(text);
@@ -215,5 +211,174 @@ export function compareClaim(claim, computed, planId, ledgerHeadHex, planNumber)
   if (g.plan !== planId.slice(0, 8)) bad.push('plan');
   if (BigInt(g.plan_number) !== BigInt(planNumber)) bad.push('plan_number');
   if (g.ledger !== ledgerHeadHex.slice(0, 8)) bad.push('ledger');
+  return bad;
+}
+
+// Compare a classic claim line with the recomputed fields.
+// Returns { status: 'no_claim' | 'not_a_claim' | 'match' | 'mismatch', fields }.
+export function compareClaim(claim, computed, planId, ledgerHeadHex, planNumber) {
+  if (claim === null) return { status: 'no_claim', fields: [] };
+  const g = parseClaim(claim);
+  if (!g) return { status: 'not_a_claim', fields: [] };
+  const bad = classicFields(g, computed, planId, ledgerHeadHex, planNumber);
   return { status: bad.length ? 'mismatch' : 'match', fields: bad };
+}
+
+// Step 2, 3.1 to 3.5: the three import claim grammars, the claim set and their exact math.
+const N = (g) => `(?<${g}>[0-9]{1,16})`;
+const RATE = '[0-9]\\.[0-9]{3}';
+const USD = '[0-9]{1,18}\\.[0-9]{6}';
+const CUR = (g) => `(?<${g}>USD|USD as declared)`;
+const TAIL = `; ${N('runs')} runs, ${N('completed')} completed, ${N('failed')} failed; via (?<profile>phoenix-experiment-v1|`
+  + `langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1); lock (?<lock>[0-9a-f]{8}) \\(${N('cases')} cases\\); `
+  + `plan (?<plan>[0-9a-f]{8}) \\(${N('plan_number')} of ${N('plans')} in repo\\); ledger (?<ledger>[0-9a-f]{8}); tallylock check$`;
+const re = (head) => new RegExp(`^${head}${TAIL}`);
+export const CLAIM_TYPES = [
+  ['classic', CLAIM_RE],
+  ['pass_rate', re(`pass rate (?<mean>none|${RATE}) mean (?:± (?<half>${RATE}) \\(95% CI\\)|\\(no interval\\)), worst (?<worst>none|${RATE}); `
+    + `${N('passed')} of ${N('slots')} case runs passed, ${N('errors')} errors, ${N('missing')} missing`)],
+  ['cost', re(`cost per finished task (?:(?<pbound>at least )?(?<per>${USD})|(?<pernone>none)) ${CUR('currency')}, worst `
+    + `(?:(?<wbound>at least )?(?<worst>${USD})|(?<wnone>none|unbounded)) ${CUR('currency3')}; total (?<tbound>at least )?(?<total>${USD}) `
+    + `${CUR('currency2')}, ${N('finished')} finished of ${N('slots')} case runs, ${N('unknown')} with unknown cost; scope (?<scope>task|task and eval)`)],
+  ['intervention', re(`human intervention rate (?<rate>none|${RATE}) \\(${N('needed')} of ${N('slots')} case runs, ${N('missing')} of them missing, `
+    + `${N('events')} interventions\\), worst (?<worst>none|${RATE}); rule (?<rule>[0-9a-f]{8})`)],
+];
+
+// 3.4: 1 to 4 segments joined by ' | ', in the fixed order, each type at most once. Null if not a claim set.
+export function parseClaimSet(text) {
+  const out = [];
+  let at = 0;
+  for (const seg of text.split(' | ')) {
+    let m = null;
+    while (at < CLAIM_TYPES.length && !(m = CLAIM_TYPES[at][1].exec(seg))) at++;
+    if (!m) return null;
+    out.push({ type: CLAIM_TYPES[at][0], g: m.groups });
+    at++;
+  }
+  return out;
+}
+
+// round(n/d * unit), half to even, or rounded down for a lower bound; n >= 0, d > 0.
+export function scaled(n, d, unit, down = false) {
+  let q = (n * unit) / d;
+  const twice = 2n * ((n * unit) % d);
+  if (!down && (twice > d || (twice === d && (q & 1n) === 1n))) q += 1n;
+  return q;
+}
+const ATTO = 10n ** 18n;
+const MILLION = 10n ** 6n;
+export const formatMillionths = (q) => `${q / MILLION}.${(q % MILLION).toString().padStart(6, '0')}`;
+const usd = (n, d, down) => formatMillionths(scaled(n, d * ATTO, MILLION, down));
+const rate = (n, d) => formatThousandths(scaled(n, d, 1000n));
+// A cost string as an integer count of 10^-18 USD.
+export const atto = (s) => BigInt(s.split('.')[0] + (s.split('.')[1] ?? '').padEnd(18, '0'));
+const sum = (a) => a.reduce((x, y) => x + y, 0n);
+const tally3 = (cr, v) => BigInt(cr.verdict.filter((x) => x === v).length);
+
+// The fields every import segment ends with. x: {lock, lock8, rule8, crs, computed, planId, headHex, planNumber}.
+const tail = (x) => ({
+  runs: `${x.computed.runs}`, completed: `${x.computed.completed}`, failed: `${x.computed.failed}`, profile: x.lock.profile,
+  lock: x.lock8, cases: `${x.lock.set.case_count}`, plan: x.planId.slice(0, 8), plan_number: `${x.planNumber}`, ledger: x.headHex.slice(0, 8),
+});
+
+// 3.1: r_i = pass_i / K per completed attempt; mean, worst and the 1A interval over the r_i.
+export function passRateFields(x) {
+  const K = BigInt(x.lock.set.case_count);
+  const C = BigInt(x.crs.length);
+  const pass = x.crs.map((cr) => BigInt(cr.aggregate.numerator));
+  const least = pass.reduce((a, b) => (b < a ? b : a), pass[0]);
+  return {
+    mean: C ? rate(sum(pass), K * C) : 'none',
+    half: C >= 2n ? formatThousandths(halfWidthThousandths(pass.map((p) => [p, K]))) : undefined,
+    worst: C ? rate(least, K) : 'none',
+    passed: `${sum(pass)}`, slots: `${K * C}`,
+    errors: `${sum(x.crs.map((cr) => tally3(cr, 'error')))}`, missing: `${sum(x.crs.map((cr) => tally3(cr, 'missing')))}`,
+    ...tail(x),
+  };
+}
+
+// 3.2: exact integer sums in 10^-18 USD; a missing case or a null cost is unknown.
+export function costFields(x) {
+  const C = x.crs.length;
+  const per = x.crs.map((cr) => {
+    let total = 0n, unknown = 0n;
+    cr.cost.forEach((c, k) => {
+      if (c === null || cr.verdict[k] === 'missing') unknown++;
+      else total += atto(c);
+    });
+    return { total, unknown, finished: tally3(cr, 'pass') };
+  });
+  const total = sum(per.map((a) => a.total));
+  const unknown = sum(per.map((a) => a.unknown));
+  const finished = sum(per.map((a) => a.finished));
+  const bound = unknown > 0n ? 'at least ' : undefined;
+  let worst = C === 0 ? 'none' : per.some((a) => a.finished === 0n) ? 'unbounded' : null;
+  let wbound;
+  if (worst === null) {
+    const top = per.reduce((a, b) => (b.total * a.finished > a.total * b.finished ? b : a));
+    wbound = per.some((a) => a.unknown > 0n) ? 'at least ' : undefined;
+    worst = usd(top.total, top.finished, wbound !== undefined);
+  }
+  const currency = x.lock.cost.basis === 'tool_docs' ? 'USD' : 'USD as declared';
+  return {
+    pbound: finished > 0n ? bound : undefined, per: finished > 0n ? usd(total, finished, bound !== undefined) : undefined,
+    pernone: finished > 0n ? undefined : 'none', currency,
+    wbound, worst: ['none', 'unbounded'].includes(worst) ? undefined : worst,
+    wnone: ['none', 'unbounded'].includes(worst) ? worst : undefined, currency3: currency,
+    tbound: bound, total: usd(total, 1n, bound !== undefined), currency2: currency,
+    finished: `${finished}`, slots: `${BigInt(x.lock.set.case_count) * BigInt(C)}`, unknown: `${unknown}`,
+    scope: x.lock.cost.scope === 'task' ? 'task' : 'task and eval',
+    ...tail(x),
+  };
+}
+
+// 3.3: a case run needed a human when its count is 1 or more or the case is missing (null count).
+export function interventionFields(x) {
+  const K = BigInt(x.lock.set.case_count);
+  const needed = x.crs.map((cr) => BigInt(cr.interventions.filter((n) => n === null || n >= 1).length));
+  const slots = K * BigInt(x.crs.length);
+  const most = needed.reduce((a, b) => (b > a ? b : a), 0n);
+  return {
+    rate: slots ? rate(sum(needed), slots) : 'none',
+    needed: `${sum(needed)}`, slots: `${slots}`, missing: `${sum(x.crs.map((cr) => tally3(cr, 'missing')))}`,
+    events: `${sum(x.crs.flatMap((cr) => cr.interventions.map((n) => BigInt(n ?? 0))))}`,
+    worst: x.crs.length ? rate(most, K) : 'none', rule: x.rule8,
+    ...tail(x),
+  };
+}
+
+const MATH = { pass_rate: passRateFields, cost: costFields, intervention: interventionFields };
+// A type the lock leaves null differs in one grammar group: currency for cost, rule for intervention.
+const NEEDS = { cost: ['cost', 'currency'], intervention: ['interventions', 'rule'] };
+const NUM = /^[0-9]+(\.[0-9]+)?$/;
+// 3.5: integers, thousandths and millionths compare as integers, so leading zeros never matter.
+const same = (a, b) => a === b
+  || (a !== undefined && b !== undefined && NUM.test(a) && NUM.test(b) && BigInt(a.replace('.', '')) === BigInt(b.replace('.', '')));
+
+// 3.5: compare a claim set. x as for tail, with computed the classic tally, lock null for a plan
+// without a lock and inconsistent true when the import row is inconsistent. Returns { status, fields,
+// segments: [{segment, type, state, fields}] }; with two or more segments each field is named
+// "<segment>.<field>". One classic line is checked as in 1A; any other set on an inconsistent
+// import row is not_checked (Build note 4).
+export function compareClaimSet(claim, x) {
+  if (claim === null) return { status: 'no_claim', fields: [], segments: [] };
+  const segs = parseClaimSet(claim);
+  if (!segs) return { status: 'not_a_claim', fields: [], segments: [] };
+  const single = segs.length === 1 && segs[0].type === 'classic';
+  if (x.inconsistent && !single) {
+    return { status: 'not_checked', fields: [], segments: segs.map(({ type }, i) => ({ segment: i + 1, type, state: 'not_checked', fields: [] })) };
+  }
+  const segments = segs.map(({ type, g }, i) => {
+    let fields;
+    if (type === 'classic') fields = classicFields(g, x.computed, x.planId, x.headHex, x.planNumber);
+    else if (x.lock === null) fields = ['lock'];
+    else if (NEEDS[type] && x.lock[NEEDS[type][0]] === null) fields = [NEEDS[type][1]];
+    else {
+      const want = MATH[type](x);
+      fields = Object.keys(g).filter((k) => k !== 'plans' && !same(g[k], want[k]));
+    }
+    return { segment: i + 1, type, state: fields.length ? 'mismatch' : 'match', fields };
+  });
+  const fields = segments.length === 1 ? segments[0].fields : segments.flatMap((s, i) => s.fields.map((f) => `${i + 1}.${f}`));
+  return { status: fields.length ? 'mismatch' : 'match', fields, segments };
 }

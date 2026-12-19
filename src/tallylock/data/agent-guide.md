@@ -30,6 +30,15 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 3. `tallylock check "CLAIM LINE"` re-computes the numbers from the ledger. Exit code 0 means the claim matches. Exit code 3 means it does not.
 4. `tallylock check --online "CLAIM LINE"` also checks each ledger head's completed Bitcoin proof against two public block services. A head whose proof is still pending says to run `tallylock refresh`. Exit code 3 means a completed proof failed its check.
 
+## Imports from eval tools
+
+1. `tallylock lock new --profile PROFILE --cases FILE --name TEXT --pass-rule FILE [--cost FILE] [--interventions FILE] --out lock.json` writes a lock. It reads files only. Write it before the first run that counts, and do not change it to fit results: a new lock is a new plan, and the old plan stays visible.
+2. `tallylock import PROFILE PATH[,PATH2] --lock lock.json` records one attempt from an existing export. `tallylock run --lock lock.json --import PROFILE:PATH -- YOUR_COMMAND` runs the command, then records the export it wrote. Both write `.tallylock/`, so only use them when the user asked for a run or an import. Add `--check` to test an export without recording anything.
+3. A failed or replayed import is recorded as a failed attempt. Report it. Do not import the same export again to add runs; it is refused.
+4. `tallylock score` prints the pass rate, cost per finished task and human intervention rate lines after the classic line. `tallylock check "CLAIM SET"` re-checks them.
+5. `tallylock compare BASELINE CANDIDATE --claims` says `worse`, `not_worse`, `unknown` or `not_comparable` for each claim. Exit code 0 only when every claim is `not_worse`.
+6. Imported scores, costs and human-intervention records are declared by the export. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Say so when you report them, and quote `at least` and `failed` as printed.
+
 ## Reporting results honestly
 
 - Quote the claim line as TallyLock prints it. Do not round it up or drop the run count.

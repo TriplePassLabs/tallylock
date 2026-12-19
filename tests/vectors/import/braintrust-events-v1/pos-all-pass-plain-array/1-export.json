@@ -1,0 +1,107 @@
+[
+ {
+  "id": "8901f2dc-19c9-5a56-b9ad-83b21b6896bc",
+  "_xact_id": "1000",
+  "created": "2026-12-17T09:00:00Z",
+  "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+  "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+  "input": null,
+  "output": null,
+  "expected": null,
+  "error": null,
+  "scores": {
+   "exact": 1
+  },
+  "metadata": null,
+  "tags": null,
+  "metrics": {
+   "start": 1797500000.5
+  },
+  "context": null,
+  "span_id": "b9db2450-377c-5732-baed-511244d060a1",
+  "span_parents": null,
+  "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+  "span_attributes": {
+   "name": "root-1",
+   "type": "eval"
+  },
+  "is_root": true,
+  "origin": {
+   "object_type": "dataset",
+   "object_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+   "id": "dcfb9938-ee89-595d-b023-16d3c374fdb7",
+   "_xact_id": "1",
+   "created": "2026-12-16T00:00:00Z"
+  }
+ },
+ {
+  "id": "8c4668c6-203e-59a3-861b-c2413e626dce",
+  "_xact_id": "1000",
+  "created": "2026-12-17T09:00:00Z",
+  "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+  "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+  "input": null,
+  "output": null,
+  "expected": null,
+  "error": null,
+  "scores": {
+   "exact": 1
+  },
+  "metadata": null,
+  "tags": null,
+  "metrics": {
+   "start": 1797500000.5
+  },
+  "context": null,
+  "span_id": "4abc3942-5989-56e5-ac69-ffebc6f47a4f",
+  "span_parents": null,
+  "root_span_id": "4abc3942-5989-56e5-ac69-ffebc6f47a4f",
+  "span_attributes": {
+   "name": "root-2",
+   "type": "eval"
+  },
+  "is_root": true,
+  "origin": {
+   "object_type": "dataset",
+   "object_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+   "id": "430747df-f761-51d0-8d38-0e4dbadd3d32",
+   "_xact_id": "1",
+   "created": "2026-12-16T00:00:00Z"
+  }
+ },
+ {
+  "id": "2256b115-dbe5-5c91-b10a-396a7b0838d6",
+  "_xact_id": "1000",
+  "created": "2026-12-17T09:00:00Z",
+  "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+  "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+  "input": null,
+  "output": null,
+  "expected": null,
+  "error": null,
+  "scores": {
+   "exact": 1
+  },
+  "metadata": null,
+  "tags": null,
+  "metrics": {
+   "start": 1797500000.5
+  },
+  "context": null,
+  "span_id": "ff465c5a-116a-5b7c-a0af-c0ea9ea87c73",
+  "span_parents": null,
+  "root_span_id": "ff465c5a-116a-5b7c-a0af-c0ea9ea87c73",
+  "span_attributes": {
+   "name": "root-3",
+   "type": "eval"
+  },
+  "is_root": true,
+  "origin": {
+   "object_type": "dataset",
+   "object_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+   "id": "d0af1a03-3ea5-59c2-a1cc-b64f847c328b",
+   "_xact_id": "1",
+   "created": "2026-12-16T00:00:00Z"
+  }
+ }
+]

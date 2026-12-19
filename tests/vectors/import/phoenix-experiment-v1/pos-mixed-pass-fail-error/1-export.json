@@ -1,0 +1,102 @@
+[
+ {
+  "example_id": "RGF0YXNldEV4YW1wbGU6MQ==",
+  "repetition_number": 1,
+  "input": {
+   "q": 1
+  },
+  "reference_output": {
+   "a": 1
+  },
+  "output": {
+   "a": 1
+  },
+  "error": null,
+  "latency_ms": 1.5,
+  "start_time": "2026-12-17T09:00:00+00:00",
+  "end_time": "2026-12-17T09:00:01+00:00",
+  "trace_id": "00000000000000000000000000000001",
+  "prompt_token_count": null,
+  "completion_token_count": null,
+  "annotations": [
+   {
+    "name": "exact",
+    "annotator_kind": "CODE",
+    "label": null,
+    "score": 1,
+    "explanation": null,
+    "trace_id": null,
+    "error": null,
+    "metadata": {},
+    "start_time": "2026-12-17T09:00:00+00:00",
+    "end_time": "2026-12-17T09:00:01+00:00"
+   }
+  ]
+ },
+ {
+  "example_id": "RGF0YXNldEV4YW1wbGU6Mg==",
+  "repetition_number": 1,
+  "input": {
+   "q": 2
+  },
+  "reference_output": {
+   "a": 2
+  },
+  "output": {
+   "a": 2
+  },
+  "error": null,
+  "latency_ms": 1.5,
+  "start_time": "2026-12-17T09:00:00+00:00",
+  "end_time": "2026-12-17T09:00:01+00:00",
+  "trace_id": "00000000000000000000000000000002",
+  "prompt_token_count": null,
+  "completion_token_count": null,
+  "annotations": [
+   {
+    "name": "exact",
+    "annotator_kind": "CODE",
+    "label": null,
+    "score": 0,
+    "explanation": null,
+    "trace_id": null,
+    "error": null,
+    "metadata": {},
+    "start_time": "2026-12-17T09:00:00+00:00",
+    "end_time": "2026-12-17T09:00:01+00:00"
+   }
+  ]
+ },
+ {
+  "example_id": "RGF0YXNldEV4YW1wbGU6Mw==",
+  "repetition_number": 1,
+  "input": {
+   "q": 3
+  },
+  "reference_output": {
+   "a": 3
+  },
+  "output": null,
+  "error": "ValueError('boom')",
+  "latency_ms": 1.5,
+  "start_time": "2026-12-17T09:00:00+00:00",
+  "end_time": "2026-12-17T09:00:01+00:00",
+  "trace_id": "00000000000000000000000000000003",
+  "prompt_token_count": null,
+  "completion_token_count": null,
+  "annotations": [
+   {
+    "name": "exact",
+    "annotator_kind": "CODE",
+    "label": null,
+    "score": 1,
+    "explanation": null,
+    "trace_id": null,
+    "error": null,
+    "metadata": {},
+    "start_time": "2026-12-17T09:00:00+00:00",
+    "end_time": "2026-12-17T09:00:01+00:00"
+   }
+  ]
+ }
+]

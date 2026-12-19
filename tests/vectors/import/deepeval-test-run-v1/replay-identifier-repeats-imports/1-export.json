@@ -1,0 +1,59 @@
+{
+ "testCases": [
+  {
+   "name": "c3",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "score": 1
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c2",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "score": 1
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "score": 1
+    }
+   ],
+   "order": 0
+  }
+ ],
+ "metricsScores": [],
+ "prompts": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false,
+ "identifier": "nightly"
+}

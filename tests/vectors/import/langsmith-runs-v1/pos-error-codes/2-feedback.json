@@ -1,0 +1,98 @@
+[
+ {
+  "id": "5b21b959-b8ba-5713-acce-2c7d8c149119",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "fcb68be6-4500-5594-bbb8-58428f760a95",
+  "trace_id": "fcb68be6-4500-5594-bbb8-58428f760a95",
+  "key": "correctness",
+  "score": 1,
+  "value": null,
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ },
+ {
+  "id": "6cfe87a5-3a62-5cde-9559-9e42ac4f7de1",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "fcb68be6-4500-5594-bbb8-58428f760a95",
+  "trace_id": "fcb68be6-4500-5594-bbb8-58428f760a95",
+  "key": "correctness",
+  "score": 0,
+  "value": null,
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ },
+ {
+  "id": "1189458d-ab38-5c84-8de9-201d37027a25",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "a6b432d5-f2f0-587a-8fb0-0f42c809645d",
+  "trace_id": "a6b432d5-f2f0-587a-8fb0-0f42c809645d",
+  "key": "correctness",
+  "score": null,
+  "value": "yes",
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ },
+ {
+  "id": "165790c4-094b-5cdb-83bb-84fece259d77",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "d0684393-4ebd-57e7-9e1a-1fc1c17e5404",
+  "trace_id": "d0684393-4ebd-57e7-9e1a-1fc1c17e5404",
+  "key": "correctness",
+  "score": null,
+  "value": null,
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ }
+]

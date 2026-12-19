@@ -1,0 +1,26 @@
+[
+ {
+  "id": "6aca8726-5244-5cf9-ba9e-eb44e5e6e677",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "0194952d-f11b-5ce7-b0ff-621a70f60a96",
+  "trace_id": "0194952d-f11b-5ce7-b0ff-621a70f60a96",
+  "key": "correctness",
+  "score": {"v": 1},
+  "value": null,
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ }
+]

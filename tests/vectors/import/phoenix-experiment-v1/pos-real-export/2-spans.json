@@ -1,0 +1,3370 @@
+[
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"2\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"8/4\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742545021952,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "95cfcde203779abb",
+    "start_time_unix_nano": 1797500742540180992,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "f34fd6a90bf0865300127dfe62eb9545",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.model_name",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "fake-model"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742542644992,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "llm call",
+    "parent_span_id": "95cfcde203779abb",
+    "span_id": "66600d413fe678b5",
+    "start_time_unix_nano": 1797500742542620928,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "f34fd6a90bf0865300127dfe62eb9545",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742540239104,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "95cfcde203779abb",
+    "span_id": "9e87c7d60911ff7c",
+    "start_time_unix_nano": 1797500742540225024,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "f34fd6a90bf0865300127dfe62eb9545",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"0\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"9-9\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742507900928,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "b04561e49b550b68",
+    "start_time_unix_nano": 1797500742505147904,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "10d21e00fcc258943823e5ed8cb694e3",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742505197056,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "b04561e49b550b68",
+    "span_id": "98c7062902f612bf",
+    "start_time_unix_nano": 1797500742505186048,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "10d21e00fcc258943823e5ed8cb694e3",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"42\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"7*6\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742499960064,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "0e61b5dd17bb26db",
+    "start_time_unix_nano": 1797500742496983040,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "725165a5bf43719b1a4b33bff189e338",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.model_name",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "fake-model"
+        }
+      },
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0031,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742498564864,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "llm call",
+    "parent_span_id": "0e61b5dd17bb26db",
+    "span_id": "74b9cb2fa40896ef",
+    "start_time_unix_nano": 1797500742498542080,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "725165a5bf43719b1a4b33bff189e338",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      },
+      {
+        "key": "agent.handoff",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "human"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742497040896,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "approver",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "reviewer-2"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "human.approval",
+        "time_unix_nano": 1797500742497035008
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "0e61b5dd17bb26db",
+    "span_id": "d907ccaf85616115",
+    "start_time_unix_nano": 1797500742497021952,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "725165a5bf43719b1a4b33bff189e338",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"10\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"5+5\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742493166080,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "7e64468b16b821fd",
+    "start_time_unix_nano": 1797500742490118144,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "74704ee8360b45fdcc4361d1598e62dc",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.model_name",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "fake-model"
+        }
+      },
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.002,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742491781888,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "llm call",
+    "parent_span_id": "7e64468b16b821fd",
+    "span_id": "e1e1f3ff0d8e3ef1",
+    "start_time_unix_nano": 1797500742491761920,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "74704ee8360b45fdcc4361d1598e62dc",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742490177024,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "approver",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "reviewer-1"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "human.approval",
+        "time_unix_nano": 1797500742490170112
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "7e64468b16b821fd",
+    "span_id": "c88af1c9aabd34f4",
+    "start_time_unix_nano": 1797500742490159872,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "74704ee8360b45fdcc4361d1598e62dc",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"6/2\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742485861120,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "exception.type",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "ValueError"
+            }
+          },
+          {
+            "key": "exception.message",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "deliberate task failure"
+            }
+          },
+          {
+            "key": "exception.escaped",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "False"
+            }
+          },
+          {
+            "key": "exception.stacktrace",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "Traceback (most recent call last):\n  File \"/home/user/tl-step2/venv-phoenix/lib/python3.12/site-packages/phoenix/client/resources/experiments/__init__.py\", line 1879, in _run_single_task_sync\n    _output = task(*bound_task_args.args, **bound_task_args.kwargs)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/tl-step2/record_phoenix.py\", line 33, in task\n    raise ValueError(\"deliberate task failure\")\nValueError: deliberate task failure\n"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "exception",
+        "time_unix_nano": 1797500742485789184
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "6cd138881467cd6c",
+    "start_time_unix_nano": 1797500742485697024,
+    "status": {
+      "code": 2,
+      "message": "ValueError: deliberate task failure"
+    },
+    "trace_id": "b7c3e499413460c0fbc588a636b8dad0",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"6/2\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742481209088,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "exception.type",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "ValueError"
+            }
+          },
+          {
+            "key": "exception.message",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "deliberate task failure"
+            }
+          },
+          {
+            "key": "exception.escaped",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "False"
+            }
+          },
+          {
+            "key": "exception.stacktrace",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "Traceback (most recent call last):\n  File \"/home/user/tl-step2/venv-phoenix/lib/python3.12/site-packages/phoenix/client/resources/experiments/__init__.py\", line 1879, in _run_single_task_sync\n    _output = task(*bound_task_args.args, **bound_task_args.kwargs)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/tl-step2/record_phoenix.py\", line 33, in task\n    raise ValueError(\"deliberate task failure\")\nValueError: deliberate task failure\n"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "exception",
+        "time_unix_nano": 1797500742481132032
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "27f8d01320764954",
+    "start_time_unix_nano": 1797500742481039104,
+    "status": {
+      "code": 2,
+      "message": "ValueError: deliberate task failure"
+    },
+    "trace_id": "599e7288ad9956b2eca53b120556e7fa",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"6/2\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742476308992,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "exception.type",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "ValueError"
+            }
+          },
+          {
+            "key": "exception.message",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "deliberate task failure"
+            }
+          },
+          {
+            "key": "exception.escaped",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "False"
+            }
+          },
+          {
+            "key": "exception.stacktrace",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "Traceback (most recent call last):\n  File \"/home/user/tl-step2/venv-phoenix/lib/python3.12/site-packages/phoenix/client/resources/experiments/__init__.py\", line 1879, in _run_single_task_sync\n    _output = task(*bound_task_args.args, **bound_task_args.kwargs)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/tl-step2/record_phoenix.py\", line 33, in task\n    raise ValueError(\"deliberate task failure\")\nValueError: deliberate task failure\n"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "exception",
+        "time_unix_nano": 1797500742476231168
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "64b1c714cc737f3d",
+    "start_time_unix_nano": 1797500742476134912,
+    "status": {
+      "code": 2,
+      "message": "ValueError: deliberate task failure"
+    },
+    "trace_id": "fca6c6a390dec7022ec3b9735599aef3",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"6/2\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742472017920,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "exception.type",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "ValueError"
+            }
+          },
+          {
+            "key": "exception.message",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "deliberate task failure"
+            }
+          },
+          {
+            "key": "exception.escaped",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "False"
+            }
+          },
+          {
+            "key": "exception.stacktrace",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "Traceback (most recent call last):\n  File \"/home/user/tl-step2/venv-phoenix/lib/python3.12/site-packages/phoenix/client/resources/experiments/__init__.py\", line 1879, in _run_single_task_sync\n    _output = task(*bound_task_args.args, **bound_task_args.kwargs)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/tl-step2/record_phoenix.py\", line 33, in task\n    raise ValueError(\"deliberate task failure\")\nValueError: deliberate task failure\n"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "exception",
+        "time_unix_nano": 1797500742471920896
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "9495c4136fad4986",
+    "start_time_unix_nano": 1797500742471345920,
+    "status": {
+      "code": 2,
+      "message": "ValueError: deliberate task failure"
+    },
+    "trace_id": "10e1555983e52406fa4d8191b2104e86",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"3\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"10-7\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742467339008,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "b04c33b2fd3ee061",
+    "start_time_unix_nano": 1797500742464130048,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "4cb3adc179dc2ff1a0e20dea76f58913",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.model_name",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "fake-model"
+        }
+      },
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.001,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742465843968,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "llm call",
+    "parent_span_id": "b04c33b2fd3ee061",
+    "span_id": "feacc73f7cb545a1",
+    "start_time_unix_nano": 1797500742465822976,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "4cb3adc179dc2ff1a0e20dea76f58913",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742464178944,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "b04c33b2fd3ee061",
+    "span_id": "02c9719920ea0704",
+    "start_time_unix_nano": 1797500742464165888,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "4cb3adc179dc2ff1a0e20dea76f58913",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"7\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"3*3\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742459796992,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "60981bb2ef3db435",
+    "start_time_unix_nano": 1797500742456312832,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "90758706c47a25003794110377877451",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.model_name",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "fake-model"
+        }
+      },
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0015,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742458187008,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "llm call",
+    "parent_span_id": "60981bb2ef3db435",
+    "span_id": "6dd341a7c7d4f771",
+    "start_time_unix_nano": 1797500742458162176,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "90758706c47a25003794110377877451",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742456372992,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "60981bb2ef3db435",
+    "span_id": "c5aba400b3473f14",
+    "start_time_unix_nano": 1797500742456358912,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "90758706c47a25003794110377877451",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"a\": \"4\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"q\": \"2+2\"}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742450445824,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Task: task",
+    "parent_span_id": null,
+    "span_id": "94251ad7d0f629a4",
+    "start_time_unix_nano": 1797500742445022976,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "64a95264b2d466d2afb8c1f99affce4c",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.model_name",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "fake-model"
+        }
+      },
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0012,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742448582912,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "llm call",
+    "parent_span_id": "94251ad7d0f629a4",
+    "span_id": "d4b4e1019b44a9f2",
+    "start_time_unix_nano": 1797500742448552960,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "64a95264b2d466d2afb8c1f99affce4c",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "CHAIN"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742445167104,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "plan",
+    "parent_span_id": "94251ad7d0f629a4",
+    "span_id": "33250df251dc4dde",
+    "start_time_unix_nano": 1797500742445129984,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "64a95264b2d466d2afb8c1f99affce4c",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0, \"label\": \"correct\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"2+2\"}, \"output\": {\"a\": \"4\"}, \"expected\": {\"a\": \"4\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6MQ==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6MQ==\", \"input\": {\"q\": \"2+2\"}, \"output\": {\"a\": \"4\"}, \"metadata\": {\"n\": 1}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742632924928,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "c131a8580c765be2",
+    "start_time_unix_nano": 1797500742631442176,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "c0a12612b982013c6b93b140bc4beeb5",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742631510016,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "c131a8580c765be2",
+    "span_id": "09eb8159cfa67e44",
+    "start_time_unix_nano": 1797500742631495936,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "c0a12612b982013c6b93b140bc4beeb5",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"2+2\"}, \"output\": {\"a\": \"4\"}, \"expected\": {\"a\": \"4\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6MQ==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6MQ==\", \"input\": {\"q\": \"2+2\"}, \"output\": {\"a\": \"4\"}, \"metadata\": {\"n\": 1}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742627821056,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "46cbce4ce3f2907e",
+    "start_time_unix_nano": 1797500742627773952,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "8baa8fd7d5dba1faa0eb7a955cab0d52",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 0.0, \"label\": \"wrong\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"3*3\"}, \"output\": {\"a\": \"7\"}, \"expected\": {\"a\": \"9\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Mg==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Mg==\", \"input\": {\"q\": \"3*3\"}, \"output\": {\"a\": \"9\"}, \"metadata\": {\"n\": 2}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742624188928,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "11c2a7f5f06f2796",
+    "start_time_unix_nano": 1797500742622704128,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "170b5d9b33aed162579fed2b88e63090",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742622776064,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "11c2a7f5f06f2796",
+    "span_id": "03ffbedfb7e32b3b",
+    "start_time_unix_nano": 1797500742622761984,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "170b5d9b33aed162579fed2b88e63090",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 0.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"3*3\"}, \"output\": {\"a\": \"7\"}, \"expected\": {\"a\": \"9\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Mg==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Mg==\", \"input\": {\"q\": \"3*3\"}, \"output\": {\"a\": \"9\"}, \"metadata\": {\"n\": 2}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742619121920,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "499670460010a6a0",
+    "start_time_unix_nano": 1797500742619069184,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "9aa439549f40e1d1bb674f24b232781c",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"10-7\"}, \"output\": {\"a\": \"3\"}, \"expected\": {\"a\": \"3\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Mw==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Mw==\", \"input\": {\"q\": \"10-7\"}, \"output\": {\"a\": \"3\"}, \"metadata\": {\"n\": 3}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742615492096,
+    "events": [
+      {
+        "attributes": [
+          {
+            "key": "exception.type",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "RuntimeError"
+            }
+          },
+          {
+            "key": "exception.message",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "deliberate scorer failure"
+            }
+          },
+          {
+            "key": "exception.escaped",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "False"
+            }
+          },
+          {
+            "key": "exception.stacktrace",
+            "value": {
+              "array_value": null,
+              "bool_value": null,
+              "bytes_value": null,
+              "double_value": null,
+              "int_value": null,
+              "kvlist_value": null,
+              "string_value": "Traceback (most recent call last):\n  File \"/home/user/tl-step2/venv-phoenix/lib/python3.12/site-packages/phoenix/client/resources/experiments/__init__.py\", line 2055, in _run_single_evaluation_sync\n    result = evaluator.evaluate(\n             ^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/tl-step2/venv-phoenix/lib/python3.12/site-packages/phoenix/client/resources/experiments/evaluators.py\", line 368, in evaluate\n    result = func(*bound_signature.args, **bound_signature.kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/tl-step2/record_phoenix.py\", line 62, in judged\n    raise RuntimeError(\"deliberate scorer failure\")\nRuntimeError: deliberate scorer failure\n"
+            }
+          }
+        ],
+        "dropped_attributes_count": null,
+        "name": "exception",
+        "time_unix_nano": 1797500742615400960
+      }
+    ],
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "1e9dcf4f4ca9c5f5",
+    "start_time_unix_nano": 1797500742613743104,
+    "status": {
+      "code": 2,
+      "message": "RuntimeError: deliberate scorer failure"
+    },
+    "trace_id": "99201cd931d0182144d501e4bb8e28fb",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742613809152,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "1e9dcf4f4ca9c5f5",
+    "span_id": "6049017dd447ebf6",
+    "start_time_unix_nano": 1797500742613795072,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "99201cd931d0182144d501e4bb8e28fb",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"10-7\"}, \"output\": {\"a\": \"3\"}, \"expected\": {\"a\": \"3\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Mw==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Mw==\", \"input\": {\"q\": \"10-7\"}, \"output\": {\"a\": \"3\"}, \"metadata\": {\"n\": 3}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742610230016,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "a62a1915aedd3448",
+    "start_time_unix_nano": 1797500742610179072,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "2460b40732335c4146ae0b43820ab67f",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 0.0, \"label\": \"wrong\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"6/2\"}, \"output\": null, \"expected\": {\"a\": \"3\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6NA==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6NA==\", \"input\": {\"q\": \"6/2\"}, \"output\": {\"a\": \"3\"}, \"metadata\": {\"n\": 4}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742606717952,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "bab23525224ec604",
+    "start_time_unix_nano": 1797500742605172992,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "feb6adf4339221c1cea4e5655660606f",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742605242112,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "bab23525224ec604",
+    "span_id": "356c8b6529fa9b07",
+    "start_time_unix_nano": 1797500742605227008,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "feb6adf4339221c1cea4e5655660606f",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 0.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"6/2\"}, \"output\": null, \"expected\": {\"a\": \"3\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6NA==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6NA==\", \"input\": {\"q\": \"6/2\"}, \"output\": {\"a\": \"3\"}, \"metadata\": {\"n\": 4}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742601316096,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "f0522d4122300600",
+    "start_time_unix_nano": 1797500742601267968,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "152e1434d9593eb63a17c8f8502ef47c",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0, \"label\": \"correct\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"5+5\"}, \"output\": {\"a\": \"10\"}, \"expected\": {\"a\": \"10\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6NQ==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6NQ==\", \"input\": {\"q\": \"5+5\"}, \"output\": {\"a\": \"10\"}, \"metadata\": {\"n\": 5}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742597709824,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "c75a591ca64b1764",
+    "start_time_unix_nano": 1797500742596163072,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "3cc19a74da1bea18fb7d50372aea550b",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742596226816,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "c75a591ca64b1764",
+    "span_id": "8433a8aff9552058",
+    "start_time_unix_nano": 1797500742596214016,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "3cc19a74da1bea18fb7d50372aea550b",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"5+5\"}, \"output\": {\"a\": \"10\"}, \"expected\": {\"a\": \"10\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6NQ==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6NQ==\", \"input\": {\"q\": \"5+5\"}, \"output\": {\"a\": \"10\"}, \"metadata\": {\"n\": 5}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742592657920,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "6cce43bf01a1fd04",
+    "start_time_unix_nano": 1797500742592605952,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "2c5274862eb458257a8b012eb1581c0e",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0, \"label\": \"correct\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"7*6\"}, \"output\": {\"a\": \"42\"}, \"expected\": {\"a\": \"42\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Ng==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Ng==\", \"input\": {\"q\": \"7*6\"}, \"output\": {\"a\": \"42\"}, \"metadata\": {\"n\": 6}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742589049088,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "6c793fee00b84088",
+    "start_time_unix_nano": 1797500742587446016,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "bb81811a549da4f87b631992c20af50e",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742587517952,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "6c793fee00b84088",
+    "span_id": "5e62da451fa649cd",
+    "start_time_unix_nano": 1797500742587502848,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "bb81811a549da4f87b631992c20af50e",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"7*6\"}, \"output\": {\"a\": \"42\"}, \"expected\": {\"a\": \"42\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Ng==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Ng==\", \"input\": {\"q\": \"7*6\"}, \"output\": {\"a\": \"42\"}, \"metadata\": {\"n\": 6}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742583854848,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "f6efa86a0a7ff943",
+    "start_time_unix_nano": 1797500742583796992,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "b88673a15145cb04df69d15640139b42",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0, \"label\": \"correct\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"9-9\"}, \"output\": {\"a\": \"0\"}, \"expected\": {\"a\": \"0\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Nw==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Nw==\", \"input\": {\"q\": \"9-9\"}, \"output\": {\"a\": \"0\"}, \"metadata\": {\"n\": 7}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742580301056,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "70d0edc862cf9166",
+    "start_time_unix_nano": 1797500742578763008,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "f5a0a912ea84e327f91e2e101e5f3460",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742578833152,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "70d0edc862cf9166",
+    "span_id": "17278cc6ec6c0539",
+    "start_time_unix_nano": 1797500742578820096,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "f5a0a912ea84e327f91e2e101e5f3460",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"9-9\"}, \"output\": {\"a\": \"0\"}, \"expected\": {\"a\": \"0\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6Nw==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6Nw==\", \"input\": {\"q\": \"9-9\"}, \"output\": {\"a\": \"0\"}, \"metadata\": {\"n\": 7}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742575028992,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "fb4b1a518c93880d",
+    "start_time_unix_nano": 1797500742574974976,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "db2ce959c47c2bf92847275d3cc2a75f",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0, \"label\": \"correct\"}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"8/4\"}, \"output\": {\"a\": \"2\"}, \"expected\": {\"a\": \"2\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6OA==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6OA==\", \"input\": {\"q\": \"8/4\"}, \"output\": {\"a\": \"2\"}, \"metadata\": {\"n\": 8}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742571356160,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: judged",
+    "parent_span_id": null,
+    "span_id": "fd10adea66d06e91",
+    "start_time_unix_nano": 1797500742569775104,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "09cd9a81ccdc52493815353c6cfa53e2",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "llm.cost.total",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": 0.0005,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": null
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "LLM"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742569856768,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "judge llm",
+    "parent_span_id": "fd10adea66d06e91",
+    "span_id": "b4a1e714897007db",
+    "start_time_unix_nano": 1797500742569842176,
+    "status": {
+      "code": 0,
+      "message": null
+    },
+    "trace_id": "09cd9a81ccdc52493815353c6cfa53e2",
+    "trace_state": null
+  },
+  {
+    "attributes": [
+      {
+        "key": "output.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"score\": 1.0}"
+        }
+      },
+      {
+        "key": "output.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "input.value",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "{\"input\": {\"q\": \"8/4\"}, \"output\": {\"a\": \"2\"}, \"expected\": {\"a\": \"2\"}, \"example\": {\"id\": \"RGF0YXNldEV4YW1wbGU6OA==\", \"node_id\": \"RGF0YXNldEV4YW1wbGU6OA==\", \"input\": {\"q\": \"8/4\"}, \"output\": {\"a\": \"2\"}, \"metadata\": {\"n\": 8}, \"updated_at\": \"2026-12-17T09:45:42+00:00\", \"source\": null}}"
+        }
+      },
+      {
+        "key": "input.mime_type",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "application/json"
+        }
+      },
+      {
+        "key": "openinference.span.kind",
+        "value": {
+          "array_value": null,
+          "bool_value": null,
+          "bytes_value": null,
+          "double_value": null,
+          "int_value": null,
+          "kvlist_value": null,
+          "string_value": "EVALUATOR"
+        }
+      }
+    ],
+    "dropped_attributes_count": null,
+    "dropped_events_count": null,
+    "dropped_links_count": null,
+    "end_time_unix_nano": 1797500742565139968,
+    "events": null,
+    "flags": null,
+    "kind": "SPAN_KIND_INTERNAL",
+    "links": null,
+    "name": "Evaluation: exact",
+    "parent_span_id": null,
+    "span_id": "89b0be9ae8b0a931",
+    "start_time_unix_nano": 1797500742565062144,
+    "status": {
+      "code": 1,
+      "message": null
+    },
+    "trace_id": "0b184ebc67e67dd53b27b0feb6d55be1",
+    "trace_state": null
+  }
+]

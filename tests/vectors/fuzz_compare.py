@@ -1,7 +1,8 @@
 """Compare the JS verifier's rows (js.jsonl from fuzz_differential.mjs --dump DIR) with the Python reference.
 
-Usage: python tests/vectors/fuzz_compare.py DIR [--tokens | --proofs]
-Receipt mode compares the integrity and claim rows of expected.json; --tokens compares one RFC 3161 token
+Usage: python tests/vectors/fuzz_compare.py DIR [--claims | --tokens | --proofs]
+Receipt mode compares the integrity and claim rows of expected.json; --claims adds the step 2 fields of
+claims/README.md (import row, claim segments, identical_case_results); --tokens compares one RFC 3161 token
 (rfc3161/README.md fields); --proofs compares OpenTimestamps inspect and verify (ots/README.md).
 Writes DIR/disagreements.jsonl, deletes each agreeing input and exits 1 on any disagreement.
 """
@@ -12,6 +13,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_claim_vectors import claim_rows  # noqa: E402
 from make_receipt_vectors import expected  # noqa: E402
 from tallylock import anchors, chain, receipt, rfc3161  # noqa: E402
 from tallylock.errors import TallyLockError  # noqa: E402
@@ -56,9 +58,12 @@ def main(directory: Path, mode: str) -> int:
             js = json.loads(line)
             path = directory/js["file"]
             try:
-                if mode == "receipt":
+                if mode in ("receipt", "claims"):
                     js.pop("file")
-                    python = expected(receipt.verify_bytes(path.read_bytes()))
+                    report = receipt.verify_bytes(path.read_bytes())
+                    python = expected(report)
+                    if mode == "claims":
+                        python.update(claim_rows(report))
                     diffs = {key: {"js": js.get(key), "python": value} for key, value in python.items() if js.get(key) != value}
                 else:
                     python = (token if mode == "tokens" else proof)(directory, js)
@@ -79,5 +84,6 @@ def main(directory: Path, mode: str) -> int:
 
 if __name__ == "__main__":
     flags = [a for a in sys.argv[1:] if a.startswith("--")]
-    mode = "tokens" if "--tokens" in flags else "proofs" if "--proofs" in flags else "receipt"
+    mode = ("tokens" if "--tokens" in flags else "proofs" if "--proofs" in flags else "claims" if "--claims" in flags
+            else "receipt")
     raise SystemExit(main(Path([a for a in sys.argv[1:] if not a.startswith("--")][0]), mode))

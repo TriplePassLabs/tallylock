@@ -1,0 +1,19 @@
+{
+  "experiment_id": "RXhwZXJpbWVudDox",
+  "project_name": "Experiment-72bc88559d3d76c77b533fe3",
+  "dataset_id": "RGF0YXNldDox",
+  "example_ids": [
+    "RGF0YXNldEV4YW1wbGU6MQ==",
+    "RGF0YXNldEV4YW1wbGU6Mg==",
+    "RGF0YXNldEV4YW1wbGU6Mw==",
+    "RGF0YXNldEV4YW1wbGU6NA==",
+    "RGF0YXNldEV4YW1wbGU6NQ==",
+    "RGF0YXNldEV4YW1wbGU6Ng==",
+    "RGF0YXNldEV4YW1wbGU6Nw==",
+    "RGF0YXNldEV4YW1wbGU6OA=="
+  ],
+  "span_projects": [
+    "Experiment-72bc88559d3d76c77b533fe3",
+    "evaluators"
+  ]
+}

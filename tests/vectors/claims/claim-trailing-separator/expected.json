@@ -1,0 +1,36 @@
+{
+  "integrity": "broken",
+  "reason": "malformed",
+  "stage": 20,
+  "exit_code": 2,
+  "claim": null,
+  "claim_fields": [],
+  "completeness": null,
+  "attempts_in_file": null,
+  "max_attempts": null,
+  "recovered": [],
+  "proofs": {
+    "code": 2,
+    "time": {
+      "state": "not_checked",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "not_checked",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": null
+  },
+  "import": null,
+  "import_reason": null,
+  "import_seq": null,
+  "import_field": null,
+  "claim_segments": [],
+  "identical_case_results": []
+}

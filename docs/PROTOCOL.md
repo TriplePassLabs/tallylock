@@ -600,6 +600,98 @@ Exit precedence for proofs, in one place: a mismatch gives 2; else an `unsupport
 - `tallylock registry migrate REGISTRY [--dry-run]` turns every plan-folder entry that verifies into a receipt entry. It builds the receipt as `registry add` does and verifies it as `registry verify` does. It checks that the tally summary equals the folder's, keeps entry.json byte for byte, and swaps a staging copy into place. The old folder is removed only after the swap. Entries that cannot convert stay folders and are reported (exit 3). `--dry-run` writes nothing.
 - A `migrate` that did not finish leaves `.migrating-*` or `.retired-*` folders in `entries/`. `registry verify` lists them under `leftovers` (exit 3 even when every entry verifies). `registry migrate`, also with `--dry-run`, lists them and refuses to run (exit 2) until they are removed.
 
+### Imports and claim types (step 2)
+
+Added for TallyLock 0.2.0b1. Source: docs/roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md (spec r3 plus its "Build notes (r3.1)", which win where they differ). This section is the short form. A third implementation should code from the spec. Protocol v1 and the receipt-file v1 field tables are unchanged: an import plan is an artifacts-v1 plan with recorded-only-v1 scoring, the lock lives in open plan metadata, and the case results are an ordinary score artifact.
+
+#### The lock: `tallylock.lock.v1`
+
+The lock is closed (unknown fields are rejected at every level) and canonical JSON. `lock_sha256 = sha256(canonical(lock))`; claim lines show its first 8 hex as `lock`. It sits at `metadata.tallylock_plan.lock`, and the plan identity gains a `lock` field, so a new lock is a new plan. Plans without a lock keep their identity and key.
+
+| Field | Rule |
+|---|---|
+| `format` | `tallylock.lock.v1` |
+| `profile` | `phoenix-experiment-v1`, `langsmith-runs-v1`, `braintrust-events-v1`, `deepeval-test-run-v1` or `otlp-json-v1` |
+| `set.name` | text, 1 to 200 scalar values |
+| `set.tool_ref`, `set.content_sha256` | null, or text up to 256 / 64 lowercase hex. Shown as declared, never checked |
+| `set.case_count` | 1 to 10000, equal to the length of `case_ids` |
+| `set.case_ids` | case IDs (1 to 128 UTF-8 bytes, text rule, no outer spaces), sorted by UTF-8 bytes, no duplicates, compared byte for byte |
+| `pass_rule.conditions` | 1 to 16 conditions, all must hold. Score: `{name, source, test, value}` with `test` one of `>=`, `>`, `<=`, `<`, `==` and a signed decimal string. Label: `{name, source, label_in}` |
+| `cost` | null, or `{currency: "USD", basis: "tool_docs" or "lock_declared", scope: "task" or "task_and_eval"}` |
+| `interventions` | null, or `{matchers}`: 1 to 16 of `span_name`, `attribute`, `event_name`, `span_type`, `tag`, `metadata` |
+| `options` | `{case_id_attribute, cost_attribute}` for `otlp-json-v1`, else `{}` |
+| `tolerance` | `{pass_rate, cost_per_finished_task, intervention_rate}`, decimal strings, used only by `compare --claims` |
+
+Decimal strings have one spelling: `(0|[1-9][0-9]{0,15})(\.[0-9]{0,17}[1-9])?`, with an optional `-` for signed values and never `-0`. Each profile allows only some condition sources, label conditions, matcher fields, `cost.basis` and `cost.scope` values (spec 1.3, summary table). A lock outside its profile's "Supports" line is refused by `lock new` (exit 2) and by verifiers (I1).
+
+#### The case results: `tallylock.case-results.v1`
+
+One canonical JSON object per completed import attempt, at inventory path `case-results.json`, role `score`. The ledger score is its `aggregate`. Export files are committed at `import/1-export.json` and `import/2-spans.json`, `import/2-feedback.json` or `import/2-logs.json`, role `import-source`, also for failed imports.
+
+| Field | Rule |
+|---|---|
+| `format`, `lock_sha256`, `profile` | `tallylock.case-results.v1`, the lock's digest, `lock.profile` |
+| `importer` | the TallyLock version that wrote it. Shown, never compared |
+| `source` | `{files, declared, ignored_keys}`: the export files as `{path, sha256, bytes}`, the tool's declared `tool_version`, `run_ref` and `dataset_ref`, and up to 64 unknown row keys |
+| `verdict` | one per locked case, in lock order: `pass`, `fail`, `error` or `missing` |
+| `error` | null, or `task_error`, `score_missing`, `score_ambiguous`, `metric_error`, `score_not_numeric`, `label_missing`; non-null exactly where `verdict` is `error` |
+| `human` | booleans: a deciding condition read a human-sourced value |
+| `cost` | null when the lock has no cost; else per case null (unknown) or an unsigned decimal string |
+| `interventions` | null when the lock has no matchers; else per case null (missing) or an integer from 0 to 1000000 |
+| `extra_rows`, `tool_disagreements` | counts. Rows outside the lock are never used |
+| `aggregate` | `{numerator: count of pass, denominator: case_count}` |
+
+The importer is a pure function of the lock bytes and the export bytes. An import that fails records a failed attempt with reason `import <code>` and no case results. Importing the same primary export again in one plan (same bytes, same normalized form, or for LangSmith and Braintrust the same tool-assigned run reference) fails with `import_duplicate_export`.
+
+#### The import row
+
+`tallylock verify FILE` and the page run it when integrity is `intact` and the plan has a lock. Otherwise the row is `not an import plan`. Attempts are checked in seq order and the first failure ends the row with its reason, seq and field.
+
+| # | Check | Reason |
+|---|---|---|
+| I1 | The lock fails the lock table or its profile's Supports line | `lock_invalid` |
+| I2 | A completed attempt has no score artifact | `case_results_missing` |
+| I3 | The artifact is not canonical JSON of at most 1 MiB, or fails the closed shape | `case_results_malformed` |
+| I4 | `lock_sha256` or `profile` differs from the lock | `case_results_lock` |
+| I5 | `aggregate` is not `{count of pass, K}` | `case_results_aggregate` |
+| I6 | A cost string is not an unsigned decimal below 10^9 with at most 18 fractional digits, or `interventions` is non-null for a missing case or null for a case that is not missing | `case_results_malformed` |
+| I7 | An attempt that is not completed has a score artifact | `case_results_unexpected` |
+| I8 | `source.files` differs from the `import-source` inventory entries; or the first file's digest, or a LangSmith or Braintrust `run_ref`, repeats an earlier completed attempt's | `case_results_source`, `case_results_duplicate_source` |
+
+Stage 16 already binds the artifact's aggregate to the ledger score and stage 17 binds its bytes to their digest, so I5 binds the claim math to the ledger. An `inconsistent` row gives exit 2, and the claim row is `not_checked` (a claim that is one classic line is still checked). `identical_case_results` lists completed attempts whose `verdict`, `cost` and `interventions` columns equal an earlier one's. It is a disclosure, never a failure. `tallylock verify FILE --reimport` (Python only) reruns the importer on export bytes included with `--with-outputs` and compares the result byte for byte.
+
+#### The three claim lines
+
+A claim set is 1 to 4 lines joined by ` | `, in this order, each at most once: classic, pass rate, cost, intervention. Export writes pass rate, then cost and intervention when the lock enables them. Every line names its export format with `via <profile>`. Let K be `case_count`, C the completed attempts, and slots `K × |C|`. Failed attempts count in `runs` and `failed`, never in a value.
+
+```
+pass rate (?P<mean>none|[0-9]\.[0-9]{3}) mean (?:± (?P<half>[0-9]\.[0-9]{3}) \(95% CI\)|\(no interval\)), worst (?P<worst>none|[0-9]\.[0-9]{3}); (?P<passed>[0-9]{1,16}) of (?P<slots>[0-9]{1,16}) case runs passed, (?P<errors>[0-9]{1,16}) errors, (?P<missing>[0-9]{1,16}) missing; (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
+```
+
+```
+cost per finished task (?:(?P<pbound>at least )?(?P<per>[0-9]{1,18}\.[0-9]{6})|(?P<pernone>none)) (?P<currency>USD|USD as declared), worst (?:(?P<wbound>at least )?(?P<worst>[0-9]{1,18}\.[0-9]{6})|(?P<wnone>none|unbounded)) (?P<currency3>USD|USD as declared); total (?P<tbound>at least )?(?P<total>[0-9]{1,18}\.[0-9]{6}) (?P<currency2>USD|USD as declared), (?P<finished>[0-9]{1,16}) finished of (?P<slots>[0-9]{1,16}) case runs, (?P<unknown>[0-9]{1,16}) with unknown cost; scope (?P<scope>task|task and eval); (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
+```
+
+```
+human intervention rate (?P<rate>none|[0-9]\.[0-9]{3}) \((?P<needed>[0-9]{1,16}) of (?P<slots>[0-9]{1,16}) case runs, (?P<missing>[0-9]{1,16}) of them missing, (?P<events>[0-9]{1,16}) interventions\), worst (?P<worst>none|[0-9]\.[0-9]{3}); rule (?P<rule>[0-9a-f]{8}); (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
+```
+
+The math in brief:
+
+- Pass rate. Per completed attempt, `r_i = pass_i / K`, exact. `mean` is their exact mean, `worst` the smallest, and the interval is the claim-math appendix below applied to the `r_i` (`(no interval)` below 2). Errors and missing cases are not passed.
+- Cost per finished task. A finished task is a `pass`. Known costs are summed as integer counts of 10^-18 USD over all slots, failed and errored case runs included; a missing case is always unknown. `per = total / finished`, `none` when nothing finished. With any unknown cost, `per` and `total` are lower bounds, rounded down and printed with `at least`. `worst` is the largest per-attempt value: `unbounded` when a completed attempt finished nothing, `at least` when one had unknown cost. `USD` prints for `basis` `tool_docs`, `USD as declared` for `lock_declared`.
+- Human intervention rate. A case run needed a human when its count is 1 or more, or the case is missing. `rate = needed / slots`, `worst` the largest per-attempt rate, `events` the sum of counts. `rule` is the first 8 hex of `sha256(canonical(lock.interventions))`.
+- Display. Rates to 3 decimals and money to 6 decimals, half to even on the exact fraction, except lower bounds, which round down.
+- Comparing. Integers as integers, rates and half widths as integer thousandths, money as integer millionths; `profile`, `lock`, `cases` and `rule` against the lock; every grammar group on its own. Segments out of order or repeated are `not_a_claim`. A new segment on a plan without a lock is a mismatch on `lock`.
+
+`tallylock compare BASELINE CANDIDATE --claims` (`tallylock.claim-compare.v1`) gives each claim `worse`, `not_worse`, `unknown` or `not_comparable`. Both files must verify with a consistent import row and have locks equal apart from `tolerance`. Each claim is tested on its headline value and its `worst`, with exact values and the baseline's tolerance (spec Part 4).
+
+#### What verifiers check and do not check
+
+Verifiers check that the lock was committed in the plan before the first attempt, that each completed attempt's case results agree with the lock, the ledger and the committed export files, that no export is replayed by bytes or run reference, and that every number in each claim line follows from the case results by the math above. With `--reimport`, Python also checks that the case results follow from the committed export bytes under the frozen profile.
+
+They do not check that the tool's scores, costs or human-intervention records are true, that the export is the tool's real output for that run, that the system under test is the one named, that no other runs happened, that the lock was not chosen after private runs, or that a "human" record came from a human. Imported values are called "recorded" or "declared", never "verified". Readers that predate 0.2.0b1 report such files as integrity `intact` and the claim as not a TallyLock claim line (exit 3).
+
 ### Appendix: claim math
 
 - Eligible scores: attempts with outcome `completed` and a non-null score. Each score is the exact fraction numerator/denominator from its ledger line.

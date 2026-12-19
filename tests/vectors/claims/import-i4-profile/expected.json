@@ -1,0 +1,41 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 2,
+  "claim": "no_claim",
+  "claim_fields": [],
+  "completeness": "This file holds all 1 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 1,
+  "max_attempts": 1,
+  "recovered": [],
+  "proofs": {
+    "code": 2,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "no_proof",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 1,
+      "other_checked": 0
+    }
+  },
+  "import": "inconsistent",
+  "import_reason": "case_results_lock",
+  "import_seq": 1,
+  "import_field": "profile",
+  "claim_segments": [],
+  "identical_case_results": []
+}

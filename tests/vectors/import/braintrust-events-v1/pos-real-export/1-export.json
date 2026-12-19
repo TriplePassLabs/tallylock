@@ -1,0 +1,1107 @@
+{
+ "events": [
+  {
+   "id": "f09ba67f-821a-5116-b611-84c84abd2ca7",
+   "_xact_id": "999",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "root-2"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_parents": null,
+   "root_span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_attributes": {
+    "name": "arith-agent",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+    "id": "c348f850-a336-5ad0-bdee-e3fab2b0f2e9",
+    "_xact_id": "900",
+    "created": "2026-12-16T09:00:00.000Z"
+   },
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "64bf8d18-a851-5d91-9fa4-78f53a2633d0",
+   "_xact_id": "1001",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "root-1"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1,
+    "human_ok": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_parents": null,
+   "root_span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_attributes": {
+    "name": "arith-agent",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+    "id": "563bfab9-e011-5069-8eee-67a6bc207ad6",
+    "_xact_id": "900",
+    "created": "2026-12-16T09:00:00.000Z"
+   },
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "beb6d674-0ba5-5342-9cc6-47d423194cd7",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "task-1"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "e2912c4d-3573-517e-a493-bd56270d3ab0",
+   "span_parents": [
+    "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de"
+   ],
+   "root_span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_attributes": {
+    "name": "task",
+    "type": "task"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "072166a0-5c01-5d92-aaf4-a81c2241ee72",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "llm-1"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0012
+   },
+   "context": null,
+   "span_id": "d8bb598c-33ad-5004-813a-78d5b31e4934",
+   "span_parents": [
+    "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+    "e2912c4d-3573-517e-a493-bd56270d3ab0"
+   ],
+   "root_span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_attributes": {
+    "name": "Chat Completion",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "78cab776-f9d4-5dc2-97db-b1a062781ac8",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "score-1"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "748e9dc0-348a-5b03-b92e-39a3137b26c8",
+   "span_parents": [
+    "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de"
+   ],
+   "root_span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_attributes": {
+    "name": "exact",
+    "type": "score",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "76f0ff22-9e6d-5849-94f1-617392103a30",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "judge-1"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0005
+   },
+   "context": null,
+   "span_id": "9863bcf4-1581-51d7-a0cf-b2e7f42df677",
+   "span_parents": [
+    "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+    "748e9dc0-348a-5b03-b92e-39a3137b26c8"
+   ],
+   "root_span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_attributes": {
+    "name": "judge",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "021969d7-5273-50f6-8de1-cd79608ac7c4",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "review-1"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "human_ok": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "925ec5dc-cb63-5a54-81d8-9f4cc944fcaf",
+   "span_parents": [
+    "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de"
+   ],
+   "root_span_id": "1c7fa9b1-7e57-5dd1-ab80-ca7e8a0714de",
+   "span_attributes": {
+    "name": "Human review",
+    "type": "review"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "f09ba67f-821a-5116-b611-84c84abd2ca7",
+   "_xact_id": "1002",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "root-2"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 0
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_parents": null,
+   "root_span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_attributes": {
+    "name": "arith-agent",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+    "id": "c348f850-a336-5ad0-bdee-e3fab2b0f2e9",
+    "_xact_id": "900",
+    "created": "2026-12-16T09:00:00.000Z"
+   },
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "15b35486-1503-555a-b3d4-7ac3d7a3052a",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "task-2"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "094cc5cf-1e7a-5b96-a686-14fb7c1d74c6",
+   "span_parents": [
+    "dcd424f3-6617-522c-b324-22c9305d8111"
+   ],
+   "root_span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_attributes": {
+    "name": "task",
+    "type": "task"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "6ed800d5-8e02-589c-b4b8-a4cda634cd4e",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "llm-2"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0015
+   },
+   "context": null,
+   "span_id": "6daed687-10f6-5388-9141-6338aad8841b",
+   "span_parents": [
+    "dcd424f3-6617-522c-b324-22c9305d8111",
+    "094cc5cf-1e7a-5b96-a686-14fb7c1d74c6"
+   ],
+   "root_span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_attributes": {
+    "name": "Chat Completion",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "266ca8ff-3cd9-5164-bef2-365f6129a203",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "score-2"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 0
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "795fadab-9ce5-5401-8faa-172a09f97aab",
+   "span_parents": [
+    "dcd424f3-6617-522c-b324-22c9305d8111"
+   ],
+   "root_span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_attributes": {
+    "name": "exact",
+    "type": "score",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "027002c2-e963-5610-86de-c2e252b9bff1",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "judge-2"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0005
+   },
+   "context": null,
+   "span_id": "d4c518b3-8b53-509d-9b9b-08a1fe175852",
+   "span_parents": [
+    "dcd424f3-6617-522c-b324-22c9305d8111",
+    "795fadab-9ce5-5401-8faa-172a09f97aab"
+   ],
+   "root_span_id": "dcd424f3-6617-522c-b324-22c9305d8111",
+   "span_attributes": {
+    "name": "judge",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "cad2a67a-a747-52fb-8950-e6c34bfe879e",
+   "_xact_id": "1003",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "root-3"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "035da7af-721a-5503-a965-c6842d154621",
+   "span_parents": null,
+   "root_span_id": "035da7af-721a-5503-a965-c6842d154621",
+   "span_attributes": {
+    "name": "arith-agent",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+    "id": "0c2ab8f3-f1d1-581e-9a4a-5c7218c8b060",
+    "_xact_id": "900",
+    "created": "2026-12-16T09:00:00.000Z"
+   },
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "8c337e12-6340-573b-90ac-3867cd26f8d0",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "task-3"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": [
+    "human-in-the-loop"
+   ],
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "7173a830-238b-50ab-987c-54e9c7bc4773",
+   "span_parents": [
+    "035da7af-721a-5503-a965-c6842d154621"
+   ],
+   "root_span_id": "035da7af-721a-5503-a965-c6842d154621",
+   "span_attributes": {
+    "name": "task",
+    "type": "task"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "a416e8d6-5b3f-5794-b388-b6ede352e17a",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "llm-3"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12
+   },
+   "context": null,
+   "span_id": "3c7d066c-0033-51ca-92da-b9a34cdc0d23",
+   "span_parents": [
+    "035da7af-721a-5503-a965-c6842d154621",
+    "7173a830-238b-50ab-987c-54e9c7bc4773"
+   ],
+   "root_span_id": "035da7af-721a-5503-a965-c6842d154621",
+   "span_attributes": {
+    "name": "Chat Completion",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "dbc0d26c-3583-536a-b7b4-a8ce03305bdb",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "score-3"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "feb0cdbc-7083-5910-9e66-3d59f4350d2c",
+   "span_parents": [
+    "035da7af-721a-5503-a965-c6842d154621"
+   ],
+   "root_span_id": "035da7af-721a-5503-a965-c6842d154621",
+   "span_attributes": {
+    "name": "exact",
+    "type": "score",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "b7ed111a-4f70-5049-94f2-d14ff2080027",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "judge-3"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0005
+   },
+   "context": null,
+   "span_id": "1c754428-ce0b-5924-9988-29088df97e3c",
+   "span_parents": [
+    "035da7af-721a-5503-a965-c6842d154621",
+    "feb0cdbc-7083-5910-9e66-3d59f4350d2c"
+   ],
+   "root_span_id": "035da7af-721a-5503-a965-c6842d154621",
+   "span_attributes": {
+    "name": "judge",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "d15146c9-3f1b-5475-8737-a37169b11ebc",
+   "_xact_id": "1004",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "root-4"
+   },
+   "output": null,
+   "expected": null,
+   "error": "ValueError: deliberate task failure",
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "543e58c0-7147-55b4-b1cd-ae98d57b2e2c",
+   "span_parents": null,
+   "root_span_id": "543e58c0-7147-55b4-b1cd-ae98d57b2e2c",
+   "span_attributes": {
+    "name": "arith-agent",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+    "id": "47d0feca-3693-54c1-8833-f46072fec825",
+    "_xact_id": "900",
+    "created": "2026-12-16T09:00:00.000Z"
+   },
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "d13ac138-6583-5a46-9e17-63ee8b754c50",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "task-4"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "a5092316-9d40-5d90-9e86-a818aa0f9725",
+   "span_parents": [
+    "543e58c0-7147-55b4-b1cd-ae98d57b2e2c"
+   ],
+   "root_span_id": "543e58c0-7147-55b4-b1cd-ae98d57b2e2c",
+   "span_attributes": {
+    "name": "task",
+    "type": "task"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "944f7b8b-5b60-5b84-a7ba-b9826561331d",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "score-4"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "1f9a500b-be30-54b7-94a3-b515c1b74f27",
+   "span_parents": [
+    "543e58c0-7147-55b4-b1cd-ae98d57b2e2c"
+   ],
+   "root_span_id": "543e58c0-7147-55b4-b1cd-ae98d57b2e2c",
+   "span_attributes": {
+    "name": "exact",
+    "type": "score",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "32fe6c37-9a26-5b9f-903d-11fb11bd2b7e",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "judge-4"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0005
+   },
+   "context": null,
+   "span_id": "f5086947-2fc2-5c43-879a-545c7b074ffb",
+   "span_parents": [
+    "543e58c0-7147-55b4-b1cd-ae98d57b2e2c",
+    "1f9a500b-be30-54b7-94a3-b515c1b74f27"
+   ],
+   "root_span_id": "543e58c0-7147-55b4-b1cd-ae98d57b2e2c",
+   "span_attributes": {
+    "name": "judge",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "f4b5bafb-1019-59e3-80e4-b9e159fe056b",
+   "_xact_id": "1005",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "root-5"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_parents": null,
+   "root_span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_attributes": {
+    "name": "arith-agent",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+    "id": "4d93c40a-8552-5699-8ad1-91f68c4d9efe",
+    "_xact_id": "900",
+    "created": "2026-12-16T09:00:00.000Z"
+   },
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "4e2542bf-29e5-582e-87a6-5a7241b67342",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "task-5"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": {
+    "handoff": "human"
+   },
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "4a8b4503-807b-5f5a-a643-4e63a11300fb",
+   "span_parents": [
+    "6321637d-f4f3-5da7-bffd-de7ac0646ec4"
+   ],
+   "root_span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_attributes": {
+    "name": "task",
+    "type": "task"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "7ef2dbe7-a36b-5356-83dd-8120e9157615",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "llm-5"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.002
+   },
+   "context": null,
+   "span_id": "088d83b4-e4d4-531e-ab75-ed4688683487",
+   "span_parents": [
+    "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+    "4a8b4503-807b-5f5a-a643-4e63a11300fb"
+   ],
+   "root_span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_attributes": {
+    "name": "Chat Completion",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "b3a27179-a199-59e3-a947-ff27f8835a25",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "score-5"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "f814d2e2-b6c2-5682-adf7-6e704ced4d42",
+   "span_parents": [
+    "6321637d-f4f3-5da7-bffd-de7ac0646ec4"
+   ],
+   "root_span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_attributes": {
+    "name": "exact",
+    "type": "score",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "532f7680-e5fc-5141-89b1-dc1e7a8b813b",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "judge-5"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0,
+    "prompt_tokens": 10,
+    "completion_tokens": 2,
+    "tokens": 12,
+    "estimated_cost": 0.0005
+   },
+   "context": null,
+   "span_id": "48d988a7-a609-594b-99d7-c724f7e77e6b",
+   "span_parents": [
+    "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+    "f814d2e2-b6c2-5682-adf7-6e704ced4d42"
+   ],
+   "root_span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_attributes": {
+    "name": "judge",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  },
+  {
+   "id": "a3f3dd66-f7b7-5cfc-8ef0-7c51cc1a9e53",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00.000Z",
+   "_pagination_key": null,
+   "project_id": "1b0e5c7a-3a43-4b6e-9a0c-6d3c8f1e2a90",
+   "experiment_id": "8c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+   "input": {
+    "q": "approval-5"
+   },
+   "output": "ok",
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.0,
+    "end": 1797500001.0
+   },
+   "context": null,
+   "span_id": "8aaf7822-9c31-5d64-8f24-cef506fb830a",
+   "span_parents": [
+    "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+    "4a8b4503-807b-5f5a-a643-4e63a11300fb"
+   ],
+   "root_span_id": "6321637d-f4f3-5da7-bffd-de7ac0646ec4",
+   "span_attributes": {
+    "name": "human_approval",
+    "type": "tool"
+   },
+   "is_root": false,
+   "origin": null,
+   "comments": null,
+   "audit_data": null,
+   "facets": null,
+   "classifications": null
+  }
+ ],
+ "cursor": null
+}

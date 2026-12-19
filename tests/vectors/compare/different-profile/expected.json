@@ -1,0 +1,11 @@
+{
+  "pass_rate": "not_comparable",
+  "cost": "not_comparable",
+  "interventions": "not_comparable",
+  "reason": "different_lock",
+  "tests": {
+    "pass_rate": {},
+    "cost": {},
+    "interventions": {}
+  }
+}

@@ -26,6 +26,8 @@ test('valid: one attempt', async () => {
   assert.deepEqual(rest, {
     integrity: 'intact', reason: null, stage: null, exit_code: 0, claim: 'match', claim_fields: [],
     completeness: completenessText(1, 1), attempts_in_file: 1, max_attempts: 1, recovered: [], seq: null, field: null,
+    import: 'not_an_import_plan', import_reason: null, import_seq: null, import_field: null, claim_segments: [{ segment: 1, type: 'classic', state: 'match', fields: [] }],
+    identical_case_results: [],
   });
   assert.deepEqual(proofs, {
     code: 0,

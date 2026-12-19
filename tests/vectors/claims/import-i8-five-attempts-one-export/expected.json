@@ -1,0 +1,60 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 2,
+  "claim": "not_checked",
+  "claim_fields": [],
+  "completeness": "This file holds all 5 attempts this plan allows. Runs made outside TallyLock can never be ruled out.",
+  "attempts_in_file": 5,
+  "max_attempts": 5,
+  "recovered": [],
+  "proofs": {
+    "code": 2,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "no_proof",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 5,
+      "other_checked": 0
+    }
+  },
+  "import": "inconsistent",
+  "import_reason": "case_results_duplicate_source",
+  "import_seq": 2,
+  "import_field": "source.files",
+  "claim_segments": [
+    {
+      "segment": 1,
+      "type": "pass_rate",
+      "state": "not_checked",
+      "fields": []
+    },
+    {
+      "segment": 2,
+      "type": "cost",
+      "state": "not_checked",
+      "fields": []
+    },
+    {
+      "segment": 3,
+      "type": "intervention",
+      "state": "not_checked",
+      "fields": []
+    }
+  ],
+  "identical_case_results": []
+}

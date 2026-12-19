@@ -21,12 +21,12 @@ const ALLOWED = { 'ui.js': [SAMPLE_FETCH, PROVIDER_FETCH], 'headers.js': [HEADER
 // README is not served to the page, so neither counts toward the code budget.
 const DATA = ['sample.tallylock.json', 'README.md'];
 
-test('page code stays under the 1B budget of 200 KB', () => {
+test('page code stays under the step 2 budget of 225 KB', () => {
   const code = files.filter((f) => !DATA.includes(f));
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
-    'headers.js', 'difficulty.js', 'proofs.js']) assert.ok(code.includes(f), f);
+    'headers.js', 'difficulty.js', 'proofs.js', 'imports.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 200 * 1000, `${total} bytes`);
+  assert.ok(total < 225 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {

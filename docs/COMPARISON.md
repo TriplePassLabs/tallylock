@@ -76,7 +76,21 @@ What they do well: they are where runs actually get tracked, with good tables an
 
 What TallyLock adds: tamper evidence. A tracker can be edited by whoever runs it. TallyLock does not replace a tracker. A later release may read a tracker's run list to find gaps.
 
-## What we import and export today
+## What we import
+
+Arrives in 0.2.0b1. TallyLock records the exports of these tools as attempts under a lock fixed before the first run (`tallylock lock new`, then `tallylock import` or `tallylock run --import`). It reads files only and never calls a tool's API. It checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Worked examples: [IMPORTS.md](IMPORTS.md). Full rules: [the step 2 spec](roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md), Part 2.
+
+| Tool | Profile | Version pinned | Fixture | What maps to pass | Cost | Interventions |
+|---|---|---|---|---|---|---|
+| Arize Phoenix | `phoenix-experiment-v1` | Phoenix 23.0.0, `arize-phoenix-client` 5.0.0, OpenInference conventions 0.1.48 | Recorded | Annotations on each experiment record (score or label), by `annotator_kind` (`HUMAN` is human); a record `error` is a task error | `llm.cost.total` on LLM spans from the optional spans file, USD by the conventions; scorer traces too with `task_and_eval` | Span names, span attributes and span events in the record's trace |
+| LangSmith | `langsmith-runs-v1` | `langsmith` SDK 0.17.0 and the OpenAPI document of 2026-12-17 | Provisional: built from the published API schema, not yet checked against a real export | Feedback on each root run (`score`, booleans allowed, or a string `value` as label); `app` is taken as human | The root run's `total_cost` (`task` only) | Run names, tags and `extra.metadata` on the root and its child runs |
+| Braintrust | `braintrust-events-v1` | OpenAPI spec commit 2caa006, `braintrust` SDK 0.58.0 | Provisional: built from the published API schema, not yet checked against a real export | The root span's `scores` (numbers only); human when a `review` span holds that score | `metrics.estimated_cost` on LLM spans, documented in USD; scorer spans too with `task_and_eval` | Span names, span types, tags and metadata on non-scorer spans |
+| DeepEval | `deepeval-test-run-v1` | `deepeval` 4.3.7 (PyPI sdist) | Recorded | `metricsData` scores per test case (automated only); a metric `error` is `metric_error`; DeepEval's own `success` is counted as a disagreement when it differs | `tokenCost`, plus `evaluationCost` with `task_and_eval`; unit declared by the lock | Test case tags and metadata |
+| OpenTelemetry | `otlp-json-v1` | opentelemetry-proto 1.12.0; GenAI `gen_ai.evaluation.result` (Development status) | Recorded (Collector contrib 0.167.0 `fileexporter`) | `gen_ai.evaluation.result` log records (or span events when no logs file is given), score or label; root span status code 2 is a task error; source `any` only | The attribute named in the lock, summed over the trace; unit declared by the lock | Span names, span attributes and span events in the trace |
+
+Every profile names the tool version it was written against. A change in a tool's format gets a new profile ID, and old profiles stay so old receipts can be checked again. UI CSV downloads, Parquet bulk exports and other REST shapes are refused.
+
+## Other adapters: what we import and export today
 
 | Direction | Function | What it gives you |
 |---|---|---|

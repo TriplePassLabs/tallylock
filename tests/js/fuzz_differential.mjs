@@ -2,6 +2,7 @@
 //
 //   node tests/js/fuzz_differential.mjs [--n 1000] [--seed 1] [--out DIR] [--keep] [--semantic] [--dump DIR]
 //   node tests/js/fuzz_differential.mjs --tokens|--proofs --dump DIR [--n N] [--seed S]
+//   node tests/js/fuzz_differential.mjs --claims --dump DIR [--n N] [--seed S]
 //
 // Generates N bounded inputs (random JSON-ish bytes, random receipt-shaped
 // objects, and mutated copies of corpus files), writes each to a temp dir,
@@ -22,6 +23,15 @@
 // - events: one attempt's records events (extra keys, wrong kinds, reordered artifact events,
 //   boolean fields, missing, duplicated or dropped events); records root, count, bytes and
 //   hash and everything after follow.
+//
+// --claims (0.2 step 2, spec 7.4): the import receipts of tests/vectors/claims with one change and every
+// dependent hash rebuilt: the claim set (digit flips, segment swaps, drops and repeats, separator edits,
+// `at least`, none and unbounded toggles, leading zeros), one attempt's case-results.json (re-signed through
+// the score entry, inventory, records, receipt_id and ledger chain), an attempt's outcome or import-source
+// inventory (replayed exports), or the plan's lock (plan_id, registration_id and lock_sha256 follow). The claim
+// is mostly a fresh set from this page's own math, so a math difference shows as match against mismatch.
+// Needs --dump: tests/vectors/fuzz_compare.py --claims then checks the import row, claim segments and
+// identical_case_results of every input in one Python process.
 //
 // --tokens (step 10): RFC 3161 tokens, real and synthetic from tests/vectors/rfc3161 and freshly
 // signed by the test forge, with DER-aware mutations (helpers/fuzz_tokens.mjs). --proofs:
@@ -45,6 +55,7 @@ import { pinnedRoots } from '../../web/verify/rfc3161.js';
 import { tokenResult, proofResult, chainView } from './helpers/vector_io.mjs';
 import { tokenCorpus, mutateToken, tokenForge, forgedToken } from './helpers/fuzz_tokens.mjs';
 import { proofCorpus, syntheticProof, mutateProof } from './helpers/fuzz_proofs.mjs';
+import { tally, passRateFields, costFields, interventionFields } from '../../web/verify/claim.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CORPUS = join(here, '..', 'vectors', 'receipt-file');
@@ -64,6 +75,7 @@ const OUT = arg('out', null);
 const SEMANTIC = process.argv.includes('--semantic');
 const TOKENS = process.argv.includes('--tokens');
 const PROOFS = process.argv.includes('--proofs');
+const CLAIMS = process.argv.includes('--claims');
 const VECTORS = join(here, '..', 'vectors');
 // Every corpus file read, for the corpus list digest.
 const corpusFiles = new Set();
@@ -318,7 +330,7 @@ async function sealRecords(item, r, events) {
 
 // Re-seal results into their attempts, then every ledger line's receipt_id, the prev_sha256
 // chain and the claim. edits: Map attempt index -> result object; edit(line, k, r) adjusts lines.
-async function finish(o, edits, edit = () => {}) {
+async function finish(o, edits, edit = () => {}, claimFn = null) {
   for (const [k, r] of edits) o.attempts[k].result = canonicalize(r);
   const lines = o.ledger.map((l) => JSON.parse(l));
   for (let k = 0; k < lines.length; k++) {
@@ -334,6 +346,10 @@ async function finish(o, edits, edit = () => {}) {
     const text = canonicalize(l);
     prev = await sha(text);
     o.ledger.push(text);
+  }
+  if (claimFn) {
+    o.claim = await claimFn(o);
+    return toBytes(o, chance(0.05));
   }
   // A mutated plan may have no metadata object for the claim's plan number.
   if (chance(0.85)) { try { o.claim = (await autoClaim(o, o.ledger)) ?? o.claim; } catch { /* keep the claim */ } }
@@ -509,6 +525,310 @@ async function semanticBases() {
   return out;
 }
 
+// ---- --claims: import receipts (spec 7.4) ----
+
+// Bases with a consistent import row come first; claimsInput picks them most of the time.
+async function claimBases() {
+  const good = [], rest = [];
+  const dir = join(VECTORS, 'claims');
+  for (const d of readdirSync(dir).sort()) {
+    const file = join(dir, d, 'receipt.tallylock.json');
+    if (existsSync(file)) (d.startsWith('import-') ? rest : good).push(JSON.parse(readCorpus(file).toString('utf8')));
+  }
+  return { good, all: [...good, ...rest] };
+}
+
+const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+const caseResults = (item) => (typeof item.score_artifact === 'string' ? JSON.parse(Buffer.from(item.score_artifact, 'base64').toString('utf8')) : null);
+const parsedLock = (o) => JSON.parse(o.plan).metadata.tallylock_plan.lock;
+const HEX64 = () => Array.from({ length: 64 }, () => pick([...HEX])).join('');
+const COSTS = ['0', '0.1', '0.10', '0.5', '1.5', '0.000000000000000001', '0.0000000000000000001', '999999999',
+  '999999999.999999999999999999', '1000000000', '-1', '1e-3', '00.1', '0.0012', '0.00421', '', null, null, 1, 0.5];
+const CODES = ['task_error', 'score_missing', 'score_ambiguous', 'metric_error', 'score_not_numeric', 'label_missing'];
+const PROFILE_IDS = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1'];
+
+// One change to a case-results object; others are the other attempts' case results (for copies).
+function mutateCaseResults(cr, others) {
+  const K = Array.isArray(cr.verdict) ? cr.verdict.length : 0;
+  const at = int(Math.max(K, 1));
+  const passes = () => (Array.isArray(cr.verdict) ? cr.verdict.filter((v) => v === 'pass').length : 0);
+  const col = (name) => (Array.isArray(cr[name]) ? cr[name] : null);
+  switch (int(17)) {
+    case 0: case 1: {
+      if (!col('verdict')) break;
+      const v = pick(['pass', 'fail', 'error', 'missing', 'missing', 'PASS', null]);
+      cr.verdict[at] = v;
+      if (chance(0.8) && col('error')) cr.error[at] = v === 'error' ? pick(CODES) : null;
+      if (chance(0.8) && col('interventions')) cr.interventions[at] = v === 'missing' ? null : cr.interventions[at] ?? 0;
+      if (chance(0.5) && col('cost') && v === 'missing') cr.cost[at] = null;
+      if (chance(0.8) && isObject(cr.aggregate)) cr.aggregate.numerator = passes();
+      break;
+    }
+    case 2: case 3: if (col('cost')) cr.cost[at] = pick(COSTS); break;
+    case 4: if (col('interventions')) cr.interventions[at] = pick([0, 1, 2, 3, null, -1, 1000000, 1000001, 1.5, '1', true]); break;
+    case 5: cr.aggregate = pick([{ numerator: passes() + pick([-1, 1]), denominator: K }, { numerator: passes(), denominator: K + 1 },
+      { numerator: passes(), denominator: K, extra: 1 }, null, { numerator: -1, denominator: K }]); break;
+    case 6: if (col('error')) cr.error[at] = pick([...CODES, null, 'other', '']); break;
+    case 7: if (col('human')) cr.human[at] = pick([true, false, 0, null]); break;
+    case 8: cr[pick(['lock_sha256', 'profile', 'format'])] = pick(['0'.repeat(64), HEX64(), 'X', ...PROFILE_IDS, 'tallylock.case-results.v2', null]); break;
+    case 9: cr.importer = pick(['', ' 0.2.0b1', '0.2.0b1 ', 'v'.repeat(200), 'v'.repeat(201), 'a‮b', 'é'.repeat(200), 1, null]); break;
+    case 10: if (isObject(cr.source) && isObject(cr.source.declared)) {
+      cr.source.declared[pick(['tool_version', 'run_ref', 'dataset_ref'])] = pick([null, 'exp-1', 'exp-2', '', ' x', 'x ', 'r'.repeat(256), 'r'.repeat(257), 'a\u0000b', 3]);
+    } break;
+    case 11: if (isObject(cr.source)) cr.source.ignored_keys = pick([[], ['a', 'b'], ['b', 'a'], ['a', 'a'], ['B', 'a'], ['é', 'z'],
+      Array.from({ length: 64 }, (_, i) => `k${String(i).padStart(2, '0')}`), Array.from({ length: 65 }, (_, i) => `k${String(i).padStart(2, '0')}`), [1], ['']]); break;
+    case 12: if (isObject(cr.source) && Array.isArray(cr.source.files) && cr.source.files.length) {
+      const f = cr.source.files[int(cr.source.files.length)];
+      const k = pick(['path', 'sha256', 'bytes', 'extra']);
+      f[k] = { path: pick(['', 'import/1-export.json', 'import/2-logs.json', 'x']), sha256: pick([HEX64(), 'X']), bytes: pick([0, (f.bytes ?? 0) + 1, -1]), extra: 1 }[k];
+    } break;
+    case 13: cr[pick(['extra_rows', 'tool_disagreements'])] = pick([0, 1, -1, 2 ** 53, 1.5, null, '1']); break;
+    case 14: if (chance(0.5)) delete cr[pick(Object.keys(cr))]; else cr[pick(['extra', 'note'])] = pick([null, 1]); break;
+    case 15: {
+      // Copy another attempt's columns, so identical_case_results and the replay checks get exercised.
+      const other = others.length ? pick(others) : null;
+      if (!other) break;
+      for (const name of pick([['verdict', 'error', 'human', 'cost', 'interventions', 'aggregate'], ['verdict', 'error', 'aggregate'], ['cost'], ['interventions']])) {
+        if (other[name] !== undefined) cr[name] = clone(other[name]);
+      }
+      if (chance(0.3) && isObject(cr.source) && isObject(other.source)) cr.source = clone(other.source);
+      break;
+    }
+    default: if (isObject(cr.source) && isObject(cr.source.declared)) {
+      const ref = others.map((x) => x?.source?.declared?.run_ref).find((x) => typeof x === 'string');
+      cr.source.declared.run_ref = chance(0.6) && ref ? ref : pick(['exp-1', 'exp-2', null]);
+    }
+  }
+}
+
+// A change that keeps the case results consistent with their lock: one slot gets a new verdict with the
+// error, cost and interventions it implies, and the aggregate follows.
+function consistentEdit(cr) {
+  const K = cr.verdict.length;
+  const at = int(K);
+  const v = pick(['pass', 'fail', 'error', 'missing']);
+  cr.verdict[at] = v;
+  cr.error[at] = v === 'error' ? pick(CODES) : null;
+  if (Array.isArray(cr.interventions)) cr.interventions[at] = v === 'missing' ? null : pick([0, 0, 1, 2, 5]);
+  if (Array.isArray(cr.cost)) cr.cost[at] = v === 'missing' && chance(0.8) ? null : pick(['0', '0.1', '0.5', '1.5', '0.0012', '0.000000000000000001', '999999999.999999999999999999', null]);
+  cr.aggregate.numerator = cr.verdict.filter((x) => x === 'pass').length;
+}
+
+// One change to the lock; the caller re-signs the plan.
+function mutateLock(L) {
+  const s = isObject(L.set) ? L.set : {};
+  const conds = isObject(L.pass_rule) && Array.isArray(L.pass_rule.conditions) ? L.pass_rule.conditions : [];
+  const matchers = isObject(L.interventions) && Array.isArray(L.interventions.matchers) ? L.interventions.matchers : [];
+  switch (int(12)) {
+    case 0: s.name = pick([' golden set', 'golden set ', 'g'.repeat(200), 'g'.repeat(201), '', 'a‮b', 'golden set 2']); break;
+    case 1: s.tool_ref = pick([null, 'ds v3', ' ds', 'd'.repeat(256), 'd'.repeat(257)]); break;
+    case 2: if (Array.isArray(s.case_ids)) {
+      const ids = s.case_ids;
+      switch (int(4)) {
+        case 0: ids.reverse(); break;
+        case 1: ids.push(pick(['c9', 'c1', 'c ', ' c', 'x'.repeat(128), 'x'.repeat(129), 'é'.repeat(64), 'é'.repeat(65), 'c​'])); if (chance(0.7)) s.case_count = ids.length; break;
+        case 2: ids.pop(); if (chance(0.7)) s.case_count = ids.length; break;
+        default: s.case_count = pick([0, 10001, (s.case_count ?? 0) + 1, '3']);
+      }
+    } break;
+    case 3: if (conds.length) {
+      const c = pick(conds);
+      const k = pick(['source', 'test', 'value', 'name', 'label_in']);
+      if (k === 'label_in') { delete c.test; delete c.value; c.label_in = pick([['yes'], ['a', 'a'], [''], ['y'.repeat(201)]]); }
+      else c[k] = { source: pick(['any', 'human', 'automated', 'robot']), test: pick(['>=', '>', '<=', '<', '==', '!=']),
+        value: pick(['1', '0.5', '-0', '-0.5', '0.50', '1.0', '01', '1e3']), name: pick(['acc', ' acc', 'acc ', '']) }[k];
+    } break;
+    case 4: L.cost = pick([null, { currency: 'USD', basis: pick(['tool_docs', 'lock_declared', 'other']), scope: pick(['task', 'task_and_eval', 'eval']) },
+      { currency: 'EUR', basis: 'lock_declared', scope: 'task' }]); break;
+    case 5: if (matchers.length) {
+      const m = pick(matchers);
+      const k = pick(['field', 'equals', 'key']);
+      m[k] = { field: pick(['tag', 'metadata', 'span_name', 'attribute', 'span_type', 'event_name', 'other']),
+        equals: pick(['', 'h', 'h'.repeat(200), 'h'.repeat(201), ' h']), key: pick(['', 'k', 'k'.repeat(201)]) }[k];
+    } else L.interventions = { matchers: [{ field: 'tag', equals: 'human' }] }; break;
+    case 6: L.interventions = pick([null, { matchers: [] }, { matchers: [{ field: 'tag', equals: 'human' }, { field: 'metadata', key: 'k', equals: 'v' }] }]); break;
+    case 7: L.profile = pick(PROFILE_IDS); break;
+    case 8: L.options = pick([{}, { case_id_attribute: 'tl.case_id', cost_attribute: null }, { a: 1 }]); break;
+    case 9: if (isObject(L.tolerance)) L.tolerance[pick(['pass_rate', 'cost_per_finished_task', 'intervention_rate'])] = pick(['0', '1', '1.5', '0.05', '1000', '1000.1', '0.10', '-1']); break;
+    case 10: L.format = pick(['tallylock.lock.v2', 'tallylock.lock.v1']); break;
+    default: if (chance(0.5)) delete L[pick(Object.keys(L))]; else L.extra = 1;
+  }
+}
+
+// Put new case-results bytes into attempt k: score entry, inventory entry and records follow.
+async function sealArtifact(o, k, r, bytes) {
+  const item = o.attempts[k];
+  item.score_artifact = b64(bytes);
+  const digest = await sha256Hex(bytes);
+  if (isObject(r.score)) { r.score.sha256 = digest; r.score.bytes = bytes.length; }
+  const p = isObject(r.score) && typeof r.score.path === 'string' ? r.score.path : 'case-results.json';
+  if (isObject(r.inventory) && isObject(r.inventory[p])) { r.inventory[p].sha256 = digest; r.inventory[p].bytes = bytes.length; }
+}
+
+const encodeCr = (cr) => {
+  try { return enc(chance(0.95) ? canonicalize(cr) : JSON.stringify(cr, null, 1)); } catch { return enc(JSON.stringify(cr)); }
+};
+
+// The score that stage 16 binds in the result, its tallylock_attempt and its ledger line.
+const setScore = (r, score) => {
+  if (isObject(r.score)) r.score.aggregate = score;
+  if (isObject(r.metadata) && isObject(r.metadata.tallylock_attempt)) r.metadata.tallylock_attempt.score = score;
+};
+
+const FORMAT = {
+  pass_rate: (f) => `pass rate ${f.mean} mean ${f.half === undefined ? '(no interval)' : `± ${f.half} (95% CI)`}, worst ${f.worst}; `
+    + `${f.passed} of ${f.slots} case runs passed, ${f.errors} errors, ${f.missing} missing; `,
+  cost: (f) => `cost per finished task ${f.pernone ?? `${f.pbound ?? ''}${f.per}`} ${f.currency}, worst ${f.wnone ?? `${f.wbound ?? ''}${f.worst}`} `
+    + `${f.currency3}; total ${f.tbound ?? ''}${f.total} ${f.currency2}, ${f.finished} finished of ${f.slots} case runs, ${f.unknown} `
+    + `with unknown cost; scope ${f.scope}; `,
+  intervention: (f) => `human intervention rate ${f.rate} (${f.needed} of ${f.slots} case runs, ${f.missing} of them missing, `
+    + `${f.events} interventions), worst ${f.worst}; rule ${f.rule}; `,
+};
+const MATH = { pass_rate: passRateFields, cost: costFields, intervention: interventionFields };
+
+// The claim set this page's math gives for o, or null when the file has no usable lock or case results.
+async function computedSet(o) {
+  const tp = JSON.parse(o.plan).metadata.tallylock_plan;
+  const L = tp.lock;
+  if (!isObject(L)) return null;
+  const lines = o.ledger.map((l) => JSON.parse(l));
+  const crs = lines.flatMap((l, k) => (l.outcome === 'completed' && o.attempts[k] ? [caseResults(o.attempts[k])] : []));
+  if (crs.some((cr) => cr === null)) return null;
+  const x = { lock: L, lock8: (await sha(canonicalize(L))).slice(0, 8), rule8: (await sha(canonicalize(L.interventions))).slice(0, 8),
+    crs, computed: tally(lines), planId: o.plan_id, headHex: await sha(o.ledger[o.ledger.length - 1]), planNumber: tp.plan_number };
+  const parts = [];
+  if (chance(0.2)) parts.push(await autoClaim(o, o.ledger));
+  for (const type of ['pass_rate', 'cost', 'intervention']) {
+    if (type === 'cost' && L.cost === null) continue;
+    if (type === 'intervention' && L.interventions === null) continue;
+    if (!chance(0.85)) continue;
+    const f = MATH[type](x);
+    parts.push(`${FORMAT[type](f)}${f.runs} runs, ${f.completed} completed, ${f.failed} failed; via ${f.profile}; lock ${f.lock} `
+      + `(${f.cases} cases); plan ${f.plan} (${f.plan_number} of ${pick(['1', '3'])} in repo); ledger ${f.ledger}; tallylock check`);
+  }
+  return parts.length ? parts.join(' | ') : null;
+}
+
+function mutateClaimSet(text) {
+  const segs = text.split(' | ');
+  const i = int(segs.length);
+  const once = (re, fn) => { const all = [...text.matchAll(re)]; if (!all.length) return text; const m = pick(all); return text.slice(0, m.index) + fn(m[0]) + text.slice(m.index + m[0].length); };
+  switch (int(13)) {
+    case 0: case 1: return once(/[0-9]/g, (d) => String((Number(d) + 1 + int(8)) % 10));
+    case 2: return once(/(?<=[ (])[0-9]+(?:\.[0-9]+)?/g, (m) => '0'.repeat(1 + int(3)) + m);
+    case 3: if (segs.length > 1) { const j = (i + 1) % segs.length; [segs[i], segs[j]] = [segs[j], segs[i]]; } return segs.join(' | ');
+    case 4: segs.splice(i, 1); return segs.join(' | ');
+    case 5: segs.splice(i, 0, segs[i]); return segs.join(' | ');
+    case 6: return chance(0.3) ? text + pick([' | ', ' |', ' | x']) : text.replace(' | ', pick([' |', '| ', '|', ' || ', '  | ', ' | | ']));
+    case 7: return chance(0.5) ? text.replace('at least ', '') : once(/(?<=(task|worst|total) )[0-9]+\.[0-9]{6}/g, (m) => `at least ${m}`);
+    case 8: return once(/none|unbounded|[0-9]\.[0-9]{3}(?= mean| \(|$|;)/g, (m) => pick(['none', 'unbounded', '0.000', '0.000000', '1.000']));
+    case 9: return once(/via [a-z-]+v1/g, () => `via ${pick(PROFILE_IDS)}`);
+    case 10: return once(/USD as declared|USD/g, (m) => (m === 'USD' ? 'USD as declared' : 'USD'));
+    case 11: return once(/scope task(?: and eval)?/g, (m) => (m === 'scope task' ? 'scope task and eval' : 'scope task'));
+    default: return once(/(?<=(lock|plan|ledger|rule) )[0-9a-f]{8}/g, (m) => (m[0] === 'a' ? 'b' : 'a') + m.slice(1));
+  }
+}
+
+async function claimOf(o) {
+  let text = o.claim;
+  if (chance(0.8)) { try { text = (await computedSet(o)) ?? text; } catch { /* keep the claim */ } }
+  if (typeof text === 'string' && chance(0.45)) text = mutateClaimSet(text);
+  return text;
+}
+
+async function claimsInput(bases) {
+  const o = clone(chance(0.8) ? pick(bases.good) : pick(bases.all));
+  const branch = int(20);
+  if (branch < 5) {
+    // The claim only: no hash changes.
+    o.claim = await claimOf(o);
+    return toBytes(o);
+  }
+  const results = o.attempts.map((item) => { try { return JSON.parse(item.result); } catch { return null; } });
+  const completed = o.attempts.map((item, k) => (results[k] && item.score_artifact ? k : -1)).filter((k) => k >= 0);
+  if (branch < 14 && completed.length) {
+    // One attempt's case results, re-signed up the chain.
+    const k = pick(completed);
+    const r = results[k];
+    const cr = caseResults(o.attempts[k]);
+    const others = completed.filter((j) => j !== k).map((j) => caseResults(o.attempts[j]));
+    if (chance(0.5)) {
+      try { for (let n = 1 + int(3); n > 0; n--) consistentEdit(cr); } catch { /* a base with odd columns */ }
+    } else for (let n = 1 + int(2); n > 0; n--) mutateCaseResults(cr, others);
+    await sealArtifact(o, k, r, encodeCr(cr));
+    const follow = chance(0.85) && isObject(cr.aggregate) ? { numerator: cr.aggregate.numerator, denominator: cr.aggregate.denominator } : null;
+    if (follow && Number.isSafeInteger(follow.numerator) && Number.isSafeInteger(follow.denominator) && follow.denominator > 0
+      && follow.numerator >= 0 && follow.numerator <= follow.denominator) setScore(r, follow);
+    if (isObject(r.inventory)) await sealRecords(o.attempts[k], r, generatedEvents(r));
+    return finish(o, new Map([[k, r]]), (line, at) => { if (at === k && isObject(r.score)) line.score = r.score.aggregate; }, claimOf);
+  }
+  if (branch < 18) {
+    // One attempt's outcome, score artifact or import-source inventory.
+    const k = int(o.attempts.length);
+    const r = results[k];
+    if (!r) return toBytes(o);
+    const item = o.attempts[k];
+    let outcome = null;
+    switch (int(4)) {
+      case 0: // completed -> failed, keeping (I7) or dropping the case results
+        r.outcome = 'failed'; r.reason = 'import import_no_rows'; outcome = 'failed';
+        if (chance(0.5)) { delete r.inventory?.['case-results.json']; r.score = null; item.score_artifact = null; setScore(r, null); }
+        break;
+      case 1: // drop the case results of a completed attempt (I2)
+        delete r.inventory?.['case-results.json']; r.score = null; item.score_artifact = null; setScore(r, null);
+        break;
+      case 2: { // replay another attempt's first export (I8), in the inventory and mostly in source.files too
+        const j = pick(o.attempts.map((_, n) => n).filter((n) => n !== k && results[n]?.inventory?.['import/1-export.json']));
+        const from = j === undefined ? null : results[j].inventory['import/1-export.json'];
+        if (!from || !isObject(r.inventory?.['import/1-export.json'])) break;
+        Object.assign(r.inventory['import/1-export.json'], { sha256: from.sha256, bytes: from.bytes });
+        const cr = caseResults(item);
+        if (cr && chance(0.85) && Array.isArray(cr.source?.files) && cr.source.files[0]) {
+          Object.assign(cr.source.files[0], { sha256: from.sha256, bytes: from.bytes });
+          await sealArtifact(o, k, r, enc(canonicalize(cr)));
+        }
+        break;
+      }
+      default: { // an import-source inventory entry changes without the case results
+        const p = Object.keys(r.inventory ?? {}).filter((q) => r.inventory[q].role === 'import-source');
+        if (p.length) r.inventory[pick(p)][pick(['sha256', 'bytes'])] = pick([HEX64(), 7]);
+        if (r.inventory['import/1-export.json'] && typeof r.inventory['import/1-export.json'].sha256 !== 'string') r.inventory['import/1-export.json'].sha256 = HEX64();
+        if (r.inventory['import/1-export.json'] && typeof r.inventory['import/1-export.json'].bytes !== 'number') r.inventory['import/1-export.json'].bytes = 7;
+      }
+    }
+    if (isObject(r.inventory)) await sealRecords(item, r, generatedEvents(r));
+    return finish(o, new Map([[k, r]]), (line, at) => {
+      if (at !== k) return;
+      if (outcome) line.outcome = outcome;
+      line.score = isObject(r.score) ? r.score.aggregate : null;
+    }, claimOf);
+  }
+  // The lock: plan, plan_id, registration_id and (mostly) every lock_sha256 follow.
+  const plan = JSON.parse(o.plan);
+  const L = plan.metadata.tallylock_plan.lock;
+  if (!isObject(L)) return toBytes(o);
+  for (let n = 1 + int(2); n > 0; n--) mutateLock(L);
+  o.plan = canonicalize(plan);
+  const planId = await sha(o.plan);
+  o.plan_id = planId;
+  const lockHex = await sha(canonicalize(L));
+  const edits = new Map();
+  for (let k = 0; k < o.attempts.length; k++) {
+    const r = results[k];
+    if (!r) continue;
+    r.registration_id = planId;
+    const cr = caseResults(o.attempts[k]);
+    if (cr && chance(0.85)) {
+      cr.lock_sha256 = lockHex;
+      if (chance(0.5) && typeof L.profile === 'string') cr.profile = L.profile;
+      await sealArtifact(o, k, r, enc(canonicalize(cr)));
+    }
+    if (isObject(r.inventory)) await sealRecords(o.attempts[k], r, generatedEvents(r));
+    edits.set(k, r);
+  }
+  return finish(o, edits, (line) => { line.plan_id = planId; }, claimOf);
+}
+
 function runPython(cmd, file) {
   const parts = cmd.trim().split(/\s+/);
   const p = spawnSync(parts[0], [...parts.slice(1), file, '--json'], { encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
@@ -527,7 +847,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   if (DUMP) mkdirSync(DUMP, { recursive: true });
   const baseFiles = SEMANTIC ? [] : await bases();
-  const semantic = SEMANTIC ? await semanticBases() : [];
+  const semantic = SEMANTIC ? await semanticBases() : CLAIMS ? await claimBases() : [];
   let crashes = 0, disagreements = 0, compared = 0;
   const reasons = {};
   const report = [];
@@ -536,6 +856,7 @@ async function main() {
     let input;
     budget = 1 + int(200);
     if (SEMANTIC) input = await semanticInput(pick(semantic));
+    else if (CLAIMS) input = await claimsInput(semantic);
     else if (kind < 3) input = enc(ws() + jsonish(0) + ws());
     else if (kind === 3) input = enc(deepNest());
     else if (kind < 6) input = mutate(pick(baseFiles));

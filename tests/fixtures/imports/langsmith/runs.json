@@ -1,0 +1,695 @@
+[
+ {
+  "id": "f9978560-7b72-5449-b3af-c553027c1757",
+  "name": "arith-agent",
+  "start_time": "2026-12-17 09:00:01.000000+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:01.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 0
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "root-1"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": "783a9f70-9d54-5432-99f5-6d1842f5d0d3",
+  "parent_run_id": null,
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": [
+   "5bddd7df-4084-5321-9b56-567b4581b6b0"
+  ],
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.0012",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "f9978560-7b72-5449-b3af-c553027c1757",
+  "dotted_order": "20261217T090001000000Zf9978560-7b72-5449-b3af-c553027c1757",
+  "in_dataset": null
+ },
+ {
+  "id": "5bddd7df-4084-5321-9b56-567b4581b6b0",
+  "name": "ChatFake",
+  "start_time": "2026-12-17 09:00:01.000000+00:00",
+  "run_type": "llm",
+  "end_time": "2026-12-17 09:00:01.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "llm-1"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "f9978560-7b72-5449-b3af-c553027c1757",
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.0012",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "f9978560-7b72-5449-b3af-c553027c1757"
+  ],
+  "trace_id": "f9978560-7b72-5449-b3af-c553027c1757",
+  "dotted_order": "20261217T090001000000Z5bddd7df-4084-5321-9b56-567b4581b6b0",
+  "in_dataset": null
+ },
+ {
+  "id": "d9a65db0-223b-5f31-96fe-dc02b03ada67",
+  "name": "arith-agent",
+  "start_time": "2026-12-17 09:00:02.000000+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:02.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 0
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "root-2"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": "6abcd2f9-b9fb-545b-8224-6731be92aadf",
+  "parent_run_id": null,
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": [
+   "3a18a9e4-42a9-5eb9-8f35-6c6dd27bfeaf"
+  ],
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.0015",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "d9a65db0-223b-5f31-96fe-dc02b03ada67",
+  "dotted_order": "20261217T090002000000Zd9a65db0-223b-5f31-96fe-dc02b03ada67",
+  "in_dataset": null
+ },
+ {
+  "id": "3a18a9e4-42a9-5eb9-8f35-6c6dd27bfeaf",
+  "name": "ChatFake",
+  "start_time": "2026-12-17 09:00:02.000000+00:00",
+  "run_type": "llm",
+  "end_time": "2026-12-17 09:00:02.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "llm-2"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "d9a65db0-223b-5f31-96fe-dc02b03ada67",
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.0015",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "d9a65db0-223b-5f31-96fe-dc02b03ada67"
+  ],
+  "trace_id": "d9a65db0-223b-5f31-96fe-dc02b03ada67",
+  "dotted_order": "20261217T090002000000Z3a18a9e4-42a9-5eb9-8f35-6c6dd27bfeaf",
+  "in_dataset": null
+ },
+ {
+  "id": "afd45843-c77c-574b-a428-d6cb148378ff",
+  "name": "arith-agent",
+  "start_time": "2026-12-17 09:00:03.000000+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:03.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 0
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "root-3"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": "9b28f882-77a3-5301-9086-4597b2c40bfd",
+  "parent_run_id": null,
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": [
+   "5ecc9d56-ccdd-5932-8bec-77135c6cc76e",
+   "6f10ca6f-7b10-56c5-8620-cbcf6a1810b9"
+  ],
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.001",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "afd45843-c77c-574b-a428-d6cb148378ff",
+  "dotted_order": "20261217T090003000000Zafd45843-c77c-574b-a428-d6cb148378ff",
+  "in_dataset": null
+ },
+ {
+  "id": "5ecc9d56-ccdd-5932-8bec-77135c6cc76e",
+  "name": "ChatFake",
+  "start_time": "2026-12-17 09:00:03.000000+00:00",
+  "run_type": "llm",
+  "end_time": "2026-12-17 09:00:03.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "llm-3"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "afd45843-c77c-574b-a428-d6cb148378ff",
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.001",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "afd45843-c77c-574b-a428-d6cb148378ff"
+  ],
+  "trace_id": "afd45843-c77c-574b-a428-d6cb148378ff",
+  "dotted_order": "20261217T090003000000Z5ecc9d56-ccdd-5932-8bec-77135c6cc76e",
+  "in_dataset": null
+ },
+ {
+  "id": "6f10ca6f-7b10-56c5-8620-cbcf6a1810b9",
+  "name": "human_approval",
+  "start_time": "2026-12-17 09:00:03.000000+00:00",
+  "run_type": "tool",
+  "end_time": "2026-12-17 09:00:03.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1,
+    "handoff": "human"
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "approval-3"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "afd45843-c77c-574b-a428-d6cb148378ff",
+  "tags": [
+   "human-in-the-loop"
+  ],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": null,
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "afd45843-c77c-574b-a428-d6cb148378ff"
+  ],
+  "trace_id": "afd45843-c77c-574b-a428-d6cb148378ff",
+  "dotted_order": "20261217T090003000000Z6f10ca6f-7b10-56c5-8620-cbcf6a1810b9",
+  "in_dataset": null
+ },
+ {
+  "id": "a438b281-1b3c-5a46-9f71-4bd3c324e137",
+  "name": "arith-agent",
+  "start_time": "2026-12-17 09:00:04.000000+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:04.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 0
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": "ValueError('deliberate task failure')",
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "root-4"
+  },
+  "outputs": null,
+  "reference_example_id": "b093a896-8018-57ad-b4a8-b4ea31d592a8",
+  "parent_run_id": null,
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": [
+   "670eabbf-ac60-5b3e-8739-f538f76422cb"
+  ],
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "error",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": null,
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "a438b281-1b3c-5a46-9f71-4bd3c324e137",
+  "dotted_order": "20261217T090004000000Za438b281-1b3c-5a46-9f71-4bd3c324e137",
+  "in_dataset": null
+ },
+ {
+  "id": "670eabbf-ac60-5b3e-8739-f538f76422cb",
+  "name": "ChatFake",
+  "start_time": "2026-12-17 09:00:04.000000+00:00",
+  "run_type": "llm",
+  "end_time": "2026-12-17 09:00:04.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "llm-4"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "a438b281-1b3c-5a46-9f71-4bd3c324e137",
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": null,
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "a438b281-1b3c-5a46-9f71-4bd3c324e137"
+  ],
+  "trace_id": "a438b281-1b3c-5a46-9f71-4bd3c324e137",
+  "dotted_order": "20261217T090004000000Z670eabbf-ac60-5b3e-8739-f538f76422cb",
+  "in_dataset": null
+ },
+ {
+  "id": "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "name": "arith-agent",
+  "start_time": "2026-12-17 09:00:05.000000+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:05.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 0
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "root-5"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": "9e2dc08f-d7a8-5f4a-9994-b25dcabc5cb9",
+  "parent_run_id": null,
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": [
+   "192a441b-da56-569b-9a15-1f731aaf9f21",
+   "53a0d40f-c619-5e4f-99f3-cd9db1a9c224"
+  ],
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.002",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "dotted_order": "20261217T090005000000Z0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "in_dataset": null
+ },
+ {
+  "id": "192a441b-da56-569b-9a15-1f731aaf9f21",
+  "name": "ChatFake",
+  "start_time": "2026-12-17 09:00:05.000000+00:00",
+  "run_type": "llm",
+  "end_time": "2026-12-17 09:00:05.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "llm-5"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": "0.002",
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a"
+  ],
+  "trace_id": "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "dotted_order": "20261217T090005000000Z192a441b-da56-569b-9a15-1f731aaf9f21",
+  "in_dataset": null
+ },
+ {
+  "id": "53a0d40f-c619-5e4f-99f3-cd9db1a9c224",
+  "name": "human_approval",
+  "start_time": "2026-12-17 09:00:05.000000+00:00",
+  "run_type": "tool",
+  "end_time": "2026-12-17 09:00:05.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 1,
+    "handoff": "human"
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "approval-5"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "tags": [
+   "human-in-the-loop"
+  ],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": null,
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": [
+   "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a"
+  ],
+  "trace_id": "0b51d0d1-8a67-5c3d-ac04-16822d7dfb0a",
+  "dotted_order": "20261217T090005000000Z53a0d40f-c619-5e4f-99f3-cd9db1a9c224",
+  "in_dataset": null
+ },
+ {
+  "id": "c048ecdd-d8f4-5a89-9849-37c866a66771",
+  "name": "warmup",
+  "start_time": "2026-12-17 09:00:09.000000+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:09.500000+00:00",
+  "extra": {
+   "metadata": {
+    "ls_run_depth": 0
+   },
+   "runtime": {
+    "sdk": "langsmith-py",
+    "sdk_version": "0.17.0"
+   }
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {
+   "q": "warmup"
+  },
+  "outputs": {
+   "a": "ok"
+  },
+  "reference_example_id": null,
+  "parent_run_id": null,
+  "tags": [],
+  "attachments": {},
+  "session_id": "6f9c1d2e-0b7a-4c55-9a51-3e2f4b8a7c10",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": 10,
+  "completion_tokens": 2,
+  "total_tokens": 12,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": null,
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "c048ecdd-d8f4-5a89-9849-37c866a66771",
+  "dotted_order": "20261217T090009000000Zc048ecdd-d8f4-5a89-9849-37c866a66771",
+  "in_dataset": null
+ }
+]

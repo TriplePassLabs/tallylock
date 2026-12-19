@@ -1,0 +1,43 @@
+[
+ {
+  "id": "eb134690-d4ae-5065-b97d-515398acfcb4",
+  "name": "root-8",
+  "start_time": "2026-12-17 09:00:00+00:00",
+  "run_type": "chain",
+  "end_time": "2026-12-17 09:00:01+00:00",
+  "extra": {
+   "metadata": {}
+  },
+  "error": null,
+  "serialized": null,
+  "events": [],
+  "inputs": {},
+  "outputs": null,
+  "reference_example_id": "76c91e03-e8db-554b-84e1-609bedef6a7a",
+  "parent_run_id": null,
+  "tags": null,
+  "attachments": {},
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "child_run_ids": null,
+  "child_runs": null,
+  "feedback_stats": null,
+  "app_path": null,
+  "manifest_id": null,
+  "status": "success",
+  "prompt_tokens": null,
+  "completion_tokens": null,
+  "total_tokens": null,
+  "prompt_token_details": null,
+  "completion_token_details": null,
+  "first_token_time": null,
+  "total_cost": null,
+  "prompt_cost": null,
+  "completion_cost": null,
+  "prompt_cost_details": null,
+  "completion_cost_details": null,
+  "parent_run_ids": null,
+  "trace_id": "eb134690-d4ae-5065-b97d-515398acfcb4",
+  "dotted_order": "",
+  "in_dataset": null
+ }
+]

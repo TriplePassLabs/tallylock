@@ -1,0 +1,82 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {},
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "eval"
+     },
+     "logRecords": [
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "intValue": 1
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "0000000100000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "intValue": "1"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000002",
+       "spanId": "0000000200000001",
+       "eventName": "gen_ai.evaluation.result"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "doubleValue": 1
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000003",
+       "spanId": "0000000300000001",
+       "eventName": "gen_ai.evaluation.result"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

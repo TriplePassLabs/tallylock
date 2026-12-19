@@ -19,7 +19,7 @@ pipx install tallylock        # or: uv tool install tallylock
 tallylock --version
 ```
 
-Version `0.2.0a2` is an alpha for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
+Version `0.2.0b1` is a beta for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
 
 ## Record every run
 
@@ -43,7 +43,112 @@ Each ledger update gets an instant RFC 3161 timestamp from two public services a
 - `tallylock adapters import` reads Inspect AI logs and proofbundle files. `tallylock export --format intoto` writes statements cosign can sign.
 - `tallylock capabilities --json` and `tallylock agent-guide` let AI assistants drive the CLI safely.
 
+- `tallylock lock new`, `tallylock import` and `tallylock run --import` record exports from Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry (arrives in 0.2.0b1). See below.
+
 Output is plain language on a terminal and one JSON object per line when piped. Force either with `--human` or `--json`. Exit codes: 0 success, 2 invalid input, 3 insufficient evidence, 4 unsupported evidence, 5 operational failure, 130 interrupted. See [how it compares](docs/COMPARISON.md) to other tools and the [receipt request](docs/RECEIPT_REQUEST.md) paragraph for reviewers.
+
+## Import results from your eval tool
+
+Imports arrive in 0.2.0b1. If your evals already run in Phoenix, LangSmith, Braintrust, DeepEval or an OpenTelemetry tracer, TallyLock can record their exports instead of a score line. You lock the regression set first. Then each run's export becomes one attempt, and `tallylock score` prints three claim lines: pass rate, cost per finished task and human intervention rate.
+
+What it checks: TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Every case in the locked set counts: a case missing from an export counts as not passed, unknown cost and needing a human.
+
+### Step 1: lock the set, before the first run
+
+Write three small JSON files. The pass rule says what a pass is (all conditions must hold; write numbers as strings):
+
+```json
+{"conditions": [{"name": "Exact Match", "source": "any", "test": ">=", "value": "1"}, {"name": "Concise", "source": "any", "test": ">=", "value": "0.5"}]}
+```
+
+The cost rule says where cost comes from. `lock_declared` means you, not the tool's docs, say the unit is USD:
+
+```json
+{"currency": "USD", "basis": "lock_declared", "scope": "task"}
+```
+
+The intervention rule says which trace items mean a human stepped in during the task:
+
+```json
+{"matchers": [{"field": "tag", "equals": "human-approved"}, {"field": "metadata", "key": "handoff", "equals": "human"}]}
+```
+
+Then lock them. `--cases-from` takes the case IDs from a reference export; `--cases FILE` takes a JSON array of IDs instead. The lock becomes part of the plan, so changing it starts a new plan and the old one stays visible.
+
+```sh
+tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
+```
+
+### Step 2: record each export
+
+`tallylock import PROFILE PATH --lock lock.json` records an export you already have. `tallylock run --lock lock.json --import PROFILE:PATH -- CMD` runs your eval command and then records the export it wrote, which also locks the command in the plan. Add `--check` to either to test an export without recording it.
+
+This worked example uses the DeepEval 4.3.7 export recorded in `tests/fixtures/imports/deepeval/`. It passes `--no-tsa --no-anchor` so it makes no network requests; leave them off to get timestamps.
+
+```text
+$ tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
+Run 1 finished. Recorded as attempt 1 of this plan.
+Score: 5/7.
+Timestamp: not requested.
+Next: tallylock score
+```
+
+### Step 3: score, export and verify
+
+```text
+$ tallylock score
+(trimmed: the classic score lines come first)
+These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
+It did not check that the tool's scores, costs or human-intervention records are true.
+Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
+This file holds 1 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.
+Import claims to paste (values recorded in the export format, not checked as true):
+pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+```
+
+The claim set is three lines joined by ` | `. One per line:
+
+```text
+pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+```
+
+Five of seven cases passed; one is an error because a scorer raised. One case had no cost, so the cost numbers are lower bounds (`at least`). One case recorded a human handoff. `via` names the export format and `lock` the first 8 hex of the lock's hash. With two or more completed runs, the pass rate also gets a 95% interval.
+
+Write the receipt file and check it. `--with-outputs` puts the export in the file, so `--reimport` can rerun the importer on it:
+
+```text
+$ tallylock export a61efe8c --format receipt --with-outputs
+$ tallylock verify a61efe8c.tallylock.json --reimport
+(trimmed to the import lines)
+Import: consistent.
+These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
+It did not check that the tool's scores, costs or human-intervention records are true.
+Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
+Committed in the plan (consistent with this file's hashes; not proof they are true). Set 'arith regression set', 7 cases, lock 9c38f5b6, deepeval-test-run-v1.
+Claim: receipt fields match.
+Number of plans in the repository: not checkable from one file.
+Attempt 1: re-derived: matches.
+```
+
+`tallylock check "<claim set>"` rechecks every line in the repository, and `tallylock compare BASELINE CANDIDATE --claims` says whether each claim got worse.
+
+### The other tools
+
+Each tool has a full worked example, with its rule files and real output, in [docs/IMPORTS.md](docs/IMPORTS.md).
+
+| Tool | Profile | Command on the recorded fixture | Result |
+|---|---|---|---|
+| Phoenix 23.0.0 | `phoenix-experiment-v1` | `tallylock import phoenix-experiment-v1 exports/experiment.json,exports/spans.json --lock lock.json` | `Score: 5/8.` |
+| DeepEval 4.3.7 | `deepeval-test-run-v1` | `tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json` | `Score: 5/7.` |
+| OpenTelemetry (OTLP JSON) | `otlp-json-v1` | `tallylock import otlp-json-v1 exports/traces.jsonl,exports/logs.jsonl --lock lock.json` | `Score: 4/7.` |
+| LangSmith, provisional | `langsmith-runs-v1` | `tallylock import langsmith-runs-v1 exports/runs.json,exports/feedback.json --lock lock.json` | `Score: 3/5.` |
+| Braintrust, provisional | `braintrust-events-v1` | `tallylock import braintrust-events-v1 exports/events.json --lock lock.json` | `Score: 3/5.` |
+
+Each command was run with `--no-tsa --no-anchor`. LangSmith and Braintrust are provisional: built from the published API schema, not yet checked against a real export.
+
+Files with pass rate, cost or intervention claims need TallyLock 0.2.0b1 or later, or the current page. Older versions show the claim as not a TallyLock claim line.
 
 ## Receipts for any output files
 
@@ -109,6 +214,7 @@ You can also check a file in your browser at [triplepasslabs.com/tallylock/verif
 ## Documentation
 
 - [Quickstart](docs/QUICKSTART.md) and [method](docs/METHODS.md)
+- [Imports from eval tools](docs/IMPORTS.md)
 - [Protocol](docs/PROTOCOL.md), [threat model](docs/THREAT_MODEL.md) and [security policy](SECURITY.md)
 - [Comparison with other tools](docs/COMPARISON.md) and [sources](docs/SOURCES.md)
 - [Roadmap](docs/roadmap/README.md): Phase 1 is built ([Phase 1 plan](docs/roadmap/PHASE1_RECUT.md)). Later phases are proposals.

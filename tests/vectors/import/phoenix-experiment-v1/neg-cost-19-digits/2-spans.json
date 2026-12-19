@@ -1,0 +1,48 @@
+[
+ {
+  "attributes": [
+   {
+    "key": "openinference.span.kind",
+    "value": {
+     "array_value": null,
+     "bool_value": null,
+     "bytes_value": null,
+     "double_value": null,
+     "int_value": null,
+     "kvlist_value": null,
+     "string_value": "LLM"
+    }
+   },
+   {
+    "key": "llm.cost.total",
+    "value": {
+     "array_value": null,
+     "bool_value": null,
+     "bytes_value": null,
+     "double_value": 0.0000000000000000001,
+     "int_value": null,
+     "kvlist_value": null,
+     "string_value": null
+    }
+   }
+  ],
+  "dropped_attributes_count": null,
+  "dropped_events_count": null,
+  "dropped_links_count": null,
+  "end_time_unix_nano": 1797499761709405952,
+  "events": null,
+  "flags": null,
+  "kind": "SPAN_KIND_INTERNAL",
+  "links": null,
+  "name": "llm call",
+  "parent_span_id": "p",
+  "span_id": "0000000100000001",
+  "start_time_unix_nano": 1797499761704267008,
+  "status": {
+   "code": 1,
+   "message": null
+  },
+  "trace_id": "00000000000000000000000000000001",
+  "trace_state": null
+ }
+]

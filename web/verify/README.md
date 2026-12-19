@@ -18,7 +18,7 @@ Page shell and 1A checks:
 - `base64.js`: canonical RFC 4648 base64.
 - `text.js`: the receipt-file text rule.
 - `casefold.js`: Unicode 15.0.0 case folding and unassigned code points. Generated.
-- `claim.js`: the claim math, in exact BigInt arithmetic.
+- `claim.js`: the claim math, in exact BigInt arithmetic. Since step 2 also the pass rate, cost per finished task and human intervention rate grammars, the ` | ` claim set and its comparison.
 - `sha256.js`: SHA-256 through WebCrypto, and the RFC 9162 tree.
 - `tamper.js`: "Tamper with it".
 
@@ -32,6 +32,10 @@ Proof checks, added in 1B:
 - `headers.js`: the online Bitcoin header check. Requests, ranges and acceptance against the difficulty table.
 - `difficulty.js`: the bundled Bitcoin difficulty table. Generated.
 - `proofs.js`: the time row and the Bitcoin row, their precedence, the report code and the page sentences.
+
+Import checks, added in step 2:
+
+- `imports.js`: the import row. The lock table with each profile's Supports line, the case-results shape, checks I1 to I8 in seq order and `identical_case_results`. The page never runs an importer, so it shows "Not re-derived in this page."
 
 ## Generated modules
 
@@ -47,7 +51,7 @@ Add `--check` to either Node command to compare the file with the generator with
 
 ## Size
 
-Budget: 200 KB for all page code and tables (`.js`, `.html` and `.css`). This README and the sample are not served as code and do not count. Measured on this branch: 192,965 bytes. `tests/js/page.test.mjs` fails at 200,000 bytes or more.
+Budget: 225 KB for all page code and tables (`.js`, `.html` and `.css`), raised from the 200 KB of 1B for the step 2 import row and claim checks. This README and the sample are not served as code and do not count. Measured on this branch: 218,911 bytes. `tests/js/page.test.mjs` fails at 225,000 bytes or more.
 
 ## Content Security Policy
 
@@ -75,6 +79,6 @@ The page sends no cookies and no referrer, and follows no redirect. It stops aft
 - SHA256: `428c11448aeaba6902cbca41aa7a544ae8807112f19f96630f00e7dd744e83a9`
 - `tallylock verify sample.tallylock.json` reports integrity intact and a matching claim.
 
-The page fetches it only when someone presses "Try a sample". It is data, so it does not count toward the page's 200 KB code budget. To replace it, copy a file from the built board's `receipts/` folder, check it with `tallylock verify FILE`, and update the size and digest above.
+The page fetches it only when someone presses "Try a sample". It is data, so it does not count toward the page's 225 KB code budget. To replace it, copy a file from the built board's `receipts/` folder, check it with `tallylock verify FILE`, and update the size and digest above.
 
 "Tamper with it" changes one digit in a copy of the last file checked (the first digit in the first ledger line) and checks the copy. The logic is in `tamper.js`.

@@ -1,5 +1,5 @@
 // TallyLock receipt file v1 verifier: integrity stages 1 to 21 in the fixed spec order
-// (stage 18 checks outputs since 1B), completeness wording, the claim row and the proof rows.
+// (stage 18 checks outputs since 1B), completeness wording, the import row (step 2), the claim row and the proof rows.
 // verifyReceiptBytes(Uint8Array, opts) -> Promise<result> works in Node 22 and browsers.
 
 import { parseStrict, JsonError } from './strict-json.js';
@@ -8,7 +8,8 @@ import { canonicalBase64Length, decodeCanonicalBase64 } from './base64.js';
 import { sha256Hex } from './sha256.js';
 import { isTextField } from './text.js';
 import { validateManifest, validateResult, bindRecords, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
-import { tally, compareClaim, formatThousandths } from './claim.js';
+import { tally, compareClaimSet, formatThousandths } from './claim.js';
+import { importRow } from './imports.js';
 import { checkProofs } from './proofs.js';
 
 const MiB = 1024 * 1024;
@@ -267,6 +268,7 @@ async function checkIntegrity(bytes, st) {
   }
 
   // Stage 17: score artifacts.
+  st.artifacts = [];
   for (let i = 0; i < M; i++) {
     const seq = i + 1;
     const sa = items[i].score_artifact;
@@ -283,6 +285,7 @@ async function checkIntegrity(bytes, st) {
       if ((await sha256Hex(decoded)) !== score.sha256) fail(17, 'artifact_mismatch', 'score_artifact', seq, 'sha256');
       if (decoded.length !== score.bytes) fail(17, 'artifact_mismatch', 'score_artifact', seq, 'bytes');
     }
+    st.artifacts.push(decoded);
   }
 
   // Stage 18: outputs, when present, hold exactly the non-score inventory paths with matching bytes.
@@ -338,7 +341,7 @@ function integrityText(f) {
   return `${word}: ${f.reason}${where ? ` at ${where}` : ''}`;
 }
 
-function buildResult(st, f) {
+function buildResult(st, f, row = null) {
   const out = {
     integrity: f === null ? 'intact' : exitCodeFor(f.reason) === 4 ? 'unsupported' : 'broken',
     reason: f === null ? null : f.reason,
@@ -350,6 +353,7 @@ function buildResult(st, f) {
     integrity_text: integrityText(f),
     claim: null,
     claim_fields: [],
+    claim_segments: [],
     claim_recomputed: null,
     claim_text: null,
     claim_plans_line: CLAIM_PLANS_LINE,
@@ -365,6 +369,9 @@ function buildResult(st, f) {
     artifacts: null,
     output_line: null,
     time_note: TIME_NOTE,
+    import: null,
+    lock: null,
+    identical_case_results: [],
   };
   if (f !== null) return out;
 
@@ -393,7 +400,7 @@ function buildResult(st, f) {
   });
   const extra = {};
   for (const k of Object.keys(tp)) {
-    if (!['format', 'plan_number', 'max_attempts', 'argv'].includes(k)) extra[k] = tp[k];
+    if (!['format', 'plan_number', 'max_attempts', 'argv'].includes(k) && !(k === 'lock' && row.lock)) extra[k] = tp[k];
   }
   out.plan = {
     name: manifest.name,
@@ -431,12 +438,24 @@ function buildResult(st, f) {
     plan_number: tp.plan_number,
     ledger: st.headHex.slice(0, 8),
   };
-  const cmp = compareClaim(st.claim, computed, planId, st.headHex, tp.plan_number);
+  out.claim_text = st.claim;
+  out.import = { state: row.state, reason: row.reason, seq: row.seq, field: row.field };
+  out.identical_case_results = row.identical;
+  const L = row.lock;
+  if (L) {
+    out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
+  }
+  const cmp = compareClaimSet(st.claim, {
+    computed, lock: L, lock8: row.lock8, rule8: row.rule8, crs: row.results.map((x) => x.cr),
+    planId, headHex: st.headHex, planNumber: tp.plan_number, inconsistent: row.state === 'inconsistent',
+  });
   out.claim = cmp.status;
   out.claim_fields = cmp.fields;
-  out.claim_text = st.claim;
+  out.claim_segments = cmp.segments;
   // Same as `tallylock check`: an intact file whose claim is wrong or not a claim line exits 3.
   if (cmp.status === 'mismatch' || cmp.status === 'not_a_claim') out.exit_code = 3;
+  // 5.3: an inconsistent import row exits 2, before the claim row.
+  if (row.state === 'inconsistent') out.exit_code = 2;
   return out;
 }
 
@@ -451,8 +470,10 @@ export async function verifyReceiptBytes(input, opts = {}) {
     if (e instanceof Fail) return buildResult(st, e);
     throw e;
   }
-  const out = buildResult(st, null);
+  const out = buildResult(st, null, await importRow(st));
   out.proofs = await checkProofs(st, out.exit_code, opts);
+  // 5.3 precedence: an inconsistent import row (2) comes before the Bitcoin and budget rows.
+  if (out.import.state === 'inconsistent') out.proofs.code = 2;
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
@@ -483,7 +504,9 @@ export function toExpected(result) {
     stage: result.stage,
     exit_code: result.exit_code,
     claim: result.claim,
-    claim_fields: result.claim_fields,
+    // One classic line keeps the 1A field names; any other claim lists {segment, field} objects.
+    claim_fields: result.claim_segments.length === 1 && result.claim_segments[0].type === 'classic' ? result.claim_fields
+      : result.claim_segments.flatMap((s) => s.fields.map((field) => ({ segment: s.segment, field }))),
     completeness: result.completeness,
     attempts_in_file: result.attempts_in_file,
     max_attempts: result.max_attempts,
@@ -491,5 +514,11 @@ export function toExpected(result) {
     seq: result.seq,
     field: result.field,
     proofs: proofsExpected(result),
+    import: result.import === null ? null : result.import.state.replaceAll(' ', '_'),
+    import_reason: result.import === null ? null : result.import.reason,
+    import_seq: result.import === null ? null : result.import.seq,
+    import_field: result.import === null ? null : result.import.field,
+    claim_segments: result.claim_segments,
+    identical_case_results: result.identical_case_results,
   };
 }

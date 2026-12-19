@@ -1,0 +1,135 @@
+{
+ "testCases": [
+  {
+   "name": "arith-1",
+   "input": "2+2",
+   "actualOutput": "4",
+   "expectedOutput": "4",
+   "tokenCost": 0.001,
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Exact Match",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "evaluationCost": 0.0004
+    },
+    {
+     "name": "Concise",
+     "threshold": 0.5,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "runDuration": 0.0012308338191360235,
+   "evaluationCost": 0.0004,
+   "order": 0
+  },
+  {
+   "name": "arith-2",
+   "input": "3*3",
+   "actualOutput": "7",
+   "expectedOutput": "9",
+   "tokenCost": 0.002,
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Exact Match",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false,
+     "evaluationCost": 0.0004
+    },
+    {
+     "name": "Concise",
+     "threshold": 0.5,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "runDuration": 0.0007845000363886356,
+   "evaluationCost": 0.0004,
+   "order": 1
+  }
+ ],
+ "conversationalTestCases": [
+  {
+   "name": "chat-1",
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Resolved",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "runDuration": 0.00036666588857769966,
+   "turns": [
+    {
+     "role": "user",
+     "content": "refund",
+     "order": 0
+    },
+    {
+     "role": "assistant",
+     "content": "done",
+     "order": 1
+    }
+   ],
+   "order": 0,
+   "tags": [
+    "escalated"
+   ],
+   "flaky": false
+  },
+  {
+   "name": "chat-2",
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Resolved",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "runDuration": 0.00045875017531216145,
+   "turns": [
+    {
+     "role": "user",
+     "content": "refund",
+     "order": 0
+    },
+    {
+     "role": "assistant",
+     "content": "pending",
+     "order": 1
+    }
+   ],
+   "order": 1,
+   "flaky": false
+  }
+ ],
+ "metricsScores": [],
+ "prompts": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

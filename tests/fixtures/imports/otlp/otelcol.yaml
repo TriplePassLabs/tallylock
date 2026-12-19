@@ -1,0 +1,23 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4328
+exporters:
+  file/traces:
+    path: ./out/otlp/traces.jsonl
+    format: json
+  file/logs:
+    path: ./out/otlp/logs.jsonl
+    format: json
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [file/traces]
+    logs:
+      receivers: [otlp]
+      exporters: [file/logs]

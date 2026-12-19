@@ -123,11 +123,25 @@ def _run(report):
     if report['exit_code'] < 0:
         how = f"was stopped by signal {-report['exit_code']}"
     score = report['score']
-    passed = [f"Exit code {report['code']}, from your command."] if report['code'] else []
+    importing = str(report.get('reason') or '').startswith('import ')
+    if importing:
+        passed = ([f"Your command exited with code {report['exit_code']}."] if report['exit_code'] > 0
+                  else [f"Exit code {report['code']}: the import failed."] if report['code'] else [])
+    else:
+        passed = [f"Exit code {report['code']}, from your command."] if report['code'] else []
     if report.get('repeat'):
         done = sum(item['outcome'] == 'completed' for item in report['repeat'])
         return [f"Ran {len(report['repeat'])} times: {done} finished, {len(report['repeat']) - done} failed.",
                 f"This plan now has {report['seq']} recorded attempts.", *passed, 'Next: tallylock score']
+    if importing and report['exit_code'] >= 0:
+        code = report['reason'][len('import '):]
+        lines = [f"Import failed: {code}. {report.get('import_message') or 'No further detail.'}",
+                 f"The export was committed as failed attempt {report['seq']} of this plan, so it still counts."]
+        state = report['anchor']['state']
+        lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
+                     'Timestamp: not requested.' if state == 'not_requested' else
+                     'Timestamp: could not be requested now. The attempt is still recorded.')
+        return lines + passed + ['Next: tallylock score']
     lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan.",
              f"Score: {score['numerator']}/{score['denominator']}." if score else
              "Score: none found. Print a line like 'tallylock: score=0.74' to record one."]
@@ -176,6 +190,13 @@ def _score(report):
         lines.append(f"This repository has {report['plans_in_repo']} plans. Each config change starts a new one.")
     if report['claim']:
         lines += ['Claim line to paste:', report['claim']]
+    if report.get('trust'):
+        lines += report['trust']
+    if report.get('claim_set'):
+        lines += ['Import claims to paste (values recorded in the export format, not checked as true):',
+                  report['claim_set']]
+    elif report.get('import', {}).get('state') == 'inconsistent':
+        lines.append(f"Import row: inconsistent: {report['import']['reason']}.")
     return lines + _timestamps(report)
 
 
@@ -185,7 +206,8 @@ def _check(report):
     if report['verdict'] == 'not_found':
         return ['Claim not found in this repository. It cannot be checked here.']
     lines = ['Claim does not match the recorded runs:']
-    lines += [f"- {item['field']}: claimed {item['claimed']}, recorded {item['actual']}" for item in report['reasons']]
+    lines += [f"- {'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']}: "
+              f"claimed {item['claimed']}, recorded {item['actual']}" for item in report['reasons']]
     return lines
 
 
@@ -218,10 +240,36 @@ def _receipt_file(report):
     lines = [f"Integrity: intact. Plan {report['plan_id']}.", report['completeness'], report['consistency']]
     if report['recovered']:
         lines.append('Recovered after a crash: ' + ', '.join(f"seq {seq}" for seq in report['recovered']) + '.')
+    row = report.get('import') or {}
+    if row.get('state') == 'inconsistent':
+        where = ', '.join(part for part in (f"seq {row['seq']}" if row['seq'] is not None else None, row['field'])
+                          if part)
+        lines.append(f"Import: inconsistent: {row['reason']} at {where}.")
+    elif row.get('state') == 'consistent':
+        lines.append('Import: consistent.')
+    if report.get('trust'):
+        lines += report['trust'][:3]
+    lock = report['committed'].get('lock')
+    if lock:
+        tool = f", tool reference {lock['tool_ref']!r} (declared)" if lock['tool_ref'] else ''
+        lines.append(f"{lock['note']} Set {lock['name']!r}, {lock['case_count']} cases, lock {lock['lock8']}, "
+                     f"{lock['profile']}{tool}.")
+    if report.get('identical_case_results'):
+        pairs = report['identical_case_results']
+        seqs = ', '.join(str(item['seq']) for item in pairs)
+        same = ', '.join(f"{item['seq']} as {item['same_as']}" for item in pairs)
+        one = len(pairs) == 1
+        lines.append(f"{'Attempt' if one else 'Attempts'} {seqs} {'has' if one else 'have'} the same case results as "
+                     f"{'an earlier attempt' if one else 'earlier attempts'} ({same}). This can mean a fully "
+                     "repeatable system or the same results imported twice; this check cannot tell which.")
     words = {'match': 'receipt fields match.', 'no_claim': 'no claim.', 'not_a_claim': 'not a TallyLock claim line.',
+             'not_checked': 'not checked, because the import row is inconsistent.',
              'mismatch': 'does not match: ' + ', '.join(
-                 f"{item['field']} says {item['claimed']}, file says {item['actual']}" for item in claim['reasons']) + '.'}
+                 f"{'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']} says "
+                 f"{item['claimed']}, file says {item['actual']}" for item in claim['reasons']) + '.'}
     lines += [f"Claim: {words[claim['state']]}", claim['note']]
+    for item in report.get('reimport', []):
+        lines.append(f"Attempt {item['seq']}: {item['text']}.")
     for name, title in (('time', 'Time (RFC 3161)'), ('bitcoin', 'Bitcoin')):
         row = report[name]
         lines.append(f"{title}: {row.get('text') or row['state'].replace('_', ' ')}")
@@ -262,6 +310,62 @@ def _compare(report):
     return list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
 
 
+def _lock_new(report):
+    lines = [f"Wrote the lock to {report['out']}.",
+             f"Lock {report['lock8']}: {report['case_count']} cases, profile {report['profile']}.",
+             f"Full digest: {report['lock_sha256']}."]
+    lines += [f"Warning: {text}" for text in report['warnings']]
+    lines.append(f"Next: tallylock import {report['profile']} EXPORT --lock {report['out']}")
+    return lines
+
+
+def _import_check(report):
+    if report['reason'] is not None:
+        return [f"Check failed: {report['reason']}. {report['message']}",
+                'Nothing was recorded. A real import of this export would be committed as a failed attempt.',
+                'Exit code 2: the import would fail.']
+    results = report['case_results']
+    verdicts = results['verdict']
+    counts = ', '.join(f"{verdicts.count(word)} {word}" for word in ('pass', 'fail', 'missing') if word in verdicts)
+    aggregate = results['aggregate']
+    lines = ['Check passed: this export would import. Nothing was recorded.',
+             f"It would record {aggregate['numerator']} of {aggregate['denominator']} cases passing ({counts}).",
+             'Checked against the plan this import would use, including its earlier imports (replays count only there).',
+             'Exit code 0: the import would succeed.']
+    if results.get('extra_rows'):
+        rows = results['extra_rows']
+        lines.insert(2, f"{rows} export {'row is' if rows == 1 else 'rows are'} not in the lock and would be ignored.")
+    return lines
+
+
+_NOT_COMPARABLE = {'not_valid': 'a receipt file is broken, or its import rows are inconsistent',
+                   'no_lock': 'a receipt file has no lock or no consistent import',
+                   'different_lock': 'the two receipt files were built from different locks'}
+
+
+def _claim_compare(report):
+    names = (('pass_rate', 'Pass rate', ('mean', 'worst')), ('cost', 'Cost', ('per', 'worst')),
+             ('interventions', 'Interventions', ('rate', 'worst')))
+    lines = []
+    for key, title, tests in names:
+        if key not in report:
+            continue
+        item = report[key]
+        detail = ', '.join(f"{'headline' if test in ('mean', 'per', 'rate') else test} {item[test]}"
+                           for test in tests if test in item)
+        lines.append(f"{title}: {item['state']}" + (f" ({detail})." if detail else '.'))
+    if report['reason'] is not None:
+        lines.append(f"Not comparable: {_NOT_COMPARABLE[report['reason']]}.")
+    for side in ('baseline', 'candidate'):
+        counts = report.get(side)
+        if counts:
+            lines.append(f"{side.capitalize()}: {counts['runs']} {'run' if counts['runs'] == 1 else 'runs'}, {counts['completed']} completed, "
+                         f"{counts['failed']} failed.")
+    lines.append('Exit code 0: the candidate is not worse on any claim type.' if report['code'] == 0 else
+                 f"Exit code {report['code']}: at least one claim type is worse, unknown or not comparable.")
+    return lines
+
+
 def _adapter(report):
     if report['kind'] == 'inspect':
         return [f"Read {len(report['records'])} attempts from the Inspect log. They are declared, not signed."]
@@ -280,7 +384,8 @@ _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
         'tallylock.receipt-verification.v1': _receipt_file,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.registry-migration.v1': _registry_migration,
-        'tallylock.board.v1': _board, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
+        'tallylock.board.v1': _board, 'tallylock.lock-new.v1': _lock_new,
+        'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
         'tallylock.capabilities.v1': _capabilities, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
 
 

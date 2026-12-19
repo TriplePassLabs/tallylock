@@ -1,0 +1,50 @@
+[
+ {
+  "id": "8c63db7f-47b2-59d6-ab71-40b6939040ab",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "0194952d-f11b-5ce7-b0ff-621a70f60a96",
+  "trace_id": "0194952d-f11b-5ce7-b0ff-621a70f60a96",
+  "key": "correctness",
+  "score": 1,
+  "value": null,
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ },
+ {
+  "id": "0dd366c8-2c9e-5e5d-afc5-0f4285b4f77d",
+  "created_at": null,
+  "modified_at": null,
+  "run_id": "752ce85d-3b2e-5ccb-8968-eea9fdbd6e8b",
+  "trace_id": "752ce85d-3b2e-5ccb-8968-eea9fdbd6e8b",
+  "key": "correctness",
+  "score": 0,
+  "value": null,
+  "comment": null,
+  "correction": null,
+  "feedback_source": {
+   "type": "model",
+   "metadata": {},
+   "user_id": null,
+   "user_name": null
+  },
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "feedback_thread_id": null,
+  "start_time": null,
+  "comparative_experiment_id": null,
+  "feedback_group_id": null,
+  "extra": null
+ }
+]

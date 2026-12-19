@@ -1,0 +1,14 @@
+{
+ "test_cases": [
+  {
+   "name": "c1",
+   "metrics_data": [
+    {
+     "name": "acc",
+     "score": 1
+    }
+   ]
+  }
+ ],
+ "conversational_test_cases": []
+}

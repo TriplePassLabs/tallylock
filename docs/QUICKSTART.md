@@ -1,6 +1,6 @@
 # Offline quickstart
 
-The supported runtime target is Linux with Python 3.11 through 3.14. This is an alpha release; see the readiness audit for observed gates. Select one of those interpreters explicitly; a distro default may be newer and unsupported. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
+The supported runtime target is Linux with Python 3.11 through 3.14. This is a beta release; see the readiness audit for observed gates. Select one of those interpreters explicitly; a distro default may be newer and unsupported. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
 
 ```sh
 sudo apt install python3.12-venv
@@ -13,11 +13,11 @@ With a supported interpreter and its venv support, create an isolated environmen
 ```sh
 /usr/bin/python3.12 -m venv .venv-tallylock
 . .venv-tallylock/bin/activate
-python -m pip install /absolute/path/to/tallylock-0.2.0a2-py3-none-any.whl
+python -m pip install /absolute/path/to/tallylock-0.2.0b1-py3-none-any.whl
 tallylock --version
 ```
 
-Install from PyPI: `pipx install tallylock` or `uv tool install tallylock`. Version 0.2.0a2 is published with trusted publishing and signed provenance. The wheel and source steps above still work for offline or reviewed installs.
+Install from PyPI: `pipx install tallylock` or `uv tool install tallylock`. Version 0.2.0b1 is published with trusted publishing and signed provenance. The wheel and source steps above still work for offline or reviewed installs.
 
 Run `tallylock doctor` to check the Python version, the `tallylock` on your PATH and the packaged data. It writes nothing and uses no network.
 
@@ -25,7 +25,7 @@ If [`uv`](https://docs.astral.sh/uv/pip/environments/) is already installed, it 
 
 ```sh
 uv venv --python /absolute/path/to/supported/python .venv-tallylock
-uv pip install --python .venv-tallylock/bin/python /absolute/path/to/tallylock-0.2.0a2-py3-none-any.whl
+uv pip install --python .venv-tallylock/bin/python /absolute/path/to/tallylock-0.2.0b1-py3-none-any.whl
 uv pip check --python .venv-tallylock/bin/python
 . .venv-tallylock/bin/activate
 tallylock --version
@@ -33,7 +33,7 @@ tallylock --version
 
 The console command works after activation even if the environment has no `pip` command. Do not use `sudo pip`.
 
-Alternatively install a reviewed source checkout with `python -m pip install /absolute/path/to/tallylock`. Installation may fetch dependencies. A fully offline installation needs a separately prepared wheelhouse containing TallyLock and all dependencies, then `python -m pip install --no-index --find-links /absolute/path/to/wheelhouse tallylock==0.2.0a2`. No unpublished PyPI release is assumed.
+Alternatively install a reviewed source checkout with `python -m pip install /absolute/path/to/tallylock`. Installation may fetch dependencies. A fully offline installation needs a separately prepared wheelhouse containing TallyLock and all dependencies, then `python -m pip install --no-index --find-links /absolute/path/to/wheelhouse tallylock==0.2.0b1`. No unpublished PyPI release is assumed.
 
 Once installed, this workflow runs in a fresh directory unrelated to any repository. It uses no model, API key or private service. `python -m tallylock` can replace `tallylock` in every command.
 
@@ -109,6 +109,22 @@ tallylock check "PASTE THE CLAIM LINE HERE"
 ```
 
 `score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line to paste into a paper or README. Failed runs are counted and shown, never averaged in. Changing the command or a `--config` file starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
+
+## Import results from your eval tool
+
+Arrives in 0.2.0b1. Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
+
+```sh
+tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
+tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --check   # try it, record nothing
+tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json           # record one attempt
+tallylock run --lock lock.json --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- sh eval.sh   # run, then record its export
+tallylock score                                                                            # pass rate, cost and intervention claim lines
+tallylock check "PASTE THE CLAIM SET HERE"
+tallylock compare BASELINE.tallylock.json CANDIDATE.tallylock.json --claims             # is any claim worse?
+```
+
+`lock new` freezes the case IDs, the pass rule, the cost rule and the intervention rule. The lock is part of the plan, so a new lock is a new plan. Every locked case counts: a case missing from an export is not passed, has unknown cost and counts as needing a human. A broken or replayed export is recorded as a failed attempt. `score` prints the claim set after the classic line. `compare --claims` exits 0 only when every claim is `not_worse`. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Rule files, profiles and real output for every tool: [IMPORTS.md](IMPORTS.md).
 
 ## Check timestamps, compare results and publish a board
 

@@ -1,0 +1,99 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {},
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "eval"
+     },
+     "logRecords": [
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "doubleValue": 1.0
+         }
+        },
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "gen_ai.evaluation.result"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "0000000100000001",
+       "eventName": ""
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "doubleValue": 1.0
+         }
+        },
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "gen_ai.evaluation.result"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000002",
+       "spanId": "0000000200000001"
+      },
+      {
+       "observedTimeUnixNano": "1797499888703501000",
+       "body": {},
+       "attributes": [
+        {
+         "key": "gen_ai.evaluation.name",
+         "value": {
+          "stringValue": "exact"
+         }
+        },
+        {
+         "key": "gen_ai.evaluation.score.value",
+         "value": {
+          "doubleValue": 1.0
+         }
+        },
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "gen_ai.evaluation.result"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "00000000000000000000000000000003",
+       "spanId": "0000000300000001",
+       "eventName": "other.event"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,404 @@
+[
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6MQ==",
+    "repetition_number": 1,
+    "input": {
+      "q": "2+2"
+    },
+    "reference_output": {
+      "a": "4"
+    },
+    "output": {
+      "a": "4"
+    },
+    "error": null,
+    "latency_ms": 5.423,
+    "start_time": "2026-12-17T09:45:42.445023+00:00",
+    "end_time": "2026-12-17T09:45:42.450446+00:00",
+    "trace_id": "64a95264b2d466d2afb8c1f99affce4c",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "8baa8fd7d5dba1faa0eb7a955cab0d52",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.627774+00:00",
+        "end_time": "2026-12-17T09:45:42.627821+00:00"
+      },
+      {
+        "name": "human_review",
+        "annotator_kind": "HUMAN",
+        "label": "approve",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": null,
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T00:00:00+00:00",
+        "end_time": "2026-12-17T00:00:01+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "correct",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "c0a12612b982013c6b93b140bc4beeb5",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.631442+00:00",
+        "end_time": "2026-12-17T09:45:42.632925+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6Mg==",
+    "repetition_number": 1,
+    "input": {
+      "q": "3*3"
+    },
+    "reference_output": {
+      "a": "9"
+    },
+    "output": {
+      "a": "7"
+    },
+    "error": null,
+    "latency_ms": 3.484,
+    "start_time": "2026-12-17T09:45:42.456313+00:00",
+    "end_time": "2026-12-17T09:45:42.459797+00:00",
+    "trace_id": "90758706c47a25003794110377877451",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 0.0,
+        "explanation": null,
+        "trace_id": "9aa439549f40e1d1bb674f24b232781c",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.619069+00:00",
+        "end_time": "2026-12-17T09:45:42.619122+00:00"
+      },
+      {
+        "name": "human_review",
+        "annotator_kind": "HUMAN",
+        "label": "reject",
+        "score": 0.0,
+        "explanation": null,
+        "trace_id": null,
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T00:00:00+00:00",
+        "end_time": "2026-12-17T00:00:01+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "wrong",
+        "score": 0.0,
+        "explanation": null,
+        "trace_id": "170b5d9b33aed162579fed2b88e63090",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.622704+00:00",
+        "end_time": "2026-12-17T09:45:42.624189+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6Mw==",
+    "repetition_number": 1,
+    "input": {
+      "q": "10-7"
+    },
+    "reference_output": {
+      "a": "3"
+    },
+    "output": {
+      "a": "3"
+    },
+    "error": null,
+    "latency_ms": 3.209,
+    "start_time": "2026-12-17T09:45:42.464130+00:00",
+    "end_time": "2026-12-17T09:45:42.467339+00:00",
+    "trace_id": "4cb3adc179dc2ff1a0e20dea76f58913",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "2460b40732335c4146ae0b43820ab67f",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.610179+00:00",
+        "end_time": "2026-12-17T09:45:42.610230+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": null,
+        "explanation": null,
+        "trace_id": "99201cd931d0182144d501e4bb8e28fb",
+        "error": "RuntimeError('deliberate scorer failure')",
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.613743+00:00",
+        "end_time": "2026-12-17T09:45:42.615492+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6NA==",
+    "repetition_number": 1,
+    "input": {
+      "q": "6/2"
+    },
+    "reference_output": {
+      "a": "3"
+    },
+    "output": null,
+    "error": "ValueError('deliberate task failure')",
+    "latency_ms": 0.164,
+    "start_time": "2026-12-17T09:45:42.485697+00:00",
+    "end_time": "2026-12-17T09:45:42.485861+00:00",
+    "trace_id": "b7c3e499413460c0fbc588a636b8dad0",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 0.0,
+        "explanation": null,
+        "trace_id": "152e1434d9593eb63a17c8f8502ef47c",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.601268+00:00",
+        "end_time": "2026-12-17T09:45:42.601316+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "wrong",
+        "score": 0.0,
+        "explanation": null,
+        "trace_id": "feb6adf4339221c1cea4e5655660606f",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.605173+00:00",
+        "end_time": "2026-12-17T09:45:42.606718+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6NQ==",
+    "repetition_number": 1,
+    "input": {
+      "q": "5+5"
+    },
+    "reference_output": {
+      "a": "10"
+    },
+    "output": {
+      "a": "10"
+    },
+    "error": null,
+    "latency_ms": 3.048,
+    "start_time": "2026-12-17T09:45:42.490118+00:00",
+    "end_time": "2026-12-17T09:45:42.493166+00:00",
+    "trace_id": "74704ee8360b45fdcc4361d1598e62dc",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "2c5274862eb458257a8b012eb1581c0e",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.592606+00:00",
+        "end_time": "2026-12-17T09:45:42.592658+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "correct",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "3cc19a74da1bea18fb7d50372aea550b",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.596163+00:00",
+        "end_time": "2026-12-17T09:45:42.597710+00:00"
+      },
+      {
+        "name": "release_gate",
+        "annotator_kind": "DECISION",
+        "label": "go",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": null,
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T00:00:00+00:00",
+        "end_time": "2026-12-17T00:00:01+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6Ng==",
+    "repetition_number": 1,
+    "input": {
+      "q": "7*6"
+    },
+    "reference_output": {
+      "a": "42"
+    },
+    "output": {
+      "a": "42"
+    },
+    "error": null,
+    "latency_ms": 2.977,
+    "start_time": "2026-12-17T09:45:42.496983+00:00",
+    "end_time": "2026-12-17T09:45:42.499960+00:00",
+    "trace_id": "725165a5bf43719b1a4b33bff189e338",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "b88673a15145cb04df69d15640139b42",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.583797+00:00",
+        "end_time": "2026-12-17T09:45:42.583855+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "correct",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "bb81811a549da4f87b631992c20af50e",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.587446+00:00",
+        "end_time": "2026-12-17T09:45:42.589049+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6Nw==",
+    "repetition_number": 1,
+    "input": {
+      "q": "9-9"
+    },
+    "reference_output": {
+      "a": "0"
+    },
+    "output": {
+      "a": "0"
+    },
+    "error": null,
+    "latency_ms": 2.7529999999999997,
+    "start_time": "2026-12-17T09:45:42.505148+00:00",
+    "end_time": "2026-12-17T09:45:42.507901+00:00",
+    "trace_id": "10d21e00fcc258943823e5ed8cb694e3",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "db2ce959c47c2bf92847275d3cc2a75f",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.574975+00:00",
+        "end_time": "2026-12-17T09:45:42.575029+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "correct",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "f5a0a912ea84e327f91e2e101e5f3460",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.578763+00:00",
+        "end_time": "2026-12-17T09:45:42.580301+00:00"
+      }
+    ]
+  },
+  {
+    "example_id": "RGF0YXNldEV4YW1wbGU6OA==",
+    "repetition_number": 1,
+    "input": {
+      "q": "8/4"
+    },
+    "reference_output": {
+      "a": "2"
+    },
+    "output": {
+      "a": "2"
+    },
+    "error": null,
+    "latency_ms": 4.841,
+    "start_time": "2026-12-17T09:45:42.540181+00:00",
+    "end_time": "2026-12-17T09:45:42.545022+00:00",
+    "trace_id": "f34fd6a90bf0865300127dfe62eb9545",
+    "prompt_token_count": null,
+    "completion_token_count": null,
+    "annotations": [
+      {
+        "name": "exact",
+        "annotator_kind": "CODE",
+        "label": null,
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "0b184ebc67e67dd53b27b0feb6d55be1",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.565062+00:00",
+        "end_time": "2026-12-17T09:45:42.565140+00:00"
+      },
+      {
+        "name": "judged",
+        "annotator_kind": "CODE",
+        "label": "correct",
+        "score": 1.0,
+        "explanation": null,
+        "trace_id": "09cd9a81ccdc52493815353c6cfa53e2",
+        "error": null,
+        "metadata": {},
+        "start_time": "2026-12-17T09:45:42.569775+00:00",
+        "end_time": "2026-12-17T09:45:42.571356+00:00"
+      }
+    ]
+  }
+]

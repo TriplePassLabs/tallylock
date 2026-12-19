@@ -1,0 +1,380 @@
+{
+ "events": [
+  {
+   "id": "8901f2dc-19c9-5a56-b9ad-83b21b6896bc",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5,
+    "estimated_cost": 9
+   },
+   "context": null,
+   "span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_parents": null,
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "root-1",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+    "id": "dcfb9938-ee89-595d-b023-16d3c374fdb7",
+    "_xact_id": "1",
+    "created": "2026-12-16T00:00:00Z"
+   }
+  },
+  {
+   "id": "ac87d2c7-af88-5798-a3ea-5e134447cc62",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "0451b555-bb51-57bc-af97-cbae35573f3d",
+   "span_parents": [
+    "b9db2450-377c-5732-baed-511244d060a1"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "task-1",
+    "type": "task"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "07804f59-7a80-5191-9d14-c54021b6c07b",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5,
+    "estimated_cost": 0.0012
+   },
+   "context": null,
+   "span_id": "9731474c-26ab-59dd-a0dc-5445c52fcb21",
+   "span_parents": [
+    "b9db2450-377c-5732-baed-511244d060a1",
+    "0451b555-bb51-57bc-af97-cbae35573f3d"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "llm-1",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "7db95f04-1a0d-581d-9372-274e1ebda14e",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "4ccff7f4-623c-5762-a978-1d61b55ba6e4",
+   "span_parents": [
+    "b9db2450-377c-5732-baed-511244d060a1"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "scorer-1",
+    "type": "score",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "f2b6bfaa-fcce-538f-b4cc-b7aa147f44ac",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5,
+    "estimated_cost": 0.0005
+   },
+   "context": null,
+   "span_id": "def336c8-b35a-577d-a32c-bf394d3c3524",
+   "span_parents": [
+    "b9db2450-377c-5732-baed-511244d060a1",
+    "4ccff7f4-623c-5762-a978-1d61b55ba6e4"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "judge-1",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "87c91880-890c-5811-80a6-530c8a7c7f8c",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5,
+    "estimated_cost": 0.0001
+   },
+   "context": null,
+   "span_id": "f1af7f3a-3b0d-5b49-8261-6c7e650e1526",
+   "span_parents": [
+    "def336c8-b35a-577d-a32c-bf394d3c3524"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "deep-1",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "d153fd13-2a41-51ed-84fb-03cf3205a3f6",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "79a28985-de8e-5623-8a5e-ecf2fd199da8",
+   "span_parents": [
+    "b9db2450-377c-5732-baed-511244d060a1"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "purpose-1",
+    "type": "function",
+    "purpose": "scorer"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "ffd777c2-0518-58c1-b85f-27c71f3d6ff1",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5,
+    "estimated_cost": 0.0002
+   },
+   "context": null,
+   "span_id": "cf465d0e-6cb5-52ec-8a3d-c2d285adbd40",
+   "span_parents": [
+    "79a28985-de8e-5623-8a5e-ecf2fd199da8"
+   ],
+   "root_span_id": "b9db2450-377c-5732-baed-511244d060a1",
+   "span_attributes": {
+    "name": "judge-1b",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "8c4668c6-203e-59a3-861b-c2413e626dce",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "4abc3942-5989-56e5-ac69-ffebc6f47a4f",
+   "span_parents": null,
+   "root_span_id": "4abc3942-5989-56e5-ac69-ffebc6f47a4f",
+   "span_attributes": {
+    "name": "root-2",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+    "id": "430747df-f761-51d0-8d38-0e4dbadd3d32",
+    "_xact_id": "1",
+    "created": "2026-12-16T00:00:00Z"
+   }
+  },
+  {
+   "id": "38d8ac05-b9fb-5e0e-8faa-1909d94c5be2",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "e174416f-e51e-534e-ac91-6950eaa59b19",
+   "span_parents": [
+    "4abc3942-5989-56e5-ac69-ffebc6f47a4f"
+   ],
+   "root_span_id": "4abc3942-5989-56e5-ac69-ffebc6f47a4f",
+   "span_attributes": {
+    "name": "llm-2",
+    "type": "llm"
+   },
+   "is_root": false,
+   "origin": null
+  },
+  {
+   "id": "2256b115-dbe5-5c91-b10a-396a7b0838d6",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": {
+    "exact": 1
+   },
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "ff465c5a-116a-5b7c-a0af-c0ea9ea87c73",
+   "span_parents": null,
+   "root_span_id": "ff465c5a-116a-5b7c-a0af-c0ea9ea87c73",
+   "span_attributes": {
+    "name": "root-3",
+    "type": "eval"
+   },
+   "is_root": true,
+   "origin": {
+    "object_type": "dataset",
+    "object_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+    "id": "d0af1a03-3ea5-59c2-a1cc-b64f847c328b",
+    "_xact_id": "1",
+    "created": "2026-12-16T00:00:00Z"
+   }
+  },
+  {
+   "id": "15c8bf05-74af-5760-b523-18d24f5623d2",
+   "_xact_id": "1000",
+   "created": "2026-12-17T09:00:00Z",
+   "project_id": "210e7dde-aca4-503e-b964-98029ae10dba",
+   "experiment_id": "0e9b5a77-6d1c-4a4e-8b0e-1c2d3e4f5a6b",
+   "input": null,
+   "output": null,
+   "expected": null,
+   "error": null,
+   "scores": null,
+   "metadata": null,
+   "tags": null,
+   "metrics": {
+    "start": 1797500000.5
+   },
+   "context": null,
+   "span_id": "8d863f61-34a6-534c-9741-e2b844032d2a",
+   "span_parents": [
+    "ff465c5a-116a-5b7c-a0af-c0ea9ea87c73"
+   ],
+   "root_span_id": "ff465c5a-116a-5b7c-a0af-c0ea9ea87c73",
+   "span_attributes": {
+    "name": "tool-3",
+    "type": "tool"
+   },
+   "is_root": false,
+   "origin": null
+  }
+ ],
+ "cursor": null
+}

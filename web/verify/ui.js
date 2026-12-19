@@ -6,6 +6,7 @@ import { verifyReceiptBytes, LIMITS } from './verify.js';
 import { timeLines, bitcoinLines, onlinePlan } from './proofs.js';
 import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
+import { PROFILES } from './imports.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -45,7 +46,40 @@ const CLAIM_WORDS = {
   mismatch: 'do not match',
   not_a_claim: 'not a TallyLock claim line',
   no_claim: 'no claim',
+  not_checked: 'not checked, because the import row is inconsistent',
 };
+const SEGMENTS = { classic: 'Classic line', pass_rate: 'Pass rate', cost: 'Cost per finished task', intervention: 'Human intervention rate' };
+const toolOf = (res) => (res.lock ? PROFILES[res.lock.profile][0] : 'the tool named in the lock');
+
+// 5.1 and 5.4: the import row with the trust statement, above the claim rows, for import plans only.
+function renderImport(res) {
+  const imp = res.import;
+  const dd = $('row-import');
+  dd.replaceChildren();
+  $('import-row').hidden = imp === null || imp.state === 'not an import plan';
+  if ($('import-row').hidden) return;
+  const where = [imp.seq !== null ? `seq ${imp.seq}` : null, imp.field].filter((x) => x !== null).join(', ');
+  dd.append(imp.state === 'consistent' ? el('p', 'consistent', 'state-ok') : el('p', `inconsistent: ${imp.reason} at ${where}`, 'state-bad'));
+  // Build note 16: sentence 1 says what was checked, so an inconsistent row says the check failed instead.
+  for (const text of [
+    imp.state === 'consistent'
+      ? `These numbers come from exports in the format of ${toolOf(res)}. TallyLock checked that each export was committed with its attempt and that the claim math is right.`
+      : 'The import row failed its check, so TallyLock did not check the claims built on these exports.',
+    "It did not check that the tool's scores, costs or human-intervention records are true.",
+    'Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.',
+    res.completeness,
+  ]) dd.append(el('p', text, 'note'));
+  const same = res.identical_case_results;
+  if (same.length) {
+    // Build note 15: one attempt gets the singular sentence.
+    const one = same.length === 1;
+    dd.append(el('p', `${one ? 'Attempt' : 'Attempts'} ${same.map((x) => x.seq).join(', ')} ${one ? 'has' : 'have'} the same case results as ${one ? 'an earlier attempt' : 'earlier attempts'} (${same.map((x) => `${x.seq} as ${x.same_as}`).join(', ')}). `
+      + 'This can mean a fully repeatable system or the same results imported twice; this check cannot tell which.', 'note'));
+  }
+  // Build note 23: say what the page did not recompute, and how to run that check.
+  dd.append(el('p', 'Not re-derived in this page: it does not re-run the importer on the exports in this file to recompute '
+    + "each attempt's case results. To check that, run tallylock verify FILE --reimport; that needs the export bytes in the file.", 'note'));
+}
 
 function renderRows(res) {
   const integ = $('row-integrity');
@@ -54,6 +88,7 @@ function renderRows(res) {
   if (res.detail) integ.append(el('p', shown(res.detail), 'note'));
 
   $('row-completeness').textContent = res.completeness ?? 'Not known, because the integrity check did not pass.';
+  renderImport(res);
 
   const claim = $('row-claim');
   claim.replaceChildren();
@@ -63,6 +98,15 @@ function renderRows(res) {
     let words = CLAIM_WORDS[res.claim];
     if (res.claim === 'mismatch') words += ` (${res.claim_fields.join(', ')})`;
     claim.append(el('p', words, res.claim === 'match' ? 'state-ok' : res.claim === 'mismatch' ? 'state-bad' : null));
+    // One result line per segment of a claim set; values from an export are named by its format.
+    const segs = res.claim_segments;
+    if (segs.length > 1 || (segs.length && segs[0].type !== 'classic')) {
+      for (const s of segs) {
+        let text = `${SEGMENTS[s.type]}: ${s.fields.length ? `${CLAIM_WORDS.mismatch} (${s.fields.join(', ')})` : CLAIM_WORDS[s.state]}.`;
+        if (s.type !== 'classic' && res.lock) text += ` Values recorded in the ${toolOf(res)} export format (via ${res.lock.profile}).`;
+        claim.append(el('p', text, s.state === 'match' ? 'state-ok' : s.state === 'mismatch' ? 'state-bad' : null));
+      }
+    }
     if (res.claim_text !== null) claim.append(el('p', shown(res.claim_text), 'value'));
   }
   claim.append(el('p', res.claim_plans_line, 'note'));
@@ -159,6 +203,15 @@ function renderDetails(res) {
   fact(facts, 'Model', shown(`${p.model.id} (${p.model.evidence})${p.model.sha256 ? `, sha256 ${p.model.sha256}` : ''}`));
   fact(facts, 'Dataset', shown(`${p.dataset.name}${p.dataset.sha256 ? `, sha256 ${p.dataset.sha256}` : ', no digest'}`));
   for (const [k, v] of Object.entries(p.plan_fields)) fact(facts, shown(k), shown(json(v)));
+  const l = res.lock;
+  if (l) {
+    fact(facts, 'Locked set', shown(l.name), false);
+    fact(facts, 'Locked cases', String(l.case_count));
+    fact(facts, 'Lock', l.lock8);
+    fact(facts, 'Import format', l.profile);
+    fact(facts, 'Tool reference', l.tool_ref === null ? 'none' : `${shown(l.tool_ref)} (declared)`, false);
+    fact(facts, 'Dataset digest', l.content_sha256 === null ? 'none' : `${l.content_sha256} (declared)`);
+  }
 
   $('output-line').textContent = res.output_line;
   const body = $('attempts').tBodies[0];
