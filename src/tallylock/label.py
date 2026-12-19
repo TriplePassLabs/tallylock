@@ -41,6 +41,7 @@ LIMIT = ("This shows who signed these exact bytes and when. It does not show tha
 ANY_IDENTITY = ("You did not say whose signature you expected. Compare the signer above with the one the project "
                 "publishes.")
 ALLOWED = "You allowed an unverified commit."
+ALLOWED_TAG = "You allowed a declared tag."
 NEVER_TRIGGERS = ("pull_request", "pull_request_target")
 BUNDLED_ROOT = "data/sigstore/trusted_root.json"
 
@@ -63,7 +64,8 @@ EXIT = {"sign_extra_missing": 4, "receipt_broken": 2, "receipt_unsupported": 4, 
         "statement_invalid": 2, "kind_unsupported": 4, "label_mismatch": 2, "issuer_differs": 3,
         "identity_differs": 3, "github_repository_differs": 3, "github_workflow_differs": 3,
         "github_trigger_not_allowed": 3, "github_ref_not_tag": 3, "github_repository_id_differs": 3,
-        "github_commit_unverified": 3, "signed": 0, "signed_identity_not_checked": 0}
+        "github_commit_unverified": 3, "github_commit_tag_declared": 3, "signed": 0,
+        "signed_identity_not_checked": 0}
 
 
 class _Stop(Exception):
@@ -166,6 +168,7 @@ class Policy:
     triggers: tuple = ("push",)
     repository_id: str | None = None
     allow_commit_unverified: bool = False
+    allow_declared_tag: bool = False
 
     def report(self) -> dict:
         if self.mode == "identity":
@@ -173,7 +176,8 @@ class Policy:
         if self.mode == "github":
             return {"mode": "github", "repository": self.repository, "workflow": self.workflow,
                     "triggers": list(self.triggers), "repository_id": self.repository_id,
-                    "allow_commit_unverified": self.allow_commit_unverified}
+                    "allow_commit_unverified": self.allow_commit_unverified,
+                    "allow_declared_tag": self.allow_declared_tag}
         return {"mode": "any_identity"}
 
 
@@ -505,6 +509,14 @@ def check_policy(policy: Policy, signer: dict, facts: dict, git_tag) -> tuple[st
         if not policy.allow_commit_unverified:
             return "github_commit_unverified", sentence, []
         return None, None, [sentence, ALLOWED]
+    if binding == "tag_declared":
+        # The tag-to-commit step is only the signer's statement (L-11), so it passes only when the reader opts in;
+        # --allow-commit-unverified, which accepts any other commit, accepts it too.
+        if policy.allow_declared_tag:
+            return None, None, [sentence, ALLOWED_TAG]
+        if policy.allow_commit_unverified:
+            return None, None, [sentence, ALLOWED]
+        return "github_commit_tag_declared", sentence, []
     return None, None, [sentence]
 
 

@@ -49,7 +49,10 @@ _LABEL_POLICY = [
                       "pull_request or pull_request_target"),
     _opt("--repository-id", "Signed label, with --github: the repository's numeric ID"),
     _opt("--allow-commit-unverified", "Signed label, with --github: accept a certificate commit that is not the "
-                                      "plan's commit and no declared tag (exit 0, with the sentence)", value=False),
+                                      "plan's commit, or a declared tag (exit 0, with the sentence)", value=False),
+    _opt("--allow-declared-tag", "Signed label, with --github: accept a certificate that names a tag object the "
+                                 "signer declared to point to the plan's commit (exit 0, with the sentence)",
+         value=False),
     _opt("--any-identity", "Signed label: report the signer without comparing it; never use as a gate",
          value=False),
     _opt("--trusted-root", "Signed label: a Sigstore trusted root file instead of the bundled one"),

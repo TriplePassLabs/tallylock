@@ -386,7 +386,7 @@ The action does this for you with `sign: 'true'` on `attach`.
 
 `label verify` needs exactly one policy, because a default would either trust everyone or guess:
 
-- `--github OWNER/REPO` accepts a label signed by a workflow file of that repository that ran on a tag push, from that tag. It refuses pull request triggers, reusable workflows from other repositories, and a workflow called at another ref. Add `--workflow FILE`, `--repository-id N` or `--trigger EVENT` to narrow it. It also binds the certificate's commit to the plan's commit; a commit that is neither the plan's nor a tag the signer declared is exit 3 unless you pass `--allow-commit-unverified`.
+- `--github OWNER/REPO` accepts a label signed by a workflow file of that repository that ran on a tag push, from that tag. It refuses pull request triggers, reusable workflows from other repositories, and a workflow called at another ref. Add `--workflow FILE`, `--repository-id N` or `--trigger EVENT` to narrow it. It also binds the certificate's commit to the plan's commit. A tag object that the signer declared to point to the plan's commit is exit 3 unless you pass `--allow-declared-tag`, because only the signer says so. Any other commit is exit 3 unless you pass `--allow-commit-unverified`.
 - `--identity ID --issuer ISSUER` compares the certificate's one identity and its issuer exactly: no patterns, no case folding. Use it for an email identity, for example `--identity you@example.com --issuer https://accounts.google.com`, or for a reusable workflow.
 - `--any-identity` shows the signer without comparing it. Never use it as a gate.
 

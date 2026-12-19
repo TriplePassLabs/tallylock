@@ -270,6 +270,7 @@ def _label_policy(parser):
     parser.add_argument('--trigger', action='append')
     parser.add_argument('--repository-id')
     parser.add_argument('--allow-commit-unverified', action='store_true')
+    parser.add_argument('--allow-declared-tag', action='store_true')
     parser.add_argument('--any-identity', action='store_true')
     parser.add_argument('--trusted-root', type=_path)
     parser.add_argument('--tuf', action='store_true')
@@ -277,7 +278,7 @@ def _label_policy(parser):
 
 
 _LABEL_OPTIONS = ('identity', 'issuer', 'github', 'workflow', 'trigger', 'repository_id', 'allow_commit_unverified',
-                  'any_identity', 'trusted_root', 'tuf', 'staging')
+                  'allow_declared_tag', 'any_identity', 'trusted_root', 'tuf', 'staging')
 
 
 def _label_args(args):
@@ -290,12 +291,14 @@ def _label_args(args):
                      code=2)
     mode = chosen[0]
     github_only = [args.workflow is not None, args.trigger is not None, args.repository_id is not None,
-                   args.allow_commit_unverified]
+                   args.allow_commit_unverified, args.allow_declared_tag]
     if mode != 'github' and any(github_only):
-        raise _Shown("--workflow, --trigger, --repository-id and --allow-commit-unverified go with --github", code=2)
+        raise _Shown("--workflow, --trigger, --repository-id, --allow-commit-unverified and --allow-declared-tag go "
+                     "with --github", code=2)
     policy = label.Policy(mode, identity=args.identity, issuer=args.issuer, repository=args.github,
                           workflow=args.workflow, triggers=tuple(args.trigger or ('push',)),
-                          repository_id=args.repository_id, allow_commit_unverified=args.allow_commit_unverified)
+                          repository_id=args.repository_id, allow_commit_unverified=args.allow_commit_unverified,
+                          allow_declared_tag=args.allow_declared_tag)
     problem = label.policy_problem(policy)
     if problem is not None:
         raise _Shown(problem, code=2)

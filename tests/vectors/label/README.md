@@ -30,7 +30,9 @@ The receipt files were made in the same jobs with `tallylock run --no-anchor --n
 
 GitHub gives no pull request event to this kind of recording job, so `github_trigger_not_allowed` is covered by `dispatch-trigger` (a `workflow_dispatch` run) and by `github-trigger-excluded` (`--trigger` without `push`); `--trigger pull_request` is refused at argument parsing (`github-trigger-pull-request`).
 
-Build step 0 found that GitHub puts the peeled commit in `.1.13` for annotated tags, so a real annotated tag gives `matched` (`staging-annotated-git-tag`, `prod-annotated-git-tag`). The `tag_declared` and `unverified` cases are deliberate statements over a receipt whose plan head is the parent commit D.
+Build step 0 found that GitHub puts the peeled commit in `.1.13` for annotated tags, so a real annotated tag gives `matched` (`staging-annotated-git-tag`, `prod-annotated-git-tag`). The `tag_declared` and `unverified` cases are deliberate statements over a receipt whose plan head is the parent commit D. `tag_declared` is exit 3 (`github_commit_tag_declared`) unless the reader passes `--allow-declared-tag` (`binding-tag-declared-allowed`).
+
+The `malformed-snake-*` cases rename a field of the production label to the snake_case name that Sigstore's parser also accepts. Each is `label_malformed`, because TallyLock reads only the camelCase names.
 
 ## Regenerating
 

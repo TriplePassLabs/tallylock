@@ -201,8 +201,17 @@ def test_an_independent_label_shows_nothing_but_the_sentence(no_network):
 @needs_extra
 def test_commit_binding_sentences(no_network):
     declared = GENERATOR.run(_case("binding-tag-declared"))
-    assert declared["notes"][0].startswith("The certificate names tag object bbc812f9 of refs/tags/sigtest/s3-light. "
-                                           "The signer states that this tag points to commit 11783f9b")
+    assert (declared["code"], declared["state"]) == (3, "github_commit_tag_declared")
+    assert declared["reason"].startswith("The certificate names tag object bbc812f9 of refs/tags/sigtest/s3-light. "
+                                         "The signer states that this tag points to commit 11783f9b")
+    assert declared["signer"]["github"]["commit_binding"] == "tag_declared"
+    opted = GENERATOR.run(_case("binding-tag-declared-allowed"))
+    assert opted["code"] == 0 and opted["notes"][:2] == [declared["reason"], label.ALLOWED_TAG]
+    assert opted["policy"]["allow_declared_tag"] is True
+    code, text = _run(["label", "verify", str(_case("binding-tag-declared")/GENERATOR.RECEIPT),
+                       str(_case("binding-tag-declared")/GENERATOR.LABEL), "--github", DEMO, "--trusted-root",
+                       str(ROOTS/"staging.json"), "--human"])
+    assert code == 3 and text.startswith("Signer does not match (github_commit_tag_declared): ")
     unverified = GENERATOR.run(_case("binding-unverified"))
     assert unverified["code"] == 3 and unverified["reason"].startswith("The certificate names bbc812f9, which is not "
                                                                        "the plan's commit 11783f9b.")

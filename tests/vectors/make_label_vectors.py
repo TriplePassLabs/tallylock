@@ -335,7 +335,10 @@ def cases():
     yield "binding-unverified", "binding-unverified", same, same, GITHUB, "staging", "github_commit_unverified", None
     yield "binding-unverified-allowed", "binding-unverified", same, same, GITHUB + ["--allow-commit-unverified"], \
         "staging", "signed", None
-    yield "binding-tag-declared", "binding-tag-declared", same, same, GITHUB, "staging", "signed", None
+    yield "binding-tag-declared", "binding-tag-declared", same, same, GITHUB, "staging", "github_commit_tag_declared", \
+        None
+    yield "binding-tag-declared-allowed", "binding-tag-declared", same, same, GITHUB + ["--allow-declared-tag"], \
+        "staging", "signed", None
     yield "binding-object-differs", "binding-object-differs", same, same, GITHUB, "staging", \
         "github_commit_unverified", None
     yield "binding-commit-not-head", "binding-commit-not-head", same, same, GITHUB, "staging", "label_mismatch", \
