@@ -19,7 +19,7 @@ pipx install tallylock        # or: uv tool install tallylock
 tallylock --version
 ```
 
-Version `0.2.0b1` is a beta for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
+Version `0.2.0b2` is a beta for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
 
 ## Record every run
 
@@ -153,7 +153,7 @@ Files with pass rate, cost or intervention claims need TallyLock 0.2.0b1 or late
 
 ## Gate a release
 
-`tallylock gate` and `tallylock merge-ledger` arrive in 0.2.0b2. The release check compares the receipt file of a new release with the one attached to the previous release, under the locked rules. A worse pass rate, cost per finished task or human intervention rate blocks the release. By default, so do a claim that cannot be compared, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt. A passed check means "not worse than the baseline under the locked rules", never "good".
+`tallylock gate` and `tallylock merge-ledger` arrive in 0.2.0b2. Check `tallylock --version` first: earlier versions do not have them. The release check compares the receipt file of a new release with the one attached to the previous release, under the locked rules. A worse pass rate, cost per finished task or human intervention rate blocks the release. By default, so do a claim that cannot be compared, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt. A passed check means "not worse than the baseline under the locked rules", never "good".
 
 `tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Here it runs on two receipt files from the gate test vectors (`tests/vectors/gate/pass-equal/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
 
