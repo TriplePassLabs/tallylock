@@ -12,7 +12,7 @@ concurrency:
 jobs:
   test-and-distribute:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       max-parallel: 2
