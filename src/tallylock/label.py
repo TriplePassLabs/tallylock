@@ -947,6 +947,27 @@ def _write_new(path: Path, data: bytes) -> None:
             pass
 
 
+def _probe_writable(path: Path) -> None:
+    """Before signing: the label's folder takes the temporary file and the hard link that _write_new needs."""
+    temp = path.with_name(f".{path.name}.{os.getpid()}.probe")
+    link = path.with_name(f".{path.name}.{os.getpid()}.probe-link")
+    made = []
+    try:
+        os.close(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        made.append(temp)
+        os.link(temp, link)
+        made.append(link)
+    except OSError:
+        raise SignStop(2, "output_not_writable", f"A new file cannot be written in {plain(str(path.parent))}. "
+                                                 "Nothing was signed.") from None
+    finally:
+        for name in made:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+
+
 @dataclass
 class SignOptions:
     out: Path | None = None
@@ -1031,6 +1052,12 @@ def _sign(report: dict, path: Path, options: SignOptions, services: Services) ->
         git_tag = {"ref": options.git_tag_ref, "object": options.git_tag_object, "commit": facts["plan_head"]}
     report["git_tag"] = git_tag
     statement = build_statement(data, path.name, facts, git_tag)
+    # Everything that can fail here fails before the token is read: a log entry is public and permanent.
+    name = statement_problem(canonical.loads(statement, limit=MAX_PAYLOAD_BYTES))
+    if name is not None:
+        raise SignStop(2, "statement_invalid", f"The statement built from this receipt breaks the rule for {name}, so "
+                                               "no reader could check the label. Nothing was signed.")
+    _probe_writable(out)
 
     token = _token(options, services)
     identity, _ = token_identity(token)

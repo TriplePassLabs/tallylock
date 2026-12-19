@@ -582,12 +582,14 @@ class FakeServices(label.Services):
         self.recording, self.root, self.ambient, self.is_terminal, self.answer, self.fail = \
             recording, root, ambient, terminal, answer, fail
         self.signed, self.said, self.asked = [], [], []
+        self.token_asked = False
 
     def trust_config(self, staging):
         self.staging = staging
         return "config", (ROOTS/self.root).read_bytes()
 
     def ambient_token(self):
+        self.token_asked = True
         return self.ambient
 
     def interactive_token(self, staging):
@@ -596,6 +598,8 @@ class FakeServices(label.Services):
     def sign(self, config, token, statement):
         if self.fail:
             raise self.fail
+        # The statement must be one a reader can check; the recorded bundle stands in for its signature.
+        assert label.statement_problem(json.loads(statement)) is None
         self.signed.append((token, statement))
         return (RECORDED/self.recording/"label.sigstore.json").read_bytes()
 
@@ -650,6 +654,33 @@ def test_sign_never_writes_over_an_existing_label(tmp_path):
     report = label.sign(receipt, label.SignOptions(public_log_ok=True, environ={}), fake)
     assert (report["code"], report["state"]) == (2, "label_exists") and not fake.signed
     assert (tmp_path/"receipt.tallylock.label.sigstore.json").read_text() == "mine"
+
+
+@needs_extra
+def test_sign_refuses_a_statement_no_reader_could_check_before_any_token(tmp_path):
+    receipt = tmp_path/" leading-space.tallylock.json"
+    shutil.copyfile(RECORDED/"prod-github-builder"/"receipt.tallylock.json", receipt)
+    fake = FakeServices()
+    report = label.sign(receipt, label.SignOptions(public_log_ok=True, environ={}), fake)
+    assert (report["code"], report["state"]) == (2, "statement_invalid"), report
+    assert "subject[0].name" in report["reason"] and not fake.token_asked and not fake.signed and not fake.said
+    assert sorted(p.name for p in tmp_path.iterdir()) == [" leading-space.tallylock.json"]
+
+
+@needs_extra
+def test_sign_refuses_an_output_folder_that_cannot_take_the_label_before_any_token(tmp_path):
+    receipt = _receipt(tmp_path)
+    fake = FakeServices()
+    out = tmp_path/"missing"/"receipt.tallylock.label.sigstore.json"
+    report = label.sign(receipt, label.SignOptions(out=out, public_log_ok=True, environ={}), fake)
+    assert (report["code"], report["state"]) == (2, "output_not_writable"), report
+    assert not fake.token_asked and not fake.signed and not fake.said
+    code, shown = _json(["label", "sign", str(receipt), "--out", str(out), "--public-log-ok"])
+    assert (code, shown["state"]) == (2, "output_not_writable")
+    # The probe leaves nothing behind in a folder that does take files.
+    fake = FakeServices(fail=RuntimeError("stop after the probe"))
+    assert label.sign(receipt, label.SignOptions(public_log_ok=True, environ={}), fake)["code"] == 5
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["receipt.tallylock.json"]
 
 
 @needs_extra
