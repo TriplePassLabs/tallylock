@@ -24,7 +24,7 @@ The receipt author, harness, model endpoint, network transport, artifacts, proof
 | Read files outside bundle | Reject traversal, links, absolute and colliding paths; regular files only | Local OS and verifier permissions remain trusted |
 | Exhaust parser memory/CPU | Documented limits, bounded proof parsing and streamed artifacts | Operational policy may reject unusually large valid receipts |
 | Recover private tasks from guessable digests | Randomized commitment preimages and deliberate reveal policy | A public disclosure cannot later be revoked |
-| Misattribute a receipt to a person or institution | Label unsigned authorship as unverified | Signatures/identity systems are deferred |
+| Misattribute a receipt to a person or institution | Label unsigned authorship as unverified. A signed label (0.2.0b3, step 5) names the Sigstore identity that signed the exact receipt-file bytes, checked offline against an exact identity or `--github` policy | A signed label names a sign-in or workflow identity, not a person or institution: the reader must know whose identity it is. It adds nothing to what the receipt proves, and keyless signing has no revocation |
 | Treat a service change as model-weight drift | Fixed protocol, uncertainty, calibration and attribution limits | Provider internals remain unknown |
 
 Required verifier invariants and their test cases are listed in [acceptance tests](ACCEPTANCE.md). These defenses become implementation claims only after their tests and independent review pass.

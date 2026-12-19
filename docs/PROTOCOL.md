@@ -738,6 +738,65 @@ Steps run in order; a step whose input failed adds nothing.
 
 A redacted store keeps, for each attempt, `manifest.json`, `result.json`, `records.jsonl` and the score file, and leaves out every other artifact (stdout, stderr, export files). `merge-ledger --redact` writes `attempts/<id>/redacted.json`, `{format: "tallylock.redacted.v1", attempt_id, paths}`, once, when the attempt is first stored; a full plan merged into a redacted store stays redacted, and a redacted plan is never merged over the same plan in full. The ledger check accepts a redacted attempt when each listed path is in its committed inventory and is not the score file, and every unlisted inventory file is present. `export --format receipt` gives the same bytes as from the full plan; `export --with-outputs` refuses with exit 4, `redacted`. An import into a restored redacted plan uses each earlier attempt's stored normalized digest for the replay check, and without it refuses with exit 5, `replay_prior_unavailable`, recording nothing.
 
+### Signed labels (step 5)
+
+Added for TallyLock 0.2.0b3. Source: docs/roadmap/V0.2_STEP5_SIGNED_LABELS.md (Part 1 the label file, Part 3 `label verify`). This section is the short form; code a third implementation from the spec. Protocol v1, the receipt file v1, the claim grammars, the comparison and `tallylock gate` are unchanged. A signed label is a separate file; old readers never see it.
+
+#### The file
+
+A signed label is a Sigstore bundle with `mediaType` exactly `application/vnd.dev.sigstore.bundle.v0.3+json`, named by convention like the receipt file with its final `.json` replaced by `.label.sigstore.json`. No check ever reads a file name. The bundle holds a `dsseEnvelope` with exactly one signature, one leaf `certificate` (not a public key or a chain), exactly one entry in `tlogEntries`, and zero or more RFC 3161 tokens in `timestampVerificationData`. The file is at most 256 KiB and its payload at most 64 KiB. It is parsed with the strict JSON rules of the receipt file before Sigstore sees it.
+
+The DSSE `payloadType` is `application/vnd.in-toto+json` and the payload an in-toto Statement v1, closed at every level:
+
+| Field | Rule |
+|---|---|
+| `_type` | `https://in-toto.io/Statement/v1` |
+| `subject` | exactly one `{name, digest}`; `name` passes the text rule (1 to 255), shown, never compared; `digest` is exactly `{sha256: 64 lowercase hex}`, the SHA-256 of the receipt file's bytes |
+| `predicateType` | `https://triplepasslabs.com/tallylock/label/v1` |
+| `predicate.format` | `tallylock.label.v1` |
+| `predicate.kind`, `predicate.statement` | `builder` with `tested by the builder`, or `independent` with `run independently` (reserved; never shown as checked in 0.2) |
+| `predicate.receipt_format` | `tallylock.receipt-file.v1` |
+| `predicate.plan_id`, `plan_head`, `ledger_head_sha256` | 64 hex; 40 or 64 hex or null (the plan's `head` when it is a commit ID); 64 hex, the SHA-256 of ledger line M |
+| `predicate.attempts`, `max_attempts` | integers 1 to 10000: M and N |
+| `predicate.claim` | null or the receipt's `claim` string |
+| `predicate.git_tag` | null, or exactly `{ref, object, commit}`: `ref` matches `refs/tags/[\x21-\x7E]{1,200}`, `object` and `commit` 40 or 64 lowercase hex, `commit` equal to `plan_head`. The signer's statement that this tag ref named this object, which peels to that commit |
+| `predicate.tallylock_version` | 1 to 64 of `[0-9A-Za-z.+-]`, shown, never compared |
+
+`label sign` writes the statement as RFC 8785 canonical bytes. A reader does not require canonical bytes: the signature fixes them.
+
+#### Checks of `tallylock label verify RECEIPT LABEL`, in order
+
+Exactly one policy is required: `--identity ID --issuer ISSUER`, `--github OWNER/REPO` or `--any-identity`. The first failure ends the check.
+
+| # | Failure | State | Exit |
+|---|---|---|---|
+| 1 | The `sign` extra is not installed | `sign_extra_missing` | 4 |
+| 2 | The receipt file fails integrity | `receipt_broken` | 2 |
+| 3 | The receipt is unsupported or too large | `receipt_unsupported` | 4 |
+| 4 | The label file is over 256 KiB | `label_too_large` | 4 |
+| 5 | Not strict JSON, or the bundle rules above fail | `label_malformed` | 2 |
+| 6 | The trust root cannot be read, or names no Fulcio authority or no log | `trust_root_invalid` | 5 |
+| 7 | The entry's log or the certificate's issuing authority is not in the trust root | `trust_root_outdated` | 4 |
+| 8 | Sigstore verification with no identity policy fails: verified time, chain, SCT, key usage, inclusion proof and checkpoint, promise, validity at every verified time, DSSE signature, entry consistency | `signature_invalid` | 2 |
+| 9 | `payloadType` is not in-toto | `statement_invalid` | 2 |
+| 10 | The payload fails the strict rules or the table above | `statement_invalid`, naming the field | 2 |
+| 11 | `kind` is `independent` | `kind_unsupported` | 4 |
+| 12 | The subject digest is not the receipt file's SHA-256 | `label_mismatch`, field `subject` | 2 |
+| 13 | `plan_id`, `plan_head`, `ledger_head_sha256`, `attempts`, `max_attempts`, `claim`, then `git_tag.commit`, differ from what the receipt recomputes | `label_mismatch`, naming the field | 2 |
+| 14 | The certificate has more than one SAN value, or issuer extensions `.1.1` and `.1.8` that differ | `label_malformed` | 2 |
+| 15 | The policy fails | `issuer_differs`, `identity_differs`, `github_repository_differs`, `github_workflow_differs`, `github_trigger_not_allowed`, `github_ref_not_tag`, `github_repository_id_differs`, `github_commit_unverified` | 3 |
+| | Everything holds | `signed`, or `signed_identity_not_checked` with `--any-identity` | 0 |
+
+`--identity` compares the certificate's one SAN (email, URI or Sigstore username) and its issuer exactly. `--github OWNER/REPO` requires, in order: issuer `https://token.actions.githubusercontent.com`; Source Repository URI (`.1.12`) `https://github.com/OWNER/REPO` (ASCII case-insensitive); a SAN of the form `https://github.com/OWNER/REPO/.github/workflows/<file>@<ref>` whose `<ref>` equals Source Repository Ref (`.1.14`), and `<file>` equal to `--workflow` when given; Build Trigger (`.1.20`) in `--trigger` (default `push`; `pull_request` and `pull_request_target` are refused as arguments); a ref under `refs/tags/`; `.1.15` equal to `--repository-id` when given; and the commit binding. The binding is `matched` when Source Repository Digest (`.1.13`) is the plan head, `tag_declared` when it is not but `git_tag` names `.1.14` and `.1.13` as its ref and object, and otherwise `unverified`, which is exit 3 (`github_commit_unverified`) unless `--allow-commit-unverified`. On GitHub today `.1.13` is the peeled commit for lightweight and annotated tags alike (spec build note, step 0).
+
+The trust root is the production root bundled in the package (`src/tallylock/data/sigstore/trusted_root.json`, SHA-256 in its README), a reader's `--trusted-root FILE`, or `--tuf`, the only option that uses the network. sigstore-python's unverified offline cache is never used.
+
+Time: the certificate's validity is always shown. The log's integrated time is shown only when the entry has an inclusion promise; otherwise one RFC 3161 token's `genTime` is shown when it is the only token, and with two or more tokens no time is shown. A timestamp authority's name is never shown.
+
+The report is `tallylock.label-verify.v1`: `code`, `state`, `reason`, `field`, `receipt {file_sha256, plan_id, integrity, attempts, claim_included}`, `statement` (null before stage 10), `signer {identity, san_type, issuer, github}` (null before stage 8), `identity_checked`, `time {not_before, not_after, source, time, tokens}`, `log {log_id, log_index, kind_version}`, `policy`, `trusted_root {source, sha256}`, `trust` (the trust sentences in order), `notes` (the commit binding and GitHub sentences) and `tallylock_version`. For `kind_unsupported`, `signer`, `statement`, `time` and `log` are null and `trust` holds only "Independent label: not supported in this version."
+
+`tallylock verify RECEIPT --signed-label LABEL` with one policy adds this report, without `format`, as `signed_label`. The receipt's own `label` key keeps its meaning. When the receipt's code is not 0 it stands; when it is 0, the label's code is used: 2 broken or mismatched, 3 not the signer named, 4 unsupported, 5 operational. Without `--signed-label`, a file with the conventional name next to the receipt is named in `signed_label_file` and never checked. `tallylock check` and `tallylock gate` never read labels.
+
 ### Appendix: claim math
 
 - Eligible scores: attempts with outcome `completed` and a non-null score. Each score is the exact fraction numerator/denominator from its ledger line.
