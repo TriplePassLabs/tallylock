@@ -375,6 +375,33 @@ def _adapter(report):
     return [f"proofbundle rejected: {result['reason']}."]
 
 
+def _gate(report, context):
+    from .gate import human_lines
+    return human_lines(report, context.get('gate_numbers'))
+
+
+def _merge_ledger(report):
+    if report['code'] != 0:
+        where = f" at {report['path']}" if report['path'] else ''
+        plan = f"plan {report['plan_id'][:8]}" if report['plan_id'] else 'the store'
+        return [f"Refused (ledger_conflict, {report['kind']}): {plan}{where}. {report['message']}.",
+                'Nothing was written.' if not report['check'] else 'The later store is not an append-only extension '
+                                                                   'of the earlier one.',
+                'Exit code 3.']
+    lines = []
+    for item in report['plans']:
+        added = len(item['attempts_added'])
+        words = {'added': 'new plan', 'appended': 'appended', 'unchanged': 'unchanged'}[item['state']]
+        mode = ', stored redacted' if item['redacted'] else ''
+        lines.append(f"Plan {item['plan_id'][:8]}: {words}, {added} new {'attempt' if added == 1 else 'attempts'}"
+                     f"{mode}.")
+    if not lines:
+        lines.append('No plans to merge.')
+    lines.append('Check passed: the later store only adds to the earlier one. Nothing was written.'
+                 if report['check'] else 'Merged append-only. Exit code 0.')
+    return lines
+
+
 def _capabilities(report):
     names = [item['name'] for item in report['commands'] if item['status'] == 'available']
     return [f"{len(names)} commands: " + ', '.join(names) + '.', 'Use --json for the full machine-readable list.']
@@ -386,7 +413,7 @@ _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
         'tallylock.registry-migration.v1': _registry_migration,
         'tallylock.board.v1': _board, 'tallylock.lock-new.v1': _lock_new,
         'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
-        'tallylock.capabilities.v1': _capabilities, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
+        'tallylock.capabilities.v1': _capabilities, 'tallylock.merge-ledger.v1': _merge_ledger, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
 
 
 def human(report, context=None):
@@ -404,6 +431,8 @@ def human(report, context=None):
         lines = _score(report)
     elif kind == 'tallylock.claim-check.v1':
         lines = _check(report)
+    elif kind == 'tallylock.release-gate.v1':
+        lines = _gate(report, context)
     elif kind in _HUB:
         lines = _HUB[kind](report)
     elif kind == 'prove.command.v1' and report['code'] == 0:

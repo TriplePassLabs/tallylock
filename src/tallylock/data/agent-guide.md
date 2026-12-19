@@ -39,6 +39,14 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 5. `tallylock compare BASELINE CANDIDATE --claims` says `worse`, `not_worse`, `unknown` or `not_comparable` for each claim. Exit code 0 only when every claim is `not_worse`.
 6. Imported scores, costs and human-intervention records are declared by the export. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Say so when you report them, and quote `at least` and `failed` as printed.
 
+## Release gates and the ledger store
+
+1. `tallylock gate CANDIDATE --baseline BASELINE` compares two receipt files under the locked rules and prints a `tallylock.release-gate.v1` report: `pass` (exit 0), `blocked` (exit 3) or `recorded` (exit 0, with `--record-only`). It reads files only and runs no git, no network and no eval. Each reason in the report names a code and a severity (`block`, `warn` or `note`).
+2. A worse claim always blocks. An unknown claim, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt block by default. Do not add `--allow-unknown`, `--on-lock-change accept`, `--allow-dirty` or `--no-require-timestamp` to make a gate pass unless the user asked for that policy, and say which option you used.
+3. Without a baseline file, `--releases FILE` lets the gate decide between a first adoption and a missing baseline. Never call a release a first adoption by hand.
+4. `tallylock merge-ledger --from DIR --into DIR` copies new plans, attempts, proofs and gate reports, append only. `--check` writes nothing and exits 3 (`ledger_conflict`) when a later store changed or removed anything. `--redact` stores new attempts without their stdout, stderr and export files. Use it only when the user is setting up a ledger store.
+5. A passed gate means "not worse than the baseline under the locked rules". Never call a gated release verified, certified, safe or proven.
+
 ## Reporting results honestly
 
 - Quote the claim line as TallyLock prints it. Do not round it up or drop the run count.

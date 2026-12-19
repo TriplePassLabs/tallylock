@@ -208,6 +208,59 @@ _COMMANDS = [
              options=[_opt("--claims", "Is each import claim worse than the baseline's, within the baseline's "
                                        "tolerance? worse, not_worse, unknown or not_comparable", value=False)],
              note="With --claims, exit 0 when every claim is not_worse and 3 otherwise."),
+    _command("gate", "Release check: compare a candidate receipt file with the baseline release's under the locked "
+                     "rules and block when a claim is worse.",
+             {"stdout": ["tallylock.release-gate.v1"], "files": ["Markdown job summary at --summary-md"]},
+             {"reads": "The candidate, baseline and anchor receipt files, the release list, context and earlier-plans "
+                       "files, and the ledger store folder.",
+              "writes": "Only the --summary-md file."},
+             arguments=[_arg("candidate", "Candidate receipt file")],
+             options=[_opt("--baseline", "Baseline receipt file"),
+                      _opt("--releases", "No baseline file: JSON list of {tag, draft, prerelease, ancestor, has_asset} "
+                                         "to decide first adoption or not found"),
+                      _opt("--no-baseline", "Compare nothing, on purpose", choices=["not_requested"]),
+                      _opt("--candidate-commit", "The release commit; the candidate plan head must equal it"),
+                      _opt("--baseline-commit", "The baseline release commit; the baseline plan head must equal it"),
+                      _opt("--baseline-ancestor", "Record that the caller checked a file baseline's ancestry",
+                           value=False),
+                      _opt("--require-immutable-baseline", "A mutable baseline release blocks", value=False),
+                      _opt("--anchor", "Anchor receipt file: a second comparison that must also pass"),
+                      _opt("--anchor-commit", "The anchor release commit; the anchor plan head must equal it"),
+                      _opt("--anchor-ancestor", "Record that the caller checked the anchor commit is an ancestor of "
+                                                "the candidate commit; without it the anchor blocks", value=False),
+                      _opt("--store", "Restored ledger store folder (read only)"),
+                      _opt("--earlier-plans", "JSON list of {plan_id, head}: stored plans since the baseline"),
+                      _opt("--on-earlier-blocked", "What earlier blocked plans do", choices=["warn", "block"]),
+                      _opt("--allow-unknown", "Comma list of claim types whose unknown state only warns"),
+                      _opt("--on-lock-change", "What a lock change does", choices=["block", "accept"]),
+                      _opt("--on-tolerance-widen", "What a wider candidate tolerance does", choices=["block", "accept"]),
+                      _opt("--max-failed-runs", "Most failed attempts the candidate may hold (default 0)"),
+                      _opt("--on-identical", "What identical case results do", choices=["warn", "block"]),
+                      _opt("--on-no-baseline", "What a missing baseline does", choices=["block", "first-only", "pass"]),
+                      _opt("--no-require-timestamp", "Do not require a checked RFC 3161 token on the newest head",
+                           value=False),
+                      _opt("--allow-dirty", "Tracked changes in the candidate plan only warn", value=False),
+                      _opt("--record-only", "Check the candidate file and record it; compare nothing", value=False),
+                      _opt("--context", "JSON object of declared strings shown and never trusted (repository, ref, "
+                                        "sha, run_id, run_attempt, run_url, event, baseline_tag, baseline_immutable, "
+                                        "ledger_store, anchor_tag)"),
+                      _opt("--summary-md", "Write the GitHub job summary to this file"),
+                      _opt("--name", "The gate's name, a-z, 0-9 and -, default release")],
+             note="Runs no git, no network and no eval. Exit 0 pass or recorded, 3 blocked, 2 invalid arguments, 5 a "
+                  "file that cannot be read."),
+    _command("merge-ledger", "Merge every plan of one ledger folder into another, append only.",
+             {"stdout": ["tallylock.merge-ledger.v1"]},
+             {"reads": "The .tallylock/plans folders under --from and --into.",
+              "writes": "New plans, attempts, head proofs and gate reports under --into, the ledger last; nothing with "
+                        "--check."},
+             options=[_opt("--from", "Folder whose .tallylock/plans are merged in", required=True),
+                      _opt("--into", "Work tree or ledger store folder to merge into", required=True),
+                      _opt("--check", "Write nothing; also require every plan and file of --into to still be in "
+                                      "--from (a later store commit against an earlier one)", value=False),
+                      _opt("--redact", "Store new attempts redacted: no stdout, stderr or export files, listed in "
+                                       "attempts/<id>/redacted.json", value=False)],
+             note="Exit 3 with reason ledger_conflict when a ledger line, manifest or stored file would change or "
+                  "disappear. .tallylock/staging is never copied."),
     _command("lock new", "Write a lock for imports: the locked regression set, the pass rule and the cost and "
                           "intervention rules.", {"stdout": ["tallylock.lock-new.v1"], "files": ["lock JSON at --out"]},
              {"reads": "The cases, pass rule and optional rule files.", "writes": "The file named by --out."},

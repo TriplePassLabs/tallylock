@@ -703,6 +703,44 @@ def check_heads_online(repo: Path, plan_id: str, *, minimum_confirmations: int =
             "providers": providers, "heads": sorted((item for item, _ in heads), key=lambda item: item["seq"])}
 
 
+REDACTED_FORMAT = "tallylock.redacted.v1"
+_REDACTED_LIMIT = 1024 * 1024
+
+
+def kept_path(result: dict) -> str | None:
+    """The one artifact a redacted store attempt keeps: its score file (case results for an import plan)."""
+    return result["score"]["path"] if isinstance(result.get("score"), dict) else None
+
+
+def redacted_paths(result: dict) -> list[str]:
+    """What a redacted store leaves out of one attempt (S-7): every inventory path but the kept score file."""
+    kept = kept_path(result)
+    return sorted((path for path in result["inventory"] if path != kept), key=lambda path: path.encode("utf-8"))
+
+
+def redaction(receipt: Path, attempt_id: str, result: dict) -> frozenset | None:
+    """The paths a redacted store attempt lists in attempts/<id>/redacted.json (0.2 step 3, S-7), or None when
+    the attempt is not redacted. A listed path must be in the inventory that receipt_id binds and must not be the
+    kept score file; a file that breaks this is edited."""
+    path = receipt/"redacted.json"
+    if not path.exists() and not path.is_symlink():
+        return None
+    try:
+        _require(path.is_file() and not path.is_symlink() and path.stat().st_size <= _REDACTED_LIMIT, "")
+        data = path.read_bytes()
+        value = canonical.loads(data)
+        _require(isinstance(value, dict) and canonical.dumps(value) == data
+                 and set(value) == {"format", "attempt_id", "paths"} and value["format"] == REDACTED_FORMAT
+                 and value["attempt_id"] == attempt_id and isinstance(value["paths"], list)
+                 and all(isinstance(item, str) for item in value["paths"]), "")
+        paths = value["paths"]
+        _require(paths == sorted(set(paths), key=lambda item: item.encode("utf-8")), "")
+        _require(all(item in result["inventory"] and item != kept_path(result) for item in paths), "")
+    except (TallyLockError, OSError):
+        raise LedgerError("edited", f"attempt {attempt_id} redacted.json does not match its attempt") from None
+    return frozenset(paths)
+
+
 def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
                   minimum_confirmations: int = 6) -> dict:
     """Recheck the chain, contiguity, every attempt receipt and any stored head proofs."""
@@ -713,7 +751,13 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
     directory = repo/".tallylock"/"plans"/plan_id
     for entry in entries:
         receipt = directory/"attempts"/entry["attempt_id"]
-        if verify.full(receipt, policy="integrity-only").code != 0:
+        try:
+            result = canonical.loads((receipt/"result.json").read_bytes())
+        except (OSError, TallyLockError):
+            result = None
+        absent = (redaction(receipt, entry["attempt_id"], result)
+                  if isinstance(result, dict) and isinstance(result.get("inventory"), dict) else None)
+        if verify.full(receipt, policy="integrity-only", absent=absent).code != 0:
             raise LedgerError("receipt_invalid", f"attempt {entry['attempt_id']} receipt failed verification")
         data = (receipt/"result.json").read_bytes()
         result = canonical.loads(data)
@@ -834,6 +878,11 @@ def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
             # A stored digest counts only when the receipt still matches its ledger line; otherwise parse the export.
             if not (isinstance(stored, str) and _HEX.match(stored)
                     and hashlib.sha256(data).hexdigest() == entry["receipt_id"]):
+                # A redacted store attempt (0.2 step 3, S-7) has no export bytes to parse: fail closed.
+                if not (directory/entry["attempt_id"]/"artifacts"/"import"/"1-export.json").is_file():
+                    raise TallyLockError(f"replay_prior_unavailable: attempt {entry['seq']} of this plan has no "
+                                         "stored normalized digest and its export is not here (a redacted ledger "
+                                         "store), so the replay check cannot run. Nothing was recorded.", code=5)
                 stored = imports.normalized_sha256(lock, receipt.read("artifacts/import/1-export.json", _IMPORT_LIMIT))
         found.append(imports.Prior(entry["seq"], results["source"]["files"][0]["sha256"], stored,
                                    results["source"]["declared"]["run_ref"]))
@@ -895,6 +944,8 @@ def run_attempt(plan: Plan, *, outputs: Path | None = None, score_file: Path | N
         _require(seq <= len(manifest["attempts"]),
                  f"this plan has used all {len(manifest['attempts'])} attempts. "
                  "Change the command or config to start a new plan.")
+        # The replay priors are read before anything runs, so a refusal (replay_prior_unavailable) records nothing.
+        prior = None if importing is None else import_priors(plan.repo, plan.plan_id, importing.lock, entries)
         attempt_id = f"run-{seq}"
         # {seed} in the command becomes the attempt number; the plan keeps the template.
         executed = [arg.replace("{seed}", str(seq)) for arg in plan.argv]
@@ -933,7 +984,6 @@ def run_attempt(plan: Plan, *, outputs: Path | None = None, score_file: Path | N
             roles = {"stdout.log": "stdout", "stderr.log": "stderr"} if command else {}
             imported = None
             if importing is not None:
-                prior = import_priors(plan.repo, plan.plan_id, importing.lock, entries)
                 imported = _import(importing, prior, staging)
                 score, score_bytes = imported["score"], imported["case_results"]
                 source = f"import:{importing.lock['profile']}" if score is not None else None

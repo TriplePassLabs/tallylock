@@ -155,13 +155,14 @@ def _optional_directory(directory: Directory, path: str) -> bool:
     return True
 
 
-def _root(directory: Directory) -> set[str]:
+def _root(directory: Directory, absent: frozenset | None = None) -> set[str]:
+    files = _ROOT_FILES if absent is None else _ROOT_FILES | {'redacted.json'}
     try:
         names = set(_directory_names(directory.fd))
         for name in names:
-            _require(name in _ROOT_FILES | _ROOT_DIRS, 'unknown receipt-root entry')
+            _require(name in files | _ROOT_DIRS, 'unknown receipt-root entry')
             info = os.stat(name, dir_fd=directory.fd, follow_symlinks=False)
-            predicate = stat.S_ISREG if name in _ROOT_FILES else stat.S_ISDIR
+            predicate = stat.S_ISREG if name in files else stat.S_ISDIR
             _require(predicate(info.st_mode), 'invalid receipt-root entry type')
         return names
     except OSError as error:
@@ -286,7 +287,7 @@ def _full_anchors(report: _Report, directory: Directory, view: chain.ChainView |
         _provider_anchors(report, proofs, evidence, fetch)
 
 
-def _artifact_check(report: _Report, directory: Directory, result: dict) -> None:
+def _artifact_check(report: _Report, directory: Directory, result: dict, absent: frozenset = frozenset()) -> None:
     failure = 0
     entries = None
     files = []
@@ -304,12 +305,13 @@ def _artifact_check(report: _Report, directory: Directory, result: dict) -> None
         files = [path[len('artifacts/'):] for path, is_file in entries.items() if is_file]
         dirs = [path[len('artifacts/'):] for path, is_file in entries.items() if not is_file]
         validate_paths(files, directories=dirs)
-        _require(set(files) == set(result['inventory']), 'artifact inventory differs from disk')
+        # A redacted store attempt (0.2 step 3, S-7) holds every inventory file except the ones it lists.
+        _require(set(files) == set(result['inventory']) - absent, 'artifact inventory differs from disk')
     except TallyLockError as error:
         failed(error)
     # A read error for one committed file must not hide invalidity of another.
     for path, entry in result['inventory'].items():
-        if entries is not None and f'artifacts/{path}' not in entries:
+        if path in absent or entries is not None and f'artifacts/{path}' not in entries:
             continue  # The exact initial namespace comparison already reported absence.
         try:
             digest, size = directory.digest(f'artifacts/{path}', expected_bytes=entry['bytes'])
@@ -359,8 +361,9 @@ def _score_check(report: _Report, directory: Directory, manifest: dict, result: 
         report.value['score'] = checked
 
 
-def _stability(directory: Directory, before: set[str] | None, cores: dict[str, bytes]) -> None:
-    current = _root(directory)
+def _stability(directory: Directory, before: set[str] | None, cores: dict[str, bytes],
+               absent: frozenset | None = None) -> None:
+    current = _root(directory, absent)
     if before is not None:
         _require(current == before, 'receipt root changed while checking', code=5)
     for path, expected in cores.items():
@@ -374,8 +377,12 @@ def _stability(directory: Directory, before: set[str] | None, cores: dict[str, b
 
 
 def full(receipt: Path, *, policy='anchored', chain_cache: dict | None = None,
-         minimum_confirmations: int = 6, provider_evidence: dict | None = None, fetch=None) -> Verification:
-    """Check all available receipt integrity evidence without writes; provider-pow may fetch headers."""
+         minimum_confirmations: int = 6, provider_evidence: dict | None = None, fetch=None,
+         absent: frozenset | None = None) -> Verification:
+    """Check all available receipt integrity evidence without writes; provider-pow may fetch headers.
+
+    absent is for ledger checks of a redacted store attempt only: its listed artifact paths are not on disk and
+    are not read, and the attempt root may hold redacted.json."""
     report = _Report('full')
     if not report.options(policy, minimum_confirmations, provider_evidence):
         return report.finish()
@@ -389,7 +396,7 @@ def full(receipt: Path, *, policy='anchored', chain_cache: dict | None = None,
         with Directory(receipt) as directory:
             before = None
             try:
-                before = _root(directory)
+                before = _root(directory, absent)
             except TallyLockError as error:
                 report.error('receipt', error)
             cores = {}
@@ -412,12 +419,12 @@ def full(receipt: Path, *, policy='anchored', chain_cache: dict | None = None,
                 except TallyLockError as error:
                     report.error('result', error)
             if result is not None:
-                _artifact_check(report, directory, result)
+                _artifact_check(report, directory, result, absent or frozenset())
                 _records_check(report, directory, manifest, result)
                 _score_check(report, directory, manifest, result)
             _full_anchors(report, directory, view, provider_evidence, fetch)
             try:
-                _stability(directory, before, cores)
+                _stability(directory, before, cores, absent)
             except TallyLockError as error:
                 report.error('stability', error)
     except TallyLockError as error:

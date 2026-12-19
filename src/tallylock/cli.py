@@ -20,7 +20,7 @@ LIMITATIONS = [
 PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
-            'board', 'compare', 'capabilities', 'agent-guide', 'import'}
+            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger'}
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -207,6 +207,38 @@ def _parser():
     lock_new.add_argument('--tool-ref')
     lock_new.add_argument('--content-sha256')
     lock_new.add_argument('--out', required=True, type=_path)
+    gate = commands.add_parser('gate', help='Release check: block when a claim is worse than the baseline release')
+    gate.add_argument('candidate', type=_path)
+    baseline = gate.add_mutually_exclusive_group()
+    baseline.add_argument('--baseline', type=_path)
+    baseline.add_argument('--releases', type=_path)
+    baseline.add_argument('--no-baseline', choices=['not_requested'])
+    for option in ('--candidate-commit', '--baseline-commit', '--anchor-commit'):
+        gate.add_argument(option)
+    gate.add_argument('--baseline-ancestor', action='store_true')
+    gate.add_argument('--require-immutable-baseline', action='store_true')
+    gate.add_argument('--anchor', type=_path)
+    gate.add_argument('--anchor-ancestor', action='store_true')
+    gate.add_argument('--store', type=_path)
+    gate.add_argument('--earlier-plans', type=_path)
+    gate.add_argument('--on-earlier-blocked', choices=['warn', 'block'], default='warn')
+    gate.add_argument('--allow-unknown', default='')
+    gate.add_argument('--on-lock-change', choices=['block', 'accept'], default='block')
+    gate.add_argument('--on-tolerance-widen', choices=['block', 'accept'], default='block')
+    gate.add_argument('--max-failed-runs', type=_integer, default=0)
+    gate.add_argument('--on-identical', choices=['warn', 'block'], default='warn')
+    gate.add_argument('--on-no-baseline', choices=['block', 'first-only', 'pass'], default='first-only')
+    gate.add_argument('--no-require-timestamp', action='store_true')
+    gate.add_argument('--allow-dirty', action='store_true')
+    gate.add_argument('--record-only', action='store_true')
+    gate.add_argument('--context', type=_path)
+    gate.add_argument('--summary-md', type=_path)
+    gate.add_argument('--name', default='release')
+    merge = commands.add_parser('merge-ledger', help='Merge ledger plans append-only into a ledger store or work tree')
+    merge.add_argument('--from', dest='source', required=True, type=_path)
+    merge.add_argument('--into', required=True, type=_path)
+    merge.add_argument('--check', action='store_true')
+    merge.add_argument('--redact', action='store_true')
     commands.add_parser('capabilities', help='Print every command as machine-readable JSON')
     commands.add_parser('agent-guide', help='Print the guide for AI assistants')
     return parser
@@ -448,6 +480,10 @@ def _dispatch(args, report, phase):
         return doctor.report(checks)
     if command == 'compare' and args.claims:
         return _claims_compare(args, phase)
+    if command == 'gate':
+        return _gate(args, phase)
+    if command == 'merge-ledger':
+        return _merge_ledger(args, phase)
     if command in ('run', 'score', 'check', 'refresh', 'export', 'compare', 'import'):
         return _tally_command(command, args, phase)
     if command in ('registry.add', 'registry.verify', 'registry.migrate', 'board', 'adapters.import', 'capabilities',
@@ -749,6 +785,89 @@ def _claims_compare(args, phase):
     return {**result, 'code': 0 if all(state == 'not_worse' for state in states) else 3}
 
 
+def _gate(args, phase):
+    """0.2 step 3, Part 5: the release gate over receipt files; it reads files only."""
+    from . import canonical, gate, receipt
+    options = gate.Options()
+    if not gate.NAME.fullmatch(args.name):
+        raise _Shown("--name must be 1 to 32 of a-z, 0-9 and -, starting with a letter or digit", code=2)
+    for option in ('candidate_commit', 'baseline_commit', 'anchor_commit'):
+        value = getattr(args, option)
+        if value is not None and not gate.COMMIT.fullmatch(value):
+            raise _Shown(f"--{option.replace('_', '-')} must be a full lowercase commit ID", code=2)
+    allowed = [item for item in args.allow_unknown.split(',') if item] if args.allow_unknown else []
+    if any(item not in gate.CLAIMS for item in allowed) or len(set(allowed)) != len(allowed):
+        raise _Shown("--allow-unknown takes a comma list of pass_rate, cost and interventions", code=2)
+    if (args.anchor is None) != (args.anchor_commit is None):
+        raise _Shown("--anchor and --anchor-commit go together", code=2)
+    if args.anchor is not None and args.baseline is None:
+        raise _Shown("--anchor needs --baseline: the anchor is a second comparison", code=2)
+    if args.earlier_plans is not None and (args.store is None or args.baseline is None):
+        raise _Shown("--earlier-plans needs --store and --baseline", code=2)
+    if not args.record_only and args.baseline is None and args.releases is None and args.no_baseline is None:
+        raise _Shown("Give --baseline FILE, --releases FILE or --no-baseline not_requested (or --record-only)", code=2)
+    options.name = args.name
+    options.baseline = ('file' if args.baseline is not None else 'releases' if args.releases is not None
+                        else 'not_requested' if args.no_baseline else 'none')
+    for option in ('candidate_commit', 'baseline_commit', 'anchor_commit', 'baseline_ancestor',
+                   'require_immutable_baseline', 'anchor_ancestor', 'on_earlier_blocked', 'on_lock_change',
+                   'on_tolerance_widen', 'max_failed_runs', 'on_identical', 'on_no_baseline', 'allow_dirty',
+                   'record_only'):
+        setattr(options, option, getattr(args, option))
+    options.allow_unknown = tuple(allowed)
+    options.require_timestamp = not args.no_require_timestamp
+    options.store, options.earlier_plans, options.anchor = (args.store is not None, args.earlier_plans is not None,
+                                                            args.anchor is not None)
+
+    def data(path):
+        try:
+            return canonical.loads(_read(path))
+        except TallyLockError as error:
+            raise _Shown(f"{path.name} is not valid JSON: {error.message}", code=2) from None
+
+    try:
+        releases = gate.parse_releases(data(args.releases)) if args.releases is not None else None
+        context = gate.parse_context(data(args.context)) if args.context is not None else None
+        earlier = gate.parse_earlier(data(args.earlier_plans)) if args.earlier_plans is not None else None
+        if args.store is not None and not args.store.is_dir():
+            raise _Shown("--store must be a folder", code=2)
+        files = {}
+        for name in ('candidate', 'baseline', 'anchor'):
+            value = getattr(args, name)
+            files[name] = None if value is None else receipt._read(value)
+        phase[0] = 'local'
+        figures = {}
+        report = gate.evaluate(files['candidate'], options, baseline=files['baseline'], releases=releases,
+                               anchor=files['anchor'], store=args.store, earlier=earlier, context=context,
+                               figures=figures)
+    except _Shown:
+        raise
+    except TallyLockError as error:
+        raise _Shown(error.message, code=error.code) from None
+    getattr(args, 'render_context', {})['gate_numbers'] = figures
+    if args.summary_md is not None:
+        phase[0] = 'output'
+        _write(args.summary_md, gate.summary(report, figures).encode('utf-8'))
+    return report
+
+
+def _merge_ledger(args, phase):
+    """0.2 step 3, S-3: merge every plan of --from into --into, append only (--check writes nothing)."""
+    from . import ledgerstore
+    for value, flag in ((args.source, '--from'), (args.into, '--into')):
+        if not value.is_dir():
+            raise _Shown(f"{flag} must be a folder", code=2)
+    if args.check and args.redact:
+        raise _Shown("--check writes nothing, so --redact does not apply", code=2)
+    phase[0] = 'local'
+    try:
+        return ledgerstore.merge(args.source, args.into, check=args.check, redact=args.redact)
+    except ledgerstore.Conflict as error:
+        return ledgerstore.conflict_report(error, check=args.check, redact=args.redact)
+    except TallyLockError as error:
+        raise _Shown(error.message, code=error.code) from None
+
+
 def _read_lock(path):
     from .imports import lock as locks
     return locks.loads(_read(path))
@@ -1029,6 +1148,7 @@ def main(argv=None) -> int:
         args.human_mode = human
         selected = getattr(args, 'receipt', None)
         context = {'receipt': None if selected is None else str(selected)}
+        args.render_context = context
         phase[0] = 'input'
         return _emit(_dispatch(args, report, phase), human, context)
     except KeyboardInterrupt:

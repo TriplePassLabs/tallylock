@@ -707,6 +707,11 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
     _require(total <= MAX_FILE_BYTES, f"too_large: the records alone are {total} bytes, over the 16 MiB file limit. "
                                       "Export a bundle instead.", code=4)
     too_large = ("Export without --with-outputs, or as a bundle." if with_outputs else "Export a bundle instead.")
+    if with_outputs:
+        # 0.2 step 3, S-7: a plan restored from a redacted ledger store does not hold its output bytes.
+        _require(not any((directory/"attempts"/entry["attempt_id"]/"redacted.json").exists() for entry in entries),
+                 "redacted: this plan comes from a redacted ledger store, so its output files are not here. "
+                 "Export without --with-outputs.", code=4)
     attempts = []
     for entry in entries:
         receipt = directory/"attempts"/entry["attempt_id"]
