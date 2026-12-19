@@ -64,6 +64,10 @@ cosign verify-blob-attestation --bundle ledger.sigstore.json --key cosign.pub --
 
 The statement is checked by cosign against the receipt's digest. We have not run this command against a live cosign here. The flags come from the cosign docs.
 
+### Signed labels: Sigstore on one receipt file
+
+Since 0.2.0b3, `tallylock label sign` signs one receipt file with Sigstore's keyless signing and writes a plain Sigstore bundle next to it: an in-toto Statement whose one subject is the receipt file's SHA-256 and whose predicate type is `https://triplepasslabs.com/tallylock/label/v1` (see [Sign a receipt](../README.md#sign-a-receipt)). `tallylock label verify` checks it offline. Because the format is standard, tools that know nothing about TallyLock check the same file. This was run live on 2026-12-19 against a label made by `tallylock label sign` in GitHub Actions (spec V0.2_STEP5_SIGNED_LABELS.md, build notes, step 6): `cosign verify-blob-attestation --bundle LABEL --certificate-identity ID --certificate-oidc-issuer ISSUER --type https://triplepasslabs.com/tallylock/label/v1 RECEIPT` (cosign v3.1.7), `sigstore verify identity --bundle LABEL --cert-identity ID --cert-oidc-issuer ISSUER RECEIPT` (sigstore 4.6.0) and `gh attestation verify RECEIPT --bundle LABEL --repo OWNER/REPO --predicate-type https://triplepasslabs.com/tallylock/label/v1` all exit 0, and all three fail on a receipt with one byte changed. The ledger statement above was still not run live.
+
 ## OSF and AsPredicted
 
 What they do well: they are the accepted home of human pre-registration. AsPredicted says "All pre-registrations PDFs at AsPredicted are permanent, authors may not delete them or hide them after they are created," and a registration stays private to its authors until one makes a PDF. OSF says a withdrawn registration keeps its title and justification while the form and files are removed. Links: https://aspredicted.org/help and https://help.osf.io/article/330-welcome-to-registrations.
