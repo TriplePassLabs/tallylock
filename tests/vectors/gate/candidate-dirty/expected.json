@@ -1,0 +1,16 @@
+{
+  "verdict": "blocked",
+  "code": 3,
+  "reasons": [
+    {
+      "code": "candidate_dirty",
+      "severity": "block",
+      "claim": null
+    }
+  ],
+  "claims": {
+    "pass_rate": "not_worse",
+    "cost": "not_worse",
+    "interventions": "not_worse"
+  }
+}

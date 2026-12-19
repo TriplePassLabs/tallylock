@@ -1,0 +1,6 @@
+[
+  "./candidate.tallylock.json",
+  "--record-only",
+  "--candidate-commit",
+  "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+]

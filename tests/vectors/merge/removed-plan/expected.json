@@ -1,0 +1,7 @@
+{
+  "code": 3,
+  "reason": "ledger_conflict",
+  "kind": "plan_removed",
+  "plan_id": "bd3c84d37ba230a5bb9a448efe1efdc7fabfd047981c9db791499dffb86be846",
+  "path": null
+}

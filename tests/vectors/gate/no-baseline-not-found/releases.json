@@ -1,0 +1,16 @@
+[
+  {
+    "tag": "v1.3.0",
+    "draft": false,
+    "prerelease": false,
+    "ancestor": true,
+    "has_asset": false
+  },
+  {
+    "tag": "v1.2.0",
+    "draft": false,
+    "prerelease": false,
+    "ancestor": true,
+    "has_asset": true
+  }
+]

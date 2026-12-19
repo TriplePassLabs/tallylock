@@ -1,0 +1,17 @@
+{
+  "verdict": "pass",
+  "code": 0,
+  "reasons": [
+    {
+      "code": "no_baseline",
+      "severity": "warn",
+      "claim": null
+    }
+  ],
+  "claims": {
+    "pass_rate": "not_compared",
+    "cost": "not_compared",
+    "interventions": "not_compared"
+  },
+  "no_baseline": "first_adoption"
+}

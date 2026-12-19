@@ -1,0 +1,24 @@
+{
+  "code": 0,
+  "reason": null,
+  "plans": [
+    {
+      "plan_id": "34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3",
+      "state": "appended",
+      "attempts_added": [
+        "run-2"
+      ],
+      "redacted": false
+    }
+  ],
+  "into_after": {
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/attempts/run-1/artifacts/score.json": "88d8b8465dd63002bf9bd856af678c6e733810cea680dfa8825111a11c27f65a",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/attempts/run-1/artifacts/stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/attempts/run-1/artifacts/stdout.log": "fb378f5f83b4aaf5b06b02384fe91bc5f32f233beae49e331fb1b0f19cc46526",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/attempts/run-1/manifest.json": "34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/attempts/run-1/records.jsonl": "6d751e67763e70ac89e28bd32fcfacf0ba5eecebb2161d5e7f7a2b4d218ac378",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/attempts/run-1/result.json": "8f8df536a0802b0afdd90998878b27281595ee5e66073eebcdb36786d1407b14",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/ledger.jsonl": "cd81980451e45e1b82f2f5f082fdb8d9dc80932ea5bbf7d4c7bd8b22e5de77a7",
+    ".tallylock/plans/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/manifest.json": "34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3"
+  }
+}

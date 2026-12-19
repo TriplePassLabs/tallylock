@@ -1,0 +1,34 @@
+{
+  "code": 0,
+  "reason": null,
+  "plans": [
+    {
+      "plan_id": "58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4",
+      "state": "appended",
+      "attempts_added": [
+        "run-3"
+      ],
+      "redacted": true
+    }
+  ],
+  "into_after": {
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-1/artifacts/case-results.json": "bf741d6d685a736c505ad03c21b91003e0899cae812cba9a0a633d19db89b96a",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-1/manifest.json": "58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-1/records.jsonl": "fbf3276c2ccaa3f2a885493aa8a91415daebdfb88535c8573c6911626e305ef5",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-1/redacted.json": "051121691c202511215c9e7e92ef579b8bf22cc94fda34f89d46bd2e3bdb913b",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-1/result.json": "9e2647333e6fd0d9c8d95956338cd9db92f8b35e9e2de43ea7b58ed13542dd26",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-2/artifacts/case-results.json": "9b1f3502829cd68294797b8fa8fe2036a391a2aef6bbdc092a0708d9d2f5d388",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-2/manifest.json": "58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-2/records.jsonl": "61ad09bd280b6dd77bb54e8335f63f8df12192a132ad0a0f7a07b96eb064e7d0",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-2/redacted.json": "2cdb1e0c8b08be2e6d1647861788996a785813d1dfc4315ac92d1374ad9207cb",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-2/result.json": "dcbef896347fba59db4848dcb4aac989d8b6d552770216d3ceb1fb3836756c79",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-3/artifacts/case-results.json": "b45f4d6463ab3a012e671ab862ba7134bd3367342a604657e2cac16553b7674c",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-3/manifest.json": "58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-3/records.jsonl": "b649f21a5b8125e978907cae0079a19a5e8eb6ecb9feff53045f85a6e14b4d3f",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-3/redacted.json": "95ba751a3b011b2e0708015dbd45620bedb9b23805f1b0168a6d849bc7fcf8cd",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/attempts/run-3/result.json": "da5bad49a6690451c605e928a75a83861ef497fe7b3f0f82d26efe56def7dff7",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/ledger.jsonl": "3265447f90b2552d03cc2eec0e2aadb07114a3f115da3c506ee788b62b00283b",
+    ".tallylock/plans/58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4/manifest.json": "58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4"
+  },
+  "check_after": 0
+}

@@ -1,0 +1,9 @@
+[
+  "./candidate.tallylock.json",
+  "--releases",
+  "./releases.json",
+  "--candidate-commit",
+  "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+  "--context",
+  "./context.json"
+]

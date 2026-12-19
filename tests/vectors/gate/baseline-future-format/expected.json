@@ -1,0 +1,16 @@
+{
+  "verdict": "blocked",
+  "code": 3,
+  "reasons": [
+    {
+      "code": "baseline_unsupported",
+      "severity": "block",
+      "claim": null
+    }
+  ],
+  "claims": {
+    "pass_rate": "not_compared",
+    "cost": "not_compared",
+    "interventions": "not_compared"
+  }
+}

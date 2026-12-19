@@ -1,0 +1,7 @@
+{
+  "code": 3,
+  "reason": "ledger_conflict",
+  "kind": "from_invalid",
+  "plan_id": "34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3",
+  "path": null
+}

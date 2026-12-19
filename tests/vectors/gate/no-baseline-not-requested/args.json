@@ -1,0 +1,7 @@
+[
+  "./candidate.tallylock.json",
+  "--no-baseline",
+  "not_requested",
+  "--candidate-commit",
+  "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+]

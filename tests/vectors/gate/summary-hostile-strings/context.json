@@ -1,0 +1,10 @@
+{
+  "repository": "evil/\u202erepo\u2066",
+  "ref": "refs/tags/v1.4.0",
+  "event": "push",
+  "run_id": "1\n::error::injected",
+  "run_attempt": "1",
+  "baseline_tag": "v1.3.0\u202e<b>|",
+  "baseline_immutable": "true",
+  "ledger_store": "branch | <img src=x>"
+}

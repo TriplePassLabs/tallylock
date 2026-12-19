@@ -1,0 +1,16 @@
+{
+  "verdict": "blocked",
+  "code": 3,
+  "reasons": [
+    {
+      "code": "claim_worse",
+      "severity": "block",
+      "claim": "pass_rate"
+    }
+  ],
+  "claims": {
+    "pass_rate": "worse",
+    "cost": "not_worse",
+    "interventions": "not_worse"
+  }
+}

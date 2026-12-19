@@ -1,0 +1,10 @@
+{
+  "repository": "example/agent",
+  "ref": "refs/tags/v1.4.0",
+  "event": "push",
+  "run_id": "101",
+  "run_attempt": "1",
+  "baseline_tag": null,
+  "baseline_immutable": null,
+  "ledger_store": "branch, redacted"
+}

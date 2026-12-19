@@ -1,0 +1,3 @@
+{"attempt_id":"run-1","bytes":623,"format":"prove.event.v1","index":0,"kind":"artifact","path":"case-results.json","registration_id":"58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4","sha256":"bf741d6d685a736c505ad03c21b91003e0899cae812cba9a0a633d19db89b96a"}
+{"attempt_id":"run-1","bytes":13,"format":"prove.event.v1","index":1,"kind":"artifact","path":"import/1-export.json","registration_id":"58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4","sha256":"477b79f6553e14955ad83225fc78c1907fe2a9a17414bb196692d0fd815c05e8"}
+{"attempt_id":"run-1","format":"prove.event.v1","index":2,"kind":"attempt_end","outcome":"completed","reason":null,"registration_id":"58a7b62b4f79ba3bf08444840d4893db34505030c7e892b1d84f36072183b7f4"}

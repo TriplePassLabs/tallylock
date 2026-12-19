@@ -1,0 +1,16 @@
+{
+  "verdict": "recorded",
+  "code": 0,
+  "reasons": [
+    {
+      "code": "candidate_dirty",
+      "severity": "warn",
+      "claim": null
+    }
+  ],
+  "claims": {
+    "pass_rate": "not_compared",
+    "cost": "not_compared",
+    "interventions": "not_compared"
+  }
+}

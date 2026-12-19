@@ -1,0 +1,11 @@
+[
+  "./candidate.tallylock.json",
+  "--baseline",
+  "./baseline.tallylock.json",
+  "--candidate-commit",
+  "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+  "--baseline-commit",
+  "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+  "--context",
+  "./context.json"
+]
