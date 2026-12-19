@@ -316,7 +316,11 @@ def merge(source: Path, into: Path, *, check: bool = False, redact: bool = False
                 _write_plan(into, change)
         for change in changes:
             if change["writes"]:
-                _verify(into, change["plan_id"], "into")
+                try:
+                    _verify(into, change["plan_id"], "into")
+                except Conflict as error:
+                    error.written = True
+                    raise
     return {"format": FORMAT, "code": 0, "check": check, "reason": None, "redact": redact,
             "plans": [{"plan_id": change["plan_id"], "state": change["state"],
                        "attempts_added": change["attempts_added"],
@@ -326,7 +330,8 @@ def merge(source: Path, into: Path, *, check: bool = False, redact: bool = False
 
 def conflict_report(error: Conflict, *, check: bool, redact: bool) -> dict:
     return {"format": FORMAT, "code": 3, "check": check, "reason": "ledger_conflict", "redact": redact,
-            "kind": error.kind, "plan_id": error.plan_id, "path": error.path, "message": error.message, "plans": []}
+            "kind": error.kind, "plan_id": error.plan_id, "path": error.path, "message": error.message,
+            "written": getattr(error, "written", False), "plans": []}
 
 
 def digest_tree(root: Path) -> dict[str, str]:

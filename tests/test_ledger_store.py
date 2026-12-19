@@ -233,3 +233,28 @@ def test_without_the_stored_digest_a_redacted_plan_refuses_and_records_nothing(r
     code, report = _import(restored, capsys, "run2.json")
     assert code == 5 and report["errors"][0]["message"].startswith("replay_prior_unavailable")
     assert {key: value for key, value in ledgerstore.digest_tree(directory).items() if key != "run.lock"} == before
+
+
+def test_a_conflict_after_writing_says_the_merge_was_written(tmp_path, monkeypatch, capsys):
+    case = CASES/"append"
+    original = ledgerstore._verify
+
+    def run(flag):
+        target = tmp_path/flag
+        shutil.copytree(case/"into", target)
+        calls = []
+
+        def verify(root, plan_id, side):
+            calls.append(side)
+            if side == "into" and calls.count("into") == 2:
+                raise ledgerstore.Conflict("into_invalid", plan_id, None, "planted")
+            return original(root, plan_id, side)
+
+        monkeypatch.setattr(ledgerstore, "_verify", verify)
+        code = cli.main(["merge-ledger", "--from", str(case/"from"), "--into", str(target), f"--{flag}"])
+        return code, capsys.readouterr().out
+
+    code, out = run("human")
+    assert code == 3 and "The merge was written" in out and "Nothing was written." not in out
+    code, out = run("json")
+    assert code == 3 and json.loads(out)["written"] is True

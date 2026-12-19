@@ -138,6 +138,12 @@ class _Side:
             return "not_valid"
         return None
 
+    @property
+    def head(self) -> str | None:
+        """The plan head when it is a commit ID; any other value is never shown (5.4, G-S2)."""
+        value = self.info.get("head") if self.info else None
+        return value if isinstance(value, str) and COMMIT.fullmatch(value) else None
+
     def counts(self) -> dict:
         entries = self.state["entries"]
         completed = (len(self.attempts.completed) if self.attempts is not None
@@ -151,7 +157,7 @@ class _Side:
         if self.state is None:
             return out
         doc = self.state["doc"]
-        out.update(plan_id=doc["plan_id"], head=self.info.get("head"),
+        out.update(plan_id=doc["plan_id"], head=self.head,
                    diff_clean=self.info.get("diff_sha256") == EMPTY_SHA256,
                    ledger8=hashlib.sha256(doc["ledger"][-1].encode("utf-8")).hexdigest()[:8],
                    claim_set=doc["claim"], **self.counts())
@@ -197,6 +203,11 @@ def _states(compare: dict | None, lock) -> dict:
 
 
 # Reason sentences: fixed English with numbers filled in, never text from a file (5.4).
+
+def _short(head: str | None) -> str:
+    """A plan head for a sentence: its first 8 hex, or a fixed phrase when it is not a commit ID."""
+    return head[:8] if head is not None else "(not a commit ID)"
+
 
 def _detail(code: str, values: dict) -> str:
     base = code[len("anchor_"):] if code.startswith("anchor_") and code != "anchor_wrong_commit" else code
@@ -245,13 +256,19 @@ def _detail(code: str, values: dict) -> str:
         "earlier_plans_blocked": "{blocked} of {count} earlier plans since the baseline were blocked.",
     }
     text = sentences[base]
+    if base == "baseline_not_valid" and values.get("forked"):
+        text = ("The {side}'s ledger is not an earlier copy of the candidate's ledger for the same plan, so nothing "
+                "was compared with it.")
+    if base == "baseline_mutable" and not values.get("stated"):
+        text = "The baseline release was not shown to be immutable, so its receipt could have been replaced."
     if base == "identical_to_baseline" and values.get("count") == 1:
         text = "1 candidate attempt has the same verdict, cost and intervention columns as a {side} attempt."
     if base == "identical_case_results" and values.get("count") == 1:
         text = "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
     if base == "earlier_plans_blocked" and values.get("count") == 1:
         text = "{blocked} of 1 earlier plan since the baseline was blocked."
-    return text.format(side=side, title=title, **{key: value for key, value in values.items() if key != "claim"})
+    return text.format(side=side, title=title, **{key: value for key, value in values.items()
+                                                  if key not in ("claim", "forked", "stated")})
 
 
 class _Reasons:
@@ -327,7 +344,7 @@ _NO_BASELINE = {"block": {"not_requested": "warn", "first_adoption": "block", "n
 
 
 def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | None, *, prefix: str = "",
-             commit: str | None = None, mutable: bool = False) -> dict:
+             commit: str | None = None, mutable: str | None = None) -> dict:
     """G-9 to G-16 against one baseline (or, with prefix anchor_, the anchor). reasons None adds nothing (G-18)."""
     def add(code, severity, claim=None, **values):
         if reasons is not None:
@@ -335,7 +352,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
                         **values)
 
     out = {"facts": other.facts(), "compare": None, "claims": _states(None, cand.lock), "stopped": False,
-           "tolerance": None, "identical_to_baseline": [], "lock_differs": False}
+           "tolerance": None, "identical_to_baseline": [], "lock_differs": False, "valid": False, "bound": True}
     # G-9
     problem = other.problem()
     if problem is not None or other.lock is None:
@@ -343,17 +360,27 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
                                                                                          "baseline_no_lock"), "block")
         out["stopped"] = True
         return out
+    # Build note 1: the same plan on both sides must be an earlier copy of the candidate's ledger.
+    own = other.state["doc"]["plan_id"] == cand.state["doc"]["plan_id"]
+    if own:
+        lines, earlier = cand.state["doc"]["ledger"], other.state["doc"]["ledger"]
+        if [item.encode("utf-8") for item in lines[:len(earlier)]] != [item.encode("utf-8") for item in earlier]:
+            add("baseline_not_valid", "block", forked=True)
+            out["stopped"] = True
+            return out
+    out["valid"] = True
     # G-10
-    if commit is not None and other.info.get("head") != commit:
+    if commit is not None and other.head != commit:
         if prefix:
             add("wrong_commit_anchor", "block")
             out["stopped"] = True
             return out
-        add("baseline_wrong_commit", "block", head8=str(other.info.get("head"))[:8], commit8=commit[:8])
-    if other.state["doc"]["plan_id"] == cand.state["doc"]["plan_id"]:
+        out["bound"] = False
+        add("baseline_wrong_commit", "block", head8=_short(other.head), commit8=commit[:8])
+    if own:
         add("same_plan", "warn", plan8=cand.state["doc"]["plan_id"][:8])
     if mutable:
-        add("baseline_mutable", "block" if options.require_immutable_baseline else "warn")
+        add("baseline_mutable", "block" if options.require_immutable_baseline else "warn", stated=mutable == "stated")
     # G-11
     compare = claimcompare.compare(other.data, cand.data)
     out["compare"] = compare
@@ -385,7 +412,6 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
                 base=other.lock["tolerance"][key])
     out["tolerance"] = tolerance
     # G-14. With the same plan on both sides (same_plan), attempt k is one attempt, not a replay of itself.
-    own = other.state["doc"]["plan_id"] == cand.state["doc"]["plan_id"]
     first = {}
     for seq, value in other.completed_results():
         first.setdefault(value["source"]["files"][0]["sha256"], []).append(seq)
@@ -422,7 +448,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
 
 
 def _trust(verdict: str, compared: bool, options: Options, context: dict | None, cand: _Side,
-           baseline: _Side | None) -> list[str]:
+           baseline: _Side | None, checks: dict | None = None) -> list[str]:
     if compared and verdict == "pass":
         first = ("This check compared the claims in two receipt files under the locked rules: none of the gated "
                  "claims of this release's recorded runs was worse than the baseline's, by the baseline's tolerance.")
@@ -434,16 +460,26 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
     out = [first, "It used only the runs recorded in these files. It does not show that the runs were honest, that "
                   "the eval tool's numbers are true, or that no other runs happened."]
     if baseline is not None:
+        checks = checks or {"valid": False, "bound": False}
+        failed = "It did not pass its own check, so this check blocked and compared nothing with it."
         if options.baseline_ancestor or options.baseline_commit is None:
-            out.append("The baseline is a receipt file chosen by the team and committed in the repository. TallyLock "
-                       "checked that it is intact. It cannot know whether that baseline was a fair one.")
+            lead = "The baseline is a receipt file chosen by the team and committed in the repository."
+            body = ("TallyLock checked that it is intact. It cannot know whether that baseline was a fair one."
+                    if checks["valid"] else failed)
         else:
             tag = (context or {}).get("baseline_tag")
             tag = tag if tag is None or len(tag) <= 200 else tag[:197] + "..."
             named = f"release {tag}" if tag else "the baseline release"
-            out.append(f"The baseline is the receipt attached to {named}. TallyLock checked that it is intact and "
-                       "that it names that release's commit as its plan head. It cannot know whether that baseline "
-                       "was a fair one.")
+            lead = f"The baseline is the receipt attached to {named}."
+            if not checks["valid"]:
+                body = failed
+            elif not checks["bound"]:
+                body = ("TallyLock checked that it is intact, but it does not name that release's commit as its plan "
+                        "head, so this check blocked.")
+            else:
+                body = ("TallyLock checked that it is intact and that it names that release's commit as its plan "
+                        "head. It cannot know whether that baseline was a fair one.")
+        out.append(f"{lead} {body}")
     if cand.report.get("trust"):
         out.extend(cand.report["trust"])
     return out
@@ -468,12 +504,13 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
               "trust": []}
     base_side = None
     compared = False
+    checks = None
 
     def finish():
         blocked = reasons.blocked()
         report["verdict"] = "blocked" if blocked else "recorded" if options.record_only else "pass"
         report["code"] = 3 if blocked else 0
-        report["trust"] = _trust(report["verdict"], compared, options, context, cand, base_side)
+        report["trust"] = _trust(report["verdict"], compared, options, context, cand, base_side, checks)
         return report
 
     # G-1
@@ -485,9 +522,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         report["tolerance"]["candidate"] = dict(cand.lock["tolerance"])
     soft = "warn" if options.record_only else "block"
     # G-2
-    head = cand.info.get("head")
-    if options.candidate_commit is not None and head != options.candidate_commit:
-        reasons.add("candidate_wrong_commit", soft, head8=str(head)[:8], commit8=options.candidate_commit[:8])
+    if options.candidate_commit is not None and cand.head != options.candidate_commit:
+        reasons.add("candidate_wrong_commit", soft, head8=_short(cand.head), commit8=options.candidate_commit[:8])
     # G-3
     if cand.info.get("diff_sha256") != EMPTY_SHA256:
         reasons.add("candidate_dirty", "warn" if options.allow_dirty or options.record_only else "block")
@@ -518,8 +554,12 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     base_side = _Side(baseline, roots)
     if figures is not None:
         figures["baseline"] = base_side.numbers()
-    mutable = (context or {}).get("baseline_immutable") == "false"
+    # With --require-immutable-baseline, anything but a declared "true" counts as mutable and blocks.
+    declared = (context or {}).get("baseline_immutable")
+    mutable = ("stated" if declared == "false" else
+               "unstated" if options.require_immutable_baseline and declared != "true" else None)
     main = _against(cand, base_side, options, reasons, commit=options.baseline_commit, mutable=mutable)
+    checks = {"valid": main["valid"], "bound": main["bound"]}
     report["baseline"] = {**main["facts"], "source": "release" if options.baseline_commit and
                           not options.baseline_ancestor else "file"}
     report["compare"] = main["compare"]
@@ -570,7 +610,7 @@ def _earlier(item: dict, baseline: _Side, store: Path, name: str) -> dict:
         raise TallyLockError(f"earlier plan {plan_id[:8]} could not be read from the store: {error.message}",
                              code=5) from None
     side = _Side(data)
-    if side.info is None or side.info.get("head") != item["head"]:
+    if side.info is None or side.head != item["head"]:
         raise TallyLockError(f"earlier plan {plan_id[:8]} is not at the head the earlier-plans list names", code=2)
     compare = claimcompare.compare(baseline.data, data)
     stored = [report for report in stored_reports(store, name) if report["plan_id"] == plan_id]
@@ -639,13 +679,13 @@ def _lines(report: dict, numbers: dict, text) -> dict:
             lead = "Baseline: a receipt file chosen by the team and committed in the repository"
         if base["plan_id"] is not None:
             out["base"] = (f"{lead}; file SHA-256 {base['file_sha256']}; plan {base['plan_id'][:8]} at commit "
-                           f"{str(base['head'])[:8]}; {base['runs']} runs, {base['completed']} completed, "
+                           f"{_short(base['head'])}; {base['runs']} runs, {base['completed']} completed, "
                            f"{base['failed']} failed.")
         else:
             out["base"] = f"{lead}; file SHA-256 {base['file_sha256']}."
     if cand["plan_id"] is not None:
         lock = f", set {text(cand['set_name'])}, lock {cand['lock8']}" if cand["lock8"] else ", no lock"
-        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {str(cand['head'])[:8]}{lock}; "
+        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {_short(cand['head'])}{lock}; "
                        f"{cand['runs']} runs, {cand['completed']} completed, {cand['failed']} failed; file SHA-256 "
                        f"{cand['file_sha256']}.")
     else:

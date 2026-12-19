@@ -230,6 +230,9 @@ def cases(sides: Sides):
     yield "baseline-mutable-required", pair(candidate, **{"context.json": mutable}), \
         RELEASE_ARGS + ["--require-immutable-baseline"], "blocked"
     yield "baseline-mutable-warn", pair(candidate, **{"context.json": mutable}), RELEASE_ARGS, "pass"
+    unstated = {**CONTEXT, "baseline_immutable": None}
+    yield "baseline-mutable-unstated-required", pair(candidate, **{"context.json": unstated}), \
+        RELEASE_ARGS + ["--require-immutable-baseline", "--summary-md", "./summary.md"], "blocked"
 
     # G-17: a second, unchanged comparison against a fixed anchor release.
     anchor_args = RELEASE_ARGS + ["--anchor", "./anchor.tallylock.json", "--anchor-commit", ANCHOR_HEAD,
@@ -273,6 +276,16 @@ def cases(sides: Sides):
     yield "same-plan-longer-ledger", pair(sides.file(plain, longer, CAND_HEAD, manifest=shared),
                                           sides.file(plain, longer[:1], CAND_HEAD, manifest=shared)), [
         *RELEASE_ARGS[:5], "--baseline-commit", CAND_HEAD, *RELEASE_ARGS[7:]], "pass"
+    # Build note 1: the same plan with a ledger that forks from the candidate's is not an earlier copy of it.
+    same_args = [*RELEASE_ARGS[:5], "--baseline-commit", CAND_HEAD, *RELEASE_ARGS[7:]]
+    yield "same-plan-forked", pair(sides.file(plain, pairs.runs("ppp", "ppp", costs=[C1, C1], tag="k"), CAND_HEAD,
+                                              manifest=shared),
+                                   sides.file(plain, pairs.runs("pff", tag="f"), CAND_HEAD, manifest=shared)), \
+        same_args, "blocked"
+    yield "same-plan-forked-replay", pair(sides.file(plain, pairs.runs("ppp", "ppp", costs=[C1, C1], tag="r"),
+                                                     CAND_HEAD, manifest=shared),
+                                          sides.file(plain, pairs.runs("pff", tag="r"), CAND_HEAD, manifest=shared)), \
+        same_args, "blocked"
 
     # Record mode: recorded and never compared.
     classic_stamped = base.encode(sides.builder.doc([{"score": (3, 4)}], heads=(1,)))
@@ -289,6 +302,10 @@ def cases(sides: Sides):
                                           sides.file(hostile, base_runs, BASE_HEAD),
                                           **{"context.json": hostile_context}), \
         RELEASE_ARGS + ["--summary-md", "./summary.md"], "pass"
+    # Build note 2: a plan head that is not a commit ID is never shown.
+    bad_head = "<b>x</b>\x1b[2J\u202e[l](http://e)"
+    yield "summary-hostile-head", pair(sides.file(plain, equal, bad_head)), \
+        RELEASE_ARGS + ["--summary-md", "./summary.md"], "blocked"
 
 
 @contextmanager

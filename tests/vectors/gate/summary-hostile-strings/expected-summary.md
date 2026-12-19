@@ -10,9 +10,9 @@ The baseline is the receipt attached to release v1.3.0\\u202e\<b\>\|. TallyLock 
 | cost per finished task | not worse | 0.001200, worst 0.001500 | 0.001200, worst 0.001500 | 0% |
 | human intervention rate | not worse | 0.167, worst 0.333 | 0.167, worst 0.333 | 0 |
 
-Baseline: receipt file from release v1.3.0\\u202e\<b\>\|, immutable; file SHA-256 bebd3cad3d647e30939e4968d35fd3c5cdc19c166b72f723b575c920895223c4; plan affcdb94 at commit b0b0b0b0; 2 runs, 2 completed, 0 failed.
+Baseline: receipt file from release v1.3.0\\u202e\<b\>\|, immutable; file SHA-256 84f8536e5ec15872ea627058aef9c37eeea6bc6d14246d34ed112f3cb54216df; plan affcdb94 at commit b0b0b0b0; 2 runs, 2 completed, 0 failed.
 
-Candidate: plan 456c2586 at commit c0c0c0c0, set a\|b \<script\>alert\(1\)\</script\> \`\`\` \`x\` ::error::boom \[link\]\(http://x\) \*\_\#\~\!, lock d95c10dd; 2 runs, 2 completed, 0 failed; file SHA-256 0f81d11e7eb9323dbcc0a4ffbf280779066ca39701b883380fe6984a46af89aa.
+Candidate: plan 456c2586 at commit c0c0c0c0, set a\|b \<script\>alert\(1\)\</script\> \`\`\` \`x\` ::error::boom \[link\]\(http://x\) \*\_\#\~\!, lock d95c10dd; 2 runs, 2 completed, 0 failed; file SHA-256 5ce90afea6b372c65fbcbcad62443b7b90156982a4e324156c38c86612430cf1.
 
 0 earlier plans since the baseline, 0 blocked.
 

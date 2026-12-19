@@ -44,7 +44,8 @@ SPEC_CASES = {
     "baseline-mutable-required", "baseline-mutable-warn", "anchor-worse", "anchor-not-worse", "anchor-wrong-commit",
     "anchor-older-lock", "earlier-plan-lock-differs", "earlier-plans-blocked-warn", "earlier-plans-blocked-block",
     "replayed-baseline-export", "identical-to-baseline-warn", "identical-to-baseline-block",
-    "same-plan-longer-ledger", "record-only-classic-plan", "record-only-dirty", "summary-hostile-strings"}
+    "same-plan-longer-ledger", "record-only-classic-plan", "record-only-dirty", "summary-hostile-strings",
+    "same-plan-forked", "same-plan-forked-replay", "summary-hostile-head", "baseline-mutable-unstated-required"}
 
 
 @pytest.mark.parametrize("case", CASE_DIRS, ids=lambda path: path.name)
@@ -193,3 +194,62 @@ def test_a_record_only_run_never_compares_and_needs_no_baseline(tmp_path):
     report, _ = GENERATOR.run(CASES/"record-only-dirty", tmp_path)
     assert report["verdict"] == "recorded" and report["code"] == 0 and report["compare"] is None
     assert report["trust"][0].startswith("This check did not compare claims")
+
+
+def test_a_plan_head_that_is_not_a_commit_id_is_never_shown(tmp_path, capsys):
+    case = CASES/"summary-hostile-head"
+    report, summary = GENERATOR.run(case, tmp_path)
+    assert report["candidate"]["head"] is None
+    assert [item["code"] for item in report["reasons"]] == ["candidate_wrong_commit"]
+    assert "(not a commit ID)" in report["reasons"][0]["detail"]
+    text = summary.decode("utf-8")
+    assert "Candidate: plan " in text and "at commit (not a commit ID)" in text
+    for bad in ("<b>", "\x1b", "\u202e", "](http"):
+        assert bad not in text
+    with GENERATOR.vector_roots(case):
+        cli.main(["gate", str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json"),
+                  "--candidate-commit", GENERATOR.CAND_HEAD, "--baseline-commit", GENERATOR.BASE_HEAD, "--human"])
+    out = capsys.readouterr().out
+    assert "at commit (not a commit ID)" in out
+    for bad in ("<b>", "\x1b", "\u202e"):
+        assert bad not in out
+
+
+def test_a_forked_same_plan_baseline_is_not_valid(tmp_path):
+    for name in ("same-plan-forked", "same-plan-forked-replay"):
+        (tmp_path/name).mkdir()
+        report, _ = GENERATOR.run(CASES/name, tmp_path/name)
+        assert [item["code"] for item in report["reasons"]] == ["baseline_not_valid"]
+        assert report["reasons"][0]["detail"].startswith("The baseline's ledger is not an earlier copy")
+        assert report["compare"] is None and "compared with its own" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("name, sentence", [
+    ("pass-equal", "The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and "
+                   "that it names that release's commit as its plan head."),
+    ("baseline-wrong-commit", "The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is "
+                              "intact, but it does not name that release's commit as its plan head, so this check "
+                              "blocked."),
+    ("baseline-tampered", "The baseline is the receipt attached to release v1.3.0. It did not pass its own check, so "
+                          "this check blocked and compared nothing with it."),
+    ("same-plan-forked", "The baseline is the receipt attached to release v1.3.0. It did not pass its own check")])
+def test_trust_sentence_three_says_only_what_passed(name, sentence, tmp_path):
+    report, _ = GENERATOR.run(CASES/name, tmp_path)
+    assert report["trust"][2].startswith(sentence)
+
+
+def test_a_required_immutable_baseline_blocks_unless_declared_true(tmp_path):
+    report, summary = GENERATOR.run(CASES/"baseline-mutable-unstated-required", tmp_path)
+    assert [(item["code"], item["severity"]) for item in report["reasons"]] == [("baseline_mutable", "block")]
+    assert report["reasons"][0]["detail"].startswith("The baseline release was not shown to be immutable")
+    text = summary.decode("utf-8")
+    assert "immutability not stated" in text and "Blocked: `baseline_mutable`" in text
+    case = CASES/"baseline-mutable-unstated-required"
+    with GENERATOR.vector_roots(case):
+        from tallylock import receipt
+        options = gate.Options(candidate_commit=GENERATOR.CAND_HEAD, baseline_commit=GENERATOR.BASE_HEAD,
+                               baseline="file")
+        loose = gate.evaluate(receipt._read(case/"candidate.tallylock.json"), options,
+                              baseline=receipt._read(case/"baseline.tallylock.json"),
+                              context={"baseline_tag": "v1.3.0"})
+    assert loose["reasons"] == [] and loose["verdict"] == "pass"

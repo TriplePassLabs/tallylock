@@ -385,8 +385,9 @@ def _merge_ledger(report):
         where = f" at {report['path']}" if report['path'] else ''
         plan = f"plan {report['plan_id'][:8]}" if report['plan_id'] else 'the store'
         return [f"Refused (ledger_conflict, {report['kind']}): {plan}{where}. {report['message']}.",
-                'Nothing was written.' if not report['check'] else 'The later store is not an append-only extension '
-                                                                   'of the earlier one.',
+                ('The later store is not an append-only extension of the earlier one.' if report['check'] else
+                 'The merge was written, then the merged plan failed its ledger check. Restore the folder from its '
+                 'copy.' if report.get('written') else 'Nothing was written.'),
                 'Exit code 3.']
     lines = []
     for item in report['plans']:
