@@ -692,6 +692,52 @@ Verifiers check that the lock was committed in the plan before the first attempt
 
 They do not check that the tool's scores, costs or human-intervention records are true, that the export is the tool's real output for that run, that the system under test is the one named, that no other runs happened, that the lock was not chosen after private runs, or that a "human" record came from a human. Imported values are called "recorded" or "declared", never "verified". Readers that predate 0.2.0b1 report such files as integrity `intact` and the claim as not a TallyLock claim line (exit 3).
 
+### Release gate (step 3)
+
+Added for TallyLock 0.2.0b2. Source: docs/roadmap/V0.2_STEP3_RELEASE_CHECK.md (Part 4 the ledger store, Part 5 the gate). This section is the short form; code a third implementation from the spec. The receipt file, protocol v1 and the Part 4 comparison of step 2 are unchanged: `tallylock gate` calls `claimcompare.compare` as it is, and adds policy around it.
+
+`tallylock gate CANDIDATE` reads files only. It runs no git, no network and no eval. Whatever needs git or GitHub (which release is the baseline, ancestry, whether a release is immutable, which stored plans came since the baseline) is decided by the caller and passed in: `--baseline FILE`, `--candidate-commit`, `--baseline-commit`, `--releases FILE`, `--store DIR`, `--earlier-plans FILE`, `--context FILE`. The context is a closed object of declared strings, shown and never used as evidence that a run happened.
+
+#### The report: `tallylock.release-gate.v1`
+
+| Field | Value |
+|---|---|
+| `format` | `tallylock.release-gate.v1` |
+| `code` | the exit code: 0 `pass` or `recorded`, 3 `blocked`; 2 invalid arguments and 5 an unreadable file come as the usual error report |
+| `verdict` | `blocked` when any reason has severity `block`, else `pass` (`recorded` with `--record-only`) |
+| `reasons` | `{code, severity, claim, detail}` in step order; severity `block`, `warn` or `note`; `detail` is a fixed sentence with numbers filled in |
+| `tallylock_version`, `policy` | the version that ran and every option's effective value |
+| `candidate`, `baseline` | `{file_sha256, plan_id, head, diff_clean, lock8, set_name, ledger8, runs, completed, failed, time, claim_set}`; the baseline adds `source` (`release` or `file`) |
+| `compare` | null, or the whole `tallylock.claim-compare.v1` result |
+| `anchor` | null, or `{file_sha256, plan_id, head, tag, lock8, compare, claims}` |
+| `earlier_plans` | `{count, blocked, plans: [{plan_id, head, lock8, lock_differs, claims, stored_verdict}]}` |
+| `store_tip` | null; only the release action's `attach` step sets it |
+| `claims` | `pass_rate`, `cost`, `interventions`: `worse`, `not_worse`, `unknown`, `not_comparable`, `not_compared` or `disabled` |
+| `tolerance` | `{baseline, candidate, widened, narrowed}` |
+| `identical_to_baseline`, `identical_case_results` | `{seq, same_as: {side, seq}}` |
+| `context`, `no_baseline`, `trust` | the declared context; null or `{value, ...}` with `first_adoption`, `not_found` or `not_requested`; the trust sentences in order |
+
+#### Steps
+
+Steps run in order; a step whose input failed adds nothing.
+
+1. G-1: the candidate must verify with proofs: integrity `intact`, no proof mismatch, claim row `match`, and import row `consistent` when it has a lock. Else `candidate_not_valid` (or `candidate_unsupported`), block, in both modes, and nothing else runs.
+2. G-2 to G-5: the plan head equals `--candidate-commit` (`candidate_wrong_commit`); the tracked diff is empty (`candidate_dirty`, warn with `--allow-dirty`); the newest head has a checked RFC 3161 token unless `--no-require-timestamp` (`no_timestamp`); failed attempts are at most `--max-failed-runs`, default 0 (`too_many_failed_runs`). With `--record-only` these warn and the gate stops here.
+3. G-7 and G-8: a plan without a lock blocks (`candidate_no_lock`). Without a baseline file, `no_baseline` is `not_requested` (warn), `first_adoption` or `not_found`. `first_adoption` holds only when no release in `--releases` carries a receipt for this gate and no gate report for this gate's name in `--store` says `pass`. Under the default `--on-no-baseline first-only`, `first_adoption` warns and `not_found` blocks.
+4. G-9 and G-10: the baseline verifies as in G-1 (`baseline_not_valid`, `baseline_unsupported`, `baseline_no_lock`); its plan head equals `--baseline-commit` (`baseline_wrong_commit`); the same plan on both sides warns (`same_plan`); a release the context marks not immutable warns, or blocks with `--require-immutable-baseline` (`baseline_mutable`).
+5. G-11 and G-12: the Part 4 comparison runs unchanged. Its `different_lock` is `lock_changed`, block unless `--on-lock-change accept`, and claims are `not_compared`.
+6. G-13 to G-16: a wider candidate tolerance blocks (`tolerance_widened`), a narrower one is a note; a candidate attempt whose primary export has the same SHA-256 as a baseline attempt's blocks (`replayed_baseline_export`); identical verdict, cost and intervention columns warn (`identical_to_baseline`, `identical_case_results`, block with `--on-identical block`); `worse` blocks (`claim_worse`); `unknown` blocks unless the claim is in `--allow-unknown` (`claim_unknown`).
+7. G-17: with `--anchor FILE --anchor-commit SHA --anchor-ancestor`, steps 4 to 6 run again against the anchor, each reason prefixed `anchor_`. A head that differs, or no `--anchor-ancestor`, is `anchor_wrong_commit`.
+8. G-18: each plan in `--earlier-plans` is built into a receipt file from `--store` and compared with the baseline, adding no reasons. It counts as blocked when a claim is `worse` (a plan under another lock only by its stored report) or its newest stored gate report says `blocked`. Any blocked plan adds `earlier_plans_blocked`, warn or block with `--on-earlier-blocked block`.
+
+`--summary-md PATH` writes the GitHub job summary: at most 900 KiB, every string from a file or the context escaped (control and bidi characters as `\u` escapes, Markdown characters with a backslash, at most 200 characters), no raw HTML, and the claim set in a fence longer than any backtick run inside it.
+
+#### The ledger store and `merge-ledger`
+
+`tallylock merge-ledger --from DIR --into DIR` merges every plan under `DIR/.tallylock/plans/` append only. Both sides are checked with the ledger check first. A plan new to INTO is copied. A plan on both sides must have byte-identical manifests, INTO's `ledger.jsonl` must be a byte prefix of FROM's, and every file on both sides must be byte-identical; new attempts, new head proofs and new `gates/` reports are copied, the ledger last. Anything else exits 3 with reason `ledger_conflict`, the plan and the path, and nothing is written. `--check` writes nothing and also requires every plan and file of INTO to still be in FROM, which is how a later store commit is checked against an earlier one. `.tallylock/staging`, each plan's `run.lock` and each attempt's `.prove/` folder are never copied.
+
+A redacted store keeps, for each attempt, `manifest.json`, `result.json`, `records.jsonl` and the score file, and leaves out every other artifact (stdout, stderr, export files). `merge-ledger --redact` writes `attempts/<id>/redacted.json`, `{format: "tallylock.redacted.v1", attempt_id, paths}`, once, when the attempt is first stored; a full plan merged into a redacted store stays redacted, and a redacted plan is never merged over the same plan in full. The ledger check accepts a redacted attempt when each listed path is in its committed inventory and is not the score file, and every unlisted inventory file is present. `export --format receipt` gives the same bytes as from the full plan; `export --with-outputs` refuses with exit 4, `redacted`. An import into a restored redacted plan uses each earlier attempt's stored normalized digest for the replay check, and without it refuses with exit 5, `replay_prior_unavailable`, recording nothing.
+
 ### Appendix: claim math
 
 - Eligible scores: attempts with outcome `completed` and a non-null score. Each score is the exact fraction numerator/denominator from its ledger line.

@@ -186,6 +186,10 @@ $ tallylock compare a61efe8c.tallylock.json f5959a79.tallylock.json --claims --j
 
 The pass rate fell, so it is `worse`. Cost is `unknown` because the baseline's cost is a lower bound (one case had no cost), so no real comparison is possible. Each claim is judged on its headline value and on its `worst` value.
 
+### Gate a release on the comparison
+
+`tallylock gate CANDIDATE --baseline BASELINE` (arrives in 0.2.0b2) puts this comparison in front of a release: a worse claim blocks, and so by default do an unknown claim, a lock change, a wider tolerance, a dirty tree and a missing timestamp. It reads files only. See [Gate a release](../README.md#gate-a-release) in the README for the GitHub workflow, and [the release gate](PROTOCOL.md#release-gate-step-3) in the protocol for every step and reason code.
+
 ## Phoenix: `phoenix-experiment-v1`
 
 Recorded fixture: `tests/fixtures/imports/phoenix/`, from Arize Phoenix 23.0.0. The first file is the experiment download, `GET /v1/experiments/{experiment_id}/json`. The second file is optional: the spans, the concatenated `data` arrays of `GET /v1/projects/{project}/spans/otlpv1`. Without spans, every cost is unknown and every intervention count is 0. The REST `/runs` shape is refused with a message naming the `/json` endpoint.
