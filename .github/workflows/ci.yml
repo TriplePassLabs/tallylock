@@ -51,6 +51,20 @@ jobs:
       - name: Run full test suite
         run: python -m pytest
 
+      - name: Run the signed-label tests with the sign extra
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if python -m pip install '.[sign]'; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              exit 1
+            fi
+            sleep "$(( attempt * 5 ))"
+          done
+          python -m pytest tests/test_label.py tests/test_capabilities.py
+
       - name: Audit and check clean installs
         shell: bash
         run: |

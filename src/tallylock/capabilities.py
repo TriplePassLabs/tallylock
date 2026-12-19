@@ -40,6 +40,24 @@ _ANCHOR = _opt("--anchor", "Submit to OpenTimestamps calendars after writing", c
 _HEAD_ONLINE = _opt("--online", "Check Bitcoin proofs of ledger heads against two public providers", value=False)
 _HEAD_NETWORK = "Only with --online: two public Bitcoin block header services."
 _TARGET = _opt("--target", "Which frozen core to act on", choices=["all", "manifest", "result"])
+_LABEL_POLICY = [
+    _opt("--identity", "Signed label: the exact signer identity (the certificate's one SAN), with --issuer"),
+    _opt("--issuer", "Signed label: the exact OIDC issuer, with --identity"),
+    _opt("--github", "Signed label: OWNER/REPO, for labels signed by that repository's workflow on a tag push"),
+    _opt("--workflow", "Signed label, with --github: the workflow file that must have signed"),
+    _opt("--trigger", "Signed label, with --github: an allowed trigger event, repeatable; default push; never "
+                      "pull_request or pull_request_target"),
+    _opt("--repository-id", "Signed label, with --github: the repository's numeric ID"),
+    _opt("--allow-commit-unverified", "Signed label, with --github: accept a certificate commit that is not the "
+                                      "plan's commit and no declared tag (exit 0, with the sentence)", value=False),
+    _opt("--any-identity", "Signed label: report the signer without comparing it; never use as a gate",
+         value=False),
+    _opt("--trusted-root", "Signed label: a Sigstore trusted root file instead of the bundled one"),
+    _opt("--tuf", "Signed label: fetch the current trusted root through Sigstore's TUF repository (network)",
+         value=False),
+    _opt("--staging", "Sigstore's staging instance; label verify then needs --trusted-root or --tuf", value=False),
+]
+_LABEL_NETWORK = "Only with --tuf: Sigstore's TUF repository, to fetch the current trusted root."
 _COMMANDS = [
     _command("init", "Create a fresh editable manifest.", {"stdout": ["prove.command.v1"], "files": ["manifest JSON at --out"]},
              {"writes": "The file named by --out."}, options=[_opt("--out", "Manifest file to create", required=True),
@@ -81,8 +99,11 @@ _COMMANDS = [
                       _opt("--chain-cache", "Saved chain evidence file"),
                       _opt("--min-confirmations", "Confirmations needed"),
                       _opt("--reimport", "Receipt files of import plans: rerun the importer on the export bytes in "
-                           "the file and compare with the committed case results", value=False)],
-             note="Give exactly one of the receipt argument or --inclusion."),
+                           "the file and compare with the committed case results", value=False),
+                      _opt("--signed-label", "Receipt files: also check this signed label, with exactly one policy "
+                           "(needs tallylock[sign])"), *_LABEL_POLICY],
+             note="Give exactly one of the receipt argument or --inclusion. A signed label sets the exit code only "
+                  "when the receipt's own is 0, by meaning: 2 broken, 3 not the signer you named, 4 unsupported."),
     _command("inspect", "Bounded local presentation of a receipt without verifying it.",
              {"stdout": ["prove.inspection.v1"]}, {"reads": "The receipt."}, arguments=[_RECEIPT]),
     _command("proof create", "Record an inclusion package for one attempt.",
@@ -282,6 +303,30 @@ _COMMANDS = [
              {"stdout": ["tallylock.adapter-import.v1"]}, {"reads": "The log or bundle file."},
              arguments=[_arg("kind", "inspect or proofbundle"), _arg("path", "Log or bundle file")],
              note="Inspect logs are declared records. proofbundle files are checked for signatures and anchors."),
+    _command("label sign", "Sign a receipt file with a keyless Sigstore signature: a signed label that says "
+             "'tested by the builder' (needs tallylock[sign]).",
+             {"stdout": ["tallylock.label-sign.v1"], "files": ["<receipt>.label.sigstore.json, or --out"]},
+             {"reads": "The receipt file, an identity token (a file, TALLYLOCK_IDENTITY_TOKEN, the CI token, or a "
+                       "browser sign-in) and, with --git-tag, the git repository.",
+              "writes": "The label file, never over an existing file.",
+              "network": "Sigstore's TUF repository, Fulcio, Rekor and the timestamp authority. Signing writes the "
+                         "identity, the time and the receipt file's SHA-256 to a public log forever."},
+             arguments=[_arg("receipt", "Receipt file to sign")],
+             options=[_opt("--out", "Label file to write"),
+                      _opt("--identity-token-file", "File holding one OIDC token; never pass a token as an argument"),
+                      _opt("--git-tag", "Tag in the current repository whose commit must be the plan head"),
+                      _opt("--git-tag-ref", "refs/tags/NAME, with --git-tag-object, for callers without a checkout"),
+                      _opt("--git-tag-object", "The tag object (or commit) that --git-tag-ref names"),
+                      _opt("--staging", "Sign with Sigstore's staging instance", value=False),
+                      _opt("--public-log-ok", "Consent to the public log without a terminal prompt", value=False)],
+             note="Signs only receipt files that pass integrity and are supported. kind is always builder."),
+    _command("label verify", "Check a signed label against a receipt file and the signer you name, offline.",
+             {"stdout": ["tallylock.label-verify.v1"]},
+             {"reads": "The receipt file, the label file and the trust root.", "network": _LABEL_NETWORK},
+             arguments=[_arg("receipt", "Receipt file"), _arg("signed_label", "Signed label file")],
+             options=list(_LABEL_POLICY),
+             note="Exactly one policy: --identity with --issuer, --github, or --any-identity. Exit 3 means signed, "
+                  "but not by the signer you named."),
     _command("capabilities", "Print every command as machine-readable JSON.", {"stdout": ["tallylock.capabilities.v1"]},
              {"reads": "Nothing."}),
     _command("agent-guide", "Print the guide for AI assistants.", {"stdout": ["tallylock.agent-guide.v1"]},

@@ -277,7 +277,24 @@ def _receipt_file(report):
     lines.append('Committed in the plan, not proof it is true: ' + ' '.join(report['committed']['argv']))
     lines.append(f"Label supplied by the file, not checked: {report['label']['title']!r} "
                  f"from {report['label']['submitted_by']!r}.")
+    if report.get('signed_label') is not None:
+        from . import label
+        lines += ['Signed label:'] + ['  ' + line for line in label.human_lines(report['signed_label'])]
+    elif report.get('signed_label_file'):
+        lines.append("A signed label sits next to this file and was not checked. Run: `tallylock label verify "
+                     "RECEIPT LABEL --identity ... --issuer ...`")
+    if report['code'] == 3 and report.get('signed_label') is not None:
+        lines.append('Exit 3 because: ' + _exit_three(report))
     return lines
+
+
+def _exit_three(report):
+    # V-6a: the row that set exit 3.
+    if report['claim']['state'] in ('mismatch', 'not_a_claim'):
+        return 'the claim line does not match this file.'
+    if report['bitcoin'].get('checked_against') is not None and report['bitcoin']['state'] != 'anchored':
+        return 'the Bitcoin check you asked for did not find head M anchored.'
+    return "the signed label's signer is not the one you named."
 
 
 def _registry_entry(report):
@@ -403,6 +420,11 @@ def _merge_ledger(report):
     return lines
 
 
+def _label(report):
+    from . import label
+    return label.human_lines(report)
+
+
 def _capabilities(report):
     names = [item['name'] for item in report['commands'] if item['status'] == 'available']
     return [f"{len(names)} commands: " + ', '.join(names) + '.', 'Use --json for the full machine-readable list.']
@@ -414,6 +436,8 @@ _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
         'tallylock.registry-migration.v1': _registry_migration,
         'tallylock.board.v1': _board, 'tallylock.lock-new.v1': _lock_new,
         'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
+        'tallylock.label-verify.v1': lambda report: _label(report),
+        'tallylock.label-sign.v1': lambda report: _label(report),
         'tallylock.capabilities.v1': _capabilities, 'tallylock.merge-ledger.v1': _merge_ledger, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
 
 

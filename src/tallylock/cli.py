@@ -109,6 +109,8 @@ def _parser():
     verify.add_argument('--min-confirmations', type=_positive, default=6)
     verify.add_argument('--reimport', action='store_true',
                         help='Receipt files of import plans: rerun the importer on the export bytes in the file')
+    verify.add_argument('--signed-label', type=_path, help='Also check this signed label (needs tallylock[sign])')
+    _label_policy(verify)
     inspect = commands.add_parser('inspect', help='Bounded local presentation without verification')
     inspect.add_argument('receipt', type=_path)
     proof = commands.add_parser('proof', help='Record inclusion packages')
@@ -239,9 +241,115 @@ def _parser():
     merge.add_argument('--into', required=True, type=_path)
     merge.add_argument('--check', action='store_true')
     merge.add_argument('--redact', action='store_true')
+    label = commands.add_parser('label', help='Sign a receipt file, or check a signed label (needs tallylock[sign])')
+    label_actions = label.add_subparsers(dest='action', required=True)
+    label_sign = label_actions.add_parser('sign', parents=[common])
+    label_sign.add_argument('receipt', type=_path)
+    label_sign.add_argument('--out', type=_path)
+    label_sign.add_argument('--identity-token-file', type=_path)
+    label_sign.add_argument('--git-tag')
+    label_sign.add_argument('--git-tag-ref')
+    label_sign.add_argument('--git-tag-object')
+    label_sign.add_argument('--staging', action='store_true')
+    label_sign.add_argument('--public-log-ok', action='store_true')
+    label_verify = label_actions.add_parser('verify', parents=[common])
+    label_verify.add_argument('receipt', type=_path)
+    label_verify.add_argument('signed_label', metavar='label', type=_path)
+    _label_policy(label_verify)
     commands.add_parser('capabilities', help='Print every command as machine-readable JSON')
     commands.add_parser('agent-guide', help='Print the guide for AI assistants')
     return parser
+
+
+def _label_policy(parser):
+    # 3.1: exactly one policy; checked in _label_args, where the error is exit 2.
+    parser.add_argument('--identity')
+    parser.add_argument('--issuer')
+    parser.add_argument('--github', metavar='OWNER/REPO')
+    parser.add_argument('--workflow')
+    parser.add_argument('--trigger', action='append')
+    parser.add_argument('--repository-id')
+    parser.add_argument('--allow-commit-unverified', action='store_true')
+    parser.add_argument('--any-identity', action='store_true')
+    parser.add_argument('--trusted-root', type=_path)
+    parser.add_argument('--tuf', action='store_true')
+    parser.add_argument('--staging', action='store_true')
+
+
+_LABEL_OPTIONS = ('identity', 'issuer', 'github', 'workflow', 'trigger', 'repository_id', 'allow_commit_unverified',
+                  'any_identity', 'trusted_root', 'tuf', 'staging')
+
+
+def _label_args(args):
+    """The policy and trust root of 3.1 and V-4; argument errors are exit 2."""
+    from . import label
+    chosen = [name for name, given in (('identity', args.identity is not None or args.issuer is not None),
+                                       ('github', args.github is not None), ('any', args.any_identity)) if given]
+    if len(chosen) != 1:
+        raise _Shown("Give exactly one policy: --identity ID --issuer ISSUER, --github OWNER/REPO, or --any-identity",
+                     code=2)
+    mode = chosen[0]
+    github_only = [args.workflow is not None, args.trigger is not None, args.repository_id is not None,
+                   args.allow_commit_unverified]
+    if mode != 'github' and any(github_only):
+        raise _Shown("--workflow, --trigger, --repository-id and --allow-commit-unverified go with --github", code=2)
+    policy = label.Policy(mode, identity=args.identity, issuer=args.issuer, repository=args.github,
+                          workflow=args.workflow, triggers=tuple(args.trigger or ('push',)),
+                          repository_id=args.repository_id, allow_commit_unverified=args.allow_commit_unverified)
+    problem = label.policy_problem(policy)
+    if problem is not None:
+        raise _Shown(problem, code=2)
+    if args.trusted_root is not None and args.tuf:
+        raise _Shown("Choose --trusted-root or --tuf, not both", code=2)
+    if args.staging and args.trusted_root is None and not args.tuf:
+        raise _Shown("--staging needs --trusted-root FILE or --tuf: no staging root is bundled", code=2)
+    return policy
+
+
+def _label_root(args):
+    from . import label
+    if args.trusted_root is not None:
+        return label.file_root(args.trusted_root)
+    if args.tuf:
+        return _tuf_root(args.staging)
+    return label.bundled_root()
+
+
+def _tuf_root(staging):
+    """V-4 --tuf: the current root through Sigstore's TUF repository; the only network use of label verify."""
+    from . import label
+    if not label.extra_installed():
+        return label.Root(b'', 'tuf', 'not fetched')
+    try:
+        _, data = label.Services().trust_config(staging)
+    except Exception:
+        raise _Shown("The trust root could not be fetched through Sigstore's TUF repository", code=5) from None
+    from datetime import datetime, timezone
+    moment = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return label.Root(data, 'tuf', f"fetched through Sigstore's TUF repository at {moment}")
+
+
+def _label_verify(args, phase):
+    from . import label
+    policy = _label_args(args)
+    from . import receipt
+    receipt_data = receipt._read(_path(args.receipt))
+    label_data = label.read_file(_path(args.signed_label))
+    phase[0] = 'local'
+    return label.verify(receipt_data, label_data, policy, _label_root(args))
+
+
+def _label_sign(args, phase):
+    from . import label
+    if args.git_tag is not None and (args.git_tag_ref is not None or args.git_tag_object is not None):
+        raise _Shown("Choose --git-tag REF, or --git-tag-ref REF with --git-tag-object SHA", code=2)
+    if (args.git_tag_ref is None) != (args.git_tag_object is None):
+        raise _Shown("--git-tag-ref and --git-tag-object go together", code=2)
+    options = label.SignOptions(out=args.out, token_file=args.identity_token_file, git_tag=args.git_tag,
+                                git_tag_ref=args.git_tag_ref, git_tag_object=args.git_tag_object,
+                                staging=args.staging, public_log_ok=args.public_log_ok)
+    phase[0] = 'local'
+    return label.sign(_path(args.receipt), options)
 
 
 def _recognized(argv):
@@ -249,7 +357,8 @@ def _recognized(argv):
         return argv[0]
     if len(argv) >= 2 and (argv[0], argv[1]) in {('proof', 'create'), ('evidence', 'export'), ('registry', 'add'),
                                                   ('registry', 'verify'), ('registry', 'migrate'),
-                                                  ('adapters', 'import'), ('lock', 'new')}:
+                                                  ('adapters', 'import'), ('lock', 'new'),
+                                                  ('label', 'sign'), ('label', 'verify')}:
         return '.'.join(argv[:2])
     return None
 
@@ -433,10 +542,16 @@ def _dispatch(args, report, phase):
             if args.anchor:
                 _anchor(pinned, ('manifest',), 'submit', report, phase)
         return report
+    if command == 'label.sign':
+        return _label_sign(args, phase)
+    if command == 'label.verify':
+        return _label_verify(args, phase)
     if command == 'verify':
         from . import verify
         if args.receipt is not None and _regular_file(args.receipt):
             return _verify_receipt_file(args, phase)
+        if args.signed_label is not None or _label_given(args):
+            raise _Shown("--signed-label and its policy options apply to receipt files", code=2)
         if args.reimport:
             raise _Shown("--reimport applies to receipt files, not receipt folders", code=2)
         if args.online and args.offline:
@@ -564,16 +679,39 @@ def _regular_file(value):
         return False
 
 
+def _label_given(args):
+    return any(getattr(args, name) not in (None, False) for name in _LABEL_OPTIONS)
+
+
 def _verify_receipt_file(args, phase):
-    from . import receipt
+    from . import label, receipt
     if args.policy or args.evidence or args.save_evidence:
         raise _Shown("--policy, --evidence and --save-evidence apply to receipt folders, not receipt files", code=2)
     if args.online and (args.offline or args.chain_cache):
         raise _Shown("Choose --online, --offline or --chain-cache, not two of them", code=2)
+    policy = None
+    if args.signed_label is not None:
+        policy = _label_args(args)
+    elif _label_given(args):
+        raise _Shown("The signed-label policy options need --signed-label LABEL", code=2)
     cache = _json_file(args.chain_cache) if args.chain_cache else None
     phase[0] = 'local'
-    return receipt.verify_file(_path(args.receipt), check_proofs=True, chain_cache=cache, online=args.online,
-                               minimum_confirmations=args.min_confirmations, reimport_exports=args.reimport)
+    path = _path(args.receipt)
+    data = receipt._read(path)
+    report = receipt.verify_data(data, check_proofs=True, chain_cache=cache, online=args.online,
+                                 minimum_confirmations=args.min_confirmations, reimport_exports=args.reimport)
+    if policy is None:
+        # V-7: a label next to the file is named, never checked, and never changes the exit code.
+        name = label.label_name(path.name)
+        if name is not None and os.path.lexists(path.with_name(name)):
+            report['signed_label_file'] = name
+        return report
+    # V-6 and V-6a: the label's result joins the report; it decides the code only when the receipt's is 0.
+    result = label.verify(data, label.read_file(_path(args.signed_label)), policy, _label_root(args))
+    report['signed_label'] = {key: value for key, value in result.items() if key != 'format'}
+    if report['code'] == 0:
+        report['code'] = result['code']
+    return report
 
 
 def _anchor(receipt, targets, action, report, phase):
