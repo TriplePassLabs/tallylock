@@ -187,6 +187,14 @@ def _checkpoint(envelope: str) -> str:
     return "\n".join(lines)
 
 
+def _snake_time(value: dict) -> None:
+    """The two log time fields in snake_case and no timestamp tokens: read by name, the time would come from the log."""
+    entry = _entry(value)
+    entry["inclusion_promise"] = entry.pop("inclusionPromise")
+    entry["integrated_time"] = entry.pop("integratedTime")
+    _material(value).pop("timestampVerificationData", None)
+
+
 def _receipt_byte(data: bytes) -> bytes:
     at = data.index(b'"plan_id":"') + len(b'"plan_id":"')
     return data[:at] + (b"1" if data[at:at + 1] != b"1" else b"2") + data[at + 1:]
@@ -270,6 +278,17 @@ def cases():
         mediaType="application/vnd.dev.sigstore.bundle+json;version=0.2"), GITHUB, "production", "label_malformed", None
     yield "malformed-message-signature", prod, same, "message", GITHUB, "production", "label_malformed", None
     yield "malformed-duplicate-key", prod, same, "duplicate", GITHUB, "production", "label_malformed", None
+    # Sigstore's models also read snake_case names; TallyLock closes every object to the camelCase ones.
+    yield "malformed-snake-kind-version", prod, same, lambda v: _entry(v).update(
+        kind_version=_entry(v).pop("kindVersion")), GITHUB, "production", "label_malformed", None
+    yield "malformed-snake-time-fields", prod, same, _snake_time, GITHUB, "production", "label_malformed", None
+    yield "malformed-snake-inclusion-proof", prod, same, lambda v: _entry(v)["inclusionProof"].update(
+        root_hash=_entry(v)["inclusionProof"].pop("rootHash")), GITHUB, "production", "label_malformed", None
+    yield "malformed-snake-promise", prod, same, lambda v: _entry(v)["inclusionPromise"].update(
+        signed_entry_timestamp=_entry(v)["inclusionPromise"].pop("signedEntryTimestamp")), GITHUB, "production", \
+        "label_malformed", None
+    yield "malformed-signature-extra-field", prod, same, lambda v: v["dsseEnvelope"]["signatures"][0].update(
+        note="not part of a signature"), GITHUB, "production", "label_malformed", None
     yield "label-too-large", prod, same, "large", GITHUB, "production", "label_too_large", None
     yield "production-on-staging-root", prod, same, same, GITHUB, "staging", "trust_root_outdated", None
     yield "root-without-current-fulcio", prod, same, same, GITHUB, "no-current-fulcio", "trust_root_outdated", None

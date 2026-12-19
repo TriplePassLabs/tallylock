@@ -220,6 +220,25 @@ def _b64(value) -> bytes | None:
         return None
 
 
+_ENTRY_KEYS = {"logIndex", "logId", "kindVersion", "inclusionProof", "canonicalizedBody"}
+
+
+def _u64(value) -> bool:
+    """A protobuf uint64 in JSON: a decimal string, as Sigstore writes it, or a JSON integer."""
+    if isinstance(value, str):
+        return re.fullmatch(r"(?:0|[1-9][0-9]{0,19})", value) is not None and int(value) < 2 ** 64
+    return type(value) is int and 0 <= value < 2 ** 64
+
+
+def _closed(value, required: set, optional=frozenset()) -> bool:
+    """A JSON object with every required key and no key outside required and optional.
+
+    Sigstore's bundle models also accept snake_case names for every field, so every object TallyLock or Sigstore
+    reads is closed to the camelCase names here: a renamed field must not reach a check that reads the other name.
+    """
+    return isinstance(value, dict) and required <= set(value) <= set(required) | set(optional)
+
+
 def _bundle_problem(doc) -> str | None:
     """L-4 and L-5 on the strict-parsed bundle; a sentence, or None."""
     if not isinstance(doc, dict):
@@ -239,9 +258,29 @@ def _bundle_problem(doc) -> str | None:
     if not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], dict):
         return "there must be exactly one log entry"
     entry = entries[0]
-    log_id = entry.get("logId")
-    if not isinstance(log_id, dict) or _b64(log_id.get("keyId")) is None:
+    if not _closed(entry, _ENTRY_KEYS, {"integratedTime", "inclusionPromise"}):
+        return ("the log entry must have exactly logIndex, logId, kindVersion, inclusionProof and canonicalizedBody, "
+                "and optionally integratedTime and inclusionPromise, spelled so")
+    log_id = entry["logId"]
+    if not _closed(log_id, {"keyId"}) or _b64(log_id["keyId"]) is None:
         return "the log entry must name its log"
+    if not all(_u64(entry[name]) for name in ("logIndex", "integratedTime") if name in entry) \
+            or _b64(entry["canonicalizedBody"]) is None:
+        return "the log entry's index, time and body must be numbers and base64"
+    kind_version = entry["kindVersion"]
+    if not _closed(kind_version, {"kind", "version"}) or not all(isinstance(v, str) for v in kind_version.values()):
+        return "the log entry's kindVersion must have exactly kind and version"
+    if "inclusionPromise" in entry and not (_closed(entry["inclusionPromise"], {"signedEntryTimestamp"})
+                                            and _b64(entry["inclusionPromise"]["signedEntryTimestamp"])):
+        return "the log entry's inclusionPromise must have exactly signedEntryTimestamp"
+    proof = entry["inclusionProof"]
+    if not _closed(proof, {"logIndex", "rootHash", "treeSize", "hashes"}, {"checkpoint"}) \
+            or not (_u64(proof["logIndex"]) and _u64(proof["treeSize"]) and _b64(proof["rootHash"]) is not None
+                    and isinstance(proof["hashes"], list) and all(_b64(item) is not None for item in proof["hashes"])) \
+            or ("checkpoint" in proof and not (_closed(proof["checkpoint"], {"envelope"})
+                                               and isinstance(proof["checkpoint"]["envelope"], str))):
+        return ("the log entry's inclusionProof must have exactly logIndex, rootHash, treeSize, hashes and "
+                "checkpoint (exactly envelope)")
     stamps = material.get("timestampVerificationData", {})
     if not isinstance(stamps, dict) or set(stamps) - {"rfc3161Timestamps"}:
         return "timestampVerificationData holds only RFC 3161 timestamps"
@@ -258,8 +297,8 @@ def _bundle_problem(doc) -> str | None:
     if len(payload) > MAX_PAYLOAD_BYTES:
         return "the DSSE payload is over 64 KiB"
     signatures = envelope["signatures"]
-    if not isinstance(signatures, list) or len(signatures) != 1 or not isinstance(signatures[0], dict) \
-            or _b64(signatures[0].get("sig")) is None:
+    if not isinstance(signatures, list) or len(signatures) != 1 or not _closed(signatures[0], {"sig"}, {"keyid"}) \
+            or _b64(signatures[0]["sig"]) is None:
         return "the DSSE envelope must have exactly one signature"
     return None
 
@@ -635,7 +674,9 @@ def _run(report: dict, receipt_data: bytes, label_data: bytes, policy: Policy, r
         raise _Stop(8, "signature_invalid", f"The signature did not check: {_message(error)}") from None
 
     certificate = bundle.signing_certificate
-    signer = signer_of(certificate)
+    certificate_problem = _certificate_problem(certificate)
+    # A certificate that stage 14 refuses names no signer, not its first SAN value.
+    signer = signer_of(certificate) if certificate_problem is None else None
     report["signer"] = signer
     report["log"] = {"log_id": key_id.hex(), "log_index": int(entry.get("logIndex", "0")),
                      "kind_version": f"{entry['kindVersion']['kind']}/{entry['kindVersion']['version']}"}
@@ -669,9 +710,8 @@ def _run(report: dict, receipt_data: bytes, label_data: bytes, policy: Policy, r
     if git_tag is not None and git_tag["commit"] != facts["plan_head"]:
         raise _Stop(13, "label_mismatch", "The signed git tag's commit is not the plan's commit.", "git_tag")
 
-    problem = _certificate_problem(certificate)
-    if problem is not None:
-        raise _Stop(14, "label_malformed", f"The signing certificate breaks the label rules: {problem}.")
+    if certificate_problem is not None:
+        raise _Stop(14, "label_malformed", f"The signing certificate breaks the label rules: {certificate_problem}.")
 
     identity, issuer = plain(signer["identity"]), plain(signer["issuer"])
     trust = [f"{identity} (issuer {issuer}) signed a statement that covers these exact receipt-file bytes (SHA-256 "
@@ -732,9 +772,9 @@ def human_lines(report: dict) -> list[str]:
     lines = []
     state = report["state"]
     if state in ("signed", "signed_identity_not_checked") or (EXIT.get(state) == 3 and report["signer"]):
-        lines += _signed_block(report)
         if state not in ("signed", "signed_identity_not_checked"):
             lines.append(f"Signer does not match ({state}): {report['reason']}")
+        lines += _signed_block(report)
     elif state == "kind_unsupported":
         lines.append(INDEPENDENT)
     else:

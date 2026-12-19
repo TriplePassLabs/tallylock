@@ -329,6 +329,93 @@ def test_hostile_certificate_strings_are_escaped_and_cut(no_network):
     assert signer_line.endswith("...") and signer_line.count("x") == 300 - len("\x1b[2J\u202emallory\u200b") - 3
 
 
+@needs_extra
+def test_a_policy_mismatch_opens_with_the_mismatch_line(no_network):
+    case = _case("policy-wrong-identity")
+    args = json.loads((case/"args.json").read_text())
+    root = [item if not item.startswith("../") and item != "root.json" else str(case/item)
+            for item in args["root_argv"]]
+    code, text = _run(["label", "verify", str(case/GENERATOR.RECEIPT), str(case/GENERATOR.LABEL), *args["argv"],
+                       *root, "--human"])
+    lines = text.splitlines()
+    assert code == 3 and lines[0].startswith("Signer does not match (identity_differs): The certificate names ")
+    assert lines[1] == "Signed label: tested by the builder."
+
+
+@needs_extra
+@pytest.mark.parametrize("name,state", [("prod-github-builder", "label_malformed"),
+                                        ("statement-unknown-field", "statement_invalid")])
+def test_a_certificate_that_stage_14_refuses_names_no_signer(name, state, monkeypatch, no_network):
+    case = _case(name)
+    real = label.san_values
+    monkeypatch.setattr(label, "san_values", lambda cert: real(cert) + [("email", "second@example.com")])
+    root = label.bundled_root() if name.startswith("prod") else label.file_root(ROOTS/"staging.json")
+    report = label.verify((case/GENERATOR.RECEIPT).read_bytes(), (case/GENERATOR.LABEL).read_bytes(),
+                          label.Policy("github", repository=DEMO), root)
+    assert report["state"] == state and report["signer"] is None
+    if state == "label_malformed":
+        assert "exactly one Subject Alternative Name" in report["reason"]
+
+
+def _snake(name):
+    return re.sub(r"(?<!^)([A-Z])", r"_\1", name).lower()
+
+
+def _mutations(value, path=()):
+    """(path, kind, key, new value): each key renamed to snake_case or dropped, each value of a wrong type."""
+    if isinstance(value, dict):
+        for key in list(value):
+            if _snake(key) != key:
+                yield path, "rename", key, _snake(key)
+            yield path, "drop", key, None
+            for wrong in (None, 1, "", [], {}):
+                yield path, "replace", key, wrong
+            yield from _mutations(value[key], path + (key,))
+    elif isinstance(value, list) and value:
+        yield from _mutations(value[0], path + (0,))
+
+
+def _mutated(doc, path, kind, key, new):
+    copy = json.loads(json.dumps(doc))
+    target = copy
+    for step in path:
+        target = target[step]
+    if kind == "rename":
+        target[new] = target.pop(key)
+    elif kind == "drop":
+        del target[key]
+    else:
+        target[key] = new
+    return copy
+
+
+@needs_extra
+@pytest.mark.parametrize("name", ["prod-github-builder", "staging-rekor-v2"])
+def test_no_internal_error_escapes_label_verify_on_any_bundle_mutation(name, no_network):
+    case = _case(name)
+    receipt_data = (case/GENERATOR.RECEIPT).read_bytes()
+    doc = json.loads((case/GENERATOR.LABEL).read_bytes())
+    root = label.bundled_root() if name.startswith("prod") else label.file_root(ROOTS/"staging.json")
+    policy = label.Policy("github", repository=DEMO)
+    seen = 0
+    for path, kind, key, new in _mutations(doc):
+        mutated = _mutated(doc, path, kind, key, new)
+        report = label.verify(receipt_data, json.dumps(mutated).encode(), policy, root)
+        where = f"{kind} {'/'.join(map(str, path + (key,)))}"
+        assert report["state"] in label.EXIT and report["code"] == label.EXIT[report["state"]], where
+        if report["code"] == 0:
+            # Only optional parts can go, and the time shown is from a source the bundle still holds (T-3).
+            assert kind != "rename", where
+            entry = mutated["verificationMaterial"]["tlogEntries"][0]
+            from_log = "integratedTime" in entry and "inclusionPromise" in entry
+            assert (report["time"]["source"] == "log") == from_log, where
+        if kind == "rename":
+            # Sigstore would read the snake_case name; TallyLock refuses it before anything reads it.
+            assert report["state"] == "label_malformed", where
+        seen += 1
+    assert seen > 100
+
+
 # T-3: time selection, from the strict-parsed bundle after stage 8.
 
 @needs_extra
