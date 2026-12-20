@@ -187,7 +187,7 @@ Every reason has a code and a severity (`block`, `warn` or `note`), listed in [t
 
 ### The GitHub workflow
 
-A separate GitHub Action, `TriplePassLabs/tallylock-action`, runs the locked tests in CI, keeps every attempt in a ledger store branch and creates the release only after the gate passed. Its current release is [v1.1.0](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v1.1.0), an immutable release that can also sign the receipt file (`sign: true`), and the example pins it by its full commit. What the store keeps: in a public repository it stores each attempt redacted, without stdout, stderr or export files, and in a private one it stores them in full.
+A separate GitHub Action, `TriplePassLabs/tallylock-action`, runs the locked tests in CI, keeps every attempt in a ledger store branch and creates the release only after the gate passed. Its current release is [v1.1.1](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v1.1.1), an immutable release that can also sign the receipt file (`sign: true`), and the example pins it by its full commit. What the store keeps: in a public repository it stores each attempt redacted, without stdout, stderr or export files, and in a private one it stores them in full.
 
 A tag push starts one workflow. The check job runs the eval with read-only permissions. The store job keeps the ledger whatever the verdict. The release job needs the check to pass, and anything that publishes needs the release job. `evals/lock.json` was made with `tallylock lock new` and committed before the first release.
 
@@ -231,7 +231,7 @@ jobs:
 
       - name: Run the locked tests and compare with the previous release
         id: gate
-        uses: TriplePassLabs/tallylock-action@a7fb3537903763b52cbbb2a2d7f0ac64e5dbddd7 # v1.1.0
+        uses: TriplePassLabs/tallylock-action@f4bd7a99c7337540e2b8a885ee45c6f2a40bbb7e # v1.1.1
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         with:
@@ -252,7 +252,7 @@ jobs:
     steps:
       - name: Keep every attempt in the ledger store
         id: store
-        uses: TriplePassLabs/tallylock-action/store@a7fb3537903763b52cbbb2a2d7f0ac64e5dbddd7 # v1.1.0
+        uses: TriplePassLabs/tallylock-action/store@f4bd7a99c7337540e2b8a885ee45c6f2a40bbb7e # v1.1.1
 
   release:
     needs: [check, store]
@@ -264,7 +264,7 @@ jobs:
       contents: write
     steps:
       - name: Create the release with the receipt attached
-        uses: TriplePassLabs/tallylock-action/attach@a7fb3537903763b52cbbb2a2d7f0ac64e5dbddd7 # v1.1.0
+        uses: TriplePassLabs/tallylock-action/attach@f4bd7a99c7337540e2b8a885ee45c6f2a40bbb7e # v1.1.1
         with:
           store-tip: ${{ needs.store.outputs.tip }}
 
