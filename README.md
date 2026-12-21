@@ -19,7 +19,7 @@ pipx install tallylock        # or: uv tool install tallylock
 tallylock --version
 ```
 
-Version `0.2.0b3` is a beta for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
+Version `0.2.0` is the stable 0.2 release for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
 
 ## Record every run
 
@@ -359,7 +359,7 @@ You can also check a file in your browser at [triplepasslabs.com/tallylock/verif
 
 ## Sign a receipt
 
-Signed labels arrive in TallyLock 0.2.0b3: `tallylock label sign`, `tallylock label verify` and `tallylock verify --signed-label` need 0.2.0b3 with the `sign` extra. Check `tallylock --version` first: earlier versions do not have them. A signed label is a second file next to a receipt file, named like the receipt with `.json` replaced by `.label.sigstore.json`. It says who signed those exact bytes, and when, under the statement "tested by the builder". It uses Sigstore's keyless signing: a short-lived certificate for your sign-in or CI identity, recorded in Sigstore's public transparency log. The receipt file does not change, and old versions of TallyLock never read the label.
+Signed labels arrive in TallyLock 0.2.0b3: `tallylock label sign`, `tallylock label verify` and `tallylock verify --signed-label` need 0.2.0b3 or later with the `sign` extra. Check `tallylock --version` first: earlier versions do not have them. A signed label is a second file next to a receipt file, named like the receipt with `.json` replaced by `.label.sigstore.json`. It says who signed those exact bytes, and when, under the statement "tested by the builder". It uses Sigstore's keyless signing: a short-lived certificate for your sign-in or CI identity, recorded in Sigstore's public transparency log. The receipt file does not change, and old versions of TallyLock never read the label.
 
 ```sh
 pipx install 'tallylock[sign]'                                   # the extra pins sigstore 4.6.0
