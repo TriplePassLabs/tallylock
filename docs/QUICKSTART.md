@@ -36,6 +36,8 @@ A version is the commit, your uncommitted changes in files that git tracks, the 
 - A text file that is not in git and that changed after the last run of this version, such as a prompt that `.gitignore` lists. If your eval reads it, stop, and run again with `--config prompt.yaml`.
 - Changes that you have not committed. They do make a new version, but it is known only by their hash, and no commit shows what they were.
 
+Do not name a file with secrets, such as `.env`, with `--config`. A receipt holds the SHA-256 of every file that you name, and a short secret can be guessed from it. If your eval reads the model or another setting from such a file, keep that setting in a file of its own and name that one. `run` warns when you name a file whose name starts with `.env` or has `secret` or `credential` in it.
+
 Left out are files that an eval or TallyLock wrote, files that you gave in an option, and folders that git ignores as a whole, such as `.venv`. The list is a help and no proof. It goes by the times of the files and looks at 5,000 of them at most. It never stops a run.
 
 In the JSON report of `run` this is `unversioned`. `command` and `changed` hold the names, at most 20 of the changed ones, and `changed_count` is their number. `uncommitted` stands for the last point. `complete` is false when git took more than 5 seconds or there were too many files to look at.
