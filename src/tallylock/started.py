@@ -88,8 +88,10 @@ def notice(directory: Path) -> str | None:
     seq, alive = found
     if alive:
         return f"Attempt {seq} of plan {directory.name[:8]} is running now. It is not counted yet."
+    receipt = directory/"attempts"/f"run-{seq}"
+    sealed = any(path.exists() for path in (receipt/"result.json", receipt/".prove"/"seal.json"))
     return (f"Attempt {seq} of plan {directory.name[:8]} was started and never recorded, because TallyLock was stopped. "
-            "The next tallylock run counts it as aborted, and so does tallylock refresh.")
+            f"The next tallylock run counts it{'' if sealed else ' as aborted'}, and so does tallylock refresh.")
 
 
 def ahead(directory: Path, seq: int, entries: int) -> TallyLockError:

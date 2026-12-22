@@ -124,6 +124,24 @@ def test_refresh_records_it_too(program):
     intact(repo, plan_of(repo).name, 1)
 
 
+def test_a_run_that_was_saved_but_not_listed_keeps_its_outcome(program):
+    repo, start = program
+    for _ in range(2):
+        finish(start("run", "--json", "--no-anchor", "--", "true"), 0)
+    # Stopped between the complete receipt and the ledger line.
+    book = plan_of(repo)/"ledger.jsonl"
+    listed = book.read_bytes().splitlines(keepends=True)
+    book.write_bytes(listed[0])
+    started.mark(plan_of(repo), 2)
+    assert started.notice(plan_of(repo)).endswith("The next tallylock run counts it, and so does tallylock refresh.")
+    error = json.loads(finish(start("score", "--json"), 2)[0])["errors"][0]["message"]
+    assert error.startswith("sealed attempt run-2 is missing") and "tallylock refresh" in error
+    finish(start("refresh", "--json"))
+    first, second = (json.loads(line) for line in book.read_bytes().splitlines())
+    assert (second["seq"], second["outcome"], second["exit_code"]) == (2, "completed", 0)
+    intact(repo, plan_of(repo).name, 2)
+
+
 def test_random_kills_never_make_a_run_vanish(program):
     repo, start = program
     count = lambda: (repo/"ran").read_text().count("x") if (repo/"ran").exists() else 0  # noqa: E731

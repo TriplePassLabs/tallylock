@@ -909,7 +909,10 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
     attempts = directory/"attempts"
     for path in sorted(attempts.iterdir()) if attempts.is_dir() else ():
         if path.name not in listed and (path/"result.json").exists():
-            raise LedgerError("removed", f"sealed attempt {path.name} is missing from the ledger")
+            left = path.name == f"run-{len(entries) + 1}"
+            raise LedgerError("removed", f"sealed attempt {path.name} is missing from the ledger" + (
+                ". If TallyLock was stopped while it saved this run, the next tallylock run records it, and so does "
+                "tallylock refresh" if left else ""))
     view = _view(chain_cache)
     proofs = []
     # One OpenTimestamps evaluation budget covers this plan's head proofs, read in seq order (1B).

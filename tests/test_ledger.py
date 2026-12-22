@@ -621,6 +621,9 @@ def test_recover_appends_the_sealed_attempt_once_and_verify_reports_it(tmp_path)
     with pytest.raises(ledger.LedgerError) as error:
         ledger.verify_ledger(project.repo, plan.plan_id)
     assert error.value.kind == "removed"
+    assert error.value.message == (
+        "sealed attempt run-2 is missing from the ledger. If TallyLock was stopped while it saved this run, the next "
+        "tallylock run records it, and so does tallylock refresh")
     report = ledger.recover(project.repo, plan.plan_id)
     assert report["state"] == "recovered" and report["recovered"] == [2]
     lines = ledger_lines(plan)
