@@ -201,7 +201,7 @@ test('N-17: what the comparison could have seen', async () => {
     'Compared 3 runs of the candidate with 3 runs of the baseline, on 30 cases in the locked set.',
     'This check would usually notice if 2 of 30 cases that always passed broke.',
     'With 5 runs on each side it would notice smaller losses.',
-    'When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.',
+    'When nothing changed, the runs are independent and both sides have equally many, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.',
   ]);
 });
 
@@ -233,7 +233,7 @@ test('cost and interventions read in their own direction', async () => {
   const dear = await say(three(P(20)), three(P(20)), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.2', '0.2', '0.2'] });
   assert.deepEqual(dear.head, ['Worse', 'state-bad']);
   assert.deepEqual(dear.rows[1], { name: 'Cost per finished task', word: 'Worse.', cls: 'state-bad',
-    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in at most 0.5% of comparisons.'] });
+    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in about 0.5% of comparisons.'] });
   const loud = await say(three(P(100)), three(P(100)), { human: 0.1 }, { human: 16 });
   assert.deepEqual([loud.head, loud.rows[1].name, loud.rows[1].lines[0]], [['Worse', 'state-bad'], 'Human intervention rate', 'It rose from 0.010 to 0.160.']);
   const calm = await say(three(P(100)), three(P(100)), { human: 16 }, { human: 0.1 });

@@ -119,7 +119,7 @@ function costLines(c) {
   if (c.candidate === null) return ['The candidate finished no task.'];
   const same = c.baseline[0] * c.candidate[1] === c.candidate[0] * c.baseline[1];
   const out = [same ? `It stayed at ${usd(c.baseline)}.` : `It went from ${usd(c.baseline)} to ${usd(c.candidate, c.bounds[1])}.`];
-  if (c.state === 'worse') out.push(`${RARE} in at most 0.5% of comparisons.`);
+  if (c.state === 'worse') out.push(`${RARE} in about 0.5% of comparisons.`);
   if (c.state === 'unclear') out.push(CANNOT_TELL);
   if (within(c)) out.push(`This is a real rise, more than chance explains. It is inside the tolerance of ${rate([c.tolerance[0] * 100n, c.tolerance[1]])}% set in the lock.`);
   if (tooFew(c) && c.enough) out.push(Math.min(...c.usable) < RUNS_MIN ? `Fewer than ${RUNS_MIN} runs on a side finished a task.` : 'The cost differs from run to run so much that a real rise could hide in it. Use more runs.');
@@ -188,7 +188,7 @@ export function compareNotes(got) {
   const { seen } = got.claims.pass_rate;
   if (seen !== null) out.push(`This check would usually notice if ${seen} of ${count(got.cases, 'case')} that always passed broke.`);
   if (Math.min(a, b) < 5) out.push('With 5 runs on each side it would notice smaller losses.');
-  out.push('When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.');
+  out.push('When nothing changed, the runs are independent and both sides have equally many, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.');
   return out;
 }
 
