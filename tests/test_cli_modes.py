@@ -146,7 +146,7 @@ def test_exit_codes_match_across_modes(tmp_path):
     text = launch('verify', receipt, '--human', code=2)
     assert 'failed' in text.lower()
     missing = launch('verify', tmp_path / 'absent', '--human', code=5)
-    assert 'could not' in missing.lower() or 'failed' in missing.lower()
+    assert missing.startswith('There is no file ') and missing.endswith('absent.\n')
 
 
 @pytest.mark.parametrize('command', ['inspect'])

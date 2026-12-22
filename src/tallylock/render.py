@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 from decimal import Decimal
-import os
 
-from .terminal import named, printable
+from .terminal import located, named, printable
 
 ENOUGH = 5  # Runs that give a useful range, as many as the gate wants on each side.
 _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
@@ -21,7 +20,7 @@ def _failure(report):
 def _verify(report, context):
     receipt = context.get('receipt') or 'RECEIPT'
     code = report['code']
-    name = named(os.path.relpath(receipt))
+    name = located(receipt)
     if context.get('there') is False:
         return [f'There is no file {name}.']
     if any(error['message'] == 'manifest is missing' for error in report.get('errors', [])):
@@ -538,9 +537,7 @@ def _lock_new(report):
              f"Lock {report['lock8']}: {report['case_count']} cases, profile {report['profile']}.",
              f"Full digest: {report['lock_sha256']}."]
     lines += [f"Warning: {text}" for text in report['warnings']]
-    here = os.path.relpath(report['out'])
-    lock = report['out'] if here.startswith('..') else here
-    lines.append(f"Next: tallylock run --repeat 5 --lock {named(lock)} --import {report['profile']}:RESULTS -- YOUR EVAL")
+    lines.append(f"Next: tallylock run --repeat 5 --lock {located(report['out'])} --import {report['profile']}:RESULTS -- YOUR EVAL")
     return lines
 
 

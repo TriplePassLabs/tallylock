@@ -231,7 +231,9 @@ def test_a_wrong_file_name_is_named(repo, capsys, monkeypatch):
         return code, capsys.readouterr().out
     (repo/"old.json").write_text("{}")
     (repo/"link.json").symlink_to(repo/"old.json")
-    assert person("verify", "new.json") == (5, "There is no file new.json.\n")
+    for name in ("new.json", "../new.json", "/no-such-folder/new.json"):  # The shorter way to write it, not ../../../no-such-folder.
+        assert person("verify", name) == (5, f"There is no file {name}.\n")
+        assert f"there is no file {name}\n" in person("gate", name, "--baseline", "old.json")[1]
     for argv in (["gate", "old.json", "--baseline", "evals/new.json"], ["share", "evals/new.json"]):
         code, out = person(*argv)
         assert code == 5 and "Detail: there is no file evals/new.json\n" in out

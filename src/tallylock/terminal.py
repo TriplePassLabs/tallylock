@@ -2,6 +2,7 @@
 text, make a line of its own or give a command to a CI runner."""
 from __future__ import annotations
 
+import os
 import re
 
 
@@ -17,6 +18,11 @@ def quoted(path) -> str:
 def named(path) -> str:
     """A name or path inside a message: as it is when all its characters are ordinary, else quoted and escaped."""
     return str(path) if _ORDINARY.fullmatch(str(path)) else quoted(path)
+
+
+def located(path) -> str:
+    """A path inside a message: as seen from the current folder, or in full where that is shorter."""
+    return named(min(os.path.relpath(path), os.path.abspath(path), key=len))
 
 
 def _escape(char: str) -> str:

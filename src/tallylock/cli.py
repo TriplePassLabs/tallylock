@@ -11,7 +11,7 @@ import sys
 
 from . import __version__
 from .errors import TallyLockError
-from .terminal import named, printable
+from .terminal import located, named, printable
 
 
 LIMITATIONS = [
@@ -961,7 +961,7 @@ def _tally(command, args, phase):
         found = unseen.look(plan, [path for path in given if path is not None])
         getattr(args, 'render_context', {})['top'] = repo
         _warn(''.join(f'tallylock: warning: {line}\n' for line in [
-            *(f'{named(os.path.relpath(config))} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
+            *(f'{located(config)} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
               'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
         stdout = None if args.human_mode else sys.stderr.buffer
