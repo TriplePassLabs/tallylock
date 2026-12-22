@@ -267,9 +267,11 @@ test('N-5: the run guard against floating point, and with many runs', () => {
   assert.ok(said.agrees > 300 && said.disagrees > 300, JSON.stringify(said));
   // A plan may hold 10,000 runs.
   const many = Array.from({ length: 5000 }, (_, i) => 50 + (i % 40));
-  const start = performance.now();
+  // Its own CPU time, in microseconds, so that a busy machine does not count.
+  const start = process.cpuUsage();
   assert.equal(runGuard(many, many), 'disagrees');
-  assert.ok(performance.now() - start < 2000, 'every j is tried without adding up all runs again');
+  const used = process.cpuUsage(start);
+  assert.ok(used.user + used.system < 2e6, 'every j is tried without adding up all runs again');
 });
 
 test('N-7: Welch on per-run costs, one-sided, degrees of freedom rounded down', () => {
