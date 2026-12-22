@@ -25,7 +25,7 @@ Guide: https://github.com/TriplePassLabs/tallylock
 """
 GROUPS = (
     ("Start here", ("demo", "run", "score", "check")),
-    ("Compare and release", ("compare", "gate", "export", "verify", "label")),
+    ("Compare and release", ("compare", "gate", "export", "share", "verify", "label")),
     ("Results from another eval tool", ("lock", "import", "adapters")),
     ("Keep and publish the record", ("refresh", "merge-ledger", "registry", "board")),
     ("Receipts by hand", ("init", "pre-register", "seal", "inspect", "anchor", "upgrade", "proof", "evidence",
