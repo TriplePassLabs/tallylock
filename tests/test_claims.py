@@ -195,6 +195,15 @@ def test_human_score_shows_the_trust_statement_and_claim_set(repo, capsys):
     assert cli.main(["score", "--human"]) == 0
     out = capsys.readouterr().out
     assert "in the format of DeepEval" in out and "pass rate 0.556" in out
+    # There is no file here: score reads the plan in its repository.
+    assert "This plan holds 3 of the 100 attempts that it allows. Runs made outside TallyLock" in out
+    assert "This file" not in out
+
+
+@pytest.mark.parametrize("m, n, words", [(5, 100, "5 of the 100 attempts"), (3, 3, "all 3 attempts"), (1, 1, "the 1 attempt")])
+def test_a_plan_says_how_many_attempts_it_holds(m, n, words):
+    assert receipt.plan_holds(m, n) == (f"This plan holds {words} that it allows. "
+                                        "Runs made outside TallyLock can never be ruled out.")
 
 
 @pytest.mark.parametrize("name, sentence", [

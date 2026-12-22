@@ -326,7 +326,7 @@ Every failure is exit 2, except `unsupported` and `too_large`, which are exit 4.
 An intact receipt file shows that every hash in it agrees: the plan, attempts 1 to M in order, their results and records. On its own, that does not show when the file was made, or that it was not rebuilt from scratch. That needs a timestamp proof on head M or a digest obtained earlier. Without a checked proof, a result says only that the file is consistent with its own hashes. A shorter valid prefix is also a valid file, so every result states the limit:
 
 - If M < N: "This file holds M of the N attempts this plan allows. It cannot rule out later attempts left out of the file."
-- If M = N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." (`tallylock score` and the 0.3 gate report say "the 1 attempt" when N is 1.)
+- If M = N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." (The 0.3 gate report says "the 1 attempt" when N is 1. `tallylock score` reads a plan in its repository, not a file, and says "This plan holds M of the N attempts that it allows.")
 
 The registry's rule that a claim must cover the latest head stays with the registry, because the registry holds the full directory.
 

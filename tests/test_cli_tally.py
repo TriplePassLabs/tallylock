@@ -6,7 +6,7 @@ import sys
 from opentimestamps.core.notary import BitcoinBlockHeaderAttestation
 import pytest
 
-from tallylock import cli, headers, ledger
+from tallylock import cli, command, headers, ledger
 from test_headers import MEMPOOL, REGTEST_BITS, Fetch, synthetic_chain
 from test_ledger import FakeGit
 from test_transport import attested_reply, reply
@@ -40,6 +40,36 @@ def test_failed_command_is_recorded_and_exits_with_its_own_code(repo, capsys):
     assert code == 4 and report["code"] == 4 and report["outcome"] == "failed" and report["exit_code"] == 4
     code, score, _ = call(capsys, "score", "--json")
     assert code == 0 and score["plan"]["failed"] == 1
+
+
+@pytest.mark.parametrize("stops, words", [
+    ([0, 7], "2 runs, 1 completed, 1 failed."), ([0, 7, None], "3 runs, 1 completed, 2 failed (1 of them aborted)."),
+    ([None], "1 run, 0 completed, 1 failed (aborted)."), ([None, None], "2 runs, 0 completed, 2 failed (all aborted).")])
+def test_score_says_how_many_of_the_failed_runs_were_aborted(repo, capsys, monkeypatch, stops, words):
+    real, ends = command.run, iter(stops)
+
+    def run(argv, **options):
+        code = next(ends)
+        if code is None:
+            return -signal.SIGINT, signal.SIGINT
+        return real([sys.executable, "-c", f"raise SystemExit({code})"], **options)
+    monkeypatch.setattr(command, "run", run)
+    for _ in stops:
+        cli.main(["run", "--json", "--no-anchor", "--", sys.executable, "eval.py"])
+    capsys.readouterr()
+    code, score, _ = call(capsys, "score", "--json")
+    assert (code, score["aborted"]) == (0, stops.count(None))
+    cli.main(["score", "--human"])
+    assert capsys.readouterr().out.splitlines()[0].endswith(f": {words}")
+    assert f"{sum(item != 0 for item in stops)} failed" in score["claim"]
+
+
+def test_score_says_what_starts_a_new_plan(repo, capsys):
+    for argv in (["-c", "pass"], ["-c", "1"]):
+        call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, *argv)
+    cli.main(["score", "--human"])
+    assert ("This repository has 2 plans. Each change of the code, the command or the config starts a new one."
+            in capsys.readouterr().out)
 
 
 def test_repeat_runs_every_attempt_then_exits_with_the_first_failure(repo, capsys):

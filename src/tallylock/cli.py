@@ -913,7 +913,7 @@ def _tally(command, args, phase):
         claim = tally.format_claim(summary, overview) if summary['attempts'] else None
         half = tally._fields(summary, overview['count'])['half'] if summary['attempts'] else None
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
-                  'plans_in_repo': overview['count'], 'claim': claim}
+                  'plans_in_repo': overview['count'], 'claim': claim, 'aborted': ledger.aborted(repo, plan_id)}
         manifest = ledger.load_plan(repo, plan_id)
         if 'lock' in manifest['metadata']['tallylock_plan']:
             from . import claims, importrow, receipt
@@ -922,8 +922,8 @@ def _tally(command, args, phase):
             lock = manifest['metadata']['tallylock_plan']['lock']
             report['import'] = {key: row[key] for key in ('state', 'reason', 'seq', 'field')}
             report['lock'] = importrow.committed_lock(lock)
-            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [receipt.one_attempt(
-                receipt.completeness(len(entries), manifest['metadata']['tallylock_plan']['max_attempts']))]
+            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [
+                receipt.plan_holds(len(entries), manifest['metadata']['tallylock_plan']['max_attempts'])]
             report['identical_case_results'] = row['identical']
             report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['count'],
                                                                     summary['ledger_head']))

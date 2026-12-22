@@ -356,6 +356,12 @@ def completeness(m: int, n: int) -> str:
     return f"This file holds all {n} attempts this plan allows. Runs made outside TallyLock can never be ruled out."
 
 
+def plan_holds(m: int, n: int) -> str:
+    """The same for a plan in its repository, where there is no file that could leave runs out."""
+    count = f"{m} of the {n} attempts" if m < n else f"all {n} attempts" if n > 1 else "the 1 attempt"
+    return f"This plan holds {count} that it allows. Runs made outside TallyLock can never be ruled out."
+
+
 def one_attempt(sentence: str) -> str:
     """The singular for a plan of one attempt. The check report and the verify page keep the 0.2 sentence."""
     return sentence.replace("holds all 1 attempts", "holds the 1 attempt")

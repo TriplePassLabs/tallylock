@@ -438,6 +438,11 @@ def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:
     return plan
 
 
+def aborted(repo: Path, plan_id: str) -> int:
+    """How many of the plan's failed attempts were stopped before their command ended by itself."""
+    return sum(entry["outcome"] == "aborted" for entry in _read(repo, plan_id)[0])
+
+
 def _read(repo: Path, plan_id: str) -> tuple[list[dict], list[bytes]]:
     """Parse the ledger and check order, contiguity and chaining, without receipts."""
     path = Path(repo)/".tallylock"/"plans"/plan_id/"ledger.jsonl"

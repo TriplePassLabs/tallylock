@@ -230,7 +230,7 @@ Claim line to paste:
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.
 Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
-This file holds 1 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.
+This plan holds 1 of the 100 attempts that it allows. Runs made outside TallyLock can never be ruled out.
 Import claims to paste (values recorded in the export format, not checked as true):
 pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
 ```

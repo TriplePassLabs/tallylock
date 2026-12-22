@@ -195,13 +195,18 @@ def _timestamps(report):
 
 def _score(report):
     plan = report['plan']
+    aborted = report['aborted']
+    # The claim line counts an aborted run as failed, so the number of failed runs stays the same here.
+    which = ('' if not aborted else f' ({aborted} of them aborted)' if aborted < plan['failed'] else
+             ' (aborted)' if aborted == 1 else ' (all aborted)')
     lines = [f"Plan {plan['plan_id'][:8]}: {plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}, "
-             f"{plan['completed']} completed, {plan['failed']} failed."]
+             f"{plan['completed']} completed, {plan['failed']} failed{which}."]
     if plan['best'] is not None:
         spread = f" ± {report['half_display']}" if plan['interval'] else ' (one scored run, no range yet)'
         lines.append(f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.")
     if report['plans_in_repo'] > 1:
-        lines.append(f"This repository has {report['plans_in_repo']} plans. Each config change starts a new one.")
+        lines.append(f"This repository has {report['plans_in_repo']} plans. "
+                     'Each change of the code, the command or the config starts a new one.')
     if plan['best'] is None and not report.get('import'):
         from .scorehint import EXAMPLE
         lines += ['No finished run of this plan has a score, so there is no claim line to paste yet.',
