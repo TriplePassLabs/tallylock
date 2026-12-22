@@ -90,7 +90,7 @@ class Disk:
 
         def named(name, folder):
             def change(*args, **options):
-                if name == "link" and args[1] == commit:
+                if name == "link" and args[1] in commit:
                     self.at_commit[args[1]] = set(self.lost)
                 answer = real[name](*args, **options)
                 if options.get(folder) is not None:
@@ -114,7 +114,7 @@ def test_a_power_cut_after_a_seal_loses_nothing_the_result_names(tmp_path, monke
     (source/"nested/deeper").mkdir(parents=True)
     (source/"a.txt").write_bytes(b"a")
     (source/"nested/deeper/b.txt").write_bytes(b"b")
-    disk = Disk(monkeypatch, "result.json")
+    disk = Disk(monkeypatch, ("seal.json", "result.json"))
     store.register(schema.default_manifest(), receipt)
     store.seal(receipt, source)
     tree = [receipt, *receipt.rglob("*")]
@@ -122,6 +122,10 @@ def test_a_power_cut_after_a_seal_loses_nothing_the_result_names(tmp_path, monke
     named = [receipt/"manifest.json", receipt/"records.jsonl", receipt/"artifacts", *(receipt/"artifacts").rglob("*")]
     assert len(named) == 7
     assert not [path for path in named if path.stat().st_ino in disk.at_commit["result.json"]]
+    # The journal is the point of no return: a crash after it must find the whole stage.
+    stage = [receipt/"manifest.json", receipt/".prove/staging", *(receipt/".prove/staging").rglob("*")]
+    assert len(stage) == 10
+    assert not [path for path in stage if path.stat().st_ino in disk.at_commit["seal.json"]]
 
 
 def test_the_folder_names_of_a_plan_and_an_attempt_are_synced(tmp_path, synced):
@@ -140,5 +144,5 @@ def test_one_attempt_needs_few_flushes(tmp_path, synced):
     project.run(plan)
     del synced[:]
     project.run(plan)
-    # 0.2.0 needed 168 for the same attempt, about a second on a busy disk.
-    assert len(synced) <= 85
+    # 0.2.0 needed 168 for the same attempt.
+    assert len(synced) <= 60

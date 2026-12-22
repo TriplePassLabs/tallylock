@@ -210,6 +210,7 @@ class Directory:
         self._tracked_temporary: str | None = None
         # Set by the writer lock: what its holder has synced and not touched since, by inode.
         self._synced: dict[tuple[int, int], tuple[int, int]] | None = None
+        self._grouped = False
 
     def _touched(self, fd: int, name: str | None = None) -> None:
         """Forget the sync of an open file or folder, or of one name in it."""
@@ -217,9 +218,18 @@ class Directory:
             info = os.fstat(fd) if name is None else os.stat(name, dir_fd=fd, follow_symlinks=False)
             self._synced.pop((info.st_dev, info.st_ino), None)
 
+    def _renamed(self, fd: int, name: str) -> None:
+        """A new name changes the time of a file, not its synced bytes."""
+        if self._synced is not None:
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if (info.st_dev, info.st_ino) in self._synced:
+                self._synced[info.st_dev, info.st_ino] = (info.st_size, info.st_ctime_ns)
+
     def _sync(self, fd: int) -> None:
         """Sync a file or folder, once per change. Under the writer lock a second sync of the same unchanged bytes
         adds no safety and costs a full drive flush. The change time also catches a foreign writer."""
+        if self._grouped:
+            return self._touched(fd)
         info = os.fstat(fd)
         key, state = (info.st_dev, info.st_ino), (info.st_size, info.st_ctime_ns)
         if self._synced is not None and self._synced.get(key) == state:
@@ -227,6 +237,16 @@ class Directory:
         sync(fd)
         if self._synced is not None:
             self._synced[key] = state
+
+
+    @contextmanager
+    def grouped(self):
+        """Leave the syncs of several writes to the caller, who must persist every file and folder before it counts."""
+        self._grouped = True
+        try:
+            yield
+        finally:
+            self._grouped = False
 
     def __enter__(self) -> "Directory":
         if self._fd is not None:
@@ -530,10 +550,11 @@ class Directory:
             self._touched(parent)
             if replace:
                 os.replace(temp, final, src_dir_fd=parent, dst_dir_fd=parent)
+                self._renamed(parent, final)
             else:
                 os.link(temp, final, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
                 os.unlink(temp, dir_fd=parent)
-            self._touched(parent, final)
+                self._touched(parent, final)
             self._sync(parent)
         except OSError as error:
             raise _problem(error, f"cannot publish destination {final!r}") from error
