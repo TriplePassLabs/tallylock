@@ -334,7 +334,7 @@ def test_cli_export_receipt_and_verify_file(repo, tmp_path, capsys, monkeypatch)
     assert code == 0 and report["format"] == receipt.REPORT_FORMAT and report["integrity"] == "intact"
     assert report["time"]["state"] == "no_proof" and report["bitcoin"]["state"] == "no_proof"
     code, text = call(capsys, "verify", "--human", str(out))
-    assert code == 0 and text.startswith("The file is intact and its claim matches its data.\n")
+    assert code == 0 and text.startswith("The recorded runs are intact, and the claim in this file matches them.\n")
     assert receipt.PLANS_NOTE in text and "Label supplied by the file, not checked" in text
     monkeypatch.chdir(tmp_path)
     code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt")

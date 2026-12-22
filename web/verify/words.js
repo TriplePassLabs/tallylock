@@ -19,8 +19,8 @@ export function headline(res) {
   if (res.claim === 'not_a_claim') return but('the claim in this file is not a TallyLock claim line.');
   if (p.damaged) return but(time);
   if ([p.time.state, p.bitcoin.state].some((s) => s === 'unsupported' || s === 'roots_damaged')) return but('some of the proofs in this file could not be checked.', 'state-warn');
-  if (res.claim === 'no_claim') return ['The file is intact. It makes no claim.', 'state-ok'];
-  return ['The file is intact and its claim matches its data.', 'state-ok'];
+  if (res.claim === 'no_claim') return ['The recorded runs are intact. This file makes no claim.', 'state-ok'];
+  return ['The recorded runs are intact, and the claim in this file matches them.', 'state-ok'];
 }
 
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };

@@ -316,8 +316,8 @@ def _bad_tokens(row):
 # The first line for a receipt file, one sentence for the whole answer. The page says the same: a test on each side
 # reads tests/vectors/display/verdict.json.
 _VERDICTS = {
-    'good': 'The file is intact and its claim matches its data.',
-    'no_claim': 'The file is intact. It makes no claim.',
+    'good': 'The recorded runs are intact, and the claim in this file matches them.',
+    'no_claim': 'The recorded runs are intact. This file makes no claim.',
     'claim': 'The recorded runs are intact, but the claim in this file does not match them.',
     'not_a_claim': 'The recorded runs are intact, but the claim in this file is not a TallyLock claim line.',
     'timestamp': 'The recorded runs are intact, but a timestamp in this file is damaged or not genuine.',

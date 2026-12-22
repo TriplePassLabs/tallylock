@@ -180,7 +180,7 @@ def test_human_verify_shows_the_import_row_trust_and_claim_segments(name, capsys
     code = cli.main(["verify", str(path), "--human"])
     out = capsys.readouterr().out
     expected = json.loads((CASES/name/"expected.json").read_text())
-    assert code == expected["proofs"]["code"] and out.startswith(("The file is intact", "The recorded runs are intact, but"))
+    assert code == expected["proofs"]["code"] and out.startswith("The recorded runs are intact")
     assert ("Import: inconsistent" in out) == (expected["import"] == "inconsistent")
     assert "verified" not in out.lower().replace("not verified", "")
     if expected["import"] == "consistent":

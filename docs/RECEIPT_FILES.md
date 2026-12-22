@@ -12,7 +12,7 @@ tallylock verify FILE --online                             # also checks the Bit
 A sample is in this repository at [web/verify/sample.tallylock.json](../web/verify/sample.tallylock.json), and you can download the same file from https://triplepasslabs.com/tallylock/verify/sample.tallylock.json. It is a real entry from the Receipts Board. Use the path of your copy in the commands below. On a terminal, `tallylock verify web/verify/sample.tallylock.json` prints the text below. When the output is piped, it prints the same result as one JSON line instead; add `--human` to get this text:
 
 ```text
-The file is intact and its claim matches its data.
+The recorded runs are intact, and the claim in this file matches them.
 5 runs, 5 completed, 0 failed. Best 0.260. Real score 0.246 ± 0.013.
 Plan de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150.
 This file holds 5 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.

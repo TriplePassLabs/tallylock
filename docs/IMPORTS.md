@@ -113,7 +113,7 @@ pass rate 0.917 mean ± 0.000 (95% CI), worst 0.917; 55 of 60 case runs passed, 
 $ tallylock export f1f472f2 --format receipt --with-outputs
 $ tallylock verify f1f472f2.tallylock.json --reimport
 (trimmed)
-The file is intact and its claim matches its data.
+The recorded runs are intact, and the claim in this file matches them.
 5 runs, 5 completed, 0 failed.
 Pass rate 0.917 mean ± 0.000 (95% CI), worst 0.917; 55 of 60 case runs passed, 0 errors, 0 missing; 12 cases.
 Cost per finished task 0.000327 USD, worst 0.000327 USD; total 0.018000 USD, 55 finished of 60 case runs, 0 with unknown cost; scope task.
@@ -244,7 +244,7 @@ Write the receipt file and check it. `--with-outputs` puts the export bytes in t
 ```text
 $ tallylock export a61efe8c --format receipt --with-outputs
 $ tallylock verify a61efe8c.tallylock.json --reimport
-The file is intact and its claim matches its data.
+The recorded runs are intact, and the claim in this file matches them.
 1 run, 1 completed, 0 failed.
 Pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 7 cases.
 Cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task.

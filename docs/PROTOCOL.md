@@ -345,8 +345,8 @@ The registry's rule that a claim must cover the latest head stays with the regis
 | The claim is not a claim line | `The recorded runs are intact, but the claim in this file is not a TallyLock claim line.` |
 | A token is damaged (see "Token kinds") | the timestamp sentence above |
 | A proof row is `unsupported` | `The recorded runs are intact, but some of the proofs in this file could not be checked.` |
-| There is no claim | `The file is intact. It makes no claim.` |
-| Otherwise | `The file is intact and its claim matches its data.` |
+| There is no claim | `The recorded runs are intact. This file makes no claim.` |
+| Otherwise | `The recorded runs are intact, and the claim in this file matches them.` |
 
 `tests/vectors/display/verdict.json` holds these sentences, the words for each reason, and the sentence of every intact receipt file in the vectors. The page says "This receipt is broken." or "This page cannot check this file." and gives the reason in its own row. A Bitcoin check that was asked for and found no block does not change the first line. `tallylock verify FILE` then ends with a line that says why the exit code is 3.
 
