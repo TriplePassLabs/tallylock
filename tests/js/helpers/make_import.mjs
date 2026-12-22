@@ -56,6 +56,11 @@ export async function makeImportReceipt({ lock, attempts, N, editPlan }) {
   const specs = [];
   for (let i = 0; i < attempts.length; i++) {
     const a = attempts[i];
+    // A run whose TallyLock was killed, as the next run records it.
+    if (a.killed) {
+      specs.push({ outcome: 'aborted', recovered: true, exitCode: -9, files: [], score: null });
+      continue;
+    }
     const outcome = a.outcome ?? 'completed';
     const exportText = a.exportText ?? `{"export":${i + 1}}`;
     const files = [{ path: 'import/1-export.json', content: exportText }];

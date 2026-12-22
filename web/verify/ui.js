@@ -9,7 +9,7 @@ import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, compareHeadline, claimRows, compareNotes } from './words.js';
+import { headline, compareHeadline, claimRows, compareNotes, outcomeText } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -257,14 +257,13 @@ function renderDetails(res) {
   body.replaceChildren();
   for (const a of res.attempts) {
     const tr = document.createElement('tr');
-    const outcome = a.recovered ? `${a.outcome} (recovered after a crash)` : a.outcome;
     const checked = a.artifacts.filter((x) => x.status === 'checked').length - (a.score === null ? 0 : 1);
     const other = a.artifacts.length - checked - (a.score === null ? 0 : 1);
     const parts = [];
     if (a.score !== null) parts.push('score artifact checked');
     if (checked) parts.push(`${checked} output files checked`);
     if (other) parts.push(`${other} committed, bytes not included`);
-    tr.append(el('td', String(a.seq)), el('td', outcome), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
+    tr.append(el('td', String(a.seq)), el('td', outcomeText(a)), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
     body.append(tr);
   }
 

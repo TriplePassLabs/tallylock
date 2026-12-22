@@ -320,6 +320,17 @@ async function side(text, tag) {
   return toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict: v, exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
 }
 
+test('F-1: a run whose TallyLock was killed is in the list with plain words', async () => {
+  const lock = baseLock(4);
+  const verdict = verdicts({ pass: 3, fail: 1 });
+  await pickFile('file', toBytes(await makeImportReceipt({ lock, N: 5, attempts: [{ verdict }, { killed: true }, { verdict, exportText: '{"later":1}' }] })), 'killed.json');
+  await until(() => nodes['file-name'].textContent.includes('killed.json'));
+  assert.match(nodes['result-title'].textContent, /^The file is intact/);
+  const rows = nodes.attempts.tBodies[0].children.map((tr) => tr.children.map((td) => td.textContent));
+  assert.deepEqual(rows.map((r) => r[1]), ['completed', 'aborted (recovered after a crash): TallyLock stopped before it could record this run, so its result is not known and no file was kept', 'completed']);
+  assert.deepEqual(rows[1], ['2', rows[1][1], 'none', 'none']);
+});
+
 test('I-4: two files give the comparison, with hostile case names as plain text', async () => {
   await pickFile('file-base', await side('PPPPP', 'base'), 'base.json');
   await until(() => nodes['state-base'].textContent !== 'Checking…' && nodes['state-base'].textContent !== '');

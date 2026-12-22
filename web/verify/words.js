@@ -140,3 +140,11 @@ export function compareNotes(got) {
   out.push('When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.');
   return out;
 }
+
+// The outcome of one attempt in the list. The next run records an attempt whose TallyLock was killed, with
+// exit code -9 because nobody saw the real one, and without files.
+export function outcomeText(a) {
+  if (!a.recovered) return a.outcome;
+  const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
+  return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
+}
