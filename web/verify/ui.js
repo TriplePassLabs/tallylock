@@ -3,7 +3,7 @@
 // as an attribute, link, style or HTML.
 
 import { verifyReceiptBytes, LIMITS } from './verify.js';
-import { timeLines, bitcoinLines, onlinePlan } from './proofs.js';
+import { badTokenLines, timeLines, bitcoinLines, onlinePlan } from './proofs.js';
 import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
@@ -178,6 +178,7 @@ function renderRows(res) {
   const t = res.proofs ? res.proofs.time.state : null;
   lines($('row-time'), timeLines(res.proofs, M), t === 'checked' ? 'state-ok' : t === 'mismatch' ? 'state-bad'
     : ['unsupported', 'roots_damaged'].includes(t) ? 'state-warn' : null);
+  $('row-time').prepend(...badTokenLines(res.proofs).map((text) => el('p', shown(text), 'state-warn')));
   const b = res.proofs ? res.proofs.bitcoin.state : null;
   lines($('row-bitcoin'), bitcoinLines(res.proofs, M), b === 'anchored' ? 'state-ok' : b === 'failed' ? 'state-bad'
     : b === 'unsupported' ? 'state-warn' : null);

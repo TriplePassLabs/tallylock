@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes, toExpected, proofsExpected } from '../../web/verify/verify.js';
-import { timeLines, bitcoinLines, onlinePlan, tokenLine, DIFFICULTY_LINE } from '../../web/verify/proofs.js';
+import { badTokenLines, timeLines, bitcoinLines, onlinePlan, tokenLine, DIFFICULTY_LINE } from '../../web/verify/proofs.js';
 import { encodeBase64 } from '../../web/verify/base64.js';
 import { sha256Hex } from '../../web/verify/sha256.js';
 import { makeReceipt, toBytes } from './helpers/make_receipt.mjs';
@@ -48,6 +48,29 @@ test('the sample receipt: time checked on head 5 by FreeTSA and DigiCert, Bitcoi
     'Root: FreeTSA Root CA, SHA-256 a6379e7cecc05faa.', 'Revocation is not checked.']);
   assert.deepEqual(bitcoinLines(r.proofs, 5), ['The proof on head 5 names Bitcoin block 975020, 975023, 975026. This page has not checked those blocks yet.']);
   assert.deepEqual(onlinePlan(r.proofs), { heights: [975020, 975023, 975026], ranges: 1, headers: 107, requests: 115 });
+});
+
+test('every timestamp that does not check out gets a sentence, five at most; the code stays 0', async () => {
+  const damaged = async (...which) => {
+    const outer = JSON.parse(new TextDecoder().decode(SAMPLE));
+    for (const [seq, number] of which) {
+      const tokens = outer.heads[seq - 1].tsr;
+      tokens[number - 1] = `N${tokens[number - 1].slice(1)}`;
+    }
+    const r = await verifyReceiptBytes(enc(JSON.stringify(outer)));
+    assert.equal(r.proofs.code, 0);
+    return [r, badTokenLines(r.proofs)];
+  };
+  const line = (seq, number) => `A timestamp in this file does not check out: timestamp ${number} of attempt ${seq} is not a readable timestamp reply (malformed).`;
+  const OTHER = 'The time below comes from another timestamp, and that one checks out.';
+  assert.deepEqual((await damaged())[1], []);
+  assert.deepEqual((await damaged([3, 1]))[1], [line(3, 1), OTHER]);
+  const [older, both] = await damaged([5, 1], [5, 2]);
+  assert.deepEqual([older.proofs.time.state, both], ['older_head', [line(5, 1), line(5, 2), OTHER]]);
+  const all = [1, 2, 3, 4, 5].flatMap((seq) => [[seq, 1], [seq, 2]]);
+  const [none, many] = await damaged(...all);
+  assert.deepEqual([none.proofs.time.state, many], ['not_verified', [...all.slice(0, 5).map((at) => line(...at)), '5 more do not check out either.']]);
+  assert.deepEqual(badTokenLines(null), []);
 });
 
 test('time row states with synthetic roots', async () => {

@@ -250,6 +250,35 @@ def _export(report):
     return lines
 
 
+SHOWN_TOKENS = 5
+# What is wrong with a token, by its kind in PROTOCOL.md. web/verify/proofs.js holds the same words.
+_TOKEN_WORDS = {
+    'malformed': 'is not a readable timestamp reply',
+    'rejected': 'holds a refusal, not a timestamp',
+    'unsupported': 'uses an algorithm, a key or a version that this check does not accept',
+    'digest': 'was changed after it was signed',
+    'untrusted': 'is not signed by a service that this check trusts',
+    'binding': 'does not name its signing certificate correctly',
+    'signature': 'has a signature that is not valid',
+    'expired': 'was signed with a certificate that was not valid at that time',
+}
+
+
+def _bad_tokens(row):
+    """A person must see every timestamp that failed, also when another one is good and the exit code stays 0."""
+    bad, seen = [], {}
+    for item in row.get('tokens') or []:
+        number = seen[item['seq']] = seen.get(item['seq'], 0) + 1
+        if item['state'] != 'verified':
+            bad.append(f"A timestamp in this file does not check out: timestamp {number} of attempt {item['seq']} "
+                       f"{_TOKEN_WORDS.get(item['reason'], 'failed its check')} ({item['reason']}).")
+    if len(bad) > SHOWN_TOKENS:
+        bad[SHOWN_TOKENS:] = [f"{len(bad) - SHOWN_TOKENS} more do not check out either."]
+    if bad and row['state'] in ('checked', 'older_head'):
+        bad.append('The time below comes from another timestamp, and that one checks out.')
+    return bad
+
+
 def _receipt_file(report):
     if report['integrity'] != 'intact':
         where = ', '.join(part for part in (f"seq {report['seq']}" if report['seq'] is not None else None,
@@ -258,7 +287,8 @@ def _receipt_file(report):
         return [f"Integrity: {word}: {report['reason']}" + (f" at {where}." if where else "."),
                 f"Detail: {report['message']}"]
     claim = report['claim']
-    lines = [f"Integrity: intact. Plan {report['plan_id']}.", report['completeness'], report['consistency']]
+    lines = [f"Integrity: intact. Plan {report['plan_id']}.", *_bad_tokens(report['time']), report['completeness'],
+             report['consistency']]
     if report['recovered']:
         lines.append('Recovered after a crash: ' + ', '.join(f"seq {seq}" for seq in report['recovered']) + '.')
     row = report.get('import') or {}

@@ -479,6 +479,8 @@ The page ships them in `web/verify/tsa-roots.js` and checks each digest at load.
 
 Token kinds: `malformed`, `rejected`, `unsupported`, `imprint`, `nonce`, `digest`, `untrusted`, `binding`, `signature` and `expired`. `imprint` is a mismatch for the whole report. Any other kind rejects only that token: `{seq, state: "rejected", time: null, signer: null, root_sha256: null, reason: <kind>}`. A token that passes is `{seq, state: "verified", time, signer, root_sha256, reason: null}`.
 
+A rejected token does not change the exit code: the other rows decide it. So that a reader cannot miss it, `tallylock verify FILE` and the page name each rejected token in a sentence of its own before the time, five at most, and then say how many more there are.
+
 Time row (spec 7.3). The row carries `tokens`, every item in order.
 
 | State, chosen in this order | When | CLI text |

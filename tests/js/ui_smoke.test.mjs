@@ -26,6 +26,7 @@ class Node {
     return this.children.reduce((s, c, i, all) => s + (i > 0 && !inline(c) && !inline(all[i - 1]) ? ' ' : '') + c.textContent, this.text);
   }
   append(...c) { this.children.push(...c.map((x) => (typeof x === 'string' ? Object.assign(new Node('#text'), { text: x }) : x))); }
+  prepend(...c) { this.children.unshift(...c); }
   replaceChildren(...c) { this.children = []; this.text = ''; this.append(...c); }
   addEventListener(type, fn) { (this.handlers[type] ??= []).push(fn); }
   click() { return Promise.all((this.handlers.click ?? []).map((fn) => fn({ preventDefault() {} }))); }
@@ -105,6 +106,16 @@ test('ui.js: sample, rows, button, online failure, Stop', async () => {
   assert.equal(aborted, true);
   assert.match(nodes['row-bitcoin'].textContent, /This page has not checked those blocks yet\./);
   assert.equal(doc.getElementById('online').textContent, 'Check Bitcoin online');
+});
+
+test('ui.js: a timestamp that does not check out is the first thing in its row, and the headline says so', async () => {
+  const outer = JSON.parse(SAMPLE);
+  outer.heads[4].tsr[0] = `N${outer.heads[4].tsr[0].slice(1)}`;
+  nodes.file.files = [new File([JSON.stringify(outer)], 'damaged.tallylock.json')];
+  await Promise.all(nodes.file.handlers.change.map((fn) => fn()));
+  await until(() => nodes.status.textContent.startsWith('Checked the file'));
+  assert.equal(nodes['result-title'].textContent, 'The file is intact, but a timestamp in it does not check out.');
+  assert.match(nodes['row-time'].textContent, /^A timestamp in this file does not check out: timestamp 1 of attempt 5 is not a readable timestamp reply \(malformed\)\. The time below comes from another timestamp, and that one checks out\. Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by DigiCert/);
 });
 
 test('ui.js: an import receipt shows the import row, the trust statement and one line per claim segment', async () => {

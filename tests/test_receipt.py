@@ -5,12 +5,13 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 import unicodedata
 
 import pytest
 
-from tallylock import canonical, cli, ledger, receipt, rfc3161, tally
+from tallylock import canonical, cli, ledger, receipt, render, rfc3161, tally
 from tallylock.errors import TallyLockError
 from test_chain import cache_for
 from test_ledger import FakeGit, Project, bitcoin_submit, crash_after_seal, ledger_lines, rewrite, three_runs
@@ -338,6 +339,59 @@ def test_cli_export_receipt_and_verify_file(repo, tmp_path, capsys, monkeypatch)
     monkeypatch.chdir(tmp_path)
     code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt")
     assert code == 0 and (tmp_path/f"{plan[:8]}.tallylock.json").is_file()
+
+
+SAMPLE = Path(__file__).resolve().parents[1]/"web/verify/sample.tallylock.json"
+
+
+def damaged(tmp_path, *which, at=0):
+    """The sample receipt with one changed character in each token named as (attempt, number)."""
+    doc = json.loads(SAMPLE.read_text())
+    for seq, number in which:
+        token = doc["heads"][seq - 1]["tsr"][number - 1]
+        at %= len(token)
+        doc["heads"][seq - 1]["tsr"][number - 1] = token[:at] + ("B" if token[at] == "A" else "A") + token[at + 1:]
+    path = tmp_path/"damaged.tallylock.json"
+    path.write_text(json.dumps(doc))
+    return path
+
+
+def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys):
+    def line(seq, number):
+        return (f"A timestamp in this file does not check out: timestamp {number} of attempt {seq} is not a readable timestamp "
+                "reply (malformed).")
+    other = "The time below comes from another timestamp, and that one checks out."
+
+    def shown(*which):
+        code, text = call(capsys, "verify", "--human", str(damaged(tmp_path, *which)))
+        lines = text.splitlines()
+        assert code == 0 and lines[0].startswith("Integrity: intact.")
+        end = next(index for index, item in enumerate(lines) if item.startswith("This file holds"))
+        return lines[1:end], next(item for item in lines if item.startswith("Time (RFC 3161): "))
+    assert shown() == ([], shown((3, 1))[1])
+    assert shown((3, 1))[0] == [line(3, 1), other]
+    lines, time = shown((5, 1))
+    assert lines == [line(5, 1), other] and time.startswith("Time (RFC 3161): Attempts 1 to 5 signed at") and "DigiCert" in time
+    lines, time = shown((5, 1), (5, 2))
+    assert lines == [line(5, 1), line(5, 2), other] and "Attempts 5 to 5 have no proof" in time
+    every = [(seq, number) for seq in range(1, 6) for number in (1, 2)]
+    lines, time = shown(*every)
+    assert lines == [*(line(*item) for item in every[:5]), "5 more do not check out either."]
+    assert time == "Time (RFC 3161): No timestamp token in this file passed its check."
+
+
+def test_a_timestamp_with_a_changed_signature_is_named_as_that(tmp_path, capsys):
+    code, text = call(capsys, "verify", "--human", str(damaged(tmp_path, (4, 1), at=-12)))
+    assert code == 0 and "timestamp 1 of attempt 4 has a signature that is not valid (signature)." in text
+
+
+def test_every_kind_of_bad_timestamp_has_the_same_words_here_and_on_the_page():
+    page = (SAMPLE.parent/"proofs.js").read_text()
+    words = re.search(r"const TOKEN_WORDS = \{\n(.*?)\n\};", page, re.DOTALL)[1]
+    assert dict(re.findall(r"^  (\w+): '(.*)',$", words, re.MULTILINE)) == render._TOKEN_WORDS
+    # A file holds no nonce, and an imprint ends the check of the whole file.
+    kinds = set(re.findall(r"_fail\(\"(\w+)\"", Path(rfc3161.__file__).read_text()))
+    assert kinds - {"nonce", "imprint"} == set(render._TOKEN_WORDS)
 
 
 def test_cli_verify_file_reports_broken_and_refuses_folder_options(repo, tmp_path, capsys):

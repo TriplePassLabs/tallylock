@@ -187,6 +187,34 @@ export function tokenLine(t) {
   return `Head ${t.seq}: ${TOKEN_PHRASE[t.reason] ?? `failed (${t.reason}).`}`;
 }
 
+const SHOWN_TOKENS = 5;
+// The same words as the terminal's: _TOKEN_WORDS in src/tallylock/render.py.
+const TOKEN_WORDS = {
+  malformed: 'is not a readable timestamp reply',
+  rejected: 'holds a refusal, not a timestamp',
+  unsupported: 'uses an algorithm, a key or a version that this check does not accept',
+  digest: 'was changed after it was signed',
+  untrusted: 'is not signed by a service that this check trusts',
+  binding: 'does not name its signing certificate correctly',
+  signature: 'has a signature that is not valid',
+  expired: 'was signed with a certificate that was not valid at that time',
+};
+
+// A reader must see every timestamp that failed, also when another one is good and the file is intact.
+export function badTokenLines(proofs) {
+  const time = proofs ? proofs.time : {};
+  const seen = new Map();
+  const bad = [];
+  for (const t of time.tokens ?? []) {
+    seen.set(t.seq, (seen.get(t.seq) ?? 0) + 1);
+    if (t.state === 'verified') continue;
+    bad.push(`A timestamp in this file does not check out: timestamp ${seen.get(t.seq)} of attempt ${t.seq} ${TOKEN_WORDS[t.reason] ?? 'failed its check'} (${t.reason}).`);
+  }
+  if (bad.length > SHOWN_TOKENS) bad.splice(SHOWN_TOKENS, bad.length, `${bad.length - SHOWN_TOKENS} more do not check out either.`);
+  if (bad.length && ['checked', 'older_head'].includes(time.state)) bad.push('The time below comes from another timestamp, and that one checks out.');
+  return bad;
+}
+
 // 7.3: the time row on the page, as lines of text.
 export function timeLines(proofs, M) {
   const t = proofs ? proofs.time : { state: 'not_checked' };
