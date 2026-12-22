@@ -701,3 +701,28 @@ def test_one_shot_event_validation_keeps_event_shape_error_precedence():
     value = event(manifest(True), "call")
     value["kind"] = "future"
     invalid(api().validate_event, value, core, "run-1", code=4)
+
+
+def test_a_known_manifest_is_not_walked_again_but_any_change_is(monkeypatch):
+    good, walked = schema.default_manifest(), []
+    real = schema._VALIDATORS["manifest"]
+
+    class Counted:
+        def iter_errors(self, value):
+            walked.append(value)
+            return real.iter_errors(value)
+    monkeypatch.setitem(schema._VALIDATORS, "manifest", Counted())
+    monkeypatch.setattr(schema, "_passed", b"")
+    schema.validate_manifest(good)
+    schema.validate_manifest(canonical.loads(canonical.dumps(good)))
+    assert len(walked) == 1
+    for change in ({"extra": 1}, {"attempts": []}, {"attempts": None}):
+        for _ in range(2):
+            with pytest.raises(TallyLockError):
+                schema.validate_manifest({**good, **change})
+    # A manifest that failed is never remembered, and other rules than the schema are checked every time.
+    assert len(walked) == 7
+    twice = {**good, "attempts": good["attempts"] * 2}
+    for _ in range(2):
+        with pytest.raises(TallyLockError, match="unique"):
+            schema.validate_manifest(twice)

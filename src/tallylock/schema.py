@@ -25,6 +25,7 @@ _VALIDATORS = {
 }
 _PROFILES = ("artifacts-v1", "trace-v1")
 _SCORERS = ("recorded-only-v1", "fixture-exact-v1")
+_passed = b""  # The canonical bytes of the last manifest that matched its schema.
 _KINDS = ("artifact", "sample_start", "call", "sample_end", "attempt_end")
 
 
@@ -67,7 +68,11 @@ def _versions(value: dict, kind: str) -> None:
 
 
 def _shape(value: dict, kind: str) -> None:
+    global _passed
     encoded = canonical.dumps(value)
+    if kind == "manifest" and encoded == _passed:
+        # One run checks the manifest of its plan dozens of times, and these bytes are all the schema can see.
+        return
     if kind == "event":
         _require(len(encoded) <= 1024 * 1024, "event exceeds 1 MiB")
     # A missing or incorrectly typed discriminator is malformed, not unsupported.
@@ -77,6 +82,8 @@ def _shape(value: dict, kind: str) -> None:
     if error is not None:
         location = ".".join(str(part) for part in error.absolute_path) or "<root>"
         raise TallyLockError(f"invalid {kind} at {location}: {error.message}")
+    if kind == "manifest":
+        _passed = encoded
 
 
 def _attempt(manifest: dict, attempt_id: str) -> dict:
