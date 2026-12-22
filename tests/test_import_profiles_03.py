@@ -2,6 +2,8 @@
 from decimal import Decimal, localcontext
 import json
 from pathlib import Path
+import re
+import subprocess
 import sys
 
 import pytest
@@ -9,7 +11,7 @@ import pytest
 from tallylock import canonical, claims, cli, importrow, ledger
 from tallylock.adapters import _json, import_inspect
 from tallylock.errors import TallyLockError
-from tallylock.imports import engine, lock as locks, profile, run
+from tallylock.imports import case_ids_from, engine, lock as locks, name_run, profile, run
 from test_ledger import FakeGit
 
 
@@ -124,7 +126,7 @@ def test_two_equal_runs_of_a_cases_file_need_a_run_value(repo, capsys):
     (repo/"one.jsonl").write_bytes(lines(*rows))
     code, report = call(capsys, "lock", "new", "--profile", "cases-jsonl-v1", "--cases-from", str(repo/"one.jsonl"),
                         "--name", "set", "--out", str(repo/"lock.json"))
-    assert code == 0 and any('No line has "run"' in text for text in report["warnings"])
+    assert code == 0 and report["warnings"] == []
     assert locks.loads((repo/"lock.json").read_bytes())["pass_rule"] == PASS
     args = ("--lock", str(repo/"lock.json"), "--no-anchor", "--no-tsa")
     assert call(capsys, "import", "cases-jsonl-v1", str(repo/"one.jsonl"), *args)[0] == 0
@@ -212,14 +214,14 @@ def test_names_from_a_file_are_escaped_in_messages(repo, capsys):
 
 
 def _runs(name, worse):
-    """Three exports of one profile as three runs would write them; with worse, no case passes any more."""
+    """Five exports of one profile as five runs would write them; with worse, no case passes any more."""
     if name == "cases-jsonl-v1":
         return [lines(*({"case": f"c{n}", "pass": not worse and n != 3, "cost_usd": 0.1 + 0.2, "human": n == 2,
-                         "run": f"{worse}-{seed}"} for n in range(1, 7))) for seed in (1, 2, 3)]
+                         "run": f"{worse}-{seed}"} for n in range(1, 7))) for seed in range(1, 6)]
     if name == "inspect-log-v1":
         log = json.loads((FIXTURES/"inspect"/"run-1.json").read_bytes())
         found = []
-        for seed in (1, 2, 3):
+        for seed in range(1, 6):
             log["eval"]["eval_id"] = f"eval-{worse}-{seed}"
             for sample in log["samples"]:
                 if worse and "exact" in sample["scores"]:
@@ -228,7 +230,7 @@ def _runs(name, worse):
         return found
     output = json.loads((FIXTURES/"promptfoo"/"one-run-1.json").read_bytes())
     found = []
-    for seed in (1, 2, 3):
+    for seed in range(1, 6):
         output["evalId"] = f"eval-{worse}-{seed}"
         for row in output["results"]["results"]:
             row["success"] = row["success"] and not worse
@@ -259,9 +261,9 @@ def test_from_a_run_to_the_gate(repo, capsys, monkeypatch, name, scope, matcher,
             (repo/f"next-{seed}").write_bytes(data)
         copy = "import shutil, sys; shutil.copyfile(sys.argv[1] + sys.argv[2], sys.argv[3])"
         code, report = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--lock", str(repo/"lock.json"), "--import",
-                            f"{name}:{out}", "--repeat", "3", "--", sys.executable, "-c", copy, str(repo/"next-"),
+                            f"{name}:{out}", "--repeat", "5", "--", sys.executable, "-c", copy, str(repo/"next-"),
                             "{seed}", str(out))
-        assert code == 0 and [item["outcome"] for item in report["repeat"]] == ["completed"] * 3
+        assert code == 0 and [item["outcome"] for item in report["repeat"]] == ["completed"] * 5
         assert report["score"]["numerator"] == (0 if worse else passed)
         plan = report["plan_id"]
         code, report = call(capsys, "score", "--plan", plan)
@@ -273,13 +275,13 @@ def test_from_a_run_to_the_gate(repo, capsys, monkeypatch, name, scope, matcher,
         assert call(capsys, "export", plan, "--format", "receipt", "--with-outputs", "--out", str(receipts[-1]))[0] == 0
         code, report = call(capsys, "verify", str(receipts[-1]), "--reimport")
         assert code == 0 and report["claim"]["state"] == "match"
-        assert [row["state"] for row in report["reimport"]] == ["matches"] * 3
+        assert [row["state"] for row in report["reimport"]] == ["matches"] * 5
     code, report = call(capsys, "gate", str(receipts[1]), "--baseline", str(receipts[0]), "--no-require-timestamp",
-                        "--allow-unknown", "cost")
+                        "--allow-unknown", "cost", "--min-detectable", "0.25")  # six to eight cases
     assert code == 3 and {item["code"] for item in report["reasons"] if item["severity"] == "block"} == {"claim_worse"}
 
 
-def test_the_line_limit_comes_before_any_line_is_read(monkeypatch):
+def test_the_limit_on_the_number_of_lines_comes_before_any_line_is_read(monkeypatch):
     lock = locks.build("cases-jsonl-v1", ["a"], "set", PASS)
     monkeypatch.setattr(engine, "MAX_ITEMS", 3)
     assert run(lock, [b"not json\n" * 4]).reason == "import_too_large"
@@ -291,14 +293,14 @@ def test_the_line_limit_comes_before_any_line_is_read(monkeypatch):
 def test_the_gate_needs_a_run_value_that_is_new_at_the_next_commit_too(repo, capsys, monkeypatch, fresh):
     """Equal results at two commits pass the gate when each run names itself, and are a replay when the run value is
     only the attempt number (2.3)."""
-    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", list("abcdefghij"), "set", PASS)))
     receipts = []
     for head in ("a" * 40, "b" * 40):
         monkeypatch.setattr(ledger, "_git", FakeGit(head=head))
-        for attempt in (1, 2):
+        for number in range(1, 6):
             export = repo/"results.jsonl"
-            export.write_bytes(lines(*({"case": name, "pass": True, "run": f"{head if fresh else ''}{attempt}"}
-                                       for name in "ab")))
+            export.write_bytes(lines(*({"case": name, "pass": True, "run": f"{head if fresh else ''}{number}"}
+                                       for name in "abcdefghij")))
             code, report = call(capsys, "import", "cases-jsonl-v1", str(export), "--lock", str(repo/"lock.json"),
                                 "--no-anchor", "--no-tsa")
             assert code == 0
@@ -307,3 +309,191 @@ def test_the_gate_needs_a_run_value_that_is_new_at_the_next_commit_too(repo, cap
     code, report = call(capsys, "gate", str(receipts[1]), "--baseline", str(receipts[0]), "--no-require-timestamp")
     blocks = {item["code"] for item in report["reasons"] if item["severity"] == "block"}
     assert (code, blocks) == ((0, set()) if fresh else (3, {"replayed_baseline_export"}))
+
+
+ROWS = [{"case": "a", "pass": True}, {"case": "b", "pass": False}]
+RUN = "2026-12-21T09:00:00.123456Z-0f3a91c25be7d846"
+HEADER = b'{"run":"' + RUN.encode() + b'"}\n'
+
+
+@pytest.mark.parametrize("data", [
+    lines(*ROWS), lines(*ROWS)[:-1], lines(*ROWS).replace(b"\n", b"\r\n"), b"\n \n" + lines(*ROWS), lines(ROWS[0]),
+    json.dumps(ROWS[0], indent=2).encode(), lines(dict(ROWS[0], run=""), dict(ROWS[1], run=None))])
+def test_a_line_that_names_the_run_changes_nothing_else(data):
+    lock = locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)
+    assert name_run(lock, data, RUN) == HEADER + data
+    plain, named = (canonical.loads(run(lock, [item]).case_results) for item in (data, HEADER + data))
+    assert plain["source"]["declared"]["run_ref"] is None
+    assert named["source"]["declared"] == {"tool_version": None, "run_ref": RUN, "dataset_ref": None}
+    assert {**plain, "source": None} == {**named, "source": None} and named["source"]["ignored_keys"] == []
+
+
+@pytest.mark.parametrize("data", [
+    lines({"run": "mine"}, *ROWS), lines(ROWS[0], dict(ROWS[1], run="mine")), lines(dict(ROWS[0], run=7)),
+    b"", b"{broken", b"\xef\xbb\xbf" + lines(*ROWS), lines(*ROWS)[:-3]])
+def test_a_file_that_names_its_run_or_cannot_be_read_is_committed_as_it_is(data):
+    lock = locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)
+    assert name_run(lock, data, RUN) is data
+
+
+def test_only_a_cases_file_gets_a_line():
+    lock = locks.build("promptfoo-results-v1", ["a"], "set", EXACT)
+    data = (FIXTURES/"promptfoo"/"one-run-1.json").read_bytes()
+    assert name_run(lock, data, RUN) is data
+    first, second = ledger.new_run_name(), ledger.new_run_name()
+    assert first != second and re.fullmatch(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z-[0-9a-f]{16}", first)
+
+
+def test_the_header_counts_toward_the_size_limit(monkeypatch):
+    lock = locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)
+    monkeypatch.setattr(engine, "MAX_FILE_BYTES", len(lines(*ROWS)))
+    assert run(lock, [lines(*ROWS)]).reason is None
+    assert run(lock, [HEADER + lines(*ROWS)]).reason == "import_too_large"
+
+
+def test_a_json_array_over_a_mebibyte_still_says_what_to_write():
+    lock = locks.build("cases-jsonl-v1", ["a"], "set", PASS)
+    rows = [{"case": f"case-{n}", "pass": True} for n in range(40000)]
+    for indent, reason in ((None, "import_too_large"), (1, "import_malformed_json")):
+        outcome = run(lock, [json.dumps(rows, indent=indent).encode()])
+        assert outcome.reason == reason and "Write one JSON object a line" in outcome.message
+
+
+def run_import(capsys, repo, name, out, *command, repeat=1):
+    return call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--lock", str(repo/"lock.json"), "--import",
+                f"{name}:{out}", "--repeat", str(repeat), "--", sys.executable, *command)
+
+
+def attempt(repo, report, seq):
+    """One attempt's committed export, its result and its case results (None when the import failed)."""
+    receipt = repo/"repo"/".tallylock"/"plans"/report["plan_id"]/"attempts"/f"run-{seq}"
+    results = receipt/"artifacts"/"case-results.json"
+    return ((receipt/"artifacts"/"import"/"1-export.json").read_bytes(), canonical.loads((receipt/"result.json").read_bytes()),
+            canonical.loads(results.read_bytes()) if results.exists() else None)
+
+
+STEADY = """\
+import json, sys
+with open(sys.argv[1], "w") as out:
+    for case in "abcdefghij":
+        out.write(json.dumps({"case": case, "pass": case != "j"}) + "\\n")
+"""
+
+
+def test_a_steady_eval_that_never_mentions_run_passes_the_gate_when_nothing_changed(repo, capsys, monkeypatch):
+    """Five runs at one commit and five at the next, every file the same bytes: ten runs, no replay, not worse."""
+    (repo/"eval.py").write_text(STEADY)
+    out = repo/"results.jsonl"
+    receipts, names = [], set()
+    for head in ("a" * 40, "b" * 40):
+        monkeypatch.setattr(ledger, "_git", FakeGit(head=head))
+        if not receipts:
+            subprocess.run([sys.executable, str(repo/"eval.py"), str(out)], check=True)
+            plain = out.read_bytes()
+            assert new_lock(capsys, repo, "cases-jsonl-v1", out)[0] == 0
+            (repo/"new.json").rename(repo/"lock.json")
+        code, report = run_import(capsys, repo, "cases-jsonl-v1", out, str(repo/"eval.py"), str(out), repeat=5)
+        assert code == 0 and [item["outcome"] for item in report["repeat"]] == ["completed"] * 5
+        assert out.read_bytes() == plain
+        for seq in range(1, 6):
+            data, result, results = attempt(repo, report, seq)
+            header, rest = data.split(b"\n", 1)
+            names.add(canonical.loads(header)["run"])
+            assert rest == plain and results["source"]["declared"]["run_ref"] == canonical.loads(header)["run"]
+            assert results["extra_rows"] == 0 and results["source"]["ignored_keys"] == []
+            assert result["inventory"]["import/1-export.json"]["media_type"] == "application/x-ndjson"
+        receipts.append(repo/f"{head[0]}.tallylock.json")
+        assert call(capsys, "export", report["plan_id"], "--format", "receipt", "--with-outputs", "--out",
+                    str(receipts[-1]))[0] == 0
+        code, report = call(capsys, "verify", str(receipts[-1]), "--reimport")
+        assert code == 0 and [row["state"] for row in report["reimport"]] == ["matches"] * 5
+    assert len(names) == 10
+    code, report = call(capsys, "gate", str(receipts[1]), "--baseline", str(receipts[0]), "--no-require-timestamp")
+    assert code == 0 and report["verdict"] == "pass"
+    assert not {item["code"] for item in report["reasons"]} & {"replayed_baseline_export", "claim_worse"}
+    assert [item["code"] for item in report["reasons"] if item["severity"] == "block"] == []
+
+
+STOPS = STEADY.replace("with open", "if int(sys.argv[2]) >= 3:\n    sys.exit(0)\nwith open")
+
+
+def test_a_command_that_stops_writing_its_file_fails_from_there_on(repo, capsys):
+    (repo/"eval.py").write_text(STOPS)
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", list("abcdefghij"), "set", PASS)))
+    out = repo/"results.jsonl"
+    code, report = run_import(capsys, repo, "cases-jsonl-v1", out, str(repo/"eval.py"), str(out), "{seed}", repeat=4)
+    assert code == 3 and [item["outcome"] for item in report["repeat"]] == ["completed"] * 2 + ["failed"] * 2
+    assert report["reason"] == "import import_unreadable"
+    assert report["import_message"] == "the command did not write results.jsonl during this run"
+    data, _, results = attempt(repo, report, 3)
+    assert data == out.read_bytes() and results is None  # committed as it is, with no line added (R-9)
+    code, report = call(capsys, "score", "--plan", report["plan_id"])
+    assert "4 runs, 2 completed, 2 failed" in report["claim_set"]
+
+
+@pytest.mark.parametrize("name, files, ids", [
+    ("deepeval-test-run-v1", ["deepeval/test_run_llm.json"], ["arith-1"]),
+    ("inspect-log-v1", ["inspect/run-1.json"], ["arith-1"]),
+    ("promptfoo-results-v1", ["promptfoo/one-run-1.json"], ["arith-1"]),
+    ("phoenix-experiment-v1", ["phoenix/experiment.json", "phoenix/spans.json"], None)])
+def test_every_profile_needs_its_files_written_by_the_command(repo, capsys, name, files, ids):
+    sources = [FIXTURES/item for item in files]
+    ids = ids or case_ids_from(name, sources[0].read_bytes())
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build(name, ids, "set", EXACT)))
+    targets = [repo/f"export-{index}" for index in range(len(files))]
+    for source, target in zip(sources, targets):
+        target.write_bytes(source.read_bytes())
+    paths = ",".join(map(str, targets))
+    code, report = run_import(capsys, repo, name, paths, "-c", "pass")
+    assert code == 3 and report["reason"] == "import import_unreadable"
+    assert report["import_message"] == "the command did not write export-0 during this run"
+    copy = "import shutil, sys; [shutil.copyfile(*pair.split('=')) for pair in sys.argv[1:]]"
+    pairs = [f"{source}={target}" for source, target in zip(sources, targets)]
+    if len(files) == 2:
+        code, report = run_import(capsys, repo, name, paths, "-c", copy, pairs[0])
+        assert report["import_message"] == "the command did not write export-1 during this run"
+    # The same bytes written again are a new file, so only the replay check speaks from the second time on.
+    code, report = run_import(capsys, repo, name, paths, "-c", copy, *pairs)
+    assert code == 0 and report["outcome"] == "completed"
+    code, report = run_import(capsys, repo, name, paths, "-c", copy, *pairs)
+    assert code == 3 and report["reason"] == "import import_duplicate_export"
+
+
+def test_a_file_put_in_place_by_a_rename_counts_as_written(repo, capsys):
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
+    out, spare = repo/"results.jsonl", repo/"spare.jsonl"
+    out.write_bytes(lines(*ROWS))
+    spare.write_bytes(lines(*ROWS))
+    times = (out.stat().st_atime_ns, out.stat().st_mtime_ns)
+    code = f"import os; os.utime({str(spare)!r}, ns={times}); os.replace({str(spare)!r}, {str(out)!r})"
+    assert run_import(capsys, repo, "cases-jsonl-v1", out, "-c", code)[0] == 0
+
+
+def test_a_file_that_names_its_run_is_committed_unchanged_and_import_never_adds_a_line(repo, capsys):
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
+    out = repo/"results.jsonl"
+    data = lines({"run": "mine"}, *ROWS)
+    write = ("-c", f"open({str(out)!r}, 'wb').write({data!r})")
+    code, report = run_import(capsys, repo, "cases-jsonl-v1", out, *write)
+    assert code == 0 and attempt(repo, report, 1)[0] == data
+    code, report = run_import(capsys, repo, "cases-jsonl-v1", out, *write)
+    assert code == 3 and report["reason"] == "import import_duplicate_export"
+    out.write_bytes(lines(*ROWS))
+    args = ("--lock", str(repo/"lock.json"), "--no-anchor", "--no-tsa")
+    code, report = call(capsys, "import", "cases-jsonl-v1", str(out), *args)
+    assert code == 0 and attempt(repo, report, 1)[0] == lines(*ROWS)
+    code, report = call(capsys, "import", "cases-jsonl-v1", str(out), *args)
+    assert code == 3 and report["reason"] == "import import_duplicate_export"
+    assert "tallylock run --import" in report["import_message"]
+
+
+def test_run_check_answers_for_the_run_with_its_line(repo, capsys):
+    """--check stands for a run of the same command, which would name itself: the file on disk is no copy."""
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
+    out = repo/"results.jsonl"
+    command = ("-c", f"open({str(out)!r}, 'wb').write({lines(*ROWS)!r})")
+    assert run_import(capsys, repo, "cases-jsonl-v1", out, *command)[0] == 0
+    code, report = call(capsys, "run", "--json", "--lock", str(repo/"lock.json"), "--import", f"cases-jsonl-v1:{out}",
+                        "--check", "--", sys.executable, *command)
+    assert code == 0 and report["recorded"] is False
+    assert report["case_results"]["source"]["declared"]["run_ref"] is not None

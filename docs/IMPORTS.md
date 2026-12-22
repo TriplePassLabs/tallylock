@@ -14,7 +14,7 @@ Every case in the locked set counts. A case missing from an export counts as not
 
 ## How the examples below were made
 
-Every command and output on this page was run against the recorded exports in `tests/fixtures/imports/`, in a fresh git repository per tool. Phoenix, DeepEval and OpenTelemetry exports were recorded from the real tools (Phoenix 23.0.0, DeepEval 4.3.7, OpenTelemetry Collector contrib 0.167.0), and so were the Inspect AI and promptfoo ones (Inspect AI 0.3.298, promptfoo 0.128.0; the home folder, user name and host name of the recording machine were then replaced, so hashes are of the scrubbed files). The LangSmith and Braintrust exports are provisional: built from the published API schema, not yet checked against a real export.
+Every command and output on this page was run, in a fresh git repository per tool, against the recorded exports in `tests/fixtures/imports/` (the cases file comes from the script shown). Phoenix, DeepEval and OpenTelemetry exports were recorded from the real tools (Phoenix 23.0.0, DeepEval 4.3.7, OpenTelemetry Collector contrib 0.167.0), and so were the Inspect AI and promptfoo ones (Inspect AI 0.3.298, promptfoo 0.128.0; the home folder, user name and host name of the recording machine were then replaced, so hashes are of the scrubbed files). The LangSmith and Braintrust exports are provisional: built from the published API schema, not yet checked against a real export.
 
 The examples pass `--no-tsa --no-anchor`, so they make no network requests. Leave both off to get the usual RFC 3161 and Bitcoin timestamps. Output is trimmed only where a line says so.
 
@@ -54,10 +54,10 @@ The intervention rule lists matchers. A case's intervention count is the number 
 
 ## Any eval: `cases-jsonl-v1`
 
-Arrives in 0.3. If your eval tool is not on this page, or you have no tool, write one JSON object a line, one line a case:
+Arrives in 0.3. This is the shortest way from any eval to the gate. If your eval tool is not on this page, or you have no tool, write one JSON object a line, one line a case:
 
 ```json
-{"case": "arith-1", "pass": true, "scores": {"exact": 1}, "cost_usd": 0.0003, "run": "2026-12-21T09:00:00Z"}
+{"case": "arith-1", "pass": true, "scores": {"exact": 1}, "cost_usd": 0.0003}
 {"case": "arith-2", "pass": false, "human": true, "tags": ["slow"], "metadata": {"topic": "sums"}}
 {"case": "arith-3", "error": "the tool call timed out"}
 ```
@@ -71,72 +71,102 @@ Arrives in 0.3. If your eval tool is not on this page, or you have no tool, writ
 | `cost_usd` | The case's cost in US dollars. Left out means unknown, which is not the same as 0 |
 | `human` | `true`, or how many times a person had to step in during the task |
 | `tags`, `metadata` | For intervention rules that match them |
-| `run` | A name for this run, the same on every line. Give each run a new one |
+| `run` | A name for this run. You do not need it with `tallylock run --import`; see below |
 
-Every line needs `case` and at least one of `pass`, `scores` and `error`. Two lines with the same `case` are refused, so write a new file for each run. A JSON array is refused: write one object a line.
+Every line needs `case` and at least one of `pass`, `scores` and `error`. Two lines with the same `case` are refused, so write a new file for each run. A JSON array is refused: write one object a line. A line may be at most 1 MiB, so keep long texts out of the file.
 
 Here is a whole eval. `eval.py`:
 
 ```python
 import json
-from datetime import datetime, timezone
 
-RUN = datetime.now(timezone.utc).isoformat()  # new for each run
-CASES = [("arith-1", "2+2", "4"), ("arith-2", "3*3", "9"), ("arith-3", "10-7", "3"), ("arith-4", "8/2", "4")]
-ANSWERS = {"2+2": "4", "3*3": "9", "10-7": "3", "8/2": "about 4"}  # your model or agent goes here
+SUMS = {"2+2": 4, "3*3": 9, "10-7": 3, "8/2": 4, "5+5": 10, "9-9": 0,
+        "6*7": 42, "12/3": 4, "7+8": 15, "20-6": 14, "3*5": 15, "100/4": 25}
+WRONG = {"100/4"}  # your model or agent goes here; this toy gets one sum wrong
 
 with open("results.jsonl", "w") as out:
-    for case, question, expected in CASES:
-        answer = ANSWERS[question]
-        row = {"case": case, "pass": answer == expected, "cost_usd": 0.0003, "run": RUN}
-        out.write(json.dumps(row) + "\n")
+    for question, expected in SUMS.items():
+        answer = expected + 1 if question in WRONG else expected
+        out.write(json.dumps({"case": question, "pass": answer == expected, "cost_usd": 0.0003}) + "\n")
 ```
 
-The start time gives each run its own `run` value. This matters because TallyLock refuses a file with the same bytes as an earlier one, and the release gate blocks a file with the same bytes as the baseline's. Without `run`, two honest runs with equal results would look like a copy. Do not use the attempt number: it starts at 1 again at the next commit.
-
-Run it once by hand, then lock the cases. No pass rule is needed: the default is that `pass` is true. `rules/cost.json` is `{"currency": "USD", "basis": "tool_docs", "scope": "task"}`; leave `--cost` out if you do not track cost. Commit the lock before the runs that count.
+Run it once by hand, then lock the cases. No pass rule is needed: the default is that `pass` is true. `rules/cost.json` is `{"currency": "USD", "basis": "tool_docs", "scope": "task"}`; leave `--cost` out if you do not track cost. Put `results.jsonl` in `.gitignore` and commit the lock before the runs that count.
 
 ```text
 $ python3 eval.py
 $ tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "arith set" --cost rules/cost.json --out lock.json
 (paths shortened)
 Wrote the lock to lock.json.
-Lock e6ce9396: 4 cases, profile cases-jsonl-v1.
-Full digest: e6ce93962cb81628a72a19d23d36022fde75eba626b6d731f981a616489e792f.
+Lock e7af0f54: 12 cases, profile cases-jsonl-v1.
+Full digest: e7af0f54d00375483fee12317f2d0913dcb85ced1492262c52257b75a98b0021.
 Next: tallylock import cases-jsonl-v1 EXPORT --lock lock.json
 ```
 
-Record three runs:
+Record five runs:
 
 ```text
-$ tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 3 --no-tsa --no-anchor -- python3 eval.py
-Ran 3 times: 3 finished, 0 failed.
-This plan now has 3 recorded attempts.
+$ tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 --no-tsa --no-anchor -- python3 eval.py
+Ran 5 times: 5 finished, 0 failed.
+This plan now has 5 recorded attempts.
 Next: tallylock score
 $ tallylock score
 (trimmed to the claim set)
-pass rate 0.750 mean ± 0.000 (95% CI), worst 0.750; 9 of 12 case runs passed, 0 errors, 0 missing; 3 runs, 3 completed, 0 failed; via cases-jsonl-v1; lock e6ce9396 (4 cases); plan d960c0b8 (1 of 1 in repo); ledger 1393a1f3; tallylock check | cost per finished task 0.000400 USD, worst 0.000400 USD; total 0.003600 USD, 9 finished of 12 case runs, 0 with unknown cost; scope task; 3 runs, 3 completed, 0 failed; via cases-jsonl-v1; lock e6ce9396 (4 cases); plan d960c0b8 (1 of 1 in repo); ledger 1393a1f3; tallylock check
-$ tallylock export d960c0b8 --format receipt --with-outputs
-$ tallylock verify d960c0b8.tallylock.json --reimport
+pass rate 0.917 mean ± 0.000 (95% CI), worst 0.917; 55 of 60 case runs passed, 0 errors, 0 missing; 5 runs, 5 completed, 0 failed; via cases-jsonl-v1; lock e7af0f54 (12 cases); plan f1f472f2 (1 of 1 in repo); ledger c7d07b95; tallylock check | cost per finished task 0.000327 USD, worst 0.000327 USD; total 0.018000 USD, 55 finished of 60 case runs, 0 with unknown cost; scope task; 5 runs, 5 completed, 0 failed; via cases-jsonl-v1; lock e7af0f54 (12 cases); plan f1f472f2 (1 of 1 in repo); ledger c7d07b95; tallylock check
+$ tallylock export f1f472f2 --format receipt --with-outputs
+$ tallylock verify f1f472f2.tallylock.json --reimport
 (trimmed)
-Integrity: intact. Plan d960c0b8a32ebb8d6f8de5804c722cfd5d0074f3e7958082dc81e88dc28aef2a.
+Integrity: intact. Plan f1f472f2fe878362525e770c9c7e1731123e70f87bd26542cac20c26e5fdb1da.
 Import: consistent.
 Claim: receipt fields match.
 Attempt 1: re-derived: matches.
 Attempt 2: re-derived: matches.
 Attempt 3: re-derived: matches.
+Attempt 4: re-derived: matches.
+Attempt 5: re-derived: matches.
 ```
 
-Then a commit breaks `3*3`. The same three runs at that commit give a second receipt file, and the gate compares the two:
+The next commit changes nothing that matters. Five runs there give a second receipt file, and the gate compares the two:
 
 ```text
-$ tallylock gate 02978a2d.tallylock.json --baseline d960c0b8.tallylock.json --no-require-timestamp
+$ tallylock gate 8e47416c.tallylock.json --baseline f1f472f2.tallylock.json --no-require-timestamp
 (trimmed)
-TallyLock release check: blocked.
-pass rate: worse; candidate 0.500, worst 0.500; baseline 0.750, worst 0.750; tolerance 0.
-cost per finished task: worse; candidate 0.000600, worst 0.000600; baseline 0.000400, worst 0.000400; tolerance 0%.
+TallyLock release check: passed, no clear change.
+pass rate: not worse; candidate 0.917, worst 0.917; baseline 0.917, worst 0.917; tolerance 0.
+cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0%.
+What this check could see: it would notice if about 1 of 12 cases that always passed broke.
+Exit code 0: passed.
+```
+
+Then a commit breaks two sums:
+
+```text
+$ tallylock gate ca0b7064.tallylock.json --baseline f1f472f2.tallylock.json --no-require-timestamp
+(trimmed)
+TallyLock release check: blocked, worse.
+Blocked (claim_worse): The pass rate fell from 0.917 to 0.750. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 2 of 12 cases passed every baseline run and no candidate run.
+Blocked (claim_worse): The cost per finished task rose from 0.000327 to 0.000400 USD. Every run on each side gave the same value, so run-to-run noise does not explain the rise.
+Broken cases (2). They passed every baseline run and no candidate run:
+- 3*3
+- 6*7
 Exit code 3: blocked.
 ```
+
+Use at least 10 cases. With fewer, one broken case is already more than the 10% loss that the gate wants to notice by default, so it blocks however many runs you record.
+
+### The line TallyLock adds to the file
+
+This toy gives the same results every time, so all its files are the same. TallyLock refuses a file with the same bytes as an earlier one, because that is how one good run could be counted five times. But here it started the command itself and saw it write the file, so it knows that each is a new run. It writes that down: the committed export is your file with one line in front.
+
+```text
+{"run":"2026-12-22T06:22:28.632415Z-59df9ed0469fa189"}
+{"case": "2+2", "pass": true, "cost_usd": 0.0003}
+```
+
+The line holds the time the command started and a random part, so the hash of the committed export is not the hash of your file. Your file on disk is not changed. The line is not a case and changes no number. If your file names its run already, in a first line like this one or in `run` on its rows, it is committed as it is.
+
+`tallylock import` records a file it did not see being written, so it adds nothing and refuses a copy. Name each run yourself there, with a value that is new every time, such as the start time. The attempt number is not enough: it starts at 1 again at the next commit, and the gate blocks a file with the same bytes as the baseline's.
+
+### Scores instead of `pass`
 
 If your lines have `scores` and no `pass`, write a pass rule. `lock new` shows the shape and the score names it found:
 
@@ -148,7 +178,7 @@ Detail: no row has "pass". Say what a pass is: write rule.json with {"conditions
 
 For interventions, use `{"matchers": [{"field": "event_name", "equals": "human"}]}` to count the `human` field.
 
-What this cannot show: the file holds what your own script wrote. TallyLock checks that it was committed with its attempt and that the math follows from it, not that the script told the truth.
+What this cannot show: the file holds what your own script wrote. TallyLock checks that it was committed with its attempt and that the math follows from it, not that the script told the truth. A script that copies an old results file does write a file, so it counts as a new run. `verify` and the gate name the runs that have equal results.
 
 ## DeepEval: `deepeval-test-run-v1`
 
@@ -232,7 +262,7 @@ Committed in the plan, not proof it is true: tallylock import deepeval-test-run-
 Label supplied by the file, not checked: 'TallyLock plan a61efe8c' from 'not stated'.
 ```
 
-(The export command's own output is left out: it prints the file's absolute path.) `Import: consistent` means the case results agree with the lock and the ledger (checks I1 to I8 in [PROTOCOL.md](PROTOCOL.md#imports-and-claim-types-step-2)). `re-derived: matches` means TallyLock ran the importer again on the export bytes in the file and got the same case results byte for byte. Without `--reimport`, `verify` leaves that line out. The browser page never runs importers and says so.
+(The export command's own output is left out: it prints the file's absolute path.) `Import: consistent` means the case results agree with the lock and the ledger (checks I1 to I8 in [PROTOCOL.md](PROTOCOL.md#imports-and-claim-types-step-2)). `re-derived: matches` means TallyLock ran the importer again on the export bytes in the file and got the same case results byte for byte. Without `--reimport`, `verify` leaves that line out. The browser page does the same for every profile, with its own code, when the file holds the export bytes.
 
 Check the claim set in the repository:
 
@@ -259,6 +289,8 @@ The claim lines now say `2 runs, 1 completed, 1 failed`. The same export pretty-
 ### Run the eval and import in one step
 
 `tallylock run --lock L --import PROFILE:PATH -- CMD` runs your command, then imports the export it wrote at PATH. This is the stronger form: the command that makes the export is locked in the plan. The attempt is completed exactly when the import succeeds, whatever the command's exit code, because test runners such as pytest exit non-zero when tests fail.
+
+The command must write the file. If PATH is the same file before and after the command (same size, times and inode), the attempt fails with `import_unreadable` and "the command did not write FILE during this run". Otherwise an eval that crashes early would have its last results counted again.
 
 In this example `eval.sh` stands in for your eval: it copies the recorded export to `.deepeval/.latest_run_full.json` and prints `eval done`.
 

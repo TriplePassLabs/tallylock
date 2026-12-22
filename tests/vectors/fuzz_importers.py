@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent/"src"))
 
 from tallylock import canonical, importrow  # noqa: E402
-from tallylock.imports import engine, lock as locks, run  # noqa: E402
+from tallylock.imports import engine, lock as locks, name_run, run  # noqa: E402
 
 
 F = HERE.parent/"fixtures"/"imports"
@@ -58,6 +58,8 @@ def targets():
                               cost=dict(usd, scope="task_and_eval"), interventions={"matchers": [
                                   {"field": "event_name", "equals": "human"}, {"field": "tag", "equals": "slow"}]}),
          [cases_file()]),
+        ("named", locks.build("cases-jsonl-v1", [f"c{n}" for n in range(1, 9)], "set", rule("acc"), cost=usd),
+         [b'{"run": "r1"}\n' + cases_file().replace(b', "run": "r1"', b"")]),
         ("inspect", locks.build("inspect-log-v1", [f"arith-{n}" for n in range(1, 9)], "set",
                                 {"conditions": rule("exact")["conditions"] + rule("rubric/tone")["conditions"]},
                                 cost=dict(usd, scope="task_and_eval"), interventions={"matchers": [
@@ -103,7 +105,7 @@ NEW_SPECIAL = SPECIAL + ["C", "P", "", "started", "human", "\ud83d", float("nan"
                          {"acc": 1}, [{}], {"graderError": True}, {"type": "human"}, {"cached": True}, "r2"]
 NEW_NAMES = ["pass", "scores", "error", "run", "human", "cost_usd", "history", "invalidation", "error_retries", "epoch", "id",
              "model_usage", "description", "vars", "label", "metadata", "componentResults", "cached", "repeatIndex", "zz"]
-NEW = ("cases", "inspect", "promptfoo", "grid")
+NEW = ("cases", "named", "inspect", "promptfoo", "grid")
 
 
 def mutate_value(value, rng, special=SPECIAL, names=NAMES):
@@ -177,6 +179,15 @@ def result_problem(data, lock):
     return problem
 
 
+def same_but_named(plain, named) -> bool:
+    """The header line that `run --import` adds changes only the source (0.3 import profiles, 1.4.2)."""
+    if plain.reason is not None or named.reason is not None:
+        return plain.reason == named.reason
+    left, right = canonical.loads(plain.case_results), canonical.loads(named.case_results)
+    return {**left, "source": None} == {**right, "source": None} \
+        and left["source"]["ignored_keys"] == right["source"]["ignored_keys"]
+
+
 class Timeout(Exception):
     pass
 
@@ -194,7 +205,7 @@ def main():
         values = []
         for data in files:
             text = data.decode()
-            lines = name in ("otlp", "cases")
+            lines = name in ("otlp", "cases", "named")
             values.append(([json.loads(line) for line in text.splitlines() if line.strip()] if lines
                            else json.loads(text), lines))
         parsed.append(values)
@@ -222,6 +233,8 @@ def main():
         try:
             first = run(lock, files)
             second = run(lock, files)
+            named = name_run(lock, files[0], "the run") if name in ("cases", "named") else files[0]
+            third = first if named is files[0] else run(lock, [named])
         except Timeout:
             crashes.append({"index": index, "target": name, "error": "timeout"})
             continue
@@ -233,6 +246,8 @@ def main():
         slowest = max(slowest, time.monotonic() - started)
         if first.case_results != second.case_results or first.reason != second.reason:
             crashes.append({"index": index, "target": name, "error": "nondeterministic"})
+        elif not same_but_named(first, third):
+            crashes.append({"index": index, "target": name, "error": "the added header line changed the result"})
         elif first.reason is not None and first.reason not in engine.REASONS:
             crashes.append({"index": index, "target": name, "error": f"unknown reason {first.reason}"})
         elif first.message is not None and not first.message.isprintable():

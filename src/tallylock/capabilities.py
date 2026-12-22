@@ -156,6 +156,8 @@ _COMMANDS = [
                   "exit code is the first failing attempt's. TallyLock's own errors keep the codes listed above. "
                   "With --lock and --import the attempt is completed exactly when the import succeeds, whatever the "
                   "exit code; a failed import is recorded as a failed attempt and exits 3 when the command exited 0. "
+                  "The command must write the export file: one it left untouched fails. A cases-jsonl-v1 file that names "
+                  "no run is committed after one added line that names it. "
                   "With --check, 0 when the import would succeed and 2 when it would fail."),
     _command("import", "Record one attempt from an existing export of Phoenix, LangSmith, Braintrust, DeepEval, "
                        "OpenTelemetry, Inspect AI or promptfoo, or from a cases JSONL file of your own, without running a "

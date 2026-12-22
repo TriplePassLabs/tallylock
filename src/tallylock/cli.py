@@ -799,7 +799,7 @@ def _tally(command, args, phase):
             if importing is None:
                 raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
             return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
-                                 configs=tuple(configs), setup=args.setup, dataset=args.dataset)
+                                 configs=tuple(configs), setup=args.setup, dataset=args.dataset, run=True)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
                                  setup=args.setup, dataset=args.dataset,
                                  lock=None if importing is None else importing.lock)
@@ -1092,7 +1092,7 @@ def _check_count(lock, paths):
     check_files(lock, len(paths))
 
 
-def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None, dataset=None):
+def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None, dataset=None, run=False):
     """Parse and print the case results without recording anything; replay checks use the plan the real import
     would use (`import` or `run --import` with the same command, configs, setup and budget) if it exists."""
     from . import canonical, imports, ledger
@@ -1111,6 +1111,8 @@ def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None,
             return {'format': 'tallylock.import-check.v1', 'code': 2, 'reason': problem, 'message': path.name,
                     'case_results': None, 'recorded': False}
         files.append(data)
+    if run:
+        files[0] = imports.name_run(lock, files[0], ledger.new_run_name())
     outcome = imports.run(lock, files, prior)
     return {'format': 'tallylock.import-check.v1', 'code': 0 if outcome.reason is None else 2,
             'reason': outcome.reason, 'message': outcome.message,

@@ -82,24 +82,31 @@ def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
     return Outcome(analysis.case_results, None, None, analysis.json_lines, analysis.normalized_sha256)
 
 
+def name_run(lock: dict, data: bytes, run: str) -> bytes:
+    """The bytes `run --import` commits for the first file: a cases file that names no run gets a header line that does
+    (0.3 import profiles, 2.4). Every other file is committed as it is."""
+    module = profile(lock["profile"])
+    return module.name_run(data, run) if hasattr(module, "name_run") else data
+
+
 def normalized_sha256(lock: dict, data: bytes) -> str | None:
     """The normalized-form digest of an earlier attempt's primary export, read again from its receipt."""
-    from .engine import parse_file, reading
+    from .engine import read_file
     try:
-        return hashlib.sha256(parse_file(data, **reading(profile(lock["profile"])))[2]).hexdigest()
+        return hashlib.sha256(read_file(profile(lock["profile"]), data)[2]).hexdigest()
     except ImportFailure:
         return None
 
 
 def reference(profile_id: str, data: bytes, options=None):
     """The parsed model of a reference export under a profile's row rules; never the network."""
-    from .engine import parse_file, reading
+    from .engine import read_file
     module = profile(profile_id)
     stub = {"options": options if options is not None else {}, "profile": profile_id}
     if profile_id == "otlp-json-v1" and not isinstance(stub["options"].get("case_id_attribute"), str):
         raise TallyLockError("--cases-from with otlp-json-v1 needs --options with case_id_attribute", code=2)
     try:
-        values, _, _ = parse_file(data, **reading(module))
+        values, _, _ = read_file(module, data)
         return module.parse([values], stub)
     except ImportFailure as failure:
         raise TallyLockError(f"the reference export cannot be read: {failure.reason}: {_message(module, failure, data)}",

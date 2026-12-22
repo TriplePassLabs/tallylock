@@ -443,6 +443,8 @@ def profile_cases():
     files = [lines("r1", *rows), lines("r2", rows[0], dict(rows[1], **{"pass": True}))]
     good = doc(cases_lock, imported(cases_lock, *files), outputs=True)
     yield "reimport-cases-jsonl", good, {}
+    named = [json.dumps({"run": f"r{n}"}).encode() + b"\n" + lines(None, *rows).replace(b'"run": null, ', b"") for n in (1, 2)]
+    yield "reimport-cases-jsonl-header-line", doc(cases_lock, imported(cases_lock, *named), outputs=True), {}
     yield "reimport-cases-jsonl-without-exports", doc(cases_lock, imported(cases_lock, *files)), {}
 
     def flip(value):

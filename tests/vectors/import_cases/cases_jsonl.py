@@ -129,8 +129,8 @@ def cases():
                        ("run", lines(row("c1", run="@@LONG@@")))):
         yield Case(f"neg-too-large-string-{name}", base, {E: data}, "failed", "import_too_large",
                    recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
-    yield Case("pos-large-unused-string", base, {E: lines(*ok, row("c9", note="@@LONG@@"))}, "completed",
-               recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
+    yield from _line_limits(base, ok)
+    yield from _headers(base, ok)
     yield Case("neg-file-over-64-mib", base, {E: lines(*ok)}, "failed", "import_too_large",
                recipe={"file": E, "pad_spaces_to": 64 * 1024 * 1024 + 1})
     data = lines(*ok)
@@ -151,6 +151,69 @@ def cases():
                          ("options", {"options": {"provider": None, "prompt": None}})):
         bad = {**copy.deepcopy(base), **change}
         yield Case(f"lock-refused-{name}", bad, {E: lines(*ok)}, "lock_refused", "lock_invalid", raw_lock=raw_lock(bad))
+
+
+def _line_limits(base, ok):
+    """1.4.2, steps 1, 4 and 5: 1 MiB a line without its line feed, and one record over several lines up to 1 MiB."""
+    mib = 1024 * 1024
+    last = json.dumps(row("c9", note="@@LONG@@")).encode()
+    fill = mib - len(last) + len(b"@@LONG@@")
+    expand = lambda count, char="x": {"file": E, "expand": ["@@LONG@@", char, count]}  # noqa: E731
+    for name, data, count, wanted in (
+            ("pos-line-of-1-mib", lines(*ok) + last + b"\n", fill, None),
+            ("pos-last-line-of-1-mib", lines(*ok) + last, fill, None),
+            ("neg-line-over-1-mib", lines(*ok) + last + b"\n", fill + 1, "import_too_large"),
+            ("neg-line-over-1-mib-by-its-carriage-return", lines(*ok) + last + b"\r\n", fill, "import_too_large"),
+            ("neg-line-over-1-mib-before-a-broken-line", last + b"\n{broken\n", fill + 1, "import_too_large"),
+            ("neg-line-over-1-mib-only-line", last, fill + 1, "import_too_large")):
+        yield Case(name, base, {E: data}, "completed" if wanted is None else "failed", wanted, recipe=expand(count))
+    yield Case("neg-blank-line-over-1-mib", base, {E: lines(*ok) + b"@@LONG@@\n"}, "failed", "import_too_large",
+               recipe=expand(mib + 1, " "), notes=["the limit is on every line, blank or not"])
+    record = b'{"case": "c1",\n"pass": true,\n"note": "@@LONG@@",\n"more": "' + b"y" * 1000 + b'"}'
+    whole = mib - len(record) + len(b"@@LONG@@")
+    yield Case("pos-record-over-several-lines-1-mib", base, {E: record}, "completed", recipe=expand(whole))
+    yield Case("neg-record-over-several-lines-over-1-mib", base, {E: record}, "failed", "import_malformed_json",
+               recipe=expand(whole + 1), notes=["over 1 MiB each line must be a value of its own"])
+    yield Case("neg-more-than-a-million-lines", base, {E: b"@@LONG@@"}, "failed", "import_too_large",
+               recipe=expand(1000001, "x\n"), notes=["the lines are not JSON: the count comes first"])
+
+
+def _headers(base, ok):
+    """1.4.2, step 2, and 2.3: a first line that only names the run."""
+    head, good = b'{"run": "r1"}\n', lines(*ok)
+    several = json.dumps(ok[0], indent=2).encode()
+    for name, data, notes in (
+            ("pos-header", head + good, ["the header is not a row: no extra row and no ignored key"]),
+            ("pos-header-and-the-same-run-on-a-row", head + lines(row("c1", run="r1"), *ok[1:]), []),
+            ("pos-header-and-an-empty-run-on-a-row", head + lines(row("c1", run=""), *ok[1:]), []),
+            ("pos-header-after-blank-lines-with-crlf", b"\r\n \n" + head[:-1] + b" \r\n" + good, []),
+            ("pos-header-key-written-with-an-escape", b'{"r\\u0075n": "r1"}\n' + good, []),
+            ("pos-header-and-one-row", head + lines(ok[0]), []),
+            ("pos-header-and-one-record-over-several-lines", head + several, []),
+            ("pos-header-as-tallylock-run-writes-it",
+             b'{"run":"2026-12-21T09:00:00.123456Z-0f3a91c25be7d846"}\n' + good, [])):
+        yield Case(name, base, {E: data}, "completed", notes=notes)
+    for name, data, wanted in (
+            ("only-line", head, "import_malformed_json"), ("before-blank-lines", head + b"\n \n", "import_malformed_json"),
+            ("twice", head + head + good, "import_wrong_shape"), ("not-first", good + head, "import_wrong_shape"),
+            ("empty-run", b'{"run": ""}\n' + good, "import_wrong_shape"),
+            ("run-is-a-number", b'{"run": 1}\n' + good, "import_wrong_shape"),
+            ("run-is-null", b'{"run": null}\n' + good, "import_wrong_shape"),
+            ("with-another-key", b'{"run": "r1", "note": 1}\n' + good, "import_wrong_shape"),
+            ("over-several-lines", b'{\n"run": "r1"\n}', "import_wrong_shape"),
+            ("over-several-lines-before-rows", b'{\n"run": "r1"\n}\n' + good, "import_malformed_json"),
+            ("before-an-array", head + json.dumps(ok, indent=1).encode(), "import_wrong_shape"),
+            ("before-a-byte-order-mark", head + b"\xef\xbb\xbf" + good, "import_malformed_json"),
+            ("same-key-twice", b'{"run": "r1", "run": "r1"}\n' + good, "import_malformed_json"),
+            ("another-run-on-a-row", head + lines(*ok[:2], row("c3", run="r2")), "import_bad_value"),
+            ("run-257-characters", b'{"run": "' + b"x" * 257 + b'"}\n' + good, "import_bad_value"),
+            ("run-trailing-space", b'{"run": "r1 "}\n' + good, "import_bad_value"),
+            ("no-matching-rows", head + lines(row("c8")), "import_no_rows")):
+        yield Case(f"neg-header-{name}", base, {E: data}, "failed", wanted)
+    prior = {"files": [hashlib.sha256(good).hexdigest()], "normalized": [normalized_sha(base, good)]}
+    yield Case("replay-same-rows-under-a-new-header-imports", base, {E: head + good}, "completed", prior=prior)
+    yield Case("replay-same-header-other-whitespace", base, {E: b'{"run":"r1"}\r\n' + good}, "failed", "import_duplicate_export",
+               prior={"files": ["0" * 64], "normalized": [normalized_sha(base, head + good)]})
 
 
 def _malformed(base, ok):

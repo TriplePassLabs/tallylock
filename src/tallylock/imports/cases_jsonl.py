@@ -1,14 +1,22 @@
 """cases-jsonl-v1: one JSON object a line, one line a case (docs/roadmap/V0.3_IMPORT_PROFILES.md, section 2)."""
 from __future__ import annotations
 
-from ._common import Item, count, id_text, is_integer, metadata_hit, shape, tag_hit
+from dataclasses import dataclass
+import io
+
+from .. import canonical
+from ..adapters import _json
+from ..errors import TallyLockError
+from . import engine
+from ._common import Item, count, fail, id_text, is_integer, metadata_hit, shape, tag_hit
 from .engine import Model, cost_sum, cost_value
 
 
 JSON_LINES = True
-LINE_ROWS = True
 BOOLEANS = True
 RUN_REF = False
+MAX_LINE_BYTES = 1024 * 1024
+_BLANK = b" \t\r\n"
 _KNOWN = ("case", "pass", "scores", "error", "cost_usd", "human", "tags", "metadata", "run")
 _TYPES = (("pass", bool, "true or false"), ("scores", dict, "an object of name to number"), ("error", str, "text"),
           ("tags", list, "an array of text"), ("metadata", dict, "an object"), ("run", str, "text"))
@@ -16,10 +24,80 @@ _TYPES = (("pass", bool, "true or false"), ("scores", dict, "an object of name t
 
 def hint(reason: str, data: bytes) -> str:
     if reason == "import_duplicate_export":
-        return 'If this was a new run, write a new "run" value on its lines for each run, such as the start time.'
+        return ('If this was a new run, write a new "run" value for each run, such as the start time, or let tallylock run '
+                "--import run your eval: it names each run itself.")
+    if reason in ("import_malformed_json", "import_too_large") and data[:4096].lstrip().startswith(b"["):
+        return "This looks like one JSON array. Write one JSON object a line instead."
     if reason == "import_duplicate_case":
         return "Write a new file for each run; do not add to the old one."
     return ""
+
+
+@dataclass(frozen=True)
+class Header:
+    """The first line of a cases file when it only names the run: {"run": "..."}."""
+    run: str
+
+
+def _header(data: bytes) -> tuple[Header | None, int]:
+    """The header line and where the rest of the file starts (1.4.2, step 2)."""
+    end = 0
+    for line in io.BytesIO(data):
+        end += len(line)
+        if line.strip(_BLANK):
+            try:
+                value = _json.loads(line)
+            except TallyLockError:
+                return None, 0
+            if isinstance(value, dict) and list(value) == ["run"] and isinstance(value["run"], str) and value["run"]:
+                return Header(value["run"]), end
+            return None, 0
+    return None, 0
+
+
+def _values(data: bytes, found: int) -> tuple[list, bool]:
+    """The rest of the file, with found lines that are not blank: one value, or one value a line (steps 3 to 5)."""
+    if found > 1:
+        if len(data) > MAX_LINE_BYTES:
+            return _json.loads_lines(data), True
+        try:
+            return [_json.loads(data)], False
+        except TallyLockError:
+            return _json.loads_lines(data), True
+    return [_json.loads(data)], False
+
+
+def read(data: bytes) -> tuple[list, bool, bytes]:
+    """Check 4 and the line limits (1.4.2): the header if there is one, then every row; whether they are JSON Lines;
+    and the normalized form."""
+    found = 0
+    for line in io.BytesIO(data):
+        if len(line) - line.endswith(b"\n") > MAX_LINE_BYTES:
+            fail("import_too_large", "the file has a line over 1 MiB")
+        found += bool(line.strip(_BLANK))
+    if found > engine.MAX_ITEMS:
+        fail("import_too_large", "the file holds more than 1,000,000 lines")
+    header, start = _header(data)
+    try:
+        values, lines = _values(data[start:], found - (header is not None))
+    except TallyLockError as error:
+        fail("import_malformed_json", f"not strict JSON: {error.message}")
+    normalized = b"\n".join(_json.normalized(value) for value in values)
+    if header is None:
+        return values, lines, normalized
+    return [header, *values], True, _json.normalized({"run": header.run}) + b"\n" + normalized
+
+
+def name_run(data: bytes, run: str) -> bytes:
+    """The file after a new header line, or the file as it is when it cannot be read or already names its run (2.4)."""
+    try:
+        values, _, _ = read(data)
+    except engine.ImportFailure:
+        return data
+    if any(isinstance(value, Header) or isinstance(value, dict) and value.get("run") not in (None, "")
+           for value in values):
+        return data
+    return canonical.dumps({"run": run}) + b"\n" + data
 
 
 class _Row:
@@ -66,17 +144,17 @@ def _check(line, row: int) -> None:
 
 
 def parse(values: list, lock: dict) -> Model:
-    rows, runs = [], set()
-    strings = []
-    shape(not isinstance(values[0][0], list), "this file is one JSON array. Write one JSON object a line instead")
-    for index, line in enumerate(values[0], 1):
+    found = list(values[0])
+    runs = {found.pop(0).run} if isinstance(found[0], Header) else set()
+    rows = []
+    shape(not isinstance(found[0], list), "this file is one JSON array. Write one JSON object a line instead")
+    for index, line in enumerate(found, 1):
         shape(isinstance(line, dict), f"row {index} is not a JSON object")
         _check(line, index)
-        strings += [line["case"], line.get("run"), *(line.get("scores") or ())]
         if line.get("run"):
             runs.add(line["run"])
         rows.append(_Row(line))
-    model = Model(rows, len(rows), strings, known_keys=frozenset(_KNOWN))
+    model = Model(rows, len(rows), known_keys=frozenset(_KNOWN))
     if len(runs) > 1:
         model.value_errors.append('this file holds lines with different "run" values. Write a new file for each run; '
                                   "do not add to the old one")
@@ -85,8 +163,4 @@ def parse(values: list, lock: dict) -> Model:
 
 
 def advice(model: Model) -> list[str]:
-    """What `lock new` says about a reference file before the first run is counted."""
-    if model.declared["run_ref"] is None:
-        return ['No line has "run". Two runs with the same results then give the same file, and the second is refused as '
-                'a copy. Write a new "run" value for each run, such as the start time.']
     return []

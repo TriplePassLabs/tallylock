@@ -1,9 +1,8 @@
 # Importer conformance vectors
 
-These cases pin the importers of `tallylock.imports` (the reference). The five profiles of 0.2 (step 2 spec, 7.1) run
-in Python only. The three profiles of 0.3 (`cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1`;
-`docs/roadmap/V0.3_IMPORT_PROFILES.md`) are written so the browser code can run them too, from its own importers. One
-folder per profile, one folder per case:
+These cases pin the importers of `tallylock.imports` (the reference). The browser code runs them too, with importers
+of its own. The five profiles of 0.2 are in the step 2 spec (7.1), the three of 0.3 (`cases-jsonl-v1`, `inspect-log-v1`
+and `promptfoo-results-v1`) in `docs/roadmap/V0.3_IMPORT_PROFILES.md`. One folder per profile, one folder per case:
 `tests/vectors/import/<profile>/<case>/`.
 
 They are written by `tests/vectors/make_import_vectors.py` from the case lists in
@@ -48,8 +47,8 @@ and promptfoo only). A browser build that does not run checks 3 and 12 skips the
 ### recipe.json
 
 `{"file": NAME, "pad_spaces_to": N}` appends ASCII spaces to that input file until it is N bytes (a file over
-64 MiB). `{"file": NAME, "expand": [MARKER, CHAR, COUNT]}` replaces MARKER in that file with COUNT copies of CHAR
-(a used string over 1 MiB).
+64 MiB). `{"file": NAME, "expand": [MARKER, CHAR, COUNT]}` replaces MARKER in that file with COUNT copies of CHAR,
+which may be more than one character (a line at or over 1 MiB, or more than a million lines).
 
 ## Case names
 

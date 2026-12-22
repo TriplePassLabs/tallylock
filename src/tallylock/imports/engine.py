@@ -110,13 +110,11 @@ def cost_sum(values) -> Decimal | None:
     return total
 
 
-def parse_file(data: bytes, *, lines: bool, constants: bool = False, line_rows: bool = False) -> tuple[list, bool, bytes]:
+def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[list, bool, bytes]:
     """Check 4: one strict JSON value, or for profiles that take JSON Lines, one value per nonempty line.
     Returns the values, whether the input was JSON Lines, and its normalized form. With constants (Inspect AI), NaN and
-    the infinities are read too. With line_rows (cases JSONL, one row a line) the row limit is checked before reading."""
+    the infinities are read too."""
     found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n")) if lines else 1
-    if line_rows and found > MAX_ITEMS:
-        fail("import_too_large", "the file holds more than 1,000,000 lines")
     try:
         if found <= 1:
             value = _json.loads(data, constants=constants)
@@ -131,10 +129,11 @@ def parse_file(data: bytes, *, lines: bool, constants: bool = False, line_rows: 
         fail("import_malformed_json", f"not strict JSON: {error.message}")
 
 
-def reading(profile) -> dict:
-    """How a profile's files are read."""
-    return {"lines": profile.JSON_LINES, "constants": getattr(profile, "CONSTANTS", False),
-            "line_rows": getattr(profile, "LINE_ROWS", False)}
+def read_file(profile, data: bytes) -> tuple[list, bool, bytes]:
+    """One export file as its profile reads it. A cases file has its own reader (lines and a header)."""
+    if hasattr(profile, "read"):
+        return profile.read(data)
+    return parse_file(data, lines=profile.JSON_LINES, constants=getattr(profile, "CONSTANTS", False))
 
 
 def _decide(row, conditions, booleans: bool) -> tuple[str, str | None, bool]:
@@ -191,7 +190,7 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
     for data in files:
         if len(data) > MAX_FILE_BYTES:
             fail("import_too_large", "an export file is over 64 MiB")
-    parsed = [parse_file(data, **reading(profile)) for data in files]
+    parsed = [read_file(profile, data) for data in files]
     model = profile.parse([values for values, _, _ in parsed], lock)
     if model.count > MAX_ITEMS:
         fail("import_too_large", "the export holds more than 1,000,000 rows and spans")

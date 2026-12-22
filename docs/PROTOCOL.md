@@ -641,7 +641,7 @@ One canonical JSON object per completed import attempt, at inventory path `case-
 | `extra_rows`, `tool_disagreements` | counts. Rows outside the lock are never used |
 | `aggregate` | `{numerator: count of pass, denominator: case_count}` |
 
-The importer is a pure function of the lock bytes and the export bytes. An import that fails records a failed attempt with reason `import <code>` and no case results. Importing the same primary export again in one plan (same bytes, same normalized form, or for LangSmith, Braintrust, Inspect AI and promptfoo the same tool-assigned run reference) fails with `import_duplicate_export`.
+The importer is a pure function of the lock bytes and the export bytes. From 0.3, `run --import` fails with `import_unreadable` when the command did not write the export file (same device, inode, size, modification and change time before and after). It also puts one line in front of a `cases-jsonl-v1` file that names no run, `{"run":"START TIME-RANDOM"}`, so the committed export is that line plus the file, and two equal runs are two files. An import that fails records a failed attempt with reason `import <code>` and no case results. Importing the same primary export again in one plan (same bytes, same normalized form, or for LangSmith, Braintrust, Inspect AI and promptfoo the same tool-assigned run reference) fails with `import_duplicate_export`.
 
 #### The import row
 
@@ -658,7 +658,7 @@ The importer is a pure function of the lock bytes and the export bytes. An impor
 | I7 | An attempt that is not completed has a score artifact | `case_results_unexpected` |
 | I8 | `source.files` differs from the `import-source` inventory entries; or the first file's digest, or a LangSmith, Braintrust, Inspect AI or promptfoo `run_ref`, repeats an earlier completed attempt's | `case_results_source`, `case_results_duplicate_source` |
 
-Stage 16 already binds the artifact's aggregate to the ledger score and stage 17 binds its bytes to their digest, so I5 binds the claim math to the ledger. An `inconsistent` row gives exit 2, and the claim row is `not_checked` (a claim that is one classic line is still checked). `identical_case_results` lists completed attempts whose `verdict`, `cost` and `interventions` columns equal an earlier one's. It is a disclosure, never a failure. `tallylock verify FILE --reimport` (Python only) reruns the importer on export bytes included with `--with-outputs` and compares the result byte for byte.
+Stage 16 already binds the artifact's aggregate to the ledger score and stage 17 binds its bytes to their digest, so I5 binds the claim math to the ledger. An `inconsistent` row gives exit 2, and the claim row is `not_checked` (a claim that is one classic line is still checked). `identical_case_results` lists completed attempts whose `verdict`, `cost` and `interventions` columns equal an earlier one's. It is a disclosure, never a failure. `tallylock verify FILE --reimport` reruns the importer on export bytes included with `--with-outputs` and compares the result byte for byte. The page does the same with its own importers.
 
 #### The three claim lines
 
@@ -688,7 +688,7 @@ The math in brief:
 
 #### What verifiers check and do not check
 
-Verifiers check that the lock was committed in the plan before the first attempt, that each completed attempt's case results agree with the lock, the ledger and the committed export files, that no export is replayed by bytes or run reference, and that every number in each claim line follows from the case results by the math above. With `--reimport`, Python also checks that the case results follow from the committed export bytes under the frozen profile.
+Verifiers check that the lock was committed in the plan before the first attempt, that each completed attempt's case results agree with the lock, the ledger and the committed export files, that no export is replayed by bytes or run reference, and that every number in each claim line follows from the case results by the math above. With `--reimport`, Python also checks, as the page does, that the case results follow from the committed export bytes under the frozen profile.
 
 They do not check that the tool's scores, costs or human-intervention records are true, that the export is the tool's real output for that run, that the system under test is the one named, that no other runs happened, that the lock was not chosen after private runs, or that a "human" record came from a human. Imported values are called "recorded" or "declared", never "verified". Readers that predate 0.2.0b1 report such files as integrity `intact` and the claim as not a TallyLock claim line (exit 3).
 

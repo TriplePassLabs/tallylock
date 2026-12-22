@@ -110,9 +110,36 @@ tallylock check "PASTE THE CLAIM LINE HERE"
 
 `score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line to paste into a paper or README. Failed runs are counted and shown, never averaged in. Changing the command or a `--config` file starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
 
+## Gate any eval
+
+Arrives in 0.3. Have your eval write one line for each test case:
+
+```python
+import json
+
+with open("results.jsonl", "w") as out:
+    for case in cases:
+        answer = ask_my_model(case["question"])
+        out.write(json.dumps({"case": case["id"], "pass": answer == case["expected"]}) + "\n")
+```
+
+Run it once, lock the case names, commit, then record five runs. Do the same at the next version, and compare the two receipt files:
+
+```sh
+python eval.py
+tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
+git add eval.py lock.json && git commit -m "Lock the cases"          # put results.jsonl in .gitignore
+tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 -- python eval.py
+tallylock score                                                      # shows the plan ID
+tallylock export PLAN --format receipt --with-outputs --out before.tallylock.json
+tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: not worse; exit 3: blocked
+```
+
+Use at least 10 cases. The gate says which cases broke, and whether the change is more than run-to-run noise. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+
 ## Import results from your eval tool
 
-Arrives in 0.2.0b1. Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
+Arrives in 0.2.0b1. Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts, from 0.3 also Inspect AI and promptfoo. Lock the regression set and its rules first, then record each export:
 
 ```sh
 tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json

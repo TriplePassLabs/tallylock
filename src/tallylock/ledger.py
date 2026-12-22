@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import fcntl
 import hashlib
 import os
@@ -874,6 +875,20 @@ def _read_export(path: Path) -> tuple[bytes | None, str | None]:
     return data, "import_too_large" if len(data) > _IMPORT_LIMIT else None
 
 
+def _written(path: Path) -> tuple | None:
+    """What changes when a command writes this path (0.3 import profiles, 1.9), or None when nothing is there."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns
+
+
+def new_run_name() -> str:
+    """A name no other run has: the time now, in UTC, and a random part (0.3 import profiles, 2.4)."""
+    return f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%f}Z-{secrets.token_hex(8)}"
+
+
 def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     """The plan's earlier completed attempts for the replay checks (R-11), read again from their receipts. The
     normalized digest stored at import time is used when present (build note 21); older attempts parse the export."""
@@ -903,22 +918,32 @@ def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     return found
 
 
-def _import(request: ImportRequest, prior: list, staging: Path) -> dict:
-    """Read, check and import the export files into staging; every file that exists is committed (R-9)."""
+def _import(request: ImportRequest, prior: list, staging: Path, before: list, run: str | None) -> dict:
+    """Read, check and import the export files into staging; every file that exists is committed (R-9). before holds
+    each path as it was when the command started, and run names a cases file that names no run itself."""
     from . import imports
     from .imports import engine
     names = engine.paths(request.lock["profile"], len(request.paths))
     files, reason, message = [], None, None
-    for name, path in zip(names, request.paths):
+    for name, path, old in zip(names, request.paths, before):
+        stale = old is not None and _written(path) == old
         data, problem = _read_export(Path(path))
+        if stale:
+            problem = "import_unreadable"
+        elif problem is None and run is not None and not files:
+            data = imports.name_run(request.lock, data, run)
         if data is not None:
             target = staging/name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         if problem is not None and reason is None:
-            reason, message = problem, f"{Path(path).name}: " + (
-                "the export file is missing, unreadable or a link" if problem == "import_unreadable"
-                else "the export file is over 64 MiB")
+            reason = problem
+            if stale:
+                message = f"the command did not write {Path(path).name} during this run"
+            else:
+                message = f"{Path(path).name}: " + (
+                    "the export file is missing, unreadable or a link" if problem == "import_unreadable"
+                    else "the export file is over 64 MiB")
         files.append(data)
     if reason is None:
         outcome = imports.run(request.lock, files, prior)
@@ -975,8 +1000,11 @@ def run_attempt(plan: Plan, *, outputs: Path | None = None, score_file: Path | N
             streams = {name: {"bytes": 0, "captured": 0, "truncated": False} for name in ("stdout", "stderr")}
             started = time.monotonic_ns()
             command = importing is None or importing.mode == "run"
+            before, run_name = [None] * (len(importing.paths) if importing else 0), None
             exit_code = 0
             if command:
+                if importing is not None:
+                    before, run_name = [_written(path) for path in importing.paths], new_run_name()
                 try:
                     process = subprocess.Popen(executed, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                                cwd=plan.repo if cwd is None else cwd,
@@ -998,7 +1026,7 @@ def run_attempt(plan: Plan, *, outputs: Path | None = None, score_file: Path | N
             roles = {"stdout.log": "stdout", "stderr.log": "stderr"} if command else {}
             imported = None
             if importing is not None:
-                imported = _import(importing, prior, staging)
+                imported = _import(importing, prior, staging, before, run_name)
                 score, score_bytes = imported["score"], imported["case_results"]
                 source = f"import:{importing.lock['profile']}" if score is not None else None
                 for name, media in imported["media"].items():
