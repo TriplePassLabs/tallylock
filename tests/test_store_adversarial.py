@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from portable import deep_directory
 from tallylock import canonical, filesystem, schema, store
 from tallylock.errors import TallyLockError
 from tallylock.filesystem import Directory
@@ -51,13 +52,10 @@ def test_descendant_enoent_never_hides_unlisted_final_artifacts(tmp_path, monkey
 
 
 def test_deep_storage_tree_never_leaks_python_recursion_error(tmp_path):
-    current = tmp_path
-    created = []
+    depth = 1010
     try:
-        for _ in range(1010):
-            current = current / 'd'
-            current.mkdir()
-            created.append(current)
+        with deep_directory(tmp_path, ['d'] * depth, create=True):
+            pass
         with Directory(tmp_path) as directory:
             try:
                 assert directory.list_files() == []
@@ -65,8 +63,12 @@ def test_deep_storage_tree_never_leaks_python_recursion_error(tmp_path):
                 assert error.code in (2, 5)
     finally:
         # Avoid recursive test cleanup of the deliberately deep namespace.
-        for directory in reversed(created):
-            directory.rmdir()
+        with deep_directory(tmp_path, ['d'] * (depth - 1)) as parent:
+            for _ in range(depth):
+                os.rmdir('d', dir_fd=parent)
+                above = os.open('..', os.O_RDONLY | os.O_DIRECTORY, dir_fd=parent)
+                os.dup2(above, parent)
+                os.close(above)
 
 
 @pytest.mark.skipif('TALLYLOCK_ALIAS_RECEIPT' not in os.environ,

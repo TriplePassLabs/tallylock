@@ -20,6 +20,7 @@ from .errors import TallyLockError
 
 _MAX_REQUEST_IPC = 2 * 1024 * 1024
 _MAX_REQUEST_BODY = 1024 * 1024
+_SYSTEM_ROOTS = "/etc/ssl/cert.pem"
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,48 @@ class NetworkError(TallyLockError):
         super().__init__("HTTP network request failed or exceeded its deadline", code=5)
 
 
+class Cancelled(TallyLockError):
+    def __init__(self):
+        super().__init__("the timestamp request was stopped", code=5)
+
+
+class Cancel:
+    """Stops the requests and pauses it was given to, from another thread."""
+    def __init__(self):
+        self._read, self._write = os.pipe()
+
+    def fileno(self):
+        return self._read
+
+    def set(self):
+        # Closing the write end leaves the read end ready for every waiter, now and later.
+        if self._write is not None:
+            os.close(self._write)
+            self._write = None
+
+    def close(self):
+        self.set()
+        if self._read is not None:
+            os.close(self._read)
+            self._read = None
+
+
+def pause(seconds, cancel=None):
+    if cancel is None:
+        time.sleep(seconds)
+    elif select.select([cancel], [], [], seconds)[0]:
+        raise Cancelled()
+
+
+def _tls():
+    """The default certificate checks. The python.org build for macOS starts with no roots, so use the system's file."""
+    context = ssl.create_default_context()
+    if (sys.platform == "darwin" and not context.cert_store_stats()["x509_ca"]
+            and not os.environ.get("SSL_CERT_FILE") and not os.environ.get("SSL_CERT_DIR")):
+        context.load_verify_locations(_SYSTEM_ROOTS)
+    return context
+
+
 def _perform(method, url, body, headers, limit, timeout):
     connection = None
     try:
@@ -41,7 +84,7 @@ def _perform(method, url, body, headers, limit, timeout):
         cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
         options = {"timeout": timeout}
         if parsed.scheme == "https":
-            options["context"] = ssl.create_default_context()
+            options["context"] = _tls()
         connection = cls(parsed.hostname, parsed.port, **options)
         path = parsed.path or "/"
         if parsed.query:
@@ -102,7 +145,7 @@ def _worker():
 
 
 def request(method, url, *, body, headers, response_limit, timeout_seconds=10,
-            deadline: float | None = None) -> Response:
+            deadline: float | None = None, cancel: Cancel | None = None) -> Response:
     """Do one request; DNS, TLS, body reads and IPC share one wall-clock bound."""
     try:
         parsed = urlsplit(url)
@@ -131,6 +174,8 @@ def request(method, url, *, body, headers, response_limit, timeout_seconds=10,
         end = min(end, deadline)
     if end <= time.monotonic():
         raise NetworkError()
+    if cancel is not None:
+        pause(0, cancel)
     payload = json.dumps({"method": method, "url": url,
         "body": base64.b64encode(body).decode("ascii") if body is not None else None,
         "headers": headers, "response_limit": response_limit,
@@ -158,9 +203,12 @@ def request(method, url, *, body, headers, response_limit, timeout_seconds=10,
             if remaining <= 0:
                 raise NetworkError()
             writes = [child.stdin.fileno()] if not child.stdin.closed else []
-            ready, writable, _ = select.select([child.stdout.fileno()], writes, [], remaining)
+            reads = [child.stdout.fileno()] + ([] if cancel is None else [cancel.fileno()])
+            ready, writable, _ = select.select(reads, writes, [], remaining)
             if not ready and not writable:
                 raise NetworkError()
+            if cancel is not None and cancel.fileno() in ready:
+                raise Cancelled()
             if writable:
                 position += os.write(child.stdin.fileno(), payload[position:position+65536])
                 if position == len(payload):

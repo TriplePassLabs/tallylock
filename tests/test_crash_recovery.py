@@ -39,7 +39,7 @@ def crash_after_private_create(self, parent):
     answer = original(self, parent)
     current = os.fstat(parent)
     root_match = (current.st_dev, current.st_ino) == (root.st_dev, root.st_ino)
-    artifact_match = os.readlink('/proc/self/fd/' + str(parent)) == str(receipt / 'artifacts')
+    artifact_match = (receipt / 'artifacts').is_dir() and os.path.samestat(current, os.stat(receipt / 'artifacts'))
     if (phase == 'final-artifact' and artifact_match) or (phase != 'final-artifact' and root_match):
         os._exit(91)
     return answer

@@ -135,7 +135,8 @@ _COMMANDS = [
               "files": [".tallylock/plans/<id>/ledger.jsonl", ".tallylock/plans/<id>/attempts/<n>/"]},
              {"reads": "The git repository, config files and score file.",
               "writes": ".tallylock/plans in the repository, plus whatever your command writes.",
-              "network": "OpenTimestamps calendars unless --no-anchor is given; your command may use the network."},
+              "network": "OpenTimestamps calendars and two RFC 3161 timestamp services, in the background, unless "
+                         "--no-anchor is given; your command may use the network."},
              arguments=[_arg("argv", "The command to run, after --", required=False)],
              options=[_opt("--outputs", "Folder of output files to record"), _opt("--score-file", "File holding the score"),
                       _opt("--config", "Config file to include in the plan; repeat for more"),
@@ -185,7 +186,9 @@ _COMMANDS = [
                   "a completed timestamp proof failed its check."),
     _command("refresh", "Recover, re-stamp and upgrade the timestamps of ledger heads.", {"stdout": ["tallylock.refresh.v1"]},
              {"reads": "The repository's plans.", "writes": "Timestamp files in .tallylock/plans.",
-              "network": "Timestamp services and OpenTimestamps calendars."}, options=[_opt("--plan", "Plan ID prefix")]),
+              "network": "Timestamp services and OpenTimestamps calendars."},
+             options=[_opt("--plan", "Plan ID prefix"),
+                      _opt("--tsa", "Timestamp service URL to ask instead of the two standard ones; repeat for more")]),
     _command("export", "Copy one plan into a bundle that verifies on its own, or write an in-toto statement or "
                        "a single receipt file.",
              {"stdout": ["tallylock.export.v1"], "files": ["bundle folder with .tallylock/plans/<id>", "in-toto Statement v1 JSON",
@@ -366,6 +369,12 @@ _COMMANDS = [
              options=list(_LABEL_POLICY),
              note="Exactly one policy: --identity with --issuer, --github, or --any-identity. Exit 3 means signed, "
                   "but not by the signer you named."),
+    _command("demo", "Play a toy eval in a temporary git repository of its own: run, score, check and a gate that stops a "
+                     "planted regression. No network.",
+             {"stdout": ["tallylock.demo.v1"], "files": ["the whole demo folder, only with --keep"]},
+             {"writes": "A temporary folder that is deleted at the end, or the folder named by --keep. Never your "
+                        "repository or your git configuration."},
+             options=[_opt("--keep", "New or empty folder to work in and leave behind")]),
     _command("capabilities", "Print every command as machine-readable JSON.", {"stdout": ["tallylock.capabilities.v1"]},
              {"reads": "Nothing."}),
     _command("agent-guide", "Print the guide for AI assistants.", {"stdout": ["tallylock.agent-guide.v1"]},

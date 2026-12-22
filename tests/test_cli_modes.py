@@ -4,13 +4,13 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import pty
 import re
 import subprocess
 import sys
 
 import pytest
 
+from portable import run_on_tty
 from tallylock import doctor, render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,26 +23,7 @@ def launch(*args, code=0, tty=False, cwd=None, env=None, patch=None):
         base = [sys.executable, '-c', patch + '\nfrom tallylock.cli import main\nraise SystemExit(main())']
     command = base + [str(a) for a in args]
     if tty:
-        master, slave = pty.openpty()
-        try:
-            result = subprocess.run(command, stdout=slave, stderr=subprocess.PIPE, cwd=cwd, env=env,
-                                    timeout=30)
-            os.close(slave)
-            slave = None
-            chunks = []
-            while True:
-                try:
-                    data = os.read(master, 65536)
-                except OSError:
-                    break
-                if not data:
-                    break
-                chunks.append(data)
-        finally:
-            if slave is not None:
-                os.close(slave)
-            os.close(master)
-        stdout = b''.join(chunks).decode().replace('\r\n', '\n')
+        result, stdout = run_on_tty(command, cwd=cwd, env=env)
         stderr = result.stderr.decode()
     else:
         result = subprocess.run(command, capture_output=True, text=True, cwd=cwd, env=env, timeout=30)

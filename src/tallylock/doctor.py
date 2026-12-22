@@ -31,7 +31,7 @@ def check_platform(names=None):
     if all(flag in names for flag in ('O_DIRECTORY', 'O_NOFOLLOW', 'O_NONBLOCK')):
         return _check('TL-DOC-PLATFORM-OK', 'ok', 'This system supports safe file writes.')
     return _check('TL-DOC-PLATFORM', 'fail', f'This system ({sys.platform}) cannot do safe file writes, so init, seal, run '
-                  'and other commands that write files will fail.', 'Use Linux, or WSL on Windows.')
+                  'and other commands that write files will fail.', 'Use Linux or macOS, or WSL on Windows.')
 
 
 def console_candidates():

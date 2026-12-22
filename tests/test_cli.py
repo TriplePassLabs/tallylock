@@ -11,6 +11,7 @@ import sys
 
 import pytest
 
+from portable import full_stdout
 from tallylock import canonical, fixture, schema, store
 
 
@@ -550,9 +551,9 @@ def test_explicit_timestamp_actions_retain_validated_existing_state(tmp_path, ac
 
 def test_full_stdout_device_returns_operational_failure_with_local_bytes_preserved(tmp_path):
     manifest = tmp_path / 'manifest.json'
-    with open('/dev/full', 'wb') as sink:
+    with full_stdout(tmp_path) as sink:
         child = subprocess.run([sys.executable, '-m', 'tallylock', 'init', '--out', str(manifest)],
-                               stdout=sink, stderr=subprocess.PIPE, timeout=10)
+                               **sink, stderr=subprocess.PIPE, timeout=10)
     assert child.returncode == 5, child.stderr
     assert child.stderr == b''
     schema.validate_manifest(canonical.loads(manifest.read_bytes()))

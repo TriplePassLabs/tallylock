@@ -62,7 +62,7 @@ def _retry_at(value):
         return None
 
 
-def _call(origin, commitment, *, upgrading, deadline):
+def _call(origin, commitment, *, upgrading, deadline, cancel=None):
     origin = normalize_origin(origin, upgrade=upgrading)
     if not isinstance(commitment, bytes) or not 1 <= len(commitment) <= 4096:
         raise TallyLockError("calendar commitment must be bounded bytes")
@@ -78,7 +78,7 @@ def _call(origin, commitment, *, upgrading, deadline):
             response = _http.request("GET" if upgrading else "POST", url,
                 body=None if upgrading else commitment,
                 headers={"Accept": "application/vnd.opentimestamps.v1", "User-Agent": "tallylock"},
-                response_limit=10000, deadline=deadline)
+                response_limit=10000, deadline=deadline, **({} if cancel is None else {"cancel": cancel}))
         except _http.NetworkError:
             response = None
         if response is not None:
@@ -103,11 +103,11 @@ def _call(origin, commitment, *, upgrading, deadline):
         delay = 2 ** attempt
         if time.monotonic() + delay >= deadline:
             raise TallyLockError("calendar retry exceeds the request deadline", code=5)
-        time.sleep(delay)
+        _http.pause(delay, cancel)
 
 
-def submit(origin: str, commitment: bytes, *, deadline: float | None = None) -> bytes:
-    return _call(origin, commitment, upgrading=False, deadline=deadline)
+def submit(origin: str, commitment: bytes, *, deadline: float | None = None, cancel=None) -> bytes:
+    return _call(origin, commitment, upgrading=False, deadline=deadline, cancel=cancel)
 
 
 def upgrade(origin: str, commitment: bytes, *, deadline: float | None = None) -> bytes | None:

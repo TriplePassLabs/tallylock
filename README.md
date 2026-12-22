@@ -9,7 +9,7 @@ TallyLock release check: blocked.
 pass rate: worse. 7 cases that always passed now always fail.
 ```
 
-Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.com/tallylock/). Works with any eval that can print a number or write a file. Runs on Linux and macOS with Python 3.11 to 3.14. On Windows, use WSL.
+Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.com/tallylock/). Works with any eval that can print a number or write a file. Runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. On Windows, use WSL.
 
 ## Try it
 

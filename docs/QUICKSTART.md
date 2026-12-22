@@ -1,6 +1,6 @@
 # Offline quickstart
 
-The supported runtime target is Linux with Python 3.11 through 3.14. This is the stable 0.2 release; see the readiness audit for observed gates. Select one of those interpreters explicitly; a distro default may be newer and unsupported. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
+TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon), with Python 3.11 through 3.14. Intel Macs are not tested. Select one of those interpreters explicitly; a system default may be older or newer and unsupported. [On a Mac](#on-a-mac) lists what is different there. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
 
 ```sh
 sudo apt install python3.12-venv
@@ -109,6 +109,26 @@ tallylock check "PASTE THE CLAIM LINE HERE"
 ```
 
 `score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line to paste into a paper or README. Failed runs are counted and shown, never averaged in. Changing the command or a `--config` file starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
+
+A finished run without a score line gets a warning. It names the line in your output that looks like a score, if there is one, and shows the exact line to print.
+
+### Timestamps
+
+Every ledger head gets its own stamps: a token from each of two RFC 3161 services, and one OpenTimestamps proof from four calendars. Each service is asked in the background while the next run works, one request at a time, newest head first. Every token is checked before it is written. After the last run, `run` waits for the stamps still on the way, 30 seconds at most in all. Press Ctrl-C to stop waiting at once: every finished run is already recorded.
+
+A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record.
+
+`--no-anchor` asks nobody. The run stays checkable, but nothing outside your computer shows when it happened.
+
+### On a Mac
+
+- Install with `pipx install tallylock` or `uv tool install tallylock`. Homebrew's Python refuses a plain `pip install`, and the `python3` that comes with macOS is 3.9, which is too old.
+- `git` comes with Apple's command line tools. If it is missing, run `xcode-select --install`.
+- Writes are flushed to the drive itself (`F_FULLFSYNC`), as they are on Linux. A drive or network volume without that call gets a plain `fsync`.
+- The Finder writes a `.DS_Store` file into folders it has shown. `run --outputs` leaves those files out. If you open a recorded run's folder in the Finder, checks of that run fail and say why. Delete the file and check again: `find .tallylock -name .DS_Store -delete`.
+- macOS treats `A.txt` and `a.txt` as one file. A receipt never holds two names that differ only by case, on any system.
+- Some Mac programs write accented names in a split form (NFD). TallyLock refuses such a name instead of renaming it. Rename the file, or let your eval write plain names.
+- To pass a run to someone else, send the single file from `tallylock export PLAN --format receipt`, not a folder. Mac archives can add hidden `._` files, and a folder with extra files does not verify.
 
 ## Import results from your eval tool
 

@@ -20,7 +20,7 @@ LIMITATIONS = [
 PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
-            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger', 'share'}
+            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger', 'share', 'demo'}
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -40,12 +40,21 @@ class _Parser(argparse.ArgumentParser):
         raise TallyLockError("Invalid command arguments", code=2)
 
 
+class _TopParser(_Parser):
+    commands = None
+
+    def format_help(self):
+        from . import start
+        return start.help_text(self.commands.help)
+
+
 class _Commands:
     # Every command takes --json/--human, including the nested proof and evidence actions.
     def __init__(self, subparsers, common):
-        self._subparsers, self._common = subparsers, common
+        self._subparsers, self._common, self.help = subparsers, common, {}
 
     def add_parser(self, name, **kwargs):
+        self.help[name] = kwargs['help']
         return self._subparsers.add_parser(name, parents=[self._common], **kwargs)
 
 
@@ -68,12 +77,13 @@ def _positive(value):
 
 
 def _parser():
-    parser = _Parser(prog='tallylock', description='Freeze external outputs and verify receipts offline.')
+    parser = _TopParser(prog='tallylock')
     parser.add_argument('--version', action='version', version=__version__)
     common = _Parser(add_help=False)
     common.add_argument('--json', action='store_true', help='Print one JSON report line')
     common.add_argument('--human', action='store_true', help='Print a short plain-language summary')
-    commands = _Commands(parser.add_subparsers(dest='command', required=True), common)
+    subparsers = parser.add_subparsers(dest='command', required=True, parser_class=_Parser)
+    commands = parser.commands = _Commands(subparsers, common)
     init = commands.add_parser('init', help='Create a fresh editable manifest')
     init.add_argument('--out', required=True, type=_path)
     init.add_argument('--name', default='Evaluation receipt')
@@ -163,6 +173,7 @@ def _parser():
     check.add_argument('--online', action='store_true', help='Check Bitcoin proofs of ledger heads against two public providers')
     refresh = commands.add_parser('refresh', help='Recover, re-stamp and upgrade ledger timestamps')
     refresh.add_argument('--plan')
+    refresh.add_argument('--tsa', action='append', default=[])
     export = commands.add_parser('export', help='Copy one plan into a bundle, or write an in-toto statement or receipt file')
     export.add_argument('plan')
     export.add_argument('--out', type=_path)
@@ -274,6 +285,8 @@ def _parser():
     share.add_argument('--commit')
     share.add_argument('--path')
     share.add_argument('--badge')
+    demo = commands.add_parser('demo', help='See it work: a toy eval, its real score, and a gate that stops a worse version')
+    demo.add_argument('--keep', metavar='DIR', type=_path)
     commands.add_parser('capabilities', help='Print every command as machine-readable JSON')
     commands.add_parser('agent-guide', help='Print the guide for AI assistants')
     return parser
@@ -423,13 +436,12 @@ def _receipt(value, *, create=False):
                 # A single final component: mkdir_exclusive cannot create ancestors.
                 parent.mkdir_exclusive(selected.name)
         # The selected root remains open across every backend phase.
-        with Directory(Path(f'/proc/self/fd/{parent.fd}') / selected.name) as directory:
+        with Directory(Path(selected.name), dir_fd=parent.fd) as directory:
             previous = os.open('.', os.O_RDONLY | os.O_DIRECTORY)
             primary_error = False
             try:
                 _check_selected(directory, selected)
-                # Backend APIs take Paths, and O_NOFOLLOW forbids a final proc
-                # descriptor symlink. A descriptor-selected cwd preserves the
+                # Backend APIs take Paths. A descriptor-selected cwd preserves the
                 # actual selected inode even if its external name is replaced.
                 # All CLI path arguments were made absolute before this scope.
                 os.fchdir(directory.fd)
@@ -625,7 +637,7 @@ def _dispatch(args, report, phase):
     if command in ('run', 'score', 'check', 'refresh', 'export', 'compare', 'import'):
         return _tally_command(command, args, phase)
     if command in ('registry.add', 'registry.verify', 'registry.migrate', 'board', 'adapters.import', 'capabilities',
-                   'agent-guide', 'lock.new', 'share'):
+                   'agent-guide', 'lock.new', 'share', 'demo'):
         return _hub_command(command, args, phase)
     if command == 'evidence.export':
         from . import evidence
@@ -753,6 +765,9 @@ def _repo():
     except OSError:
         raise TallyLockError("git is required for run, score and check", code=2) from None
     if top.returncode:
+        if b'xcrun:' in top.stderr or b'xcode-select:' in top.stderr:
+            # macOS has a /usr/bin/git that only asks for the developer tools until they are installed.
+            raise TallyLockError("git is not installed yet. Run: xcode-select --install", code=2)
         raise TallyLockError("Run this inside a git repository", code=2)
     return Path(top.stdout.decode().strip())
 
@@ -810,9 +825,13 @@ def _tally(command, args, phase):
                                  lock=None if importing is None else importing.lock)
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
-        results = [ledger.run_attempt(plan, outputs=args.outputs, score_file=args.score_file, stdout=stdout,
-                                      anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None, importing=importing)
-                   for _ in range(args.repeat)]
+        results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
+                                      stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
+                                      importing=importing)
+        _note_pending(args, [plan.directory])
+        if importing is None:
+            from . import scorehint
+            _warn(scorehint.warning(results, repo, args.score_file))
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
@@ -833,6 +852,7 @@ def _tally(command, args, phase):
         plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
         result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=False if args.no_tsa else None,
                                     tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'))
+        _note_pending(args, [plan.directory])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score':
         plans = ledger.list_plans(repo)
@@ -873,9 +893,12 @@ def _tally(command, args, phase):
         plans = [_plan_id(repo, args.plan)] if args.plan else ledger.list_plans(repo)
         results = []
         for plan_id in plans:
-            results.append({'plan_id': plan_id, 'recovered': ledger.recover(repo, plan_id),
-                            'instant': ledger.timestamp_head(repo, plan_id),
+            recovered = ledger.recover(repo, plan_id)
+            ledger.finish_stamps(repo, plan_id, tsas=args.tsa or None)
+            results.append({'plan_id': plan_id, 'recovered': recovered,
+                            'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None),
                             'upgraded': ledger.upgrade_heads(repo, plan_id)})
+        _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans])
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
         plan_id = _plan_id(repo, args.plan)
@@ -925,6 +948,23 @@ def _tally(command, args, phase):
     if args.online and verdict['verdict'] == 'match':
         _online(report, repo, verdict['plan_id'])
     return report
+
+
+def _warn(text):
+    """A warning goes to stderr in every output mode; a closed stderr never changes the result."""
+    if text is None or sys.stderr is None:
+        return
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def _note_pending(args, directories):
+    """Tell the human summary how many recorded runs still wait for a timestamp; the JSON report does not change."""
+    from .stamps import Pending
+    getattr(args, 'render_context', {})['stamps_pending'] = sum(len(Pending(path).heads) for path in directories)
 
 
 def _claims_compare(args, phase):
@@ -1192,12 +1232,20 @@ def _hub(command, args, phase):
                 'trust': result.get('trust'), 'result': result}
     if command == 'lock.new':
         return _lock_new(args, phase)
+    if command == 'demo':
+        from . import demo
+        return demo.run(args.keep, _show if args.human_mode else lambda text: None)
     if command == 'capabilities':
         from . import capabilities
         return {**capabilities.capabilities(), 'code': 0}
     from importlib.resources import files
     return {'format': 'tallylock.agent-guide.v1', 'code': 0,
             'markdown': files('tallylock').joinpath('data/agent-guide.md').read_text(encoding='utf-8')}
+
+
+def _show(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
 
 
 def _lock_new(args, phase):
@@ -1302,7 +1350,7 @@ def _diagnostic(error, stage):
                       'unsupported tree_algorithm', 'unsupported kind', 'undeclared attempt',
                       'invalid JSON', 'format must be a string', 'JSON floating-point values are not permitted',
                       'JSON integers must be within the safe integer range', 'JSON nesting exceeds 64 levels',
-                      'TallyLock writes files only on Linux. On Windows, use WSL or a Linux container'}:
+                      'TallyLock writes files only on Linux and macOS. On Windows, use WSL or a Linux container'}:
             message = prefix
         else:
             match = re.fullmatch(r'invalid (?:manifest|result|event|inclusion|chain|fixtureDataset|fixtureScores|inventory entry) at (.+)', prefix)
@@ -1343,7 +1391,8 @@ def main(argv=None) -> int:
     try:
         parser = _parser()
         if not argv:
-            parser.print_help()
+            from . import start
+            parser._print_message(start.GUIDE, sys.stdout)
             return 0
         try:
             args = parser.parse_args(argv)

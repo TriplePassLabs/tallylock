@@ -17,6 +17,7 @@ import pytest
 
 from tallylock import canonical, fixture, filesystem, records, schema
 from tallylock.errors import TallyLockError
+from portable import needs_case_twins
 from test_chain import cache_for
 
 
@@ -128,7 +129,7 @@ def test_artifact_integrity_negative_namespaces(tmp_path, change):
     elif change == 'extra': (file.parent / 'extra').write_bytes(b'extra')
     elif change == 'hash': file.write_bytes(b'SNAPSHOT')
     elif change == 'length': file.write_bytes(b'short')
-    elif change == 'empty_collision': (file.parent / 'résumé.txt').mkdir()
+    elif change == 'empty_collision': needs_case_twins(tmp_path.parent); (file.parent / 'résumé.txt').mkdir()
     elif change == 'symlink': file.unlink(); file.symlink_to('/etc/passwd')
     elif change == 'fifo': file.unlink(); os.mkfifo(file)
     output = api().full(tmp_path, policy='integrity-only')
