@@ -1,6 +1,8 @@
 """Plans with a lock in the registry and on the Receipts Board (0.3): one claim set, one card, no number of its own."""
+import base64
 import copy
 from fractions import Fraction
+import hashlib
 import html
 from html.parser import HTMLParser
 import json
@@ -12,6 +14,7 @@ import pytest
 
 from test_board import store
 from test_claims import GENERATOR, _load
+from test_rfc3161 import Forge
 from test_terminal import EVIL, shown
 from tallylock import board, boardlock, claims, cli, gatewords, importrow, ledger, noise, receipt, registry, rfc3161, tally
 from tallylock.errors import TallyLockError
@@ -282,6 +285,7 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     row, = data["rows"]
     assert (row["score"], row["range"], row["best"], row["runs"], row["completed"], row["failed"]) == ("0.683", "0.190", "0.750", 3, 3, 0)
     assert row["claim"] == doc["claim"] and row["lock"]["sha256"][:8] == lock8 and row["lock"]["case_count"] == 20
+    assert f'<span class="mono">{row["lock"]["sha256"][:16]}</span>, format deepeval-test-run-v1.' in card
     assert not any(name.startswith("_") for name in row) and set(row["lock"]) == {
         "sha256", "profile", "pass_rule", "name", "case_count", "tool_ref", "content_sha256"}
 
@@ -423,7 +427,7 @@ def test_plans_under_one_lock_share_a_section_and_an_axis_and_other_locks_do_not
                                 ("E", strict, (10, 9, 10))):
         put(reg, plan(lock, runs(*passed, tag=title), title=title))
     _, page, data = built(reg, tmp_path/"site")
-    found = sections(page)
+    found = sorted(sections(page), key=lambda item: list(cards(item)))
     assert [list(cards(item)) for item in found] == [["a", "b"], ["c"], ["d"], ["e"]]
     assert [item.count('class="axis"') for item in found] == [1] * 4 and len({str(ticks(item)) for item in found}) == 4
     assert [re.findall(r'class="rank">(\d+)<', item) for item in found] == [["1", "2"], ["1"], ["1"], ["1"]]
@@ -465,12 +469,123 @@ def test_settings_that_all_plans_of_a_lock_share_stand_once_above_them(tmp_path)
         put(reg, plan(lock, runs(12, 14), title=title, setup=setup))
     found, = sections(built(reg, tmp_path/"site")[1])
     head, *_ = found.split('<p class="setting">')
-    assert text_of(head) == ("Benchmark 1 golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:8]
+    assert text_of(head) == ("Benchmark 1 golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:16]
                              + " Cases 20 Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100")
     assert sorted(settings(found)) == ["Settings: temperature 0", "Settings: temperature 0.7"]
     put(tmp_path/"one", plan(lock, runs(12, 14)))
     found, = sections(built(tmp_path/"one", tmp_path/"site-one")[1])
     assert settings(found) == [] and "No setup file was recorded here, so the prompt and the model settings are not known." in found
+
+
+ORDER = "Benchmarks are in the order of their oldest verified timestamp, not of their scores."
+UNDATED = "No entry here has a verified timestamp."
+ALIKE = "Another benchmark on this board has the same name, or one that looks like it. They are not the same: "
+
+
+def named(name, cases="a"):
+    """A lock with this name. cases: a letter, so that two sets of one name can hold other cases."""
+    rule = {"conditions": [{"name": "acc", "source": "any", "test": ">=", "value": "1"}]}
+    return LOCKS.build("deepeval-test-run-v1", [f"{cases}-{number:02d}" for number in range(20)], name, rule)
+
+
+def stamped(doc, forge, moment):
+    """doc with a timestamp on its first run."""
+    token = forge.reply(hashlib.sha256(doc["ledger"][0].encode()).digest(), gen_time=moment)
+    return {**doc, "heads": [{"seq": 1, "ots": None, "tsr": [base64.b64encode(token).decode()]}]}
+
+
+@pytest.fixture
+def services(monkeypatch):
+    """Two timestamp services: one that TallyLock knows, and one that it does not."""
+    known, unknown = Forge(), Forge(label="Unknown")
+    roots = (*rfc3161.trusted_roots(), known.root)
+    monkeypatch.setattr(rfc3161, "trusted_roots", lambda: roots)
+    return known, unknown
+
+
+def names(page):
+    return re.findall(r'<p class="bench-title">(.*?)</p>', page)
+
+
+def test_sections_stand_in_the_order_of_their_oldest_verified_timestamp_and_not_of_their_scores(tmp_path, services):
+    """Anyone can make up a set with a pass rate of 1.000 today, but nobody gets a timestamp for the past."""
+    known, unknown = services
+    reg = tmp_path/"reg"
+    for name, passed, service, moment in (
+            ("Second", 5, known, "20261106120000.5Z"), ("Third", 20, known, "20261220120000Z"), ("First", 2, known, "20261221120000Z"),
+            ("First", 1, known, "20261106120000Z"), ("No date", 19, unknown, "20220101120000Z"), ("No date either", 20, None, None)):
+        doc = plan(named(name), runs(passed, passed), title=f"{name} {passed}")
+        put(reg, doc if service is None else stamped(doc, service, moment))
+    result, page, _ = built(reg, tmp_path/"site")
+    assert result["rows"] == 6 and names(page) == ["First", "Second", "Third", "No date", "No date either"]
+    assert [part.count(UNDATED) for part in sections(page)] == [0, 0, 0, 1, 1]
+    assert re.findall(r"<h2>(Benchmark \d)</h2>", page) == [f"Benchmark {number}" for number in range(1, 6)]
+    assert page.count(ORDER) == 1 and page.index("</header>") < page.index(ORDER) < page.index('<section class="bench')
+
+
+def test_sections_without_a_verified_timestamp_stand_by_name_and_then_by_lock_and_say_so(tmp_path):
+    twins = sorted((named("C set", "x"), named("C set", "y"), named("C set", "z")), key=LOCKS.digest)
+    for number, (lock, passed) in enumerate(((named("B set"), 20), (named("a set"), 1), *((lock, 5 - place) for place, lock in enumerate(reversed(twins))))):
+        put(tmp_path/"reg", plan(lock, runs(passed, passed), title=str(number)))
+        page = built(tmp_path/"reg", tmp_path/f"site-{number}")[1]
+        # One section alone has no place among others.
+        assert page.count(UNDATED) == (number + 1 if number else 0) and page.count(ORDER) == bool(number)
+    assert names(page) == ["a set", "B set", "C set", "C set", "C set"]
+    assert re.findall(r"Lock <b>(\w+)</b>", page)[2:] == [LOCKS.digest(lock)[:16] for lock in twins]
+    first = sections(page)[0]
+    assert first.index('<p class="bench-title">') < first.index(UNDATED) < first.index('<div class="setup">')
+
+
+def test_beside_a_lock_plain_plans_follow_the_same_order_and_alone_they_keep_theirs(tmp_path, services):
+    def plain(name, moment):
+        doc = odd("plain", lambda info: info["setup"]["dataset"].update(name=name, sha256=hashlib.sha256(name.encode()).hexdigest()))
+        return stamped(doc, services[0], moment) if moment else doc
+    for reg in (tmp_path/"plain", tmp_path/"both"):
+        for name, moment in (("New", "20261220120000Z"), ("Old", "20261101120000Z"), ("No date", None)):
+            put(reg, plain(name, moment))
+    put(tmp_path/"both", stamped(plan(named("A lock"), runs(20, 20)), services[0], "20261110120000Z"))
+    page = built(tmp_path/"both", tmp_path/"site-both")[1]
+    assert names(page) == ["Old", "A lock", "New", "No date"] and page.count(ORDER) == 1
+    assert [part.count(UNDATED) for part in sections(page)] == [0, 0, 0, 1]
+    page, by_id = built(tmp_path/"plain", tmp_path/"site-plain")[1], {}
+    for path in (tmp_path/"plain"/"entries").iterdir():
+        by_id[path.name] = json.loads(json.loads((path/registry.RECEIPT_FILE).read_text())["plan"])["metadata"]["tallylock_plan"]["setup"]
+    assert names(page) == [by_id[plan_id]["dataset"]["name"] for plan_id in sorted(by_id)] and ORDER not in page and UNDATED not in page
+
+
+@pytest.mark.parametrize("name", [
+    "golden set", "Golden SET", "goldenset", "golden-set.", "\uff47\uff4f\uff4c\uff44\uff45\uff4e \uff53\uff45\uff54", "g\u043el\u0501\u0435n s\u0435t",
+    "GOLDEN SE\u03a4", "g\u00f6ld\u00ebn s\u00e9t", "g0lden set", "goIden set", "go1den set", "g\u043elden s\u0451t",
+    "g\u0585lden set", "\u13c0OLDEN SET", "g\u2c9flden set", "\u0262\u1d0f\u029f\u1d05\u1d07\u0274 set", "g\u0665lden set"])
+def test_two_sets_whose_names_look_the_same_both_say_so(tmp_path, name):
+    """No table of letters: any letter that is not ASCII may stand for one that is."""
+    ours, theirs = named("golden set"), named(name, "b")
+    put(tmp_path/"reg", plan(ours, runs(12, 14), title="Ours"))
+    put(tmp_path/"reg", plan(theirs, runs(20, 20), title="Theirs"))
+    found = {text_of(re.search(r'Lock <b>\w+</b>', part)[0]): part for part in sections(built(tmp_path/"reg", tmp_path/"site")[1])}
+    assert set(found) == {f"Lock {LOCKS.digest(lock)[:16]}" for lock in (ours, theirs)}
+    for part in found.values():
+        assert part.count(ALIKE + "compare the lock.") == 1
+        assert part.index('<p class="bench-title">') < part.index(ALIKE) < part.index('<div class="setup">')
+
+
+@pytest.mark.parametrize("name", ["golden set 2", "golden sets", "olden set", "silver set", "\u91d1", "!", "\u043a\u043e\u0434", "\u043a\u043e\u0442\u044b"])
+def test_sets_with_other_names_say_nothing_about_names(tmp_path, name):
+    for number, item in enumerate((named("golden set"), named(name, "b"), named("\u043a\u043e\u0442", "c"), named("?", "d"))):
+        put(tmp_path/"reg", plan(item, runs(12, 14), title=str(number)))
+    page = built(tmp_path/"reg", tmp_path/"site")[1]
+    assert len(sections(page)) == 4 and "looks like" not in page
+
+
+def test_a_plain_benchmark_with_the_name_of_a_set_says_that_it_has_no_lock(tmp_path):
+    put(tmp_path/"reg", plan(named("Golden set"), runs(12, 14)))
+    for version in ("1", "2"):
+        put(tmp_path/"reg", odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": version})))
+    put(tmp_path/"plain", odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": "1"})))
+    put(tmp_path/"plain", odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": "2"})))
+    page = built(tmp_path/"reg", tmp_path/"site")[1]
+    assert page.count(ALIKE + "compare the lock.") == 1 and page.count(ALIKE + "this one has no lock.") == 2
+    assert "looks like" not in built(tmp_path/"plain", tmp_path/"site-plain")[1]
 
 
 COMPARED = ("Entries are compared by the average of their runs, not case by case. "
@@ -731,6 +846,52 @@ def test_registry_add_refuses_a_plan_with_a_damaged_timestamp(tmp_path, kind, fo
     if folder:
         (reg/"entries"/doc["plan_id"]/token.relative_to(repo)).write_bytes(b"not a token")
         assert reasons(reg) == [DAMAGED]
+
+
+@pytest.mark.parametrize("deep", ["[" * 20000 + "]" * 20000, '{"":' * 12000 + "1" + "}" * 12000], ids=["lists", "objects"])
+@pytest.mark.parametrize("folder", [False, True])
+def test_a_file_that_is_nested_too_deep_is_named_and_stops_nothing(tmp_path, folder, deep):
+    """Every file of an entry comes from a stranger. Each of them in turn holds JSON that the parser gives up on."""
+    reg, doc = tmp_path/"reg", plan(lock_of(), runs(12, 14), title="Bad", setup=SETUP)
+    put(reg, odd("plain", lambda info: None))
+    registry.add_entry(reg, repo_of(tmp_path/"repo", doc), doc["plan_id"], META, folder=folder)
+    target = reg/"entries"/doc["plan_id"]
+    files = sorted(path for path in target.rglob("*") if path.is_file())
+    assert target/"entry.json" in files and len(files) == 2 or folder and len(files) > 8
+
+    def refused():
+        items = {item["plan_id"]: item for item in registry.verify_registry(reg)["entries"]}
+        assert not items[doc["plan_id"]]["ok"] and items[doc["plan_id"]]["reason"]
+        result, page, _ = built(reg, tmp_path/"site")
+        assert (result["rows"], result["excluded"]) == (1, 1) and doc["plan_id"][:12] in page
+    for path in files:
+        saved = path.read_bytes()
+        path.write_text(deep)
+        refused()
+        path.write_bytes(saved)
+    assert reasons(reg) == [None, None]
+    if not folder:
+        receipt_file = target/registry.RECEIPT_FILE
+        whole = json.loads(receipt_file.read_text())
+        for field, value in (("plan", deep), ("ledger", [deep, *whole["ledger"][1:]])):
+            receipt_file.write_text(json.dumps({**whole, field: value}))
+            refused()
+
+
+@pytest.mark.parametrize("folder", [False, True])
+@pytest.mark.parametrize("char", ["\u202e", "\x1b", "\0", "\u200b", "\u00ad"])
+def test_a_link_with_a_character_that_nobody_sees_is_refused(tmp_path, char, folder):
+    link, doc, reg = f"https://example.org/{char}gro.elpmaxe", plan(lock_of(), runs(12, 14)), tmp_path/"reg"
+    repo = repo_of(tmp_path/"repo", doc)
+    with pytest.raises(TallyLockError, match="links must be http or https addresses without hidden characters"):
+        registry.add_entry(reg, repo, doc["plan_id"], {**META, "links": [link]}, folder=folder)
+    assert not (reg/"entries").exists()
+    registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+    path = reg/"entries"/doc["plan_id"]/"entry.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "links": [link]}))
+    assert reasons(reg) == ["links must be http or https addresses without hidden characters"]
+    result, page, _ = built(reg, tmp_path/"site")
+    assert (result["rows"], result["excluded"]) == (0, 1) and char not in page
 
 
 ODD = [None, 5, -1, 2**53 - 1, True, "", "\u202e\n\0", "a" * 5000, [], [None], {}, {"a": 1}, {"name": 5}]

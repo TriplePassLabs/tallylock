@@ -11,6 +11,7 @@ from collections import Counter
 import json
 from math import ceil, floor
 import re
+import unicodedata
 
 from . import board, claims, gatewords, importrow, noise, receipt, tally
 from .imports import lock as locks
@@ -53,9 +54,12 @@ ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", syste
 """
 COMPARED = ('<p class="note">Entries are compared by the average of their runs, not case by case. Two that are not clearly apart can '
             'still pass different cases.</p>\n')
+DIGITS = 16  # Of a lock's digest. A stranger can match the first 8 of another lock by trying, but not 16.
+ORDER = '<p class="note">Benchmarks are in the order of their oldest verified timestamp, not of their scores.</p>\n'
 SHOWN = 4  # Conditions, and labels in one of them, that a card spells out. A lock may hold 16 with 32 labels each.
 _TESTS = {">=": "is at least", ">": "is above", "<=": "is at most", "<": "is below", "==": "is"}
 _OUTCOMES = {"failed": "failed", "aborted": "aborted", "budget_exceeded": "over budget"}
+_SAME = str.maketrans("01i", "oll")
 
 
 def _text(value) -> str:
@@ -196,14 +200,14 @@ def _scale(axis) -> str:
     return f'<div class="axis" aria-hidden="true"><span class="scale ticks num">{ticks}</span></div>\n'
 
 
-def section(index: int, rows: list[dict], used: set) -> str:
+def section(index: int, rows: list[dict], used: set, remark: str) -> str:
     """One lock: its cases and pass rule, and on one axis a ladder for each group of equal recorded settings."""
     lock, axis, groups = rows[0]["lock"], _axis(rows), _groups(rows)
     facts = [_settings(group[0]["setup"]) for group in groups]
     common = [fact for fact in facts[0] if all(fact in other for other in facts)]
-    parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n'
+    parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n{remark}'
              f'<p class="rule">{passes_when(lock)}</p>\n<div class="setup">'
-             + _chips([("Lock", lock["sha256"][:8]), ("Cases", f"{lock['case_count']:,}"), *common]) + '</div>\n'
+             + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}"), *common]) + '</div>\n'
              + (COMPARED if any(len(group) > 1 for group in groups) else "")]
     for group, own in zip(groups, facts):
         if len(groups) > 1:
@@ -223,6 +227,42 @@ def section(index: int, rows: list[dict], used: set) -> str:
             parts.append(f'<li>{_card(row, group, axis, names, board._slug(row["title"], used))}</li>\n')
         parts.append('</ol>\n')
     return "".join(parts) + '</section>\n'
+
+
+# The order of the sections, and names that look the same.
+
+def _name(rows: list[dict]) -> str:
+    return rows[0]["lock"]["name"] if "lock" in rows[0] else board._benchmark_name(rows[0]["setup"])
+
+
+def since(rows: list[dict]) -> tuple:
+    """The place of a section among the others: its oldest timestamp that this check verified. Nobody gets one for the past, so
+    a set that someone made up today does not come first. Sections without one come last, by name and then by lock."""
+    moments = [receipt._moment(stamp) for row in rows for stamp in row["instant_timestamps"] if stamp["state"] == "verified"]
+    return not moments, min(moments, default=("", 0)), _name(rows).casefold(), rows[0]["lock"]["sha256"] if "lock" in rows[0] else ""
+
+
+def _look(name: str) -> str:
+    """What is left of a name at a quick look: no case, spaces, signs or accents, one letter for 0 and o, and one for 1, i and l."""
+    return "".join(char for char in unicodedata.normalize("NFKD", name) if char.isalnum()).casefold().translate(_SAME) or name
+
+
+def _alike(one: str, other: str) -> bool:
+    """Any letter that is not ASCII may stand for one that is, so no table of letters is needed. A false hit does no harm."""
+    return len(one) == len(other) and all(a == b or a.isascii() != b.isascii() and (a + b).isalnum() for a, b in zip(one, other))
+
+
+def remarks(sections: list[list[dict]]) -> list[str]:
+    """For each section what a visitor must know below its name: that nothing in it has a verified timestamp, and that another
+    section goes by its name. Two sections of plain plans say no such thing: they often have one name and other settings."""
+    found = [(_look(_name(rows)), "lock" in rows[0]) for rows in sections]
+    notes = []
+    for place, (rows, (name, locked)) in enumerate(zip(sections, found)):
+        twin = any((locked or other_locked) and _alike(name, other) for number, (other, other_locked) in enumerate(found) if number != place)
+        notes.append(('<p class="warn">Another benchmark on this board has the same name, or one that looks like it. They are not the same: '
+                      f'{"compare the lock" if locked else "this one has no lock"}.</p>\n' if twin else "")
+                     + ('<p class="note">No entry here has a verified timestamp.</p>\n' if since(rows)[0] else ""))
+    return notes
 
 
 # One card.
@@ -312,7 +352,7 @@ def _card(row: dict, group: list[dict], axis, names: dict, slug: str) -> str:
     failed = "".join(f', <span class="bad">✕ {ends[name]:,} {word}</span>' for name, word in _OUTCOMES.items() if ends[name])
     count = f'{_counted(row["runs"], "run")} of {_counted(lock["case_count"], "case")}{failed}'
     panel = [f'<p class="fulltitle">{board._cell(row["title"])}</p>' if shown != row["title"] else "", _every_run(row), _facts(row),
-             f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:8]}</span>, format {lock["profile"]}. '
+             f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:DIGITS]}</span>, format {lock["profile"]}. '
              f'{passes_when(lock)}</p><p class="note">{" ".join(importrow.trust(lock, True)[:2])}</p></div>',
              f'<div><h3>Record</h3>{_record(row)}</div>', _versus(row, group, names), *board._to_check(row, "Claim set")]
     return (f'<details class="entry" id="{slug}"><summary><span class="rank">{row["_rank"]}</span><span class="title">{board._cell(shown)}</span>'

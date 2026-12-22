@@ -105,7 +105,8 @@ def _meta(meta: dict) -> dict:
     links = meta.get("links", [])
     _require(isinstance(links, list) and len(links) <= 10, "links must be a short list")
     for link in links:
-        _require(isinstance(link, str) and re.fullmatch(r"https?://[^\s<>\"']{1,500}", link), "links must be http or https addresses")
+        _require(isinstance(link, str) and link.isprintable() and re.fullmatch(r"https?://[^\s<>\"']{1,500}", link),
+                 "links must be http or https addresses without hidden characters")
     clean["links"] = list(links)
     if "claim" in meta:
         clean["claim"] = _text(meta["claim"], "claim")
@@ -341,7 +342,7 @@ def verify_registry(registry: Path) -> dict:
                     item.update(entry=entry, summary=tally.plan_summary(root/name, name))
         except TallyLockError as error:
             item["reason"] = error.message
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             item["reason"] = "the entry could not be read"
         results.append(item)
     verified = sum(1 for item in results if item["ok"])

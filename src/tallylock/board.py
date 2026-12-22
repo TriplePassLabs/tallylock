@@ -301,6 +301,7 @@ def _benchmark_key(setup):
 
 def _sections(rows):
     """Rows of one benchmark each. Plans under one lock share its cases and its pass rule, whatever their setups say."""
+    from . import boardlock
     order, sections = [], {}
     for row in rows:
         key = row["lock"]["sha256"] if "lock" in row else _benchmark_key(row["setup"])
@@ -308,7 +309,13 @@ def _sections(rows):
             sections[key] = []
             order.append(key)
         sections[key].append(row)
-    return [sections[key] for key in order]
+    found = [sections[key] for key in order]
+    return sorted(found, key=boardlock.since) if any("lock" in row for row in rows) else found
+
+
+def _benchmark_name(setup) -> str:
+    dataset = (setup or {}).get("dataset") or {} if isinstance(setup, dict) else {}
+    return dataset.get("name") or ("No setup recorded" if not isinstance(setup, dict) else "Unnamed dataset")
 
 
 def _axis(rows):
@@ -553,17 +560,19 @@ def _html(rows, excluded, groups) -> str:
              '<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span>'
              + ('<span><i class="key k-tick"></i>best single run</span>' if plain else "")
              + ('<span><i class="key k-run"></i>one run</span>' if locked else "") + '</p>\n</header>\n']
+    remarks = [""] * len(sections)
+    if locked and len(sections) > 1:
+        parts.append(boardlock.ORDER)
+        remarks = boardlock.remarks(sections)
     used, short_names = set(), {}
-    for index, section in enumerate(sections, 1):
+    for index, (section, remark) in enumerate(zip(sections, remarks), 1):
         if "lock" in section[0]:
-            parts.append(boardlock.section(index, section, used))
+            parts.append(boardlock.section(index, section, used, remark))
             continue
         setup = section[0]["setup"]
-        dataset = (setup or {}).get("dataset") or {} if isinstance(setup, dict) else {}
-        name = dataset.get("name") or ("No setup recorded" if not isinstance(setup, dict) else "Unnamed dataset")
         axis = _axis(section)
-        parts.append(f'<section class="bench">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_cell(name)}</p>\n'
-                     f'{_setup_chips(setup)}\n')
+        parts.append(f'<section class="bench">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_cell(_benchmark_name(setup))}</p>\n'
+                     f'{remark}{_setup_chips(setup)}\n')
         if axis is not None:
             low, high = axis
             parts.append(f'<div class="axis" aria-hidden="true"><span class="scale num"><span>{low:.3f}</span>'
