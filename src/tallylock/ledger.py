@@ -712,7 +712,7 @@ def finish_stamps(repo: Path, plan_id: str, *, tsas=None, submit=None, post=None
         _, lines = _read(repo, plan_id)
         pending = stamps.Pending(directory)
         with stamps.Stamper(directory, submit=submit, post=post, limit=stamps.REFRESH_WAIT) as stamper:
-            for seq, (calendars, hosts) in sorted(pending.settle(len(lines)).items()):
+            for seq, (calendars, hosts) in sorted(pending.settle(len(lines)).items(), reverse=True):
                 stamper.ask(seq, hashlib.sha256(lines[seq - 1]).hexdigest(),
                             origins=DEFAULT_AGGREGATORS if calendars else (),
                             services=[(known[host], host) for host in hosts if host in known])
