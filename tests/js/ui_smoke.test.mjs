@@ -9,6 +9,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeImportReceipt, baseLock, tailOf, verdicts } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
+import { caseResults } from '../../web/verify/reimport.js';
+import { canonicalize } from '../../web/verify/canonical.js';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const SAMPLE = readFileSync(join(WEB, 'sample.tallylock.json'));
@@ -26,20 +28,28 @@ class Node {
   focus() { doc.focused = this; }
   get classList() { return { add() {}, remove() {} }; }
   all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+  removeAttribute() {}
   querySelector(sel) { return this.all().find((n) => n !== this && n.className.split(' ').includes(sel.slice(1))) ?? null; }
 }
 
 const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'file-name', 'row-integrity', 'row-completeness', 'import-row', 'row-import', 'row-claim',
-  'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title', 'signed-label'];
+  'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title', 'signed-label',
+  'offline', 'link', 'open', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
+  ...['base', 'cand'].flatMap((side) => ['slot', 'pick', 'use', 'file', 'state'].map((part) => `${part}-${side}`))];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
 nodes.attempts.tBodies = [new Node('tbody')];
 const doc = {
   focused: null,
+  addEventListener(type, fn) { (this.handlers ??= {})[type] = fn; },
   createElement: (tag) => new Node(tag),
   getElementById: (id) => nodes[id] ?? ids.map((i) => nodes[i]).flatMap((n) => n.all()).find((n) => n.id === id) ?? null,
 };
 globalThis.document = doc;
-globalThis.window = { addEventListener() {} };
+const winHandlers = {};
+globalThis.window = { addEventListener(type, fn) { winHandlers[type] = fn; } };
+globalThis.location = { hash: '', pathname: '/tallylock/verify/' };
+let replaced = 0;
+globalThis.history = { replaceState(_, __, to) { replaced += 1; location.hash = to.startsWith('#') ? to : ''; } };
 let providerFetch = null;
 const fetches = [];
 globalThis.fetch = async (url, opts) => {
@@ -134,6 +144,39 @@ test('ui.js: an import receipt shows the import row, the trust statement and one
   assert.equal(nodes['import-row'].hidden, true);
 });
 
+test('P-5: the import row says what the page derived again, what differs and what it could not', async () => {
+  const lock = baseLock(2, (l) => {
+    Object.assign(l, { profile: 'cases-jsonl-v1', options: {}, cost: null, interventions: null });
+    l.pass_rule = { conditions: [{ name: 'pass', source: 'any', test: '==', value: '1' }] };
+  });
+  const text = (run) => [{ run }, ...lock.set.case_ids.map((id, i) => ({ case: id, pass: i === 0 }))].map((x) => JSON.stringify(x)).join('\n');
+  const show = async (edit, drop = []) => {
+    const attempts = [];
+    for (const run of ['one', 'two']) {
+      const { results } = await caseResults(lock, new TextEncoder().encode(text(run)), '0.3.0');
+      edit(results, run);
+      attempts.push({ verdict: results.verdict, exportText: text(run), scoreText: canonicalize(results), aggregate: results.aggregate });
+    }
+    const outer = await makeImportReceipt({ lock, attempts });
+    outer.attempts.forEach((a, i) => { if (!drop.includes(i)) a.outputs = { 'import/1-export.json': Buffer.from(attempts[i].exportText).toString('base64') }; });
+    nodes.status.textContent = '';
+    nodes.file.files = [new File([toBytes(outer)], 'cases.tallylock.json')];
+    await Promise.all(nodes.file.handlers.change.map((fn) => fn()));
+    await until(() => nodes.status.textContent.startsWith('Checked the file'));
+    return [nodes['result-title'].textContent, nodes['row-import'].textContent];
+  };
+  const asIs = () => {};
+  const [good, row] = await show(asIs);
+  assert.equal(good, 'The file is intact. It makes no claim.');
+  assert.ok(row.includes('Re-derived: this page read the export of 2 attempts itself and got the same case results.'), row);
+  assert.ok(!row.includes('Not re-derived'));
+  assert.ok((await show(asIs, [0]))[1].includes('Re-derived: this page read the export of 1 attempt itself and got the same case results. The other exports are not in this file, only their hashes.'));
+  assert.ok((await show(asIs, [0, 1]))[1].includes('Not re-derived: this file does not hold the bytes of its exports, only their hashes.'));
+  const [bad, why] = await show((cr, run) => { if (run === 'two') { cr.verdict[1] = 'pass'; cr.aggregate.numerator = 2; } });
+  assert.equal(bad, 'The file is intact, but its case results do not follow from the export in it.');
+  assert.ok(why.includes('The export of attempt 2 does not give the case results in this file.') && !why.includes('Re-derived'), why);
+});
+
 test('ui.js: a signed label shows only the fixed block (step 5, P-1 and P-2), and a receipt after it hides the block', async () => {
   const pick = (bytes, name) => {
     nodes.file.files = [new File([bytes], name)];
@@ -152,4 +195,164 @@ test('ui.js: a signed label shows only the fixed block (step 5, P-1 and P-2), an
   await until(() => nodes.status.textContent.startsWith('Checked the sample'));
   assert.equal(nodes['signed-label'].hidden, true);
   assert.equal(nodes.result.hidden, false);
+});
+
+// S-3 and I-4 on the page. A small GitHub: address to bytes, or to a function that answers.
+const COMMIT = 'c'.repeat(40);
+const github = {};
+const asked = [];
+const answer = async (url, opts) => {
+  asked.push([url, opts]);
+  const hit = github[url];
+  if (typeof hit === 'function') return hit(opts);
+  return hit ? new Response(hit) : new Response('<b>no</b>', { status: 404 });
+};
+const at = (path) => `octo/evals/${COMMIT}/${path}`;
+const put = (path, body) => { github[`https://raw.githubusercontent.com/${at(path)}`] = body; };
+const go = (hash) => { location.hash = hash; winHandlers.hashchange(); };
+const pickFile = (id, bytes, name) => {
+  nodes[id].files = [new File([bytes], name)];
+  return Promise.all(nodes[id].handlers.change.map((fn) => fn()));
+};
+
+test('S-3: a share link loads one file, checks it and says where it came from', async () => {
+  providerFetch = answer;
+  put('sample.json', SAMPLE);
+  go(`#gh=${at('sample.json')}`);
+  await until(() => nodes.status.textContent.startsWith('Checked the linked file'));
+  assert.equal(nodes.status.textContent, 'Checked the linked file. Integrity: intact.');
+  assert.equal(nodes['result-title'].textContent, 'The file is intact and its claim matches its data.');
+  assert.equal(doc.focused, nodes['result-title'], 'a screen reader starts at the verdict');
+  assert.equal(nodes['file-name'].textContent, `File: sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
+  assert.equal(nodes['source-note'].hidden, false);
+  assert.equal(nodes['source-note'].textContent, 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0][0], `https://raw.githubusercontent.com/${at('sample.json')}`);
+  assert.equal(location.hash, `#gh=${at('sample.json')}`);
+});
+
+test('S-3: a tampered receipt behind a valid link is broken', async () => {
+  const { tamperOneByte } = await import('../../web/verify/tamper.js');
+  put('bad.json', tamperOneByte(SAMPLE).bytes);
+  go(`#gh=${at('bad.json')}`);
+  await until(() => nodes.status.textContent.startsWith('Checked the linked file'));
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['This receipt is broken.', 'state-bad']);
+  assert.match(nodes['row-integrity'].textContent, /^broken: /);
+  assert.equal(nodes.details.hidden, true);
+});
+
+test('S-3: a bad link or a failed load leaves no earlier verdict on show', async () => {
+  for (const [hash, words] of [
+    [`#gh=${at('../../evil/repo/x.json')}`, /^This is not a valid share link, so nothing was loaded\./],
+    ['#gh=<img src=x onerror=alert(1)>', /^This is not a valid share link/],
+    [`#gh=${at('nothing.json')}`, /^This page could not check the linked file: GitHub has no public file at that address\./],
+  ]) {
+    await nodes.sample.click();
+    await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+    assert.equal(nodes.result.hidden, false);
+    assert.equal(location.hash, '', 'the address no longer names the linked file');
+    const before = asked.length;
+    go(hash);
+    await until(() => words.test(nodes.status.textContent));
+    assert.equal(nodes.result.hidden, true);
+    assert.equal(nodes.tamper.disabled, true);
+    assert.ok(!nodes.status.textContent.includes('<'));
+    assert.equal(asked.length - before, hash.includes('nothing') ? 1 : 0);
+  }
+});
+
+test('S-3: a slow link never replaces the file a reader chose after it', async () => {
+  let release;
+  let stopped = false;
+  put('slow.json', (opts) => new Promise((resolve) => {
+    release = () => resolve(new Response(SAMPLE));
+    opts.signal.addEventListener('abort', () => { stopped = true; });
+  }));
+  go(`#gh=${at('slow.json')}`);
+  await until(() => release !== undefined);
+  await pickFile('file', new TextEncoder().encode('{}'), 'mine.json');
+  await until(() => nodes.status.textContent.startsWith('Checked the file'));
+  assert.equal(stopped, true);
+  release();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(nodes['result-title'].textContent, 'This receipt is broken.');
+  assert.equal(nodes['file-name'].textContent, 'File: mine.json (2 bytes)');
+  assert.equal(nodes['source-note'].hidden, true);
+  assert.equal(location.hash, '');
+});
+
+test('checking many files leaves the address alone, because browsers limit how often it may change', async () => {
+  const before = replaced;
+  for (let i = 0; i < 3; i++) {
+    await nodes.sample.click();
+    await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  }
+  assert.equal(replaced, before);
+});
+
+test('I-3: pasted text is a link, a receipt or neither', async () => {
+  const paste = (text) => {
+    let stopped = false;
+    doc.handlers.paste({ clipboardData: { getData: () => text, files: [] }, preventDefault() { stopped = true; } });
+    return stopped;
+  };
+  assert.equal(paste(SAMPLE.toString('utf8')), true, 'the text never reaches the field');
+  await until(() => nodes.status.textContent.startsWith('Checked the pasted text'));
+  assert.equal(nodes['file-name'].textContent, `Pasted text (${SAMPLE.length} bytes)`);
+  assert.equal(nodes['result-title'].className, 'state-ok');
+  assert.equal(paste(`https://triplepasslabs.com/tallylock/verify/#gh=${at('sample.json')}`), true);
+  await until(() => nodes.status.textContent.startsWith('Checked the linked file'));
+  assert.equal(paste('hello'), false);
+  nodes.link.value = 'javascript:alert(1)';
+  await nodes.open.click();
+  assert.equal(nodes.status.textContent, 'That is not a share link of this page, and not the text of a receipt.');
+});
+
+const HOSTILE = ['<img src=x onerror=alert(1)>', '"><script>alert(1)</script>', '[a](javascript:alert(1))', '`x` | **y**', 'zz-plain'];
+async function side(text, tag) {
+  const lock = baseLock(HOSTILE.length, (l) => {
+    l.set.case_ids = [...HOSTILE].sort();
+    l.cost = null;
+    l.interventions = null;
+    l.tolerance.pass_rate = '0';
+  });
+  const v = [...text].map((c) => (c === 'P' ? 'pass' : 'fail'));
+  return toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict: v, exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
+}
+
+test('I-4: two files give the comparison, with hostile case names as plain text', async () => {
+  await pickFile('file-base', await side('PPPPP', 'base'), 'base.json');
+  await until(() => nodes['state-base'].textContent !== 'Checking…' && nodes['state-base'].textContent !== '');
+  assert.match(nodes['state-base'].textContent, /^The file is intact\. It makes no claim\. File: base\.json/);
+  assert.equal(nodes.comparison.hidden, true);
+  await pickFile('file-cand', await side('FFFFP', 'cand'), 'cand.json');
+  await until(() => nodes['comparison-title'].textContent !== 'Comparing…' && !nodes.comparison.hidden);
+  assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse: pass rate', 'state-bad']);
+  assert.equal(doc.focused, nodes['comparison-title']);
+  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 1\.000 to 0\.200\. If nothing had changed, that would happen by chance in at most 0\.01% of comparisons\. 4 cases passed every baseline run and no candidate run\./);
+  const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
+  assert.deepEqual(items, [...HOSTILE].sort().slice(0, 4));
+  assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 4 /);
+  // A new baseline that is not a receipt takes the comparison away.
+  await pickFile('file-base', new TextEncoder().encode('{}'), 'x.json');
+  await until(() => nodes['comparison-title'].textContent === 'Not compared');
+  assert.match(nodes['comparison-notes'].textContent, /^The baseline did not pass its own check/);
+});
+
+test('I-4: a comparison link names the candidate first', async () => {
+  put('base.json', await side('PPPPP', 'base'));
+  put('cand.json', await side('PPPPP', 'cand'));
+  const link = `#gh=${at('cand.json')}&base=${at('base.json')}`;
+  go(link);
+  await until(() => nodes['comparison-title'].textContent === 'Not enough runs');
+  assert.match(nodes['state-cand'].textContent, /File: cand\.json at commit c{40} .* This does not show that octo published it\.$/);
+  assert.match(nodes['state-base'].textContent, /File: base\.json at commit /);
+  assert.equal(nodes.result.hidden, true);
+  assert.equal(location.hash, link);
+  // The receipt above can take a side; the address then no longer names this comparison.
+  await nodes.sample.click();
+  await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  await nodes['use-base'].click();
+  await until(() => nodes['comparison-title'].textContent === 'Not compared');
+  assert.match(nodes['comparison-notes'].textContent, /^The baseline has no locked case list/);
 });

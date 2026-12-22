@@ -14,14 +14,20 @@ export const PROFILES = {
   'braintrust-events-v1': ['Braintrust', 'any human automated', 0, 'span_name span_type tag metadata', 'tool_docs lock_declared', 'task task_and_eval'],
   'deepeval-test-run-v1': ['DeepEval', 'any automated', 0, 'tag metadata', 'lock_declared', 'task task_and_eval'],
   'otlp-json-v1': ['OpenTelemetry', 'any', 1, 'span_name attribute event_name', 'lock_declared', 'task'],
+  // 0.3 (V0.3_IMPORT_PROFILES.md, 1.1)
+  'cases-jsonl-v1': ['cases JSONL', 'any', 0, 'event_name tag metadata', 'tool_docs lock_declared', 'task task_and_eval'],
+  'inspect-log-v1': ['Inspect AI', 'any human automated', 1, 'event_name attribute metadata', 'tool_docs lock_declared', 'task_and_eval'],
+  'promptfoo-results-v1': ['promptfoo', 'any human automated', 0, 'metadata', 'tool_docs lock_declared', 'task'],
 };
+// I8: the tools that give each run its own ID, so one run_ref twice is one run twice.
+const RUN_IDS = ['langsmith-runs-v1', 'braintrust-events-v1', 'inspect-log-v1', 'promptfoo-results-v1'];
 const isProfile = (v) => isStr(v) && Object.hasOwn(PROFILES, v);
 const oneOf = (list, v) => isStr(v) && list.split(' ').includes(v);
 const keys = (o, k) => isObj(o) && hasExactKeys(o, k.split(' '));
 // Text (1A): the text rule and no leading or trailing space (Build note 7).
 const text = (v, max) => isStr(v) && scalarLength(v) >= 1 && scalarLength(v) <= max && passesTextRule(v) && v[0] !== ' ' && !v.endsWith(' ');
 const str = (v) => isStr(v) && scalarLength(v) >= 1 && scalarLength(v) <= 200;
-const nText = (v, max) => v === null || text(v, max);
+export const nText = (v, max) => v === null || text(v, max);
 const between = (a, lo, hi, ok) => Array.isArray(a) && a.length >= lo && a.length <= hi && a.every(ok);
 const byteLen = (v, lo, hi) => isStr(v) && utf8Encode(v).length >= lo && utf8Encode(v).length <= hi;
 const DEC = /^-?(0|[1-9][0-9]{0,15})(\.[0-9]{0,17}[1-9])?$/;
@@ -110,7 +116,7 @@ function shapeError(cr, L) {
   return null;
 }
 
-const digestOf = async (v) => sha256Hex(utf8Encode(canonicalize(v)));
+export const digestOf = async (v) => sha256Hex(utf8Encode(canonicalize(v)));
 
 // 5.1 for an intact file. st: the verifier state, with st.artifacts the decoded score artifacts.
 // Returns {state, reason, seq, field, lock, lock8, results: [{seq, cr}], identical}.
@@ -161,7 +167,7 @@ export async function importRow(st) {
       || x.sha256 !== st.results[i].inventory[inv[k]].sha256 || x.bytes !== st.results[i].inventory[inv[k]].bytes)) {
       return bad('case_results_source', seq, 'source.files');
     }
-    const ref = ['langsmith-runs-v1', 'braintrust-events-v1'].includes(L.profile) ? cr.source.declared.run_ref : null;
+    const ref = RUN_IDS.includes(L.profile) ? cr.source.declared.run_ref : null;
     if (done.some((x) => x.cr.source.files[0].sha256 === files[0].sha256)) return bad('case_results_duplicate_source', seq, 'source.files');
     if (ref !== null && done.some((x) => x.ref === ref)) return bad('case_results_duplicate_source', seq, 'source.declared.run_ref');
     done.push({ seq, cr, ref, cols: canonicalize([cr.verdict, cr.cost, cr.interventions]) });

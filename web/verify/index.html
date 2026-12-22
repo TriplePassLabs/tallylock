@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161615" media="(prefers-color-scheme: dark)">
 <title>TallyLock receipt check</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="verify.css">
 <script type="module" src="ui.js"></script>
 </head>
@@ -15,6 +19,7 @@
 <main>
   <header>
     <h1>Check a TallyLock receipt</h1>
+    <p id="offline" class="offline" hidden></p>
     <p class="trust">This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded. For a check that does not depend on us, run <code>pipx install tallylock</code> and <code>tallylock verify FILE</code>, or build this page from its published source and compare its digest.</p>
   </header>
 
@@ -23,7 +28,11 @@
     <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device. No file yet? Try the sample, a real receipt from the Receipts Board. Then tamper with it: the page changes one byte in a copy and checks it again.</p>
     <p class="actions"><button type="button" id="pick">Choose a file</button> <button type="button" id="sample">Try a sample</button> <button type="button" id="tamper" class="secondary" disabled>Tamper with it</button></p>
     <input type="file" id="file" accept=".json,application/json" hidden>
-    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <label for="link">Or paste a share link, or the text of a receipt</label>
+    <p class="actions"><input type="text" id="link" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"> <button type="button" id="open" class="secondary">Open</button></p>
+    <p class="note">A share link makes this page load that one file from GitHub. A file you choose, drop or paste stays on your device.</p>
+    <progress id="progress" max="1" aria-label="Checking" hidden></progress>
+    <p id="status" class="status" role="status" aria-live="polite">The code of this page has not started. If this line stays, reload the page.</p>
   </section>
 
   <section id="signed-label" class="result" aria-labelledby="signed-label-title" hidden>
@@ -34,6 +43,7 @@
   <section id="result" class="result" aria-labelledby="result-title" hidden>
     <h2 id="result-title" tabindex="-1">Result</h2>
     <p id="file-name" class="file-name"></p>
+    <p id="source-note" class="note" hidden></p>
     <dl class="rows">
       <div class="row"><dt>Integrity</dt><dd id="row-integrity"></dd></div>
       <div class="row"><dt>Completeness</dt><dd id="row-completeness"></dd></div>
@@ -60,6 +70,32 @@
 
       <h2>Label supplied by the file, not checked</h2>
       <dl id="label" class="facts"></dl>
+    </div>
+  </section>
+
+  <section id="compare" aria-labelledby="compare-title">
+    <h2 id="compare-title">Compare two receipts</h2>
+    <p>Did the pass rate really drop, or is it noise? Give this page the receipt you trust as the baseline, and the new one as the candidate. Both need the same locked case list.</p>
+    <div class="slots">
+      <div id="slot-base" class="drop slot">
+        <h3>Baseline</h3>
+        <p class="actions"><button type="button" id="pick-base">Choose baseline file</button> <button type="button" id="use-base" class="secondary" disabled aria-label="Use the receipt above as the baseline">Use the receipt above</button></p>
+        <input type="file" id="file-base" accept=".json,application/json" hidden>
+        <p id="state-base" class="status" role="status" aria-live="polite">No file yet.</p>
+      </div>
+      <div id="slot-cand" class="drop slot">
+        <h3>Candidate</h3>
+        <p class="actions"><button type="button" id="pick-cand">Choose candidate file</button> <button type="button" id="use-cand" class="secondary" disabled aria-label="Use the receipt above as the candidate">Use the receipt above</button></p>
+        <input type="file" id="file-cand" accept=".json,application/json" hidden>
+        <p id="state-cand" class="status" role="status" aria-live="polite">No file yet.</p>
+      </div>
+    </div>
+    <div id="comparison" class="result" hidden>
+      <h2 id="comparison-title" tabindex="-1">Comparison</h2>
+      <dl id="claims" class="rows"></dl>
+      <div id="moved"></div>
+      <h3>About this comparison</h3>
+      <ul id="comparison-notes" class="plain"></ul>
     </div>
   </section>
 </main>

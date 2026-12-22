@@ -10,6 +10,7 @@ import { isTextField } from './text.js';
 import { validateManifest, validateResult, bindRecords, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
 import { tally, compareClaimSet, formatThousandths } from './claim.js';
 import { importRow } from './imports.js';
+import { canRederive, rederive, differs } from './reimport.js';
 import { checkProofs } from './proofs.js';
 
 const MiB = 1024 * 1024;
@@ -124,7 +125,8 @@ function labelError(label) {
   return null;
 }
 
-async function checkIntegrity(bytes, st) {
+// progress(part): how much of the check is done, from 0 to 1, for the page.
+async function checkIntegrity(bytes, st, progress) {
   // Stage 1: raw size only.
   if (bytes.length > LIMITS.file) fail(1, 'too_large', 'file', null, `${bytes.length} bytes`);
 
@@ -217,6 +219,7 @@ async function checkIntegrity(bytes, st) {
   st.lines = lines.map((l) => l.value);
   st.headHex = lineHash[M - 1];
   st.lineHashes = lineHash;
+  progress(0.2);
 
   // Stage 14: attempts[] shape.
   const items = top.attempts;
@@ -246,6 +249,7 @@ async function checkIntegrity(bytes, st) {
     const aErr = attemptTableError(r);
     if (aErr) fail(15, 'receipt_invalid', aErr, seq);
     results.push({ value: r, bytes: core.bytes });
+    progress(0.2 + (0.3 * seq) / M);
   }
   st.results = results.map((r) => r.value);
 
@@ -286,6 +290,7 @@ async function checkIntegrity(bytes, st) {
       if (decoded.length !== score.bytes) fail(17, 'artifact_mismatch', 'score_artifact', seq, 'bytes');
     }
     st.artifacts.push(decoded);
+    progress(0.5 + (0.1 * seq) / M);
   }
 
   // Stage 18: outputs, when present, hold exactly the non-score inventory paths with matching bytes.
@@ -304,8 +309,10 @@ async function checkIntegrity(bytes, st) {
       if (bytes.length !== r.inventory[p].bytes) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: bytes`);
       if ((await sha256Hex(bytes)) !== r.inventory[p].sha256) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: sha256`);
     }
+    progress(0.6 + (0.1 * seq) / M);
   }
   st.outputs = items.map((it) => it.outputs !== null);
+  st.outputFiles = items.map((it) => it.outputs);
 
   // Stage 19: heads, structural only.
   const headSeqs = new Set();
@@ -372,6 +379,8 @@ function buildResult(st, f, row = null) {
     import: null,
     lock: null,
     identical_case_results: [],
+    evidence: null,
+    reimport: null,
   };
   if (f !== null) return out;
 
@@ -442,6 +451,8 @@ function buildResult(st, f, row = null) {
   out.import = { state: row.state, reason: row.reason, seq: row.seq, field: row.field };
   out.identical_case_results = row.identical;
   const L = row.lock;
+  // For the comparison of two receipts (noise.js): never shown and never part of a report.
+  out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes };
   if (L) {
     out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
   }
@@ -460,17 +471,26 @@ function buildResult(st, f, row = null) {
 }
 
 // opts: {roots, online, blocksOnTop, table} for the proof rows (see proofs.js). The page passes
-// only `online`, after the button is pressed.
+// only `online`, after the button is pressed, and `progress`.
 export async function verifyReceiptBytes(input, opts = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const st = {};
+  const progress = opts.progress ?? (() => {});
   try {
-    await checkIntegrity(bytes, st);
+    await checkIntegrity(bytes, st, progress);
   } catch (e) {
     if (e instanceof Fail) return buildResult(st, e);
     throw e;
   }
-  const out = buildResult(st, null, await importRow(st));
+  progress(0.7);
+  const row = await importRow(st);
+  const out = buildResult(st, null, row);
+  // 0.3 P-5: derived again here for the profiles this page can read; it never changes the exit code,
+  // which is that of `tallylock verify` without --reimport.
+  if (row.state === 'consistent' && canRederive(row.lock.profile)) {
+    out.reimport = await rederive(row.lock, row.results.map((r) => ({ ...r, outputs: st.outputFiles[r.seq - 1] })));
+  }
+  progress(0.8);
   out.proofs = await checkProofs(st, out.exit_code, opts);
   // 5.3 precedence: an inconsistent import row (2) comes before the Bitcoin and budget rows.
   if (out.import.state === 'inconsistent') out.proofs.code = 2;
@@ -520,5 +540,10 @@ export function toExpected(result) {
     import_field: result.import === null ? null : result.import.field,
     claim_segments: result.claim_segments,
     identical_case_results: result.identical_case_results,
+    // `tallylock verify --reimport`, for the profiles this page derives again.
+    ...(result.reimport === null ? {} : {
+      reimport: result.reimport.map(({ seq, state }) => ({ seq, state })),
+      reimport_exit_code: differs(result.reimport) ? 2 : result.exit_code,
+    }),
   };
 }

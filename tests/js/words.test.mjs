@@ -1,0 +1,111 @@
+// The verdict lines: only a file that earns it reads as good, and the comparison says what it means.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { compareReceipts } from '../../web/verify/noise.js';
+import { differs } from '../../web/verify/reimport.js';
+import { headline, compareHeadline, claimRows, compareNotes } from '../../web/verify/words.js';
+import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
+import { toBytes } from './helpers/make_receipt.mjs';
+
+const VECTORS = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors');
+
+test('over every shared receipt, the good line appears exactly where the check passes', async () => {
+  let good = 0, bad = 0;
+  for (const family of ['receipt-file', 'claims']) {
+    for (const name of readdirSync(join(VECTORS, family))) {
+      const file = join(VECTORS, family, name, 'receipt.tallylock.json');
+      if (!existsSync(file)) continue;
+      const res = await verifyReceiptBytes(new Uint8Array(readFileSync(file)));
+      const [text, cls] = headline(res);
+      const passes = res.integrity === 'intact' && res.proofs.code === 0 && !differs(res.reimport);
+      assert.equal(cls === 'state-ok', passes, `${family}/${name}: ${text}`);
+      assert.equal(/claim matches|makes no claim/.test(text), passes, `${family}/${name}: ${text}`);
+      if (passes) good += 1;
+      else bad += 1;
+    }
+  }
+  assert.ok(good > 20 && bad > 100, `${good} good, ${bad} bad`);
+});
+
+let made = 0;
+const NUMBERS = { P: 'pass', F: 'fail' };
+async function side(runs, edit = {}) {
+  made += 1;
+  const lock = baseLock(runs[0].length, (l) => {
+    if (!edit.cost) l.cost = null;
+    if (!edit.human) l.interventions = null;
+    l.tolerance = { pass_rate: edit.tol ?? '0', cost_per_finished_task: '0', intervention_rate: '0' };
+  });
+  const nonce = made.toString(16).padStart(32, '0');
+  const attempts = runs.map((text, i) => ({
+    verdict: [...text].map((c) => NUMBERS[c]), exportText: edit.exportText ?? `${made}-${i}`,
+    ...(edit.cost ? { cost: [...text].map(() => edit.cost[i]) } : {}), ...(edit.human ? { interventions: [...text].map((_, k) => (k < edit.human ? 1 : 0)) } : {}),
+  }));
+  return verifyReceiptBytes(toBytes(await makeImportReceipt({ lock, N: 20, attempts, editPlan: (p) => { p.nonce = nonce; } })));
+}
+const say = async (a, b, ea, eb) => {
+  const got = compareReceipts(await side(a, ea), await side(b, eb));
+  return { got, head: compareHeadline(got), rows: claimRows(got), notes: compareNotes(got) };
+};
+const three = (text) => [text, text, text];
+
+const P = (n) => 'P'.repeat(n);
+const F = (n) => 'F'.repeat(n);
+
+test('worse, better, no clear change, not enough runs', async () => {
+  const worse = await say(three(P(30)), three(F(4) + P(26)));
+  assert.deepEqual(worse.head, ['Worse: pass rate', 'state-bad']);
+  assert.deepEqual(worse.rows[0].lines, ['It fell from 1.000 to 0.867.', 'If nothing had changed, that would happen by chance in at most 0.01% of comparisons.',
+    '4 cases passed every baseline run and no candidate run. If nothing had changed, that would happen by chance in at most 0.01% of comparisons.']);
+  const better = await say(three(F(4) + P(26)), three(P(30)));
+  assert.deepEqual(better.head, ['Better: pass rate', 'state-ok']);
+  assert.deepEqual(better.rows[0].lines, ['It rose from 0.867 to 1.000.']);
+  const same = await say(three(P(20) + F(10)), three(P(20) + F(10)));
+  assert.deepEqual(same.head, ['No clear change', null]);
+  assert.deepEqual(same.rows[0].lines, ['It stayed at 0.667.']);
+  const unclear = await say(three(P(40)), [P(40), P(40), F(2) + P(38)]);
+  assert.deepEqual(unclear.head, ['No clear change', 'state-warn']);
+  assert.match(unclear.rows[0].lines[1], /can happen by chance/);
+  const few = await say([P(30)], [F(20) + P(10)]);
+  assert.deepEqual(few.head, ['Not enough runs', 'state-warn']);
+  assert.deepEqual(few.rows[0], { name: 'Pass rate', word: 'Not enough runs.', cls: 'state-warn', lines: ['It fell from 1.000 to 0.333.'] });
+  assert.match(few.notes.at(-1), /^Each side needs at least 3 completed runs, and 5 is better\./);
+  assert.ok(!few.notes.join(' ').includes('Worse'));
+  const small = await say(three(P(8)), three(P(8)));
+  assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
+  assert.deepEqual(small.rows[0].lines.slice(1), ['This check would only notice a loss if about 2 of 8 cases that always went well broke. That is too coarse to call it fine.', 'Use more runs or more cases.']);
+  const swapped = await say(three(P(3) + F(5) + P(32)), three(F(3) + P(37)));
+  assert.deepEqual(swapped.head, ['Better: pass rate', 'state-ok']);
+  assert.ok(swapped.rows[0].lines.some((x) => x.startsWith('Look at the broken cases below: 3 cases passed every baseline run')));
+});
+
+test('N-17: what the comparison could have seen', async () => {
+  const { notes } = await say(three(P(30)), three(P(28) + F(2)));
+  assert.deepEqual(notes, [
+    'Compared 3 runs of the candidate with 3 runs of the baseline, on 30 cases in the locked set.',
+    'This check would notice if about 3 of 30 cases that always passed broke.',
+    'With 5 runs on each side it would notice smaller losses.',
+    'When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.',
+  ]);
+});
+
+test('cost and interventions read in their own direction', async () => {
+  const dear = await say(three(P(20)), three(P(20)), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.2', '0.2', '0.2'] });
+  assert.deepEqual(dear.head, ['Worse: cost per finished task', 'state-bad']);
+  assert.deepEqual(dear.rows[1], { name: 'Cost per finished task', word: 'Worse.', cls: 'state-bad',
+    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in at most 1% of comparisons.'] });
+  const loud = await say(three(P(100)), three(P(100)), { human: 0.1 }, { human: 16 });
+  assert.deepEqual([loud.head, loud.rows[1].name, loud.rows[1].lines[0]], [['Worse: human intervention rate', 'state-bad'], 'Human intervention rate', 'It rose from 0.010 to 0.160.']);
+  const calm = await say(three(P(100)), three(P(100)), { human: 16 }, { human: 0.1 });
+  assert.deepEqual([calm.head, calm.rows[1].word, calm.rows[1].lines[0]], [['Better: human intervention rate', 'state-ok'], 'Better.', 'It fell from 0.160 to 0.010.']);
+});
+
+test('a copied run is named', async () => {
+  const { notes } = await say(['PPPP'], ['PPPP'], { exportText: 'same' }, { exportText: 'same' });
+  assert.ok(notes.some((x) => x.startsWith('Candidate attempt 1 holds the same results file as baseline attempt 1.')));
+});
