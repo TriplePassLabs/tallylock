@@ -163,6 +163,17 @@ def test_what_an_eval_writes_into_the_repository_is_not_named(repo, capsys):
     assert machine(capsys, "--", *two)["changed"] == ["one.txt"]
 
 
+def test_code_that_changed_while_another_eval_ran_is_named(repo, capsys):
+    """An eval writes results. A person goes on with the code while it runs."""
+    (repo/"writes.py").write_text("import pathlib\nfor name in ('notes.txt', 'helper.py'):\n    pathlib.Path(name).write_text('x = 1')\n"
+                                   "print('tallylock: score=0.5')\n")
+    git(repo, "add", "writes.py")
+    git(repo, "commit", "-qm", "two")
+    assert machine(capsys, "--", *ON_SCORE) == NOTHING
+    machine(capsys, "--", sys.executable, "writes.py")
+    assert machine(capsys, "--", *ON_SCORE)["changed"] == ["helper.py"]
+
+
 def test_what_tallylock_was_told_about_is_not_named(repo, capsys):
     writes = repo/"writes.py"
     writes.write_text("import json, pathlib, sys, time\ntime.sleep(.05)\npathlib.Path('out').mkdir(exist_ok=True)\n"

@@ -193,7 +193,8 @@ def _spans(plans: Path, since: int) -> list[tuple[int, int]]:
 
 
 def _changed(plan: ledger.Plan, names: list[str]) -> list[str]:
-    """Those files that changed after the last attempt of this plan ended, and not while an attempt of another plan ran."""
+    """Those files that changed after the last attempt of this plan ended. What changed while an attempt of another plan ran is
+    its result, but not when it is code: a person goes on with that meanwhile."""
     directory = plan.directory
     entries = ledger._read(plan.repo, plan.plan_id)[0]
     if not entries or started.unrecorded(directory) is not None:
