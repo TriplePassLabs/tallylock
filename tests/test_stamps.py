@@ -1,0 +1,434 @@
+"""Background timestamps: local fake services that are slow, failing, hanging or wrong, and kills in the middle."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from tallylock import _http, canonical, ledger, ledgerstore, registry, rfc3161, stamps
+from tallylock.errors import TallyLockError
+from test_ledger import Project
+from test_rfc3161 import Forge
+from test_transport import reply
+
+
+SCORE = {"stdout": "tallylock: score=0.5\n"}
+SRC = Path(__file__).resolve().parents[1]/"src"
+
+
+class Service:
+    """A fake timestamp service. The path says how it behaves and may change between requests."""
+
+    def __init__(self, forge):
+        self.forge, self.released = forge, threading.Event()
+        self.behavior, self.calls, self.active, self.most = {}, [], {}, {}
+        self.lock = threading.Lock()
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                name = self.path.strip("/")
+                with service.lock:
+                    service.calls.append(name)
+                    service.active[name] = service.active.get(name, 0) + 1
+                    service.most[name] = max(service.most.get(name, 0), service.active[name])
+                try:
+                    service.answer(self, service.behavior.get(name, name), body)
+                except OSError:
+                    pass  # The client went away.
+                finally:
+                    with service.lock:
+                        service.active[name] -= 1
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def answer(self, handler, behavior, body):
+        if behavior == "hang":
+            self.released.wait(60)
+        if behavior == "slow":
+            time.sleep(.6)
+        if behavior in ("hang", "refuse"):
+            handler.send_response(400)
+            handler.end_headers()
+            return
+        digest, size = body[24:56], body[57]
+        nonce = int.from_bytes(body[58:58 + size], "big")
+        data = self.forge.reply(digest, nonce=nonce + (behavior == "wrong"))
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.end_headers()
+        handler.wfile.write(data)
+
+    def url(self, name, host="127.0.0.1"):
+        return f"http://{host}:{self.port}/{name}"
+
+
+@pytest.fixture
+def service(monkeypatch):
+    forge = Forge(label="Local")
+    monkeypatch.setattr(rfc3161, "trusted_roots", lambda: (forge.root,))
+    found = Service(forge)
+    yield found
+    found.released.set()
+    found.server.shutdown()
+    found.server.server_close()
+
+
+def attempts(project, plan, count, **options):
+    options.setdefault("anchor", False)
+    return ledger.run_attempts(plan, count, stdout=io.BytesIO(), stderr=io.BytesIO(), tsa=True, **options)
+
+
+def pending(plan):
+    path = plan.directory/stamps.PENDING_FILE
+    return json.loads(path.read_bytes())["heads"] if path.exists() else {}
+
+
+def tokens(project, plan):
+    return [(item["seq"], item["tsa"], item["state"]) for item in
+            ledger.verify_ledger(project.repo, plan.plan_id)["instant_timestamps"]]
+
+
+def test_the_next_attempt_does_not_wait_for_stamps_and_every_head_gets_its_own(tmp_path, service):
+    project = Project(tmp_path, [SCORE] * 4)
+    plan = project.plan()
+    recorded = threading.Event()
+
+    def after_the_last_attempt(origin, commitment, **_):
+        # A run that waits for its stamps before the next attempt can never get past this.
+        assert recorded.wait(20)
+        return reply(commitment, origin)
+
+    def watch():
+        while not (plan.directory/"ledger.jsonl").exists() or len((plan.directory/"ledger.jsonl").read_bytes().splitlines()) < 4:
+            time.sleep(.02)
+        recorded.set()
+    threading.Thread(target=watch, daemon=True).start()
+    reports = attempts(project, plan, 4, anchor=True, calendar_submit=after_the_last_attempt,
+                       tsas=[service.url("ok"), service.url("other", "localhost")])
+    assert [item["seq"] for item in reports] == [1, 2, 3, 4]
+    assert all(item["instant"]["state"] == "stamped" and item["anchor"]["submitted"] for item in reports)
+    assert tokens(project, plan) == [(seq, host, "verified") for seq in (1, 2, 3, 4) for host in ("127.0.0.1", "localhost")]
+    checked = ledger.verify_ledger(project.repo, plan.plan_id)
+    assert [item["seq"] for item in checked["anchors"]] == [1, 2, 3, 4]
+    assert pending(plan) == {}
+
+
+def test_services_are_asked_together_but_each_has_one_request_at_a_time(tmp_path, monkeypatch):
+    project = Project(tmp_path, [SCORE] * 3)
+    plan = project.plan()
+    together, state, most = threading.Barrier(4, timeout=20), {}, {}
+    lock, order = threading.Lock(), []
+
+    def submit(origin, commitment, **_):
+        with lock:
+            state[origin] = state.get(origin, 0) + 1
+            most[origin] = max(most.get(origin, 0), state[origin])
+        together.wait()  # Passes only while all four calendars are being asked.
+        with lock:
+            state[origin] -= 1
+        return reply(commitment, origin)
+    writers, real = set(), stamps.write_file
+
+    def write(path, data, **options):
+        if path.name != stamps.PENDING_FILE:
+            writers.add(threading.get_ident())
+            order.append(path.name)
+        real(path, data, **options)
+    monkeypatch.setattr(stamps, "write_file", write)
+    ledger.run_attempts(plan, 3, stdout=io.BytesIO(), stderr=io.BytesIO(), tsa=False, calendar_submit=submit)
+    assert set(most.values()) == {1} and len(most) == 4
+    assert len(writers) == 1 and threading.get_ident() not in writers
+    assert sorted(order) == ["ledger-head-1.ots", "ledger-head-2.ots", "ledger-head-3.ots"]
+
+
+def test_the_newest_head_goes_first_because_it_covers_the_others(tmp_path):
+    asked, first = [], threading.Event()
+
+    def submit(origin, commitment, **_):
+        asked.append(commitment)
+        first.wait(20)
+        return reply(commitment, origin)
+    with stamps.Stamper(tmp_path, submit=submit) as stamper:
+        stamper.ask(1, "11" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        while not asked:
+            time.sleep(.01)
+        stamper.ask(2, "22" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        stamper.ask(3, "33" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        first.set()
+    order = {ledger.timestamping._fresh_stamp(head.digest, head.nonce)[1]: seq for seq, head in stamper.heads.items()}
+    assert [order[commitment] for commitment in asked] == [1, 3, 2]
+
+
+def test_the_wait_ends_and_a_hanging_service_stays_pending_until_refresh(tmp_path, service, monkeypatch):
+    monkeypatch.setattr(stamps.Stamper.__init__, "__kwdefaults__", {"submit": None, "post": None, "limit": 1})
+    project = Project(tmp_path, [SCORE] * 3)
+    plan = project.plan()
+    urls = [service.url("ok"), service.url("sometimes", "localhost")]
+    service.behavior["sometimes"] = "hang"
+    started = time.monotonic()
+    report = attempts(project, plan, 3, tsas=urls)[-1]
+    assert time.monotonic() - started < 15
+    assert report["outcome"] == "completed" and report["instant"]["state"] == "pending"
+    assert [(item["tsa"], item["state"], item["reason"]) for item in report["instant"]["tsas"]] == [
+        ("127.0.0.1", "stamped", None), ("localhost", "pending", None)]
+    assert tokens(project, plan) == [(seq, "127.0.0.1", "verified") for seq in (1, 2, 3)]
+    assert pending(plan) == {str(seq): {"calendars": False, "services": ["localhost"]} for seq in (1, 2, 3)}
+    assert b"http" not in (plan.directory/stamps.PENDING_FILE).read_bytes()
+    # The standard services are not the ones this run named, so a plain refresh connects to nobody.
+    before = len(service.calls)
+    assert set(ledger.finish_stamps(project.repo, plan.plan_id)) == {1, 2, 3}
+    assert len(service.calls) == before
+    service.behavior["sometimes"] = "ok"
+    service.released.set()
+    assert ledger.finish_stamps(project.repo, plan.plan_id, tsas=urls) == {}
+    assert tokens(project, plan) == [(seq, host, "verified") for seq in (1, 2, 3) for host in ("127.0.0.1", "localhost")]
+    assert not (plan.directory/stamps.PENDING_FILE).exists()
+    assert service.most["sometimes"] == 1
+
+
+@pytest.mark.parametrize("behavior,reason", [("wrong", "does not answer this request"), ("refuse", "unsuccessful status")])
+def test_a_wrong_or_refused_stamp_is_never_stored_and_can_be_finished(tmp_path, service, behavior, reason):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+    service.behavior["one"] = behavior
+    report = attempts(project, plan, 1, tsas=[service.url("one")])[0]
+    assert report["instant"]["state"] == "failed" and reason in report["instant"]["tsas"][0]["reason"]
+    assert not list(plan.directory.glob("*.tsr"))
+    assert pending(plan) == {"1": {"calendars": False, "services": ["127.0.0.1"]}}
+    service.behavior["one"] = "ok"
+    assert ledger.finish_stamps(project.repo, plan.plan_id, tsas=[service.url("one")]) == {}
+    assert tokens(project, plan) == [(1, "127.0.0.1", "verified")]
+
+
+def test_a_service_that_fails_while_the_run_waits_is_not_asked_for_every_older_head(tmp_path):
+    asked, finishing = [], threading.Event()
+
+    def post(url, body, **_):
+        asked.append(url)
+        finishing.wait(20)
+        raise TallyLockError("down", code=5)
+    stamper = stamps.Stamper(tmp_path, post=post)
+    for seq in range(1, 6):
+        stamper.ask(seq, f"{seq:064x}", services=[("http://one.test", "one.test")])
+    threading.Timer(.3, finishing.set).start()
+    started = time.monotonic()
+    stamper.__exit__(None, None, None)
+    assert time.monotonic() - started < 10 and len(asked) == 1
+    assert [stamper.heads[seq].tokens[0]["state"] for seq in range(1, 6)].count("pending") == 4
+
+
+def test_three_calendars_are_enough_when_the_fourth_is_down(tmp_path):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+
+    def submit(origin, commitment, **_):
+        if origin == ledger.DEFAULT_AGGREGATORS[0]:
+            raise TallyLockError("down", code=5)
+        return reply(commitment, origin)
+    report = ledger.run_attempts(plan, 1, stdout=io.BytesIO(), stderr=io.BytesIO(), tsa=False, calendar_submit=submit)[0]
+    assert report["anchor"] == {"state": "pending", "submitted": True, "seq": 1,
+                                "proof": f".tallylock/plans/{plan.plan_id}/ledger-head-1.ots"}
+    head = ledger.ledger_head(project.repo, plan.plan_id)
+    assert ledger.anchors.inspect((plan.directory/"ledger-head-1.ots").read_bytes(), head)["pending_count"] == 3
+    assert pending(plan) == {}
+
+
+def test_a_plan_without_stamps_asks_nobody_and_clears_an_old_note(tmp_path, monkeypatch):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+    note = stamps.Pending(plan.directory)
+    note.want(1, True, ["one.test"])
+    assert pending(plan) == {"1": {"calendars": True, "services": ["one.test"]}}
+    monkeypatch.setattr(stamps.Stamper, "_start", lambda *a: pytest.fail("no thread without a request"))
+    project.run(plan)
+    assert not (plan.directory/stamps.PENDING_FILE).exists()
+
+
+@pytest.mark.parametrize("data", [b"", b"[]", b"{}", b'{"format":"tallylock.stamps-pending.v1","heads":{"x":1}}',
+                                  b'{"format":"other","heads":{"1":{"calendars":true,"services":[]}}}',
+                                  b'{"format":"tallylock.stamps-pending.v1","heads":{"1":{"calendars":true,"services":[7]}}}'])
+def test_a_broken_note_is_ignored(tmp_path, data):
+    (tmp_path/stamps.PENDING_FILE).write_bytes(data)
+    assert stamps.Pending(tmp_path).heads == {}
+
+
+def test_a_note_from_someone_else_cannot_choose_where_refresh_connects(tmp_path):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+    project.run(plan)
+    (plan.directory/stamps.PENDING_FILE).write_bytes(canonical.dumps(
+        {"format": stamps.PENDING_FORMAT, "heads": {"1": {"calendars": False, "services": ["attacker.test", "../../x"]}}}))
+    left = ledger.finish_stamps(project.repo, plan.plan_id, post=lambda *a, **k: pytest.fail("no request"))
+    assert set(left) == {1}
+
+
+def test_only_one_run_uses_a_plan_until_its_stamps_are_done(tmp_path):
+    project = Project(tmp_path, [SCORE] * 2)
+    plan = project.plan()
+    seen = []
+
+    def submit(origin, commitment, **_):
+        with pytest.raises(TallyLockError) as caught:
+            project.run(plan)
+        seen.append(caught.value.message)
+        return reply(commitment, origin)
+    ledger.run_attempts(plan, 1, stdout=io.BytesIO(), stderr=io.BytesIO(), tsa=False, calendar_submit=submit)
+    assert seen == ["another tallylock run is using this plan"] * 4
+
+
+def test_a_crash_before_the_ledger_line_keeps_the_note_and_refresh_stamps_the_recovered_head(tmp_path, monkeypatch, service):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+    real = ledger._write
+
+    def crash(path, data, **options):
+        if path.name == "ledger.jsonl":
+            raise RuntimeError("power cut")
+        real(path, data, **options)
+    monkeypatch.setattr(ledger, "_write", crash)
+    with pytest.raises(RuntimeError):
+        attempts(project, plan, 1, tsas=[service.url("ok")])
+    monkeypatch.setattr(ledger, "_write", real)
+    (plan.directory/".ledger-head-1.127.0.0.1.tsr.0123456789abcdef.tmp").write_bytes(b"half")
+    assert ledger.recover(project.repo, plan.plan_id)["recovered"] == [1]
+    assert ledger.finish_stamps(project.repo, plan.plan_id, tsas=[service.url("ok")]) == {}
+    assert tokens(project, plan) == [(1, "127.0.0.1", "verified")]
+    assert sorted(path.name for path in plan.directory.iterdir()) == [
+        "attempts", "ledger-head-1.127.0.0.1.tsr", "ledger.jsonl", "manifest.json", "run.lock"]
+
+
+def test_the_note_stays_home(tmp_path):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+    project.run(plan)
+    stamps.Pending(plan.directory).want(1, True, [])
+    (tmp_path/"store").mkdir()
+    ledgerstore.merge(project.repo, tmp_path/"store")
+    registry.export(project.repo, plan.plan_id, tmp_path/"bundle")
+    assert not [path for folder in ("store", "bundle") for path in (tmp_path/folder).rglob(stamps.PENDING_FILE)]
+    assert ledgerstore.merge(project.repo, tmp_path/"store", check=True)["code"] == 0
+
+
+def test_cancel_ends_a_request_and_a_pause_at_once(service):
+    for wait in (lambda cancel: _http.request("POST", service.url("hang"), body=b"x" * 60, headers={},
+                                              response_limit=100, timeout_seconds=30, cancel=cancel),
+                 lambda cancel: _http.pause(30, cancel)):
+        cancel = _http.Cancel()
+        threading.Timer(.3, cancel.set).start()
+        started = time.monotonic()
+        with pytest.raises(_http.Cancelled):
+            wait(cancel)
+        assert time.monotonic() - started < 5
+        with pytest.raises(_http.Cancelled):
+            wait(cancel)
+        cancel.close()
+
+
+CHILD = r'''
+import base64, sys
+from pathlib import Path
+from tallylock import cli, ledger, rfc3161, _http
+from test_transport import reply
+port, root, repo = int(sys.argv[1]), base64.b64decode(sys.argv[2]), Path(sys.argv[3])
+rfc3161.trusted_roots = lambda: (root,)
+rfc3161.DEFAULT_TSAS = tuple(f"http://{host}:{port}/{name}" for name, host in (("one", "127.0.0.1"), ("two", "localhost")))
+ledger.transport.submit = lambda origin, commitment, **_: reply(commitment, origin)
+cli._repo = lambda: repo
+def git(repo, args):
+    return {"rev-parse --is-inside-work-tree": b"true\n", "rev-parse --verify HEAD": b"a1" * 20 + b"\n"}.get(" ".join(args), b"")
+ledger._git = git
+raise SystemExit(cli.main(sys.argv[4:]))
+'''
+
+
+@pytest.fixture
+def program(tmp_path, service):
+    import base64
+    repo = tmp_path/"repo"
+    repo.mkdir()
+    script = tmp_path/"child.py"
+    script.write_text(CHILD)
+    started = []
+
+    def start(*argv):
+        child = subprocess.Popen([sys.executable, str(script), str(service.port),
+                                  base64.b64encode(service.forge.root).decode(), str(repo), *argv], cwd=repo,
+                                 env={**os.environ, "PYTHONPATH": f"{SRC}{os.pathsep}{Path(__file__).parent}"}, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE)
+        started.append(child)
+        return child
+    yield repo, start
+    for child in started:
+        child.kill()
+        child.wait()
+        child.stdout.close()
+        child.stderr.close()
+
+
+def lines(repo):
+    found = list(repo.glob(".tallylock/plans/*/ledger.jsonl"))
+    return found[0].read_bytes().count(b"\n") if found else 0
+
+
+def until(condition, limit=30):
+    end = time.monotonic() + limit
+    while not condition():
+        assert time.monotonic() < end, "it did not happen in time"
+        time.sleep(.02)
+
+
+@pytest.mark.parametrize("stop", [signal.SIGKILL, signal.SIGINT])
+def test_stopped_in_the_middle_leaves_a_valid_ledger_that_refresh_completes(program, service, stop):
+    repo, start = program
+    service.behavior.update(one="slow", two="hang")
+    child = start("run", "--json", "--repeat", "3", "--", sys.executable, "-c", "print('tallylock: score=0.5')")
+    # Every attempt is recorded and one service is still silent, so the run is waiting when the stop comes.
+    until(lambda: lines(repo) == 3 and "two" in service.calls)
+    started = time.monotonic()
+    child.send_signal(stop)
+    out, _ = child.communicate(timeout=10)
+    assert time.monotonic() - started < 3
+    if stop == signal.SIGINT:
+        assert child.returncode == 130 and json.loads(out)["code"] == 130
+        until(lambda: service.active["one"] == 0, 5)
+    plan_id = next(repo.glob(".tallylock/plans/*")).name
+    assert ledger.verify_ledger(repo, plan_id)["entries"] == 3
+    note = json.loads((repo/".tallylock/plans"/plan_id/stamps.PENDING_FILE).read_bytes())["heads"]
+    assert set(note) == {"1", "2", "3"} and all("localhost" in item["services"] for item in note.values())
+    service.behavior.update(one="ok", two="ok")
+    service.released.set()
+    refresh = start("refresh", "--json")
+    out, err = refresh.communicate(timeout=60)
+    assert refresh.returncode == 0, (out, err)
+    assert json.loads(out)["plans"][0]["instant"]["state"] == "stamped"
+    checked = ledger.verify_ledger(repo, plan_id)["instant_timestamps"]
+    assert [(item["seq"], item["tsa"], item["state"]) for item in checked] == [
+        (seq, host, "verified") for seq in (1, 2, 3) for host in ("127.0.0.1", "localhost")]
+    assert not (repo/".tallylock/plans"/plan_id/stamps.PENDING_FILE).exists()
+
+
+def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, service):
+    repo, start = program
+    service.behavior.update(one="ok", two="refuse")
+    child = start("run", "--human", "--repeat", "2", "--", sys.executable, "-c", "print('tallylock: score=0.5')")
+    out, _ = child.communicate(timeout=60)
+    assert child.returncode == 0 and b"2 recorded runs still wait for a timestamp" in out and b"tallylock refresh" in out
+    service.behavior.update(two="ok")
+    child = start("refresh", "--human")
+    out, _ = child.communicate(timeout=60)
+    assert child.returncode == 0 and b"still wait" not in out

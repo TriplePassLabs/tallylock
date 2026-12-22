@@ -73,6 +73,33 @@ def sync(fd: int) -> None:
                 raise
 
 
+def sync_folder(path: Path) -> None:
+    folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        sync(folder)
+    finally:
+        os.close(folder)
+
+
+def write_file(path: Path, data: bytes, *, replace: bool = True) -> None:
+    """Write one whole file or nothing, and return only when it and its name are on the drive."""
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        sync(handle.fileno())
+    if replace:
+        os.replace(temporary, path)
+    else:
+        try:
+            os.link(temporary, path)
+        except FileExistsError:
+            raise TallyLockError(f"{path.name} already exists", code=5) from None
+        finally:
+            os.unlink(temporary)
+    sync_folder(path.parent)
+
+
 def _write_all(fd: int, data: bytes) -> None:
     offset = 0
     while offset < len(data):

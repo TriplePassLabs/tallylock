@@ -575,7 +575,7 @@ def _verify(data, digest, nonce, roots, budget):
             "root_sha256": hashlib.sha256(anchor.raw).hexdigest()}
 
 
-def _post(url: str, body: bytes, *, deadline: float) -> bytes:
+def _post(url: str, body: bytes, *, deadline: float, cancel=None) -> bytes:
     headers = {"Content-Type": "application/timestamp-query", "Accept": "application/timestamp-reply",
                "User-Agent": "tallylock"}
     for attempt in range(3):
@@ -583,7 +583,7 @@ def _post(url: str, body: bytes, *, deadline: float) -> bytes:
             raise TallyLockError("timestamp request deadline exceeded", code=5)
         try:
             response = _http.request("POST", url, body=body, headers=headers, response_limit=TOKEN_LIMIT,
-                                     deadline=deadline)
+                                     deadline=deadline, **({} if cancel is None else {"cancel": cancel}))
         except _http.NetworkError:
             response = None
         delay = 2 ** attempt
@@ -599,7 +599,7 @@ def _post(url: str, body: bytes, *, deadline: float) -> bytes:
             raise TallyLockError("timestamp request failed after bounded retries", code=5)
         if time.monotonic() + delay >= deadline:
             raise TallyLockError("timestamp retry exceeds the request deadline", code=5)
-        time.sleep(delay)
+        _http.pause(delay, cancel)
 
 
 def request(url: str, digest: bytes, *, post=None, nonce: int | None = None,

@@ -12,6 +12,7 @@ import shutil
 from . import ledger, tally
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
+from .stamps import PENDING_FILE
 
 
 ENTRY_FORMAT = "tallylock.registry-entry.v1"
@@ -53,8 +54,8 @@ def _check_tree(source: Path) -> None:
 
 
 def _local(folder, names) -> list[str]:
-    """What a bundle leaves behind: files the macOS Finder put next to the plan's own."""
-    return [FINDER_FILE] if FINDER_FILE in names and "artifacts" not in Path(folder).parts else []
+    """What a bundle leaves behind: the list of stamps still to come, and files the macOS Finder added."""
+    return [name for name in names if name in (PENDING_FILE, FINDER_FILE)] if "artifacts" not in Path(folder).parts else []
 
 
 def export(repo: Path, plan_id: str, out_dir: Path) -> Path:

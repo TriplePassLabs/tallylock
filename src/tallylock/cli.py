@@ -162,6 +162,7 @@ def _parser():
     check.add_argument('--online', action='store_true', help='Check Bitcoin proofs of ledger heads against two public providers')
     refresh = commands.add_parser('refresh', help='Recover, re-stamp and upgrade ledger timestamps')
     refresh.add_argument('--plan')
+    refresh.add_argument('--tsa', action='append', default=[])
     export = commands.add_parser('export', help='Copy one plan into a bundle, or write an in-toto statement or receipt file')
     export.add_argument('plan')
     export.add_argument('--out', type=_path)
@@ -791,9 +792,10 @@ def _tally(command, args, phase):
                                  setup=args.setup, lock=None if importing is None else importing.lock)
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
-        results = [ledger.run_attempt(plan, outputs=args.outputs, score_file=args.score_file, stdout=stdout,
-                                      anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None, importing=importing)
-                   for _ in range(args.repeat)]
+        results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
+                                      stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
+                                      importing=importing)
+        _note_pending(args, [plan.directory])
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
@@ -814,6 +816,7 @@ def _tally(command, args, phase):
         plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
         result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=False if args.no_tsa else None,
                                     tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'))
+        _note_pending(args, [plan.directory])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score':
         plans = ledger.list_plans(repo)
@@ -854,9 +857,12 @@ def _tally(command, args, phase):
         plans = [_plan_id(repo, args.plan)] if args.plan else ledger.list_plans(repo)
         results = []
         for plan_id in plans:
-            results.append({'plan_id': plan_id, 'recovered': ledger.recover(repo, plan_id),
-                            'instant': ledger.timestamp_head(repo, plan_id),
+            recovered = ledger.recover(repo, plan_id)
+            ledger.finish_stamps(repo, plan_id, tsas=args.tsa or None)
+            results.append({'plan_id': plan_id, 'recovered': recovered,
+                            'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None),
                             'upgraded': ledger.upgrade_heads(repo, plan_id)})
+        _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans])
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
         plan_id = _plan_id(repo, args.plan)
@@ -906,6 +912,12 @@ def _tally(command, args, phase):
     if args.online and verdict['verdict'] == 'match':
         _online(report, repo, verdict['plan_id'])
     return report
+
+
+def _note_pending(args, directories):
+    """Tell the human summary how many recorded runs still wait for a timestamp; the JSON report does not change."""
+    from .stamps import Pending
+    getattr(args, 'render_context', {})['stamps_pending'] = sum(len(Pending(path).heads) for path in directories)
 
 
 def _claims_compare(args, phase):

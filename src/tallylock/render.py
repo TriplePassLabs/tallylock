@@ -118,7 +118,15 @@ def _doctor(report, context):
     return lines
 
 
-def _run(report):
+def _waiting(context):
+    count = context.get('stamps_pending') or 0
+    if not count:
+        return []
+    return [f"{count} recorded {'run still waits' if count == 1 else 'runs still wait'} for a timestamp. "
+            'Finish it with: tallylock refresh']
+
+
+def _run(report, context):
     how = 'finished' if report['outcome'] == 'completed' else f"failed ({report['reason']})"
     if report['exit_code'] < 0:
         how = f"was stopped by signal {-report['exit_code']}"
@@ -132,7 +140,8 @@ def _run(report):
     if report.get('repeat'):
         done = sum(item['outcome'] == 'completed' for item in report['repeat'])
         return [f"Ran {len(report['repeat'])} times: {done} finished, {len(report['repeat']) - done} failed.",
-                f"This plan now has {report['seq']} recorded attempts.", *passed, 'Next: tallylock score']
+                f"This plan now has {report['seq']} recorded attempts.", *_waiting(context), *passed,
+                'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
         code = report['reason'][len('import '):]
         lines = [f"Import failed: {code}. {report.get('import_message') or 'No further detail.'}",
@@ -141,7 +150,7 @@ def _run(report):
         lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
                      'Timestamp: not requested.' if state == 'not_requested' else
                      'Timestamp: could not be requested now. The attempt is still recorded.')
-        return lines + passed + ['Next: tallylock score']
+        return lines + _waiting(context) + passed + ['Next: tallylock score']
     lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan.",
              f"Score: {score['numerator']}/{score['denominator']}." if score else
              "Score: none found. Print a line like 'tallylock: score=0.74' to record one."]
@@ -149,7 +158,7 @@ def _run(report):
     lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
                  'Timestamp: not requested.' if state == 'not_requested' else
                  'Timestamp: could not be requested now. The run is still recorded.')
-    lines += passed
+    lines += _waiting(context) + passed
     lines.append('Next: tallylock score')
     return lines
 
@@ -211,11 +220,11 @@ def _check(report):
     return lines
 
 
-def _refresh(report):
+def _refresh(report, context):
     lines = [f"Checked {len(report['plans'])} plans."]
     for plan in report['plans']:
         lines.append(f"- Plan {plan['plan_id'][:8]}: timestamps refreshed.")
-    return lines
+    return lines + _waiting(context)
 
 
 def _export(report):
@@ -430,7 +439,7 @@ def _capabilities(report):
     return [f"{len(names)} commands: " + ', '.join(names) + '.', 'Use --json for the full machine-readable list.']
 
 
-_HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
+_HUB = {'tallylock.export.v1': _export,
         'tallylock.receipt-verification.v1': _receipt_file,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.registry-migration.v1': _registry_migration,
@@ -451,13 +460,15 @@ def human(report, context=None):
     elif kind == 'prove.inspection.v1':
         lines = _inspect(report, context)
     elif kind == 'tallylock.run.v1':
-        lines = _run(report)
+        lines = _run(report, context)
     elif kind == 'tallylock.score.v1':
         lines = _score(report)
     elif kind == 'tallylock.claim-check.v1':
         lines = _check(report)
     elif kind == 'tallylock.release-gate.v1':
         lines = _gate(report, context)
+    elif kind == 'tallylock.refresh.v1':
+        lines = _refresh(report, context)
     elif kind in _HUB:
         lines = _HUB[kind](report)
     elif kind == 'prove.command.v1' and report['code'] == 0:

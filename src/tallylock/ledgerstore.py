@@ -12,6 +12,7 @@ import stat
 from . import canonical, ledger
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
+from .stamps import PENDING_FILE
 
 
 FORMAT = "tallylock.merge-ledger.v1"
@@ -21,8 +22,9 @@ _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _RUN = re.compile(r"run-[1-9][0-9]{0,15}\Z")
 _GATE_LIMIT = 1024 * 1024
 _FILE_LIMIT = 64 * 1024 * 1024
-# Local state that never travels: the plan's run lock, each attempt's .prove checkpoint folder and Finder files.
-_IGNORED_PLAN = {"run.lock"}
+# Local state that never travels: the plan's run lock and its list of stamps still to come, each attempt's .prove
+# checkpoint folder and Finder files.
+_IGNORED_PLAN = {"run.lock", PENDING_FILE}
 _IGNORED_ATTEMPT = {".prove"}
 _ATTEMPT_FILES = {"manifest.json", "result.json", "records.jsonl", "redacted.json"}
 _ATTEMPT_DIRS = {"artifacts", "proofs"}
