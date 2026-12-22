@@ -3,9 +3,10 @@
 // Needs a Mac with Xcode's simctl and the named simulators. It opens no window.
 //   node tests/js/browser/ios.mjs OUT_DIR UDID [UDID ...]
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
 import { makeFixtures, MADE, HOSTILE } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
@@ -14,7 +15,9 @@ import { headline } from '../../../web/verify/words.js';
 const [OUT, ...UDIDS] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const QUICK = process.env.QUICK === '1';
 mkdirSync(OUT, { recursive: true });
-const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 240000 });
+// Never the blocking kind: the server that must answer the page runs in this process.
+const run = promisify(execFile);
+const simctl = async (...args) => (await run('xcrun', ['simctl', ...args], { encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 26 })).stdout;
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const sizes = await makeFixtures();
 const files = ['receipt-file', 'claims'].flatMap((family) => readdirSync(join(ROOT, 'tests', 'vectors', family))
@@ -35,16 +38,16 @@ function fits(name, l) {
 }
 
 async function device(udid) {
-  const listed = Object.entries(JSON.parse(simctl('list', 'devices', '-j')).devices).flatMap(([os, l]) => l.map((d) => ({ ...d, os }))).find((d) => d.udid === udid);
+  const listed = Object.entries(JSON.parse(await simctl('list', 'devices', '-j')).devices).flatMap(([os, l]) => l.map((d) => ({ ...d, os }))).find((d) => d.udid === udid);
   const name = `${listed.name} ${listed.os.split('.').pop()}`.replace(/[^A-Za-z0-9]+/g, '-');
   const server = await pageServer({ drive: true }).start();
   const base = `http://127.0.0.1:${server.port}${HOME}`;
-  try { simctl('boot', udid); } catch { /* already booted */ }
-  simctl('bootstatus', udid);
-  const shot = async (what) => { await wait(1200); simctl('io', udid, 'screenshot', join(OUT, `${name}-${what}.png`)); };
+  try { await simctl('boot', udid); } catch { /* already booted */ }
+  await simctl('bootstatus', udid);
+  const shot = async (what) => { await wait(1200); await simctl('io', udid, 'screenshot', join(OUT, `${name}-${what}.png`)); };
   const scene = async (what, on = server) => {
     on.reports.length = 0;
-    simctl('openurl', udid, `http://127.0.0.1:${on.port}${HOME}?drive=${what}`);
+    await simctl('openurl', udid, `http://127.0.0.1:${on.port}${HOME}?drive=${what}`);
     for (let t = 0; t < 180000 && on.reports.length === 0; t += 200) await wait(200);
     const got = on.reports[0];
     assert.ok(got, `${name}: no report of ${what}`);
@@ -52,8 +55,8 @@ async function device(udid) {
     return got;
   };
   try {
-    simctl('ui', udid, 'appearance', 'light');
-    simctl('ui', udid, 'content_size', 'large');
+    await simctl('ui', udid, 'appearance', 'light');
+    await simctl('ui', udid, 'content_size', 'large');
     const first = await scene('look');
     console.log(name, first.agent);
     for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${part}`, first[part]);
@@ -64,15 +67,15 @@ async function device(udid) {
     await shot('compare-light');
     console.log(name, `layout at ${first.start.width} px, root ${first.start.root}`);
     // Larger text, up to the largest accessibility size, in the dark theme.
-    simctl('ui', udid, 'appearance', 'dark');
+    await simctl('ui', udid, 'appearance', 'dark');
     for (const size of ['extra-extra-extra-large', 'accessibility-extra-extra-extra-large']) {
-      simctl('ui', udid, 'content_size', size);
+      await simctl('ui', udid, 'content_size', size);
       const got = await scene('look');
       for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${size} ${part}`, got[part]);
       console.log(name, `layout with text size ${size}, root ${got.start.root}`);
       await shot(`compare-dark-${size}`);
     }
-    simctl('ui', udid, 'content_size', 'large');
+    await simctl('ui', udid, 'content_size', 'large');
     const all = QUICK ? { got: want } : await scene('verdicts');
     assert.deepEqual(all.got, want);
     console.log(name, `${files.length} receipts give Node's verdict`);
@@ -81,25 +84,28 @@ async function device(udid) {
     assert.equal(big.size, sizes['large.json']);
     assert.ok(big.longest < 500, `${name}: the page stood still for ${big.longest} ms`);
     console.log(name, `${big.size} bytes in ${Math.round(big.took)} ms, longest pause ${Math.round(big.longest)} ms`);
-    simctl('ui', udid, 'appearance', 'light');
-    simctl('openurl', udid, `${base}${LIVE}`);
+    await simctl('ui', udid, 'appearance', 'light');
+    await simctl('openurl', udid, `${base}${LIVE}`);
     await wait(5000);
     await shot('live-share-link');
-    // On a busy Mac the first start of a service worker can hang in the Simulator. The next visit goes on with it.
+    // Safari may suspend the service worker in the middle of its save, most of all after a start (README.md).
     let worker = await scene('worker');
-    if (!worker.ready) {
+    for (let i = 0; i < 3 && !worker.ready; i++) {
       console.log(name, `the offline copy was not ready after 30 s: ${worker.why}`);
+      // The page itself must not notice any of that.
+      const meanwhile = await scene('look');
+      assert.deepEqual([meanwhile.verdict, meanwhile.compared[0]], [first.verdict, first.compared[0]]);
       worker = await scene('worker');
     }
     assert.equal(worker.ready, true, worker.why);
     // Offline: the server is gone. The page can only come from the saved copy.
     await server.stop();
-    simctl('openurl', udid, base);
+    await simctl('openurl', udid, base);
     await wait(4000);
     await shot('offline');
     await server.start();
     server.requests.length = 0;
-    simctl('openurl', udid, `${base}?back`);
+    await simctl('openurl', udid, `${base}?back`);
     await wait(3000);
     assert.ok(server.requests.includes(`GET ${HOME}verify.js`), `${name}: back online the page comes from the server`);
     console.log(name, `offline copy: ${worker.files} files in ${worker.names}`);
@@ -112,9 +118,9 @@ async function device(udid) {
     assert.equal(held.compared[0], first.compared[0]);
     console.log(name, 'steps that hang do not stop a check');
   } finally {
-    simctl('ui', udid, 'appearance', 'light');
-    simctl('ui', udid, 'content_size', 'large');
-    simctl('shutdown', udid);
+    await simctl('ui', udid, 'appearance', 'light');
+    await simctl('ui', udid, 'content_size', 'large');
+    await simctl('shutdown', udid);
     if (server.server.listening) await server.stop();
   }
 }
