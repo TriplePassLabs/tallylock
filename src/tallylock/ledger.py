@@ -273,10 +273,24 @@ def plan_setup(setup=None, dataset=None) -> dict | None:
         return value
     path = Path(dataset)
     _require(value is None or "dataset" not in value, "the setup file already names a dataset, so --dataset cannot")
-    _require(path.is_file(), f"dataset file {str(path)!r} was not found")
-    with path.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    digest = _dataset_digest(path)
+    _require(digest is not None, f"dataset file {str(path)!r} was not found")
     return validate_setup({**(value or {}), "dataset": {"name": path.name, "sha256": digest}})
+
+
+def _dataset_digest(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _same_dataset(manifest: dict, dataset) -> None:
+    """The dataset file still has the SHA-256 the plan recorded (0.3 C-2). Every attempt before this one is recorded."""
+    recorded = manifest["metadata"]["tallylock_plan"]["setup"]["dataset"]["sha256"]
+    _require(_dataset_digest(Path(dataset)) == recorded,
+             f"dataset file {str(dataset)!r} changed after this plan recorded it, so the run stopped. The attempts so "
+             "far are recorded and may have used different files. Run again to start a new plan for the file as it is now")
 
 
 def plan_identity(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup: dict | None = None,
@@ -947,9 +961,10 @@ def run_attempt(plan: Plan, **options) -> dict:
 def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_file: Path | None = None,
                  stdout=None, stderr=None, cwd: Path | None = None, anchor: bool = True,
                  calendar_submit=None, tsa: bool | None = None, tsas=None, tsa_post=None,
-                 importing: ImportRequest | None = None) -> list[dict]:
+                 importing: ImportRequest | None = None, dataset=None) -> list[dict]:
     """Run the caller's command count times; seal each receipt and append its ledger entry before the next one starts.
 
+    The dataset file, when given, is hashed again before every attempt and after the last one.
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
     at most stamps.FINAL_WAIT seconds; what is missing then stays pending for refresh.
     With importing, the attempt is an import attempt (0.2 step 2): its outcome is completed exactly when the import
@@ -974,6 +989,8 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
         try:
             with stamps.Stamper(plan.directory, submit=calendar_submit, post=tsa_post) as stamper:
                 for _ in range(count):
+                    if dataset is not None:
+                        _same_dataset(manifest, dataset)
                     report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd, importing)
                     reports.append(report)
                     if anchor or services:
@@ -990,6 +1007,8 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
         elif services:
             tokens = stamper.heads[seq].tokens
             report["instant"] = {"state": stamps.overall(tokens), "seq": seq, "tsas": tokens}
+    if dataset is not None:
+        _same_dataset(manifest, dataset)
     return reports
 
 

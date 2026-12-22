@@ -563,6 +563,37 @@ def test_a_dataset_file_is_recorded_by_name_and_digest(tmp_path):
         project.plan(dataset=tmp_path/"absent.jsonl")
 
 
+def test_a_dataset_that_changes_during_the_run_stops_it(tmp_path):
+    """C-2: the file is hashed again before every repeat and after the last one."""
+    ledger = api()
+    data = tmp_path/"golden.jsonl"
+    data.write_text("one\n")
+    project = Project(tmp_path, [{"stdout": "tallylock: score=1\n"}] * 9)
+    plan = project.plan(dataset=data)
+
+    def run(count, change_at=None):
+        done = []
+
+        class Watch(io.BytesIO):
+            def write(self, chunk):
+                done.append(chunk)
+                if len(done) == change_at:
+                    data.write_text("two\n")
+                return super().write(chunk)
+        return ledger.run_attempts(plan, count, anchor=False, tsa=False, stdout=Watch(), stderr=io.BytesIO(), dataset=data)
+    assert [item["seq"] for item in run(2)] == [1, 2]
+    # Changed while attempt 3 runs: attempt 4 never starts. Changed while the last one runs: the run still fails.
+    for change_at, left in ((1, 3), (1, 4)):
+        with pytest.raises(TallyLockError, match="changed after this plan recorded it"):
+            run(3 if left == 3 else 1, change_at)
+        assert len(ledger_lines(plan)) == left
+        data.write_text("one\n")
+    data.unlink()
+    with pytest.raises(TallyLockError, match="changed after this plan recorded it"):
+        run(1)
+    assert len(ledger_lines(plan)) == 4
+
+
 def test_missing_setup_file(tmp_path):
     project = Project(tmp_path, [])
     with pytest.raises(TallyLockError) as error:
