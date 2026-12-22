@@ -149,7 +149,7 @@ Broken cases (2). They passed every baseline run and no candidate run:
 Exit code 3: blocked.
 ```
 
-Any number of cases works at the default 5 runs when the cases are steady. With 3 runs you need at least 11, and flaky cases need more runs.
+Any number of cases works at the default 5 runs when the cases are steady. With 3 runs you need at least 11. A set of up to 10 cases with flaky ones can need 7 runs on each side; the message says how many should be enough.
 
 ### The line TallyLock adds to the file
 
