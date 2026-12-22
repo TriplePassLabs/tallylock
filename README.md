@@ -40,7 +40,7 @@ If your eval can say which cases passed, write one JSON object per case and Tall
 
 The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment: better, worse, no clear change, or not enough runs, with the cases that broke. The same check can hold back a release. See [Check a release or a pull request](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
-How sure is it? If nothing changed, one check blocks at most about 5% of the time. In our simulations it was 1% to 3%, against 44% to 57% for a rule that blocks on any drop. How the test works, and what it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
+How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 0% to 2%, against 44% to 57% for a rule that blocks on any drop. When there are too few runs or cases to tell, it says that instead of passing. How the test works, and what it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Share a result people can check
 
