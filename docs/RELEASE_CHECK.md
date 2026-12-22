@@ -10,11 +10,11 @@ TallyLock release check: passed, no clear change.
 pass rate: not worse; candidate 0.860, worst 0.800; baseline 0.860, worst 0.800; tolerance 0.
 cost per finished task: not worse; candidate 0.001163, worst 0.001250; baseline 0.001163, worst 0.001250; tolerance 0%.
 human intervention rate: not worse; candidate 0.000, worst 0.000; baseline 0.000, worst 0.000; tolerance 0.
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000193 USD, or if about 1 of 30 cases that never needed a human started to need one.
-Baseline: a receipt file chosen by the team and committed in the repository; file SHA-256 c6c4e89dd01f765d2a7ade2c70ca993034e3eb84ff798da10422004d7f57c096; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 a0e348e269a1c31b36aac5ea010cb339a6665164e3fc91768e21ff544264c0f1.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise.
+Baseline: a receipt file chosen by the team and committed in the repository; file SHA-256 4c05c7d25bc904ab1a15ffe2e8703d3c0b04c7d7b831590b2a3bc6be9d3e4a56; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 633a3afbb465e7fc89aeafd19908568a77583f81cfa8034663407c6183737a4a.
 0 earlier plans since the baseline, 0 blocked.
-(trimmed: two warnings about equal results, the ledger store line and the trust sentences)
+(trimmed: two notes about equal results, the ledger store line and the trust sentences)
 ```
 
 The same check on a candidate that broke some cases blocks with exit 3 (`tests/vectors/gate-noise/broken-cases-only/`):
@@ -26,7 +26,7 @@ pass rate: worse; candidate 0.807, worst 0.767; baseline 0.840, worst 0.800; tol
 cost per finished task: unclear; candidate 0.001240, worst 0.001304; baseline 0.001190, worst 0.001250; tolerance 0%.
 human intervention rate: not worse; candidate 0.000, worst 0.000; baseline 0.000, worst 0.000; tolerance 0.
 Blocked (claim_worse): The pass rate fell from 0.840 to 0.807. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.01% of the time.
-Warning (claim_unclear): The cost per finished task rose from 0.001190 to 0.001240 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+Warning (claim_unclear): The cost per finished task rose from 0.001190 to 0.001240 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
 Broken cases (3). They passed every baseline run and no candidate run:
 - case-001
 - case-002
@@ -34,7 +34,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 2 cases failed every baseline run and passed every candidate run:
 - case-004
 - case-005
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000144 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise.
 (trimmed)
 Exit code 3: blocked.
 ```

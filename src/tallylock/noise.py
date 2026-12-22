@@ -286,7 +286,6 @@ def _verdict(few: bool, worse: bool, better: bool, weak: bool, beyond: bool) -> 
     return {"state": "worse" if worse else "unclear" if beyond else "not_worse", "reason": None, "better": better}
 
 
-
 def fewest_lost(cases: int, tolerance: str, min_detectable: str) -> int:
     """N-8a: how many whole cases the loss is that the check must be able to notice."""
     return ceil(cases * max(Fraction(min_detectable), Fraction(tolerance)))
