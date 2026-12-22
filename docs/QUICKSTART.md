@@ -108,7 +108,7 @@ tallylock score
 tallylock check "PASTE THE CLAIM LINE HERE"
 ```
 
-`score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line to paste into a paper or README. Failed runs are counted and shown, never averaged in. Changing the command or a `--config` file starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
+`score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line: one line with the numbers and the count of runs behind them, to paste into a paper or README. Failed runs are counted and shown, never averaged in. All runs of one version of your code, command and config are a plan. Each change of one of them starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
 
 A finished run without a score line gets a warning. It names the line in your output that looks like a score, if there is one, and shows the exact line to print.
 
@@ -159,7 +159,7 @@ with open("results.jsonl", "w") as out:
         out.write(json.dumps({"case": case["id"], "pass": answer == case["expected"]}) + "\n")
 ```
 
-Run it once, lock the case names, commit, then record five runs. Do the same at the next version, and compare the two receipt files:
+Run it once and lock the case names. The lock is a file that says which cases count and what a pass is. Commit it, then record five runs. Do the same at the next version, and compare the two receipt files:
 
 ```sh
 python eval.py
