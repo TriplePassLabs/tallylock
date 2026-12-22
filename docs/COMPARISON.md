@@ -82,7 +82,7 @@ What TallyLock adds: tamper evidence. A tracker can be edited by whoever runs it
 
 ## What we import
 
-TallyLock records the exports of these tools as attempts under a lock fixed before the first run (`tallylock lock new`, then `tallylock import` or `tallylock run --import`). It reads files only and never calls a tool's API. It checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Worked examples: [IMPORTS.md](IMPORTS.md). Full rules: [the step 2 spec](roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md), Part 2, and [the three profiles of 0.3](roadmap/V0.3_IMPORT_PROFILES.md) (the last three rows, which arrive in 0.3).
+TallyLock records the exports of these tools as attempts under a lock fixed before the first run (`tallylock lock new`, then `tallylock import` or `tallylock run --import`). It reads files only and never calls a tool's API. It checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Worked examples: [IMPORTS.md](IMPORTS.md). Full rules: [the step 2 spec](roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md), Part 2, and [the three profiles of 0.3](roadmap/V0.3_IMPORT_PROFILES.md) (the last three rows).
 
 | Tool | Profile | Version pinned | Fixture | What maps to pass | Cost | Interventions |
 |---|---|---|---|---|---|---|
