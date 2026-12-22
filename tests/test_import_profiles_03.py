@@ -488,8 +488,8 @@ OLDER = ("the command did not write results.jsonl during this run: its modificat
     ("os.link(OUT, OUT + '.link')", "the command did not write results.jsonl during this run"),
     ("os.replace(SPARE, OUT)", OLDER), ("shutil.copy2(SPARE, OUT)", OLDER),
     # The first moment of the run counts, and the one before it does not.
-    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(NOTE, NOTE))", None),
-    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(NOTE, NOTE - 1))", OLDER),
+    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(START, START))", None),
+    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(START, START - 1))", OLDER),
     ("open(OUT, 'ab').write(b' '); os.utime(OUT, (1, 1))", OLDER),
     ("shutil.copyfile(SPARE, SPARE + '.new'); os.replace(SPARE + '.new', OUT)", None),
     ("shutil.copyfile(SPARE, OUT)", None), ("open(OUT, 'ab').write(b' ')", None), ("os.utime(OUT)", None)])
@@ -499,14 +499,14 @@ def test_only_a_file_written_during_the_run_counts(repo, capsys, code, message):
 
 
 def check_written(repo, capsys, folder, code, message):
-    """Run code as the command. OUT and SPARE in folder are older than the run, NOTE is when the run started."""
+    """Run code as the command. OUT and SPARE in folder are older than the run, which began at START."""
     (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
     out, spare = folder/"results.jsonl", folder/"spare.jsonl"
     for path, rows, old in ((out, ROWS, 10**18), (spare, ROWS[::-1], 11 * 10**17)):
         path.write_bytes(lines(*rows))
         os.utime(path, ns=(old, old))
     head = (f"import os, pathlib, shutil, subprocess; OUT, SPARE = {str(out)!r}, {str(spare)!r}; "
-            f"NOTE = next(pathlib.Path({str(repo)!r}).rglob('run-started.json')).stat().st_mtime_ns; ")
+            f"START = next(pathlib.Path({str(repo)!r}).rglob('run.lock')).stat().st_mtime_ns; ")
     status, report = run_import(capsys, repo, "cases-jsonl-v1", out, "-c", head + code)
     assert report["exit_code"] == 0
     assert report["import_message"] == message
@@ -533,9 +533,9 @@ def test_an_extended_attribute_does_not_make_a_file_new(repo, capsys):
 def test_the_same_holds_for_an_export_on_another_volume(repo, capsys, monkeypatch, tmp_path, volume, code, message):
     folder = tmp_path
     if volume == "pretended":
-        monkeypatch.setattr(started, "device", lambda directory: -1)
-        # The time of the note must not matter here, so it says that every file is too old.
-        mark = started.mark
+        written, mark = ledger._written, started.mark
+        monkeypatch.setattr(ledger, "_written", lambda path: (-1, *written(path)[1:]))
+        # The clock of the plan's volume must not matter here, so it says that every file is too old.
         monkeypatch.setattr(started, "mark", lambda directory, seq: mark(directory, seq) + 10**15)
     else:
         memory = Path("/dev/shm")

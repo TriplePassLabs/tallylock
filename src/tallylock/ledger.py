@@ -947,10 +947,10 @@ def _written(path: Path) -> tuple | None:
 
 @dataclass(frozen=True)
 class _Start:
-    """The moment before the command: each export path as it was, the time of the started note with the device whose
-    clock that is, and the system's time."""
+    """The moment before the command: each export path as it was, and the time by the clock of the plan's volume and by
+    the system's."""
     paths: list
-    note_ns: int
+    volume_ns: int
     device: int
     system_ns: int
 
@@ -962,7 +962,7 @@ class _Start:
         device, _, _, modified = found
         if found == self.paths[index]:
             return f"the command did not write {Path(path).name} during this run"
-        if modified < (self.note_ns if device == self.device else self.system_ns - _CLOCK_SLACK_NS):
+        if modified < (self.volume_ns if device == self.device else self.system_ns - _CLOCK_SLACK_NS):
             return (f"the command did not write {Path(path).name} during this run: its modification time is older than "
                     "the run. A copy that keeps the old time (cp -p, rsync -t) counts as old too")
         return None
@@ -1311,9 +1311,9 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
             with (open(staging/"stdout.log", "wb", buffering=0) as out,
                   open(staging/"stderr.log", "wb", buffering=0) as err):
                 try:
-                    note_ns = started.mark(directory, seq)
+                    volume_ns = started.mark(directory, seq)
                     if importing is not None:
-                        start = _Start(before, note_ns, started.device(directory), time.time_ns())
+                        start = _Start(before, volume_ns, os.stat(directory).st_dev, time.time_ns())
                         run_name = new_run_name()
                     exit_code, stopped = command.run(
                         executed, cwd=plan.repo if cwd is None else cwd, signals=signals,
