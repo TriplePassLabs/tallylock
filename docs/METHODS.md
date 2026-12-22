@@ -45,7 +45,7 @@ The human intervention rate uses the first test at 0.5%. Cost per finished task 
 
 **Too few runs is not a pass.** Fewer than 3 runs a side is always "not enough runs". Above that, TallyLock works out how many always passing cases would have to break before it noticed. If that is more than 10% of the set (`--min-detectable`), the answer is again "not enough runs". Use 5 runs a side and at least 30 cases. Three runs see less for the same cases.
 
-**How often it is wrong.** When nothing changed and the runs are independent, one comparison of pass rate, cost and interventions says `worse` at most 5% of the time, and 1 to 2% in simulation. With 100 cases and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 78% at 5 runs a side. The numbers are checked in `tests/test_noise.py`.
+**How often it is wrong.** When nothing changed and the runs are independent, one comparison of pass rate, cost and interventions says `worse` at most 5% of the time, and 1.4 to 2.2% in simulation. With 100 cases and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 78% at 5 runs a side. `tests/test_noise.py` checks these numbers with a margin.
 
 **Runs that go bad together.** The tests treat the runs of one side as independent. If whole runs swing together, because of a shared seed, a cache or a service that has good and bad hours, the first test is guarded and the second is not. With 400 cases, 3 runs a side and a swing of 20 points shared by every flaky case, the rule says `worse` 6.7% of the time with nothing changed. Spread the runs out, and use 5.
 
