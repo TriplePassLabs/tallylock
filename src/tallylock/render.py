@@ -6,6 +6,7 @@ import os
 
 from .terminal import named, printable
 
+ENOUGH = 5  # Runs that give a useful range, as many as the gate wants on each side.
 _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
           4: 'The evidence uses an unsupported form.', 5: 'The command could not finish.',
           130: 'The command was interrupted.'}
@@ -179,9 +180,10 @@ def _run(report, context):
         passed = [f"Exit code {report['code']}, from your command."] if report['code'] else []
     if report.get('repeat'):
         done = sum(item['outcome'] == 'completed' for item in report['repeat'])
+        few = f' {ENOUGH} or more give a useful range.' if report['seq'] < ENOUGH else ''
         return [f"Ran {len(report['repeat'])} times: {done} finished, {len(report['repeat']) - done} failed.",
                 *_failures(report['repeat']),
-                f"This plan now has {report['seq']} recorded attempts.", *_waiting(context), *passed, *notes,
+                f"This plan now has {report['seq']} recorded attempts.{few}", *_waiting(context), *passed, *notes,
                 'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
         code = report['reason'][len('import '):]
@@ -244,7 +246,15 @@ def _runs(plan, aborted):
 
 def _best(plan, half):
     spread = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)'
-    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}."
+    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{_few(plan, half)}"
+
+
+def _few(plan, half):
+    """A range from fewer than ENOUGH runs mostly says how few they are."""
+    if not 1 < plan['scored'] < ENOUGH:
+        return ''
+    why = 'The range is wide because there are' if half.strip('0.') else 'The range comes from'
+    return f" {why} only {plan['scored']} scored runs; {ENOUGH} or more make it useful."
 
 
 def _score(report):
@@ -399,6 +409,7 @@ def _figures(report, found, verdict):
             rate, *others = found['claims']
             lines += [f"{text[0].upper()}{text[1:]}." for text in
                       (f"{rate}; {report['committed']['lock']['case_count']} cases", *others)]
+            lines[1] += _few(plan, found['half_display'])
         else:
             lines[0] += ' ' + ('No finished run has a score.' if plan['best'] is None else _best(plan, found['half_display']))
     if report['claim']['state'] == 'mismatch':
@@ -527,7 +538,9 @@ def _lock_new(report):
              f"Lock {report['lock8']}: {report['case_count']} cases, profile {report['profile']}.",
              f"Full digest: {report['lock_sha256']}."]
     lines += [f"Warning: {text}" for text in report['warnings']]
-    lines.append(f"Next: tallylock import {report['profile']} EXPORT --lock {report['out']}")
+    here = os.path.relpath(report['out'])
+    lock = report['out'] if here.startswith('..') else here
+    lines.append(f"Next: tallylock run --repeat 5 --lock {named(lock)} --import {report['profile']}:RESULTS -- YOUR EVAL")
     return lines
 
 
@@ -582,6 +595,7 @@ def _demo(report):
     kept = (f"Everything is in {report['kept']}: the eval, its git repository and every recorded run." if report['kept']
             else 'The demo worked in a temporary folder, which is gone now. Keep one with: tallylock demo --keep DIR')
     return ['', 'Done. That is TallyLock: every run counted, the real score, noise ignored, and a worse version stopped.', kept,
+            'Long output was cut here. All of it is in the report of: tallylock demo --json',
             'Next, in your own repository: tallylock run --repeat 5 -- YOUR_EVAL_COMMAND']
 
 

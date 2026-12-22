@@ -424,7 +424,9 @@ def test_a_signal_to_tallylock_alone_stops_the_eval_and_is_recorded(program, sen
     assert result["reason"] == f"interrupted by {sent.name}" and result["score"]["aggregate"]["numerator"] == 5
     report = json.loads(out)
     assert report["code"] == 128 + sent
-    assert report["errors"][0]["message"] == "Command interrupted. It is recorded as attempt 1 of this plan"
+    assert report["errors"][0]["message"] == (
+        "Command interrupted. It is recorded as attempt 1 of this plan. 2 of the 3 runs were not started. To do them, give the "
+        "same command with --repeat 2")
     intact(repo, entries[0]["plan_id"], 1)
     out, _ = start("score", "--json").communicate(timeout=HANG)
     assert json.loads(out)["plan"]["completed"] == 0

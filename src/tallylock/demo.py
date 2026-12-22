@@ -150,7 +150,8 @@ def _story(demo: _Demo, repo: Path) -> None:
                                       lines=lines)
 
     gate = release("B", "5. Model B is as good as model A, only its luck is different. It scores a little lower.", 0)
-    demo.say("6. Is that a real drop? The gate cannot tell it from noise, so the release goes on.")
+    demo.say("6. Is that a real drop? The gate cannot tell it from noise, so the release goes on.\n"
+             "   (The demo is offline, so its runs have no timestamps. That is why the gate gets --no-require-timestamp.)")
     gate(3)
     gate = release("C", "7. Model C gets every question about dates wrong.", 3)
     demo.say("8. That is a real drop. The gate stops the release and names the cases that broke.")

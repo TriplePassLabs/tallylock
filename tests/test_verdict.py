@@ -113,7 +113,7 @@ def test_the_numbers_are_those_of_tallylock_score(repo, tmp_path, capsys):
     code, lines = verify(capsys, path)
     assert (code, lines[0]) == (0, SENTENCES["good"])
     assert lines[1] == f"4 runs, 3 completed, 1 failed. {score[1]}" and score[0].endswith(": 4 runs, 3 completed, 1 failed.")
-    assert re.fullmatch(r"Best 0\.400\. Real score 0\.267 ± [0-9.]+\.", score[1])
+    assert re.fullmatch(r"Best 0\.400\. Real score 0\.267 ± [0-9.]+\. The range is wide because .+", score[1])
 
 
 def test_runs_without_a_score_are_said_to_have_none(repo, tmp_path, capsys):
@@ -141,7 +141,7 @@ def test_a_plan_with_a_lock_gives_the_numbers_of_its_claims(capsys, name):
     # Each claim of the set that tallylock score prints, up to the runs and the plan it belongs to.
     texts = [segment.partition(f"; {tail['runs']} runs, ")[0] for segment in claims.claim_set(data, tail).split(claims.SEPARATOR)]
     _, lines = verify(capsys, vector(name))
-    assert lines[2] == f"P{texts[0][1:]}; {info['lock']['set']['case_count']} cases."
+    assert lines[2].startswith(f"P{texts[0][1:]}; {info['lock']['set']['case_count']} cases.")
     assert lines[3:2 + len(texts)] == [f"{text[0].upper()}{text[1:]}." for text in texts[1:]]
     wrong = RECEIPTS[name] == "claim"
     assert lines[1].startswith("The runs in this file give: ") == wrong

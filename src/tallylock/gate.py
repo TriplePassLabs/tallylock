@@ -749,8 +749,9 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
         failed = "It did not pass its own check, so this check blocked and compared nothing with it."
         branch = _branch(context)
         if branch is not None or options.baseline_ancestor or options.baseline_commit is None:
-            lead = ("The baseline is a receipt file chosen by the team and committed in the repository."
-                    if branch is None else f"The baseline is {gatewords.own_run(branch, baseline.head, str)}.")
+            lead = (f"The baseline is {gatewords.own_run(branch, baseline.head, str)}." if branch is not None else
+                    "The baseline is a receipt file chosen by the team and committed in the repository."
+                    if options.rule == "exact" else f"The baseline is {_given(options.baseline_ancestor)}.")
             body = ("TallyLock checked that it is intact. It cannot know whether that baseline was a fair one."
                     if checks["valid"] else failed)
         else:
@@ -770,6 +771,13 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
     if cand.report.get("trust"):
         out.extend(cand.report["trust"])
     return out if options.rule == "exact" else [receipt.one_attempt(line) for line in out]
+
+
+def _given(ancestor: bool) -> str:
+    """A baseline file, as far as this check knows it: it reads files only, so the caller looks at the commits."""
+    return ("a receipt file that was given to this check; " + (
+        "the caller says that its commit is an ancestor of the candidate's, and whether it is the right one was not checked"
+        if ancestor else "whether it is the right one was not checked"))
 
 
 def _branch(context: dict | None) -> str | None:
@@ -1027,8 +1035,10 @@ def _lines(report: dict, numbers: dict, text) -> dict:
             lead = f"Baseline: receipt file from {where}, {state}"
         elif base["source"] == "branch":
             lead = f"Baseline: {gatewords.own_run(context['baseline_branch'], base['head'], text)}"
-        else:
+        elif report["format"] == FORMAT:
             lead = "Baseline: a receipt file chosen by the team and committed in the repository"
+        else:
+            lead = f"Baseline: {_given(report['policy']['baseline_ancestor'])}"
         if base["plan_id"] is not None:
             out["base"] = (f"{lead}; file SHA-256 {base['file_sha256']}; plan {base['plan_id'][:8]} at commit "
                            f"{_short(base['head'])}; {runs(base)}, {base['completed']} completed, "

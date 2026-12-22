@@ -640,6 +640,11 @@ def _dispatch(args, report, phase):
         return _label_verify(args, phase)
     if command == 'verify':
         from . import verify
+        there = args.receipt is None or os.path.exists(args.receipt)
+        if not there and re.fullmatch('[0-9a-f]{4,64}', args.receipt.name):
+            raise _Shown('verify reads a receipt file, and this looks like a plan ID. Make the file first: tallylock export '
+                         'PLAN_ID --format receipt --out receipt.json', code=2)
+        getattr(args, 'render_context', {})['there'] = there
         if args.receipt is not None and _regular_file(args.receipt):
             return _verify_receipt_file(args, phase)
         if args.signed_label is not None or _label_given(args):
@@ -662,7 +667,6 @@ def _dispatch(args, report, phase):
         else:
             # Verifier owns opening/validating its receipt so all invoked failures
             # retain the exact Verification.report rather than a CLI envelope.
-            getattr(args, 'render_context', {})['there'] = os.path.lexists(_path(args.receipt))
             checked = verify.full(_path(args.receipt), **options)
         result = checked.report
         if args.save_evidence and checked.evidence is not None:
@@ -1047,6 +1051,8 @@ def _tally(command, args, phase):
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
         from . import registry
+        if not re.fullmatch('[0-9a-f]+', args.plan):
+            raise TallyLockError('export takes a plan ID, not a file. tallylock score shows the IDs', code=2)
         plan_id = _plan_id(repo, args.plan)
         registry.whole(repo, plan_id)
         labelled = args.label_title is not None or args.label_submitted_by is not None or args.label_link
@@ -1196,7 +1202,9 @@ def _gate(args, phase):
     if args.earlier_plans is not None and (args.store is None or args.baseline is None):
         raise _Shown("--earlier-plans needs --store and --baseline", code=2)
     if not args.record_only and args.baseline is None and args.releases is None and args.no_baseline is None:
-        raise _Shown("Give --baseline FILE, --releases FILE or --no-baseline not_requested (or --record-only)", code=2)
+        raise _Shown('gate compares with the receipt of the version before: add --baseline old.json. tallylock export PLAN_ID '
+                     '--format receipt --out old.json writes it. For the very first version there is nothing to compare with: '
+                     'add --no-baseline not_requested', code=2)
     options.name = args.name
     options.baseline = ('file' if args.baseline is not None else 'releases' if args.releases is not None
                         else 'not_requested' if args.no_baseline else 'none')
