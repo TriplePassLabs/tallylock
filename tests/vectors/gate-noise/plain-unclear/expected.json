@@ -12,7 +12,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "score",
-   "detail": "The score fell from 0.900 to 0.892. That is within run-to-run noise: with nothing changed, a drop this large shows up as much as 15% of the time."
+   "detail": "The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 15% of the time."
   }
  ],
  "claims": {
@@ -75,10 +75,10 @@
   "setup": {
    "command_changed": false,
    "blocking": [],
+   "baseline_only": [],
    "changed": [
     "code version"
    ],
-   "one_side_only": [],
    "dataset_known": true
   }
  }

@@ -4,7 +4,7 @@
  "reasons": [
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "3 candidate attempts have the same case results as an earlier attempt of the candidate plan."
   },
@@ -24,7 +24,7 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "interventions",
-   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 10 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases."
+   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case (10% of the set). Record more runs."
   }
  ],
  "claims": {
@@ -79,7 +79,7 @@
     "method": "exact",
     "informative_cases": 10,
     "run_guard": "agrees",
-    "would_notice": 3
+    "would_notice": 2
    },
    "broken": {
     "level": "0.01",
@@ -116,7 +116,7 @@
     "baseline": 4,
     "candidate": 4
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 4,
     "candidate": 0
    },
@@ -144,6 +144,7 @@
     "baseline": 4,
     "candidate": 4
    },
+   "causes": [],
    "cases": 10,
    "observed": {
     "baseline": "0",
@@ -162,6 +163,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 2
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

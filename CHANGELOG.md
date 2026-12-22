@@ -9,7 +9,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **macOS is supported**, and tested in CI next to Linux.
 - **The browser verifier works well on iPhone and iPad**, can be installed and used offline, compares two receipts, and opens share links.
 - **`tallylock share`** prints a link and a badge that open a receipt already checked.
-- **`tallylock demo`** shows the whole flow in a few seconds, offline.
+- **`tallylock demo`** shows the whole flow offline, in about 5 seconds on a recent Mac and under 20 on a small two-core machine.
 - Timestamps no longer hold up the next run.
 - **An attempt is no longer lost after its command ran.** Outputs that a receipt cannot hold, an unreadable score file, a reader that went away (`| head`) or a kill while sealing used to leave no record. Now the attempt is recorded, as failed where something is missing.
 - `tallylock run --import` counts only an export that the command wrote during that run. An old file that is still there, or was moved in place, fails the attempt.

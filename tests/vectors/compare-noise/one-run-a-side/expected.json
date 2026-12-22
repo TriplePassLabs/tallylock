@@ -41,7 +41,7 @@
    "method": "exact",
    "informative_cases": 4,
    "run_guard": "not_possible",
-   "would_notice": 8
+   "would_notice": 10
   },
   "broken": {
    "level": "0.01",
@@ -73,7 +73,7 @@
    "baseline": 1,
    "candidate": 1
   },
-  "usable_runs": {
+  "compared_runs": {
    "baseline": 1,
    "candidate": 1
   },
@@ -101,6 +101,7 @@
    "baseline": 1,
    "candidate": 1
   },
+  "causes": [],
   "cases": 20,
   "observed": {
    "baseline": "0",
@@ -119,6 +120,20 @@
    "informative_cases": 0,
    "run_guard": "not_possible",
    "would_notice": 8
+  },
+  "broken": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "eligible": 0,
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
   }
  },
  "score": null,

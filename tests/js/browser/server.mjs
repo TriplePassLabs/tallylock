@@ -9,6 +9,16 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = join(HERE, '..', '..', '..');
+// Page files whose time limits are 2 seconds, for tests of steps that hang. Every limit must be found.
+export function hasty(edit = {}) {
+  const cut = (name, ...limits) => limits.reduce((text, [from, to]) => {
+    if (!text.includes(from)) throw new Error(`${name} has no ${from}`);
+    return text.replace(from, to);
+  }, readFileSync(join(WEB, name), 'utf8'));
+  return { 'sw.js': cut('sw.js', ['save: 60000', 'save: 2000'], ['visit: 20000', 'visit: 2000']), 'check.js': cut('check.js', ['QUIET_MS = 20000', 'QUIET_MS = 2000']), ...edit };
+}
+// The offline copy's own requests, which are never for a script tag or a visit.
+export const SAVING = (name, dest) => dest === 'empty' && /^$|\.(js|css)$/.test(name) && name !== 'sw.js';
 export const HOME = '/tallylock/verify/';
 const WEB = join(ROOT, 'web', 'verify');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -24,9 +34,15 @@ export const HEADERS = {
   'x-frame-options': 'DENY',
 };
 
-// options: {edit: {name: bytes}} replaces served page files, {drive} adds a scenario script to the page.
+// options: {edit: {name: bytes}} replaces served page files, {drive} adds a scenario script to the page,
+// {stall: (name, dest) => true} takes a request for a page file and never answers it.
 export function pageServer(options = {}) {
-  const state = { requests: [], reports: [], edit: options.edit ?? {}, server: null, port: 0 };
+  const state = { requests: [], reports: [], edit: options.edit ?? {}, stall: options.stall ?? (() => false), held: [], server: null, port: 0 };
+  // Stall other requests from now on, and drop the ones that wait.
+  state.hold = (stall) => {
+    for (const res of state.held.splice(0)) res.destroy();
+    state.stall = stall;
+  };
   const handler = (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     state.requests.push(`${req.method} ${url.pathname}`);
@@ -44,6 +60,10 @@ export function pageServer(options = {}) {
     if (url.pathname.startsWith(HOME)) file = join(WEB, url.pathname.slice(HOME.length) || 'index.html');
     else if (/^\/(tests|made)\//.test(url.pathname) && !url.pathname.includes('..')) file = join(ROOT, url.pathname.startsWith('/made/') ? '.worker' : '', url.pathname);
     const name = url.pathname.slice(HOME.length);
+    if (url.pathname.startsWith(HOME) && state.stall(name, req.headers['sec-fetch-dest'])) {
+      state.held.push(res);
+      return;
+    }
     if (url.pathname.startsWith(HOME) && Object.hasOwn(state.edit, name)) return send(200, state.edit[name], TYPES[extname(name || 'index.html')]);
     if (file === null || !(file.startsWith(WEB) || file.startsWith(ROOT)) || !existsSync(file) || !statSync(file).isFile()) return send(404, 'not found');
     let body = readFileSync(file);

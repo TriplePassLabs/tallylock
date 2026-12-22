@@ -3,14 +3,16 @@
   "pass_rate": "0.025",
   "broken_cases": "0.01",
   "interventions": "0.005",
-  "cost": "0.01",
+  "cost": "0.005",
   "score": "0.05"
  },
  "z": {
   "0.025": "1.959963984540054",
   "0.005": "2.5758293035489004"
  },
+ "guard": "0.025",
  "exact_bits": 4194304,
+ "score_bits": 8192,
  "fewest_runs": 3,
  "shown_cases": 50,
  "min_detectable": "0.10",

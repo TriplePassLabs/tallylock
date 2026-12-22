@@ -24,7 +24,7 @@
    "candidate": 3
   },
   "causes": [],
-  "cases": 12,
+  "cases": 10,
   "observed": {
    "baseline": "1",
    "candidate": "1",
@@ -67,7 +67,7 @@
    "baseline": 3,
    "candidate": 3
   },
-  "usable_runs": {
+  "compared_runs": {
    "baseline": 3,
    "candidate": 3
   },
@@ -85,7 +85,7 @@
    "candidate": "1/1000"
   },
   "test": {
-   "level": "0.01",
+   "level": "0.005",
    "p": null,
    "significant": false,
    "method": "welch",
@@ -102,7 +102,8 @@
    "baseline": 3,
    "candidate": 3
   },
-  "cases": 12,
+  "causes": [],
+  "cases": 10,
   "observed": {
    "baseline": "0",
    "candidate": "0",
@@ -120,6 +121,20 @@
    "informative_cases": 0,
    "run_guard": "disagrees",
    "would_notice": 2
+  },
+  "broken": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "eligible": 0,
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
   }
  },
  "score": null,

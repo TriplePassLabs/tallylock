@@ -10,16 +10,16 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | unclear | 0.001181, worst 0.001304 | 0.001163, worst 0.001250 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
-- Warning: `claim_unclear`. The pass rate fell from 0.860 to 0.847. That is within run-to-run noise: with nothing changed, a drop this large shows up as much as 42% of the time.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 36% of the time.
+- Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Warning: `claim_unclear`. The pass rate fell from 0.860 to 0.847. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 42% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
 
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000200 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 57e33717408d275b00e7ffb0cd7bdd61242c1b6ddf85044c8114b579e2146c03; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 539c1d0a162bfa6fa1c5dc41951d4117639d1942e7b7c24961fc8ffa51387ea6; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 b5afdf4aa92e20dadf7e8de30b9ecb6c95987db8cf857c450153a0dd04384f39.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 ffad88be3d5d20474f495acda78ddc23bbb1b418c6af8192edd1923b3cf888ff.
 
 0 earlier plans since the baseline, 0 blocked.
 

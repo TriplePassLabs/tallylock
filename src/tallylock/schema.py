@@ -86,12 +86,6 @@ def _shape(value: dict, kind: str) -> None:
         _passed = encoded
 
 
-def _attempt(manifest: dict, attempt_id: str) -> dict:
-    for attempt in manifest["attempts"]:
-        if attempt["id"] == attempt_id:
-            return attempt
-    raise TallyLockError(f"undeclared attempt: {attempt_id!r}")
-
 
 def _outcome(value: dict) -> None:
     if value["outcome"] == "completed":
@@ -119,6 +113,22 @@ def validate_manifest(value: dict) -> dict:
         _require(value["profile"] == "trace-v1" and value["dataset"]["sha256"] is not None,
                  "fixture scoring requires a trace and pinned dataset")
     return value
+
+
+class Registration:
+    """One validated manifest with its digest and its attempts by ID, so that checking every attempt of a plan does not
+    validate the whole attempt list again for each one."""
+
+    def __init__(self, manifest: dict) -> None:
+        validate_manifest(manifest)
+        encoded = canonical.dumps(manifest)
+        self.id = hashlib.sha256(encoded).hexdigest()
+        self.profile = manifest["profile"]
+        self._attempts = {item["id"]: item for item in canonical.loads(encoded)["attempts"]}
+
+    def attempt(self, attempt_id: str) -> dict:
+        _require(attempt_id in self._attempts, f"undeclared attempt: {attempt_id!r}")
+        return self._attempts[attempt_id]
 
 
 def validate_artifact_path(path: str) -> str:
@@ -179,12 +189,12 @@ def validate_fixture_scores(value: dict) -> dict:
     return _fixture_payload(value, "fixtureScores")
 
 
-def validate_result(value: dict, manifest: dict) -> dict:
+def validate_result(value: dict, manifest: dict, registration: Registration | None = None) -> dict:
     """Bind the result to a manifest without claiming to have read artifacts."""
     _shape(value, "result")
-    validate_manifest(manifest)
-    _require(value["registration_id"] == canonical.digest(manifest), "registration ID mismatch")
-    attempt = _attempt(manifest, value["attempt_id"])
+    registration = registration or Registration(manifest)
+    _require(value["registration_id"] == registration.id, "registration ID mismatch")
+    attempt = registration.attempt(value["attempt_id"])
     _require(value["profile"] == manifest["profile"], "result profile differs from manifest")
     _outcome(value)
     validate_inventory(value["inventory"])
@@ -225,13 +235,12 @@ def validate_result(value: dict, manifest: dict) -> dict:
 class EventValidator:
     """Prepared direct-event validator that snapshots one validated manifest."""
 
-    def __init__(self, manifest: dict, attempt_id: str) -> None:
-        validate_manifest(manifest)
-        frozen = canonical.loads(canonical.dumps(manifest))
-        attempt = _attempt(frozen, attempt_id)
-        self._profile = frozen["profile"]
+    def __init__(self, manifest: dict, attempt_id: str, registration: Registration | None = None) -> None:
+        registration = registration or Registration(manifest)
+        attempt = registration.attempt(attempt_id)
+        self._profile = registration.profile
         self._attempt_id = attempt_id
-        self._registration_id = hashlib.sha256(canonical.dumps(frozen)).hexdigest()
+        self._registration_id = registration.id
         self._sample_ids = frozenset(attempt["sample_ids"])
 
     def validate(self, value: dict) -> dict:

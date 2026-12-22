@@ -10,14 +10,25 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001000, worst 0.001000 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | worse | 0.478, worst 0.500 | 0.000, worst 0.000 | 0 |
 
-- Blocked: `claim_worse`. The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time.
+- Blocked: `claim_worse`. The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 9 of 30 cases needed a human in no baseline run and in every candidate run.
 
-What this check could see: it would notice if about 2 of 30 cases that always passed broke, or if about 6 of 30 cases that never needed a human started to need one.
+Cases that now always need a human (9). They needed one in no baseline run and in every candidate run:
+- `case-001`
+- `case-002`
+- `case-003`
+- `case-008`
+- `case-009`
+- `case-010`
+- `case-015`
+- `case-016`
+- `case-017`
+
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 30eb651dee3f451ac4cbbe5a85599f378351d9d170592e7e8b4213ce349042ea; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 456180bca699c7cf7acfb493d3918f1080edd9e315f1dafe8d996cb3aa33b3f5; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
-Candidate: plan b651717f at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 13aff01b5b7729a82d8ff50c9764e80248bf0fe235f7c7856b9364f278c7b4bf.
+Candidate: plan b651717f at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 42e13487f90c1e31551c1c7c17a52a0e55346233808ca3f575d38796cc698c22.
 
 0 earlier plans since the baseline, 0 blocked.
 

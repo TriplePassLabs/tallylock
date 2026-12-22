@@ -47,7 +47,7 @@
    "baseline": 5,
    "candidate": 0
   },
-  "usable_runs": {
+  "compared_runs": {
    "baseline": 5,
    "candidate": 0
   },
@@ -75,6 +75,7 @@
    "baseline": 5,
    "candidate": 0
   },
+  "causes": [],
   "cases": 30,
   "observed": {
    "baseline": "0",
@@ -85,7 +86,9 @@
    "baseline": "0",
    "candidate": null
   },
-  "test": null
+  "test": null,
+  "broken": null,
+  "fixed": null
  },
  "score": null,
  "setup": null

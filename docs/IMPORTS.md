@@ -131,7 +131,7 @@ $ tallylock gate 8e47416c.tallylock.json --baseline f1f472f2.tallylock.json --no
 TallyLock release check: passed, no clear change.
 pass rate: not worse; candidate 0.917, worst 0.917; baseline 0.917, worst 0.917; tolerance 0.
 cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0%.
-What this check could see: it would notice if about 1 of 12 cases that always passed broke.
+What this check could see: it would usually notice if 1 of 12 cases that always passed broke.
 Exit code 0: passed.
 ```
 
@@ -223,7 +223,7 @@ Next: tallylock score
 
 ```text
 $ tallylock score
-Plan a61efe8c: 1 runs, 1 completed, 0 failed.
+Plan a61efe8c: 1 run, 1 completed, 0 failed.
 Best 0.714. Real score 0.714 (one scored run, no range yet).
 Claim line to paste:
 0.714 best of 1 runs; adjusted 0.714 (no interval, 1 completed, 0 failed); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
@@ -319,7 +319,7 @@ Broken cases (4). They passed every baseline run and no candidate run:
 - case-002
 - case-003
 - case-004
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000200 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one claim type is worse or unknown.

@@ -4,7 +4,7 @@ Too few runs to judge: the baseline has 4 scored runs and the candidate has 1, a
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
-| score | 0.900 | 0.700 | -0.200 | unknown |
+| score | 0.900 | 0.700 | -0.200 | not enough runs |
 
 4 baseline runs and 1 candidate run.
 

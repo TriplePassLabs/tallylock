@@ -4,13 +4,13 @@
  "reasons": [
   {
    "code": "identical_to_baseline",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
   },
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
   },
@@ -18,13 +18,13 @@
    "code": "claim_unclear",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 0.860 to 0.847. That is within run-to-run noise: with nothing changed, a drop this large shows up as much as 42% of the time."
+   "detail": "The pass rate fell from 0.860 to 0.847. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 42% of the time."
   },
   {
    "code": "claim_unclear",
    "severity": "block",
    "claim": "cost",
-   "detail": "The cost per finished task rose from 0.001163 to 0.001181 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 36% of the time."
+   "detail": "The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time."
   }
  ],
  "claims": {
@@ -76,7 +76,7 @@
     "method": "exact",
     "informative_cases": 11,
     "run_guard": "disagrees",
-    "would_notice": 3
+    "would_notice": 1
    },
    "broken": {
     "level": "0.01",
@@ -102,7 +102,7 @@
     "baseline": 5,
     "candidate": 5
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 5,
     "candidate": 5
    },
@@ -120,12 +120,12 @@
     "candidate": "3/2300"
    },
    "test": {
-    "level": "0.01",
+    "level": "0.005",
     "p": "0.3541",
     "significant": false,
     "method": "welch",
     "df": 6,
-    "half_width": "0.000200"
+    "half_width": "0.000236"
    }
   },
   "interventions": {
@@ -137,6 +137,7 @@
     "baseline": 5,
     "candidate": 5
    },
+   "causes": [],
    "cases": 30,
    "observed": {
     "baseline": "0",
@@ -155,6 +156,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,
