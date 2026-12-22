@@ -318,6 +318,21 @@ def test_a_file_that_was_swapped_keeps_its_old_time_and_is_still_seen(repo, caps
     assert machine(capsys, "--", *ON_SCORE)["changed"] == ["linked.md", "prompt.yaml"]
 
 
+def test_a_link_that_was_set_anew_is_seen_when_the_time_of_its_folder_was_put_back(repo, capsys):
+    """As some programs that copy folders do."""
+    for name in ("a.txt", "b.txt"):
+        (repo/name).write_text(name)
+    (repo/"rules").mkdir()
+    (repo/"rules"/"now.md").symlink_to("../a.txt")
+    before = os.stat(repo/"rules").st_mtime_ns
+    machine(capsys, "--", *ON_SCORE)
+    time.sleep(.05)
+    (repo/"rules"/"now.md").unlink()
+    (repo/"rules"/"now.md").symlink_to("../b.txt")
+    os.utime(repo/"rules", ns=(before, before))
+    assert machine(capsys, "--", *ON_SCORE)["changed"] == ["rules/now.md"]
+
+
 def test_a_file_that_only_got_other_rights_did_not_change(repo, capsys):
     edit(repo/"notes"/"a.md")
     machine(capsys, "--", *ON_SCORE)
