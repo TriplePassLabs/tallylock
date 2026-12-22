@@ -4,7 +4,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 
 ## 0.3.0 (not released yet)
 
-- **The gate understands noise.** `tallylock gate` and `tallylock compare --claims` now ask whether a drop is more than run-to-run noise, name the cases that broke, and say how small a drop they could have seen. The old rule is still there as `--rule exact`.
+- **The gate understands noise.** `tallylock gate` and `tallylock compare --claims` now ask whether a drop is more than run-to-run noise, name the cases that broke, and say how small a drop they could have seen. A very bad baseline run that hides a drop is named too. The old rule is still there as `--rule exact`.
 - **Gate any eval.** Plain `tallylock run` scores can be gated with `--score-direction`. New imports: a simple JSON Lines file any eval can write, Inspect AI logs and promptfoo results.
 - **macOS is supported**, and tested in CI next to Linux.
 - **The browser verifier works well on iPhone and iPad**, can be installed and used offline, compares two receipts, and opens share links.
