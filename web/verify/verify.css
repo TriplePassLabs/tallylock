@@ -31,6 +31,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* A display rule below must never bring a hidden part back. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* On a phone or tablet, follow the text size the reader set in Settings. */
@@ -119,7 +122,6 @@ input[type="text"] {
 label { display: block; margin: 0 0 6px; }
 
 progress { display: block; width: 100%; height: 8px; margin: 0 0 8px; accent-color: var(--accent); }
-progress[hidden] { display: none; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -176,6 +178,7 @@ dd p { margin: 0 0 4px; }
 .state-warn { color: var(--warn); font-weight: 600; }
 
 .note { color: var(--muted); }
+.rows + .note { margin-top: 10px; }
 
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95em; }

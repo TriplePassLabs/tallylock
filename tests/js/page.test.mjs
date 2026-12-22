@@ -158,6 +158,7 @@ test('I-2 and I-3: what the page needs on a phone', () => {
   const css = read('verify.css');
   assert.ok(html.includes('viewport-fit=cover') && !/user-scalable|maximum-scale/.test(html), 'pinch zoom stays on');
   for (const side of ['top', 'right', 'bottom', 'left']) assert.ok(css.includes(`env(safe-area-inset-${side})`), side);
+  assert.ok(css.includes('[hidden] { display: none !important; }'), 'a row with a display rule stays hidden');
   assert.match(css, /button, input\[type="text"\] \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
   assert.match(css, /input\[type="text"\] \{[^}]*font-size: max\(16px, 1rem\);/);
   assert.equal([...html.matchAll(/<input type="file"[^>]*accept="\.json,application\/json"/g)].length, 3);

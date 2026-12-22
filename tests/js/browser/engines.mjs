@@ -46,6 +46,7 @@ async function layout(page, name) {
     const width = document.documentElement.clientWidth;
     const inWrap = (e) => e.closest('.table-wrap') !== null;
     return {
+      hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id || e.tagName),
       scroll: document.documentElement.scrollWidth - width,
       out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && e.getBoundingClientRect().right > width + 0.5).map((e) => e.id || e.tagName),
       small: [...document.querySelectorAll('button, input:not([type=file])')].filter(seen).map((e) => [e.id, e.getBoundingClientRect()])
@@ -53,6 +54,7 @@ async function layout(page, name) {
       text: [...document.querySelectorAll('input:not([type=file])')].filter(seen).map((e) => parseFloat(getComputedStyle(e).fontSize)),
     };
   });
+  assert.deepEqual(got.hidden, [], `${name}: hidden parts on show`);
   assert.equal(got.scroll, 0, `${name}: sideways scroll ${got.scroll}`);
   assert.deepEqual(got.out, [], `${name}: past the edge`);
   assert.deepEqual(got.small, [], `${name}: small targets`);
