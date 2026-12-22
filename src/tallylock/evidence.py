@@ -61,7 +61,7 @@ def _config(path: Path):
         parsed = urlsplit(endpoint)
         valid = (endpoint.isascii() and len(endpoint) <= 2048
                  and parsed.scheme in {"http", "https"} and parsed.hostname
-                 and parsed.username is None and parsed.password is None
+                 and parsed.username is None and parsed.password is None and _http.plain_authority(parsed.netloc)
                  and parsed.path in {"", "/"} and parsed.port != 0
                  and not any(c in endpoint for c in "@?#%\\")
                  and not any(ord(c) <= 32 or ord(c) == 127 for c in endpoint))

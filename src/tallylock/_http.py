@@ -35,6 +35,9 @@ class NetworkError(TallyLockError):
         super().__init__("HTTP network request failed or exceeded its deadline", code=5)
 
 
+_AUTHORITY = re.compile(r"(?:\[[0-9A-Fa-f:.]+\]|[^\[\]:@]+)(?::[0-9]*)?")
+
+
 class Cancelled(TallyLockError):
     def __init__(self):
         super().__init__("the timestamp request was stopped", code=5)
@@ -72,6 +75,12 @@ def pause(seconds, cancel=None):
         time.sleep(seconds)
     elif select.select([cancel], [], [], seconds)[0]:
         raise Cancelled()
+
+
+def plain_authority(netloc: str) -> bool:
+    """Whether the part of a URL between // and the path is one host and at most one port. Early releases of Python 3.11
+    read http://[::1]more as the host ::1 and drop the rest without a word."""
+    return _AUTHORITY.fullmatch(netloc) is not None
 
 
 def _tls():
@@ -156,7 +165,7 @@ def request(method, url, *, body, headers, response_limit, timeout_seconds=10,
     try:
         parsed = urlsplit(url)
         valid = (parsed.scheme in {"http", "https"} and parsed.hostname
-                 and parsed.username is None and parsed.password is None
+                 and parsed.username is None and parsed.password is None and plain_authority(parsed.netloc)
                  and not parsed.fragment and not any(ord(c) <= 32 or ord(c) == 127 for c in url))
         parsed.port
     except (ValueError, TypeError):

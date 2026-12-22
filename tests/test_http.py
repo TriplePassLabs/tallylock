@@ -319,3 +319,12 @@ def test_a_cancel_never_closes_a_descriptor_twice(monkeypatch, method):
     monkeypatch.undo()
     assert len(closed) == len(set(closed)) == {"set": 1, "close": 2}[method]
     cancel.close()
+
+
+@pytest.mark.parametrize("netloc, plain", [
+    ("example.com", True), ("example.com:8443", True), ("127.0.0.1:8332", True), ("[::1]", True), ("[::1]:8332", True),
+    ("[::ffff:127.0.0.1]:80", True), ("[::1]ignored-authority", False), ("[::1]ignored:80", False), ("a[::1]", False),
+    ("[::1", False), ("::1", False), ("[]", False), ("[example.com]", False), ("user@example.com", False),
+    ("example.com:80:81", False), ("example.com:port", False), ("", False)])
+def test_an_authority_is_one_host_and_at_most_one_port_on_every_python(netloc, plain):
+    assert api().plain_authority(netloc) is plain
