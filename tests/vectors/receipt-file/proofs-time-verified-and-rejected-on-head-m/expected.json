@@ -10,7 +10,7 @@
   "max_attempts": 3,
   "recovered": [],
   "proofs": {
-    "code": 0,
+    "code": 3,
     "time": {
       "state": "checked",
       "seq": 3,
