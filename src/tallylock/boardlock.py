@@ -15,7 +15,8 @@ from .imports import lock as locks
 
 
 STYLE = """
-.key.k-run::after { content: ""; position: absolute; top: 50%; left: 50%; width: 2px; height: 12px; background: var(--ink); opacity: 0.6; transform: translate(-50%, -50%); }
+.key.k-run::after { content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 1px; height: 14px; background: var(--ink); }
+.note.lock, .locked .note, .locked .by { color: var(--muted); }
 .rule { margin: 0 0 12px; color: var(--muted); }
 .rule bdi { color: var(--ink); font-weight: 600; }
 .setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 22px 0 8px; font-size: 0.84rem; color: var(--muted); }
@@ -27,18 +28,20 @@ STYLE = """
 .locked .nums .score { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
 .locked .nums .pm { display: inline-block; font-size: 0.9rem; white-space: nowrap; }
 .count { grid-area: count; align-self: start; color: var(--muted); font-size: 0.84rem; line-height: 1.4; }
-.bad { color: var(--bad); }
-.strip { height: 26px; }
-.strip i { position: absolute; top: 50%; width: 2px; height: 18px; margin-left: -1px; transform: translateY(-50%); border-radius: 1px; background: var(--ink); opacity: 0.55; }
-.strip .mean { width: 10px; height: 10px; margin-left: -5px; box-shadow: 0 0 0 2px var(--bg); }
-ol.each { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr)); gap: 2px 12px; font-size: 0.86rem; }
-ol.each b { display: inline-block; min-width: 1.6em; color: var(--faint); font-weight: 400; font-size: 0.76rem; }
+.bad { color: var(--bad); white-space: nowrap; }
+.strip { height: 32px; }
+.strip::before, .strip .band, .strip .mean { top: 25px; }
+.strip i { position: absolute; top: 0; width: 1px; height: 17px; margin-left: -0.5px; background: var(--ink); opacity: 0.75; }
+ol.each { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 2px 12px; font-size: 0.86rem; }
+ol.each b { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 400; font-size: 0.76rem; }
+ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 @media (max-width: 720px) {
   .locked .axis { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; }
   .locked details.entry > summary { grid-template-columns: 2rem minmax(0, 1fr) 1.2rem; gap: 2px 10px;
     grid-template-areas: "rank title chev" ". nums nums" ". count count" "track track track"; }
   .locked summary > .nums { text-align: left; }
   .locked .nums .bestnum { display: inline-block; margin-left: 8px; }
+  .locked .setup { gap: 2px 14px; } .locked .setup .chip { padding: 0; border: 0; border-radius: 0; background: none; }
   .facts .wide { grid-column: 1 / -1; }
 }
 """
@@ -64,7 +67,7 @@ def _counted(number: int, noun: str) -> str:
 
 def note(some: bool) -> str:
     """What a visitor needs to know to read the cards of plans with a lock. some: there are plain plans on the page too."""
-    return (f'<p class="note">{"Some" if some else "These"} entries have a lock. It fixes the test cases and what counts as a pass '
+    return (f'<p class="note lock">{"Some" if some else "These"} entries have a lock. It fixes the test cases and what counts as a pass '
             'before the first recorded run. Their score is the pass rate: the share of cases that passed. Each thin mark is one '
             'run.</p>\n')
 
