@@ -48,4 +48,4 @@ The five-minute setup and pilot-completion measures are targets, not measured re
 
 Current instructions are in the [quickstart](../QUICKSTART.md), and the [protocol](../PROTOCOL.md) remains in force until an explicitly approved revision replaces a contract. Phase 1 of this roadmap shipped in 0.1.0a2; see [the Phase 1 plan](PHASE1_RECUT.md). Commands proposed for later phases in these design documents are not implemented.
 
-Design reviewed with GPT-6 Astra and the main session on2026-11-07. The proposal retains immutable receipts and the offline verifier; implementation requires the agreed next phase's detailed contracts and tests.
+Design reviewed on 2026-11-07. The proposal retains immutable receipts and the offline verifier; implementation requires the agreed next phase's detailed contracts and tests.

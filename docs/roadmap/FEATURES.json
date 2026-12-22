@@ -1,7 +1,7 @@
 {
   "format": "prove.proposed-roadmap.v1",
   "status": "proposed_not_implemented",
-  "author": "GPT-6 Astra",
+  "author": "Christopher Ayers",
   "date": "2026-11-07",
   "feature_count": 20,
   "note": "Existing primitives are foundations, not counted as new features. Twenty entries are a staged portfolio, not twenty first-alpha prerequisites.",
