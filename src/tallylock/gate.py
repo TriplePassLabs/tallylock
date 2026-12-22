@@ -746,6 +746,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     if baseline is None:
         reports = stored_reports(store, options.name) if store is not None else []
         value, obj, text = _no_baseline(options, releases, reports)
+        if noisy and (branch := _branch(context)) is not None:  # The caller looked at that branch and nowhere else.
+            text = (f"There is no receipt recorded by this repository's own run on {branch} for this gate, so no claim was "
+                    "compared.")
         report["no_baseline"] = obj
         reasons.add("no_baseline", _NO_BASELINE[options.on_no_baseline][value], no_baseline_text=text)
         return finish()

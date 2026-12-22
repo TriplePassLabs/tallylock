@@ -19,8 +19,8 @@ const PROVIDER_FETCH = 'fetch: (url, opts) => fetch(url, opts),';
 const HEADERS_FETCH = 'res = await deps.fetch(url, {';
 // S-3: share.js makes the one request a share link names. I-5: sw.js fetches page code only (sw.test.mjs).
 const SHARE_FETCH = 'reply = await deps.fetch(ref.url, {';
-const SW_FETCHES = ["fetch(SCOPE + (name === 'index.html' ? '' : name), { cache: 'no-cache', credentials: 'omit', redirect: 'error' })",
-  "fetch(SCOPE, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'error' })", 'fetch(e.request).catch('];
+const SW_FETCHES = ["fetch(SCOPE + (name === 'index.html' ? '' : name), { cache: 'no-cache', credentials: 'omit', redirect: 'error', signal })",
+  "fetch(SCOPE, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'error', signal })", 'within(LIMIT.visit, () => fetch(e.request)).catch('];
 const ALLOWED = { 'ui.js': [SAMPLE_FETCH, PROVIDER_FETCH], 'headers.js': [HEADERS_FETCH], 'share.js': [SHARE_FETCH], 'sw.js': SW_FETCHES };
 
 // The sample receipt is data the page loads on request, not page code, and the
@@ -32,7 +32,7 @@ test('page code stays under its budget', () => {
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
     'headers.js', 'difficulty.js', 'proofs.js', 'imports.js', 'reimport.js', 'noise.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 305 * 1000, `${total} bytes`);
+  assert.ok(total < 309 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {

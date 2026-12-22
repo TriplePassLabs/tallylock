@@ -39,7 +39,7 @@ async function side(runs, edit = {}) {
   const lock = baseLock(runs[0].length, (l) => {
     if (!edit.cost) l.cost = null;
     if (!edit.human) l.interventions = null;
-    l.tolerance = { pass_rate: edit.tol ?? '0', cost_per_finished_task: '0', intervention_rate: '0' };
+    l.tolerance = { pass_rate: edit.tol ?? '0', cost_per_finished_task: edit.costTol ?? '0', intervention_rate: '0' };
   });
   const nonce = made.toString(16).padStart(32, '0');
   const attempts = runs.map((text, i) => ({
@@ -70,7 +70,7 @@ test('worse, better, no clear change, not enough runs', async () => {
   assert.deepEqual(same.rows[0].lines, ['It stayed at 0.667.']);
   const unclear = await say(three(P(40)), [P(40), P(40), F(2) + P(38)]);
   assert.deepEqual(unclear.head, ['No clear change', 'state-warn']);
-  assert.match(unclear.rows[0].lines[1], /can happen by chance/);
+  assert.equal(unclear.rows[0].lines[1], 'This check cannot tell that change from noise.');
   const few = await say([P(30)], [F(20) + P(10)]);
   assert.deepEqual(few.head, ['Not enough runs', 'state-warn']);
   assert.deepEqual(few.rows[0], { name: 'Pass rate', word: 'Not enough runs.', cls: 'state-warn', lines: ['It fell from 1.000 to 0.333.'] });
@@ -78,17 +78,41 @@ test('worse, better, no clear change, not enough runs', async () => {
   assert.ok(!few.notes.join(' ').includes('Worse'));
   const small = await say(three(P(8)), three(P(8)));
   assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
-  assert.deepEqual(small.rows[0].lines.slice(1), ['This check would only notice a loss if about 2 of 8 cases that always went well broke. That is too coarse to call it fine.', 'Use more runs or more cases.']);
+  assert.deepEqual(small.rows[0].lines.slice(1), ['This check would usually notice a loss only if 2 of 8 cases that always passed broke. That is too coarse to call it fine.', 'Use more runs or more cases.']);
+});
+
+test('better overall with broken cases says both, and a drop inside the tolerance is still called real', async () => {
   const swapped = await say(three(P(3) + F(5) + P(32)), three(F(3) + P(37)));
-  assert.deepEqual(swapped.head, ['Better: pass rate', 'state-ok']);
-  assert.ok(swapped.rows[0].lines.some((x) => x.startsWith('Look at the broken cases below: 3 cases passed every baseline run')));
+  assert.deepEqual(swapped.head, ['Better overall, but 3 cases broke', 'state-warn']);
+  assert.ok(swapped.rows[0].lines.includes('Look at the list below: 3 cases passed every baseline run and no candidate run. That is more than chance explains, though other cases improved.'));
+  // One case can be chance (test B), so the headline leaves it to the list.
+  assert.deepEqual((await say(three(P(1) + F(5) + P(34)), three(F(1) + P(39)))).head, ['Better: pass rate', 'state-ok']);
+  const real = await say(three(P(40)), three(F(4) + P(36)), { tol: '0.1' }, { tol: '0.1' });
+  assert.deepEqual([real.head, real.rows[0].word, real.rows[0].lines.at(-1)], [['A real drop, inside your tolerance: pass rate', 'state-warn'], 'A real drop, inside your tolerance.',
+    'This is a real drop, more than chance explains. It is inside the tolerance of 0.100 set in the lock.']);
+  const dear = await say(three(P(20)), three(P(20)), { cost: ['0.1', '0.1', '0.1'], costTol: '0.25' }, { cost: ['0.12', '0.12', '0.12'], costTol: '0.25' });
+  assert.deepEqual([dear.head, dear.rows[1].lines], [['A real rise, inside your tolerance: cost per finished task', 'state-warn'],
+    ['It went from 0.100000 USD to 0.120000 USD.', 'This is a real rise, more than chance explains. It is inside the tolerance of 25.000% set in the lock.']]);
+});
+
+test('N-8b: runs that disagree are named as that', async () => {
+  const odd = await say(three(P(100)), [P(100), P(100), F(30) + P(70)]);
+  assert.deepEqual([odd.head, odd.rows[0].word, odd.rows[0].lines], [['The runs disagree with each other: pass rate', 'state-warn'], 'The runs disagree with each other.', ['It fell from 1.000 to 0.900.',
+    'The drop is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.']]);
+});
+
+test('plain scores and one missing lock say what to do', async () => {
+  const words = (side) => compareNotes({ reason: 'no_lock', side });
+  assert.deepEqual(words(null), ['This page does not compare plain scores, which is all that receipts without a locked case list hold; '
+    + 'tallylock gate CANDIDATE --baseline BASELINE --score-direction higher --no-require-timestamp --human does (use lower when less is better).']);
+  assert.deepEqual(words('candidate'), ['The candidate has no locked case list and the other receipt has one, so they do not measure the same thing.']);
 });
 
 test('N-17: what the comparison could have seen', async () => {
   const { notes } = await say(three(P(30)), three(P(28) + F(2)));
   assert.deepEqual(notes, [
     'Compared 3 runs of the candidate with 3 runs of the baseline, on 30 cases in the locked set.',
-    'This check would notice if about 3 of 30 cases that always passed broke.',
+    'This check would usually notice if 2 of 30 cases that always passed broke.',
     'With 5 runs on each side it would notice smaller losses.',
     'When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.',
   ]);
@@ -98,7 +122,7 @@ test('cost and interventions read in their own direction', async () => {
   const dear = await say(three(P(20)), three(P(20)), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.2', '0.2', '0.2'] });
   assert.deepEqual(dear.head, ['Worse: cost per finished task', 'state-bad']);
   assert.deepEqual(dear.rows[1], { name: 'Cost per finished task', word: 'Worse.', cls: 'state-bad',
-    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in at most 1% of comparisons.'] });
+    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in at most 0.5% of comparisons.'] });
   const loud = await say(three(P(100)), three(P(100)), { human: 0.1 }, { human: 16 });
   assert.deepEqual([loud.head, loud.rows[1].name, loud.rows[1].lines[0]], [['Worse: human intervention rate', 'state-bad'], 'Human intervention rate', 'It rose from 0.010 to 0.160.']);
   const calm = await say(three(P(100)), three(P(100)), { human: 16 }, { human: 0.1 });

@@ -67,6 +67,42 @@ test('a worker that never starts: the job runs on the page after a short wait', 
   assert.deepEqual([made.ended, made.jobs], [true, []]);
 });
 
+test('a worker that starts and then never answers: the job runs on the page', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+  const { runJob } = await fresh();
+  made.say({ ready: true });
+  let answer = null;
+  const a = runJob('check', [SAMPLE], () => {}).then((r) => { answer = r; });
+  await settle();
+  assert.equal(made.jobs.length, 1);
+  // Progress starts the wait again, also for a second job behind the first.
+  t.mock.timers.tick(19000);
+  made.say({ id: 1, progress: 0.2 });
+  const b = runJob('check', [SAMPLE], () => {});
+  await settle();
+  t.mock.timers.tick(19000);
+  await settle();
+  assert.deepEqual([answer, made.ended], [null, undefined]);
+  t.mock.timers.tick(1001);
+  await a;
+  assert.deepEqual([answer.integrity, (await b).integrity, made.ended], ['intact', 'intact', true]);
+  // Later jobs do not wait for it again.
+  assert.equal((await runJob('check', [SAMPLE], () => {})).integrity, 'intact');
+});
+
+test('a worker that has answered is not given up while it has nothing to do', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { runJob } = await fresh();
+  made.say({ ready: true });
+  const a = runJob('check', [SAMPLE], () => {});
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  made.say({ id: 1, done: { x: 1 } });
+  assert.deepEqual(await a, { x: 1 });
+  t.mock.timers.tick(100000);
+  assert.equal(made.ended, undefined);
+});
+
 test('worker.js runs both jobs and reports progress, results and errors as data', async () => {
   const sent = [];
   globalThis.self = { postMessage: (m) => sent.push(structuredClone(m)) };

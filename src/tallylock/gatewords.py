@@ -437,7 +437,7 @@ def own_run(branch: str, head: str | None, show) -> str:
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "too_few_runs", "claim_unknown",
          "cases_broken", "drop_within_tolerance")
 _VERDICTS = {"pass": "passed", "blocked": "**blocked**", "recorded": "recorded, not compared",
-             "no_answer": "no answer, the check did not complete"}
+             "no_answer": "no answer"}
 
 
 _REASONS = {"not_valid": "a receipt file is broken, or its import rows are inconsistent",
