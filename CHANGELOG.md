@@ -2,6 +2,11 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.1 (not released yet)
+
+- **The Receipts Board shows plans with a lock.** `tallylock registry add` and `tallylock board` now take them. A card shows the pass rate with its range, a mark for every run, failed and aborted runs by name, cost per finished task and human intervention rate where the lock has them, and what counts as a pass. Plans under the same lock share one section and one axis. They are ranked only against plans with the same recorded settings, and the board says when two of them are not clearly apart.
+- The board of plain plans is the same as before.
+
 ## 0.3.0 (2026-12-22)
 
 - **The gate understands noise.** `tallylock gate` and `tallylock compare --claims` now ask whether a drop is more than run-to-run noise, name the cases that broke, and say how small a drop they could have seen. A very bad baseline run that hides a drop is named too. The old rule is still there as `--rule exact`.

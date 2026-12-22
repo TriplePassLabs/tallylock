@@ -218,7 +218,7 @@ _COMMANDS = [
              options=[_opt("--title", "Entry title", required=True), _opt("--trust", "Trust level", required=True,
                                                                        choices=["anchored", "signed", "declared"]),
                       _opt("--submitted-by", "Who submitted it", required=True)],
-             note="Exit code 4 for a plan with a lock: the board shows plain scores only."),
+             note="The entry's claim is the one in the plan's receipt file: one line, or the claim set of a plan with a lock."),
     _command("registry verify", "Re-verify every entry in a registry.", {"stdout": ["tallylock.registry-verification.v1"]},
              {"reads": "The registry folder."}, arguments=[_arg("registry", "Registry folder")],
              note="Exit code 3 means at least one entry failed, or an unfinished migrate left folders in entries/."),
