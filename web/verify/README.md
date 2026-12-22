@@ -70,7 +70,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 309 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 308,475 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 309 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 308,881 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 88 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -181,5 +181,5 @@ Choices where the spec was silent, for 0.3:
 7. A file whose case results do not follow from its own export keeps the exit code of `tallylock verify`, but its headline is red and it cannot be compared.
 8. N-8b needs a drop over the tolerance, and the power floor of N-8a comes first.
 9. "Better overall, but N cases broke" is said when test B is significant. Otherwise the headline says better, and the list calls the cases possibly broken.
-10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out the baseline's lowest run.
+10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out up to half of the baseline's runs, the lowest ones.
 11. Text from a file shows invisible characters as `\u{...}`. The list is `tests/vectors/display/invisible.json`.

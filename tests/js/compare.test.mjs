@@ -130,6 +130,20 @@ test('N-5: one very bad run cannot hide a drop in the others', async () => {
   assert.equal((await both(base, [lose(10, 9), lose(40, 10), lose(5, 80)])).claims.pass_rate.state, 'unclear');
 });
 
+test('N-5: up to half of the runs may be very bad without hiding a drop in the others', async () => {
+  const lose = (from, n) => run(Array.from({ length: 100 }, (_, i) => ((i - from + 100) % 100 < n ? 'F' : 'P')).join(''));
+  const base = [lose(0, 8), lose(30, 9), lose(60, 10), lose(45, 9), lose(80, 8)];
+  const [good, bad] = [[lose(10, 16), lose(40, 17), lose(70, 16)], [lose(5, 80), lose(25, 85)]];
+  const p = (await both(base, [...good, ...bad])).claims.pass_rate;
+  assert.deepEqual([p.state, p.guard, p.by, p.notes], ['worse', 'agrees', ['D'], []]);
+  // The same runs as the baseline: the sides are swapped as a whole, so the new version is better.
+  const q = (await both([...good, ...bad], base)).claims.pass_rate;
+  assert.deepEqual([q.state, q.better], ['not_worse', true]);
+  // Three good runs like the baseline's and two bad ones: the runs disagree.
+  const r = (await both(base, [lose(10, 9), lose(40, 8), lose(70, 9), ...bad])).claims.pass_rate;
+  assert.deepEqual([r.state, r.guard, r.notes], ['unclear', 'disagrees', ['runs_disagree']]);
+});
+
 test('N-8: a drop inside the tolerance is only named when the mean moved the wrong way', async () => {
   let seed = 7;
   const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };

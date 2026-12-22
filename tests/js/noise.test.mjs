@@ -234,9 +234,42 @@ test('N-5: the run guard', () => {
   // One very bad run cannot hide a drop the others show: without it, 90 and 70 differ in every run.
   assert.equal(runGuard([90, 91, 89], [70, 71, 5]), 'agrees');
   assert.equal(runGuard([90, 91, 89], [5, 70, 71]), 'agrees', 'wherever it stands');
-  // Only one of two equal worst runs is left out, and never one of the baseline.
+  // Up to half of the runs, the lowest ones, may be left out: two of five here, and one alone is not enough.
+  assert.equal(runGuard([90, 91, 89, 90, 90], [5, 84, 10, 85, 84]), 'agrees');
+  assert.equal(runGuard([90, 91, 89, 90, 90], [84, 84, 10, 85, 84]), 'agrees');
+  // Never more than half, rounded down: without two of these three, 90 and 80 would differ.
+  assert.equal(runGuard([90, 91, 89], [20, 60, 80]), 'disagrees');
+  // Good runs stay good without the bad ones, and no run of the baseline is left out.
   assert.equal(runGuard([90, 90, 90], [90, 90, 20, 20]), 'disagrees');
   assert.equal(runGuard([90, 91, 5], [70, 71, 70]), 'disagrees');
+});
+
+test('N-5: the run guard against floating point, and with many runs', () => {
+  const r = rng(35);
+  const said = { agrees: 0, disagrees: 0 };
+  for (let i = 0; i < 3000; i++) {
+    const side = (low) => Array.from({ length: int(r, 3, 12) }, () => (r() < 0.25 ? int(r, 0, 60) : int(r, low, 100)));
+    // Every other pair has a drop.
+    const [a, b] = [side(int(r, 85, 98)), side(i % 2 ? int(r, 60, 98) : int(r, 40, 80))];
+    const mean = (l) => l.reduce((s, v) => s + v, 0) / l.length;
+    const off = (l) => l.reduce((s, v) => s + (v - mean(l)) ** 2, 0);
+    // Every choice of j, each from scratch.
+    const margins = Array.from({ length: Math.floor(b.length / 2) + 1 }, (_, j) => {
+      const left = [...b].sort((p, q) => p - q).slice(j);
+      const df = a.length + left.length - 2;
+      return mean(a) - mean(left) - Number(tValue('2.5', df)) * Math.sqrt(((off(a) + off(left)) / df) * (1 / a.length + 1 / left.length));
+    });
+    if (margins.some((m) => Math.abs(m) < 1e-9)) continue;
+    const want = margins.some((m) => m > 0) ? 'agrees' : 'disagrees';
+    assert.equal(runGuard(a, b), want, JSON.stringify([a, b]));
+    said[want] += 1;
+  }
+  assert.ok(said.agrees > 300 && said.disagrees > 300, JSON.stringify(said));
+  // A plan may hold 10,000 runs.
+  const many = Array.from({ length: 5000 }, (_, i) => 50 + (i % 40));
+  const start = performance.now();
+  assert.equal(runGuard(many, many), 'disagrees');
+  assert.ok(performance.now() - start < 2000, 'every j is tried without adding up all runs again');
 });
 
 test('N-7: Welch on per-run costs, one-sided, degrees of freedom rounded down', () => {

@@ -140,19 +140,25 @@ function beyondT(gap, spread, t) {
   return gap[0] > 0n && !above(mul(mul(bar, bar), spread), mul(gap, gap));
 }
 
-// One-sided pooled t test on run totals: is b below a?
-function fell(a, b) {
-  const df = a.length + b.length - 2;
-  const [A, B] = [a, b].map((side) => moments(side.map((v) => [BigInt(v), 1n])));
-  const pooled = mul(add(A.squares, B.squares), [1n, BigInt(df)]);
+// One-sided pooled t test on run totals, given as count, sum and sum of squares: is B below A?
+function fell(A, B) {
+  const df = A.n + B.n - 2n;
+  const pooled = mul(add(...[A, B].map((s) => frac(s.n * s.squares - s.sum * s.sum, s.n))), [1n, df]);
   const spread = mul(pooled, add([1n, A.n], [1n, B.n]));
-  return beyondT(sub(A.mean, B.mean), spread, tValue(GUARD_LEVEL, df));
+  return beyondT(sub(frac(A.sum, A.n), frac(B.sum, B.n)), spread, tValue(GUARD_LEVEL, Number(df)));
 }
 
-// N-5: the run totals of the two sides must differ too, with or without the candidate's worst run.
+// N-5: the run totals of the two sides must differ too, with all runs or without up to half of the
+// candidate's, the lowest ones.
 export function runGuard(a, b) {
   if (Math.min(a.length, b.length) < RUNS_MIN) return 'not_possible';
-  return fell(a, b) || fell(a, [...b].sort((p, q) => p - q).slice(1)) ? 'agrees' : 'disagrees';
+  const [A, B] = [a, b].map((side) => side.reduce((s, v) => ({ n: s.n + 1n, sum: s.sum + BigInt(v), squares: s.squares + BigInt(v * v) }), { n: 0n, sum: 0n, squares: 0n }));
+  if (fell(A, B)) return 'agrees';
+  for (const v of [...b].sort((p, q) => p - q).slice(0, Math.floor(b.length / 2))) {
+    Object.assign(B, { n: B.n - 1n, sum: B.sum - BigInt(v), squares: B.squares - BigInt(v * v) });
+    if (fell(A, B)) return 'agrees';
+  }
+  return 'disagrees';
 }
 
 // P(at least `broken` of J cases by chance), as [n, d] that are not reduced: chance breaks a case once in `all`.
