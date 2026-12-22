@@ -121,7 +121,7 @@ async function run(engine) {
     await compared(page);
     assert.equal(await text(page, '#comparison-title'), 'Worse: pass rate and cost per finished task');
     const broken = await page.locator('#moved li').allInnerTexts();
-    assert.deepEqual([...broken].sort(), [...HOSTILE, 'case-0000'].sort());
+    assert.deepEqual([...broken].sort(), [...HOSTILE.slice(0, 4), 'case-0000', 'case-0001'].sort());
     assert.equal(await page.locator('#moved img, #moved script, #moved b, #moved a').count(), 0);
     await layout(page, `${name} comparison`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-compare.png`), fullPage: true });
@@ -142,7 +142,8 @@ async function run(engine) {
   page = await open({}, `#gh=${link('r/sample.json')}`);
   await checked(page);
   assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
-  assert.match(await text(page, '#file-name'), new RegExp(`^Loaded from GitHub: repository octo/evals, commit ${COMMIT}, file r/sample\\.json\\.`));
+  assert.equal(await text(page, '#file-name'), `File: r/sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
+  assert.equal(await text(page, '#source-note'), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
   const outside = requests.filter(([u]) => new URL(u).origin !== new URL(server.url()).origin);
   assert.deepEqual(outside.map(([u]) => u), [`${RAW}/${link('r/sample.json')}`]);
   for (const h of ['cookie', 'referer', 'authorization']) assert.equal(outside[0][1][h], undefined, h);

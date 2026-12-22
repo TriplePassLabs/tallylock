@@ -3,9 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  dropTest, brokenTest, runGuard, welch, tValue, normalTail, choose, frac, compareReceipts, PASS, HUMAN,
-} from '../../web/verify/noise.js';
+import { dropTest, brokenTest, runGuard, welch, tValue, frac, PASS, HUMAN } from '../../web/verify/noise.js';
 import { tRowFor } from '../../web/verify/claim.js';
 
 // All subsets of 0..n-1 with k members, as lists.
@@ -71,8 +69,6 @@ test('test D agrees with enumeration on random small tables', () => {
       assert.equal(got.observed, S);
       assert.equal(got.significant, tail * level.limit <= all, JSON.stringify({ x, y, nA, nB }));
       assert.equal(got.p, up4(tail, all));
-      const sig = [...counts.keys()].filter((s) => tailOf(counts, s) * level.limit <= all);
-      assert.equal(got.least, sig.length ? Math.max(...sig) : null);
       if (got.significant) significant += 1;
     }
   }
@@ -112,6 +108,8 @@ test('the limits are inclusive', () => {
   // 3 and 3 runs: a case with 3 passes and one with 1, all on the baseline side: 10 of 400 deals, 1/40.
   assert.deepEqual([dropTest([3, 1], [0, 0], 3, 3, PASS).p, dropTest([3, 1], [0, 0], 3, 3, PASS).significant], ['0.0250', true]);
   assert.equal(dropTest([3, 1], [0, 0], 3, 3, HUMAN).significant, false);
+  // Two cases with 3 passes and one with 1: 10 of 8,000 deals; the 0.5% level is 40 of 8,000.
+  assert.equal(dropTest([3, 3, 1], [0, 0, 0], 3, 3, HUMAN).significant, true);
   // One case, 99 runs against 1: 1/100.
   assert.deepEqual(brokenTest([99], [0], 99, 1), { eligible: 1, broken: 1, p: '0.0100', significant: true });
   assert.deepEqual(brokenTest([98], [0], 98, 1), { eligible: 1, broken: 1, p: '0.0102', significant: false });
@@ -122,7 +120,7 @@ test('one run a side is the exact McNemar test', () => {
   const x = [...Array(10).fill(1), 0, 0, 1, 1, 0];
   const y = [...Array(10).fill(0), 1, 1, 1, 1, 0];
   const got = dropTest(x, y, 1, 1, PASS);
-  assert.deepEqual([got.informative, got.observed, got.p, got.significant, got.least], [12, 2, up4(79n, 4096n), true, 2]);
+  assert.deepEqual([got.informative, got.observed, got.p, got.significant], [12, 2, up4(79n, 4096n), true]);
 });
 
 test('Q-2: order, idle cases and fewer passes', () => {
@@ -154,24 +152,45 @@ test('N-4: the normal form takes over past the work bound and agrees with the ex
   const at = (K, down) => dropTest(Array.from({ length: K }, (_, i) => (i < down ? 1 : 0)), Array.from({ length: K }, (_, i) => (i < down ? 0 : 1)), 1, 1, PASS);
   assert.equal(at(1447, 700).method, 'exact');
   assert.equal(at(1448, 700).method, 'normal');
-  for (const extra of [0, 20, 37, 38, 39, 60]) {
-    const [a, b] = [at(1447, 724 + extra), at(1448, 724 + extra)];
-    assert.ok(Math.abs(Number(a.p) - Number(b.p)) < 0.02, `${extra}: ${a.p} ${b.p}`);
-  }
-  assert.ok(Math.abs(at(1447, 800).least - at(1448, 800).least) <= 1);
-  // The point where it turns significant is found exactly: least is, least + 1 is not.
-  const { least } = at(1448, 700);
-  assert.equal(at(1448, 1448 - least).significant, true);
-  assert.equal(at(1448, 1448 - least - 1).significant, false);
-  assert.equal(at(1448, 1448).p, '0.0001');
+  // Both forms turn significant at the same number of down flips, to within one.
+  const turn = (K) => { let d = K >> 1; while (!at(K, d).significant) d += 1; return d; };
+  assert.ok(Math.abs(turn(1447) - turn(1448)) <= 1, `${turn(1447)} ${turn(1448)}`);
+  assert.equal(at(1448, 1448).p, null, 'the normal form gives no p');
+  // By hand for 1448 flips: E = 724, V = 362, so (d - 724.5)^2 >= z^2 * 362 first holds at d = 762.
+  assert.equal(turn(1448), 762);
 });
 
-test('the normal tail', () => {
-  for (const [z, p] of [[0, 0.5], [1, 0.15865525393145705], [1.959963984540054, 0.025], [2.326347874040841, 0.01], [3, 0.0013498980316300946], [6, 9.865876450376946e-10], [-1, 0.8413447460685429]]) {
-    assert.ok(Math.abs(normalTail(z) - p) < 1e-15, `${z}: ${normalTail(z)}`);
+test('N-6a: the smallest number of broken cases the test would notice, against enumeration', () => {
+  const r = rng(5);
+  let found = 0;
+  for (let round = 0; round < 300; round++) {
+    const [nA, nB] = [int(r, 1, 3), int(r, 1, 3)];
+    const n = nA + nB;
+    const K = int(r, 1, 6);
+    const x = Array.from({ length: K }, () => int(r, 0, nA));
+    const y = Array.from({ length: K }, () => int(r, 0, nB));
+    const ms = x.map((v, i) => v + y[i]).filter((m) => m !== 0 && m !== n);
+    const S0 = Math.floor((nB * ms.reduce((a, b) => a + b, 0)) / n);
+    for (const level of [PASS, HUMAN]) {
+      let want = null;
+      for (let c = 1; c <= K && want === null; c++) {
+        const counts = deals([...ms, ...Array(c).fill(nA)], n, nB);
+        if (tailOf(counts, S0) * level.limit <= sumOf(counts)) want = c;
+      }
+      assert.equal(dropTest(x, y, nA, nB, level, K).seen, want, JSON.stringify({ x, y, nA, nB }));
+      if (want !== null) found += 1;
+    }
   }
-  assert.ok(Math.abs(normalTail(6) / 9.865876450376946e-10 - 1) < 1e-10);
-  assert.ok(Math.abs(normalTail(2.9999999) - normalTail(3.0000001)) < 1e-9);
+  assert.ok(found > 100, `${found}`);
+  // Nothing informative and 3 runs a side: one broken case is 1/20, two are 1/400, three 1/8000.
+  assert.equal(dropTest([3, 3], [3, 3], 3, 3, PASS, 10).seen, 2);
+  assert.equal(dropTest([3, 3], [3, 3], 3, 3, HUMAN, 10).seen, 2);
+  assert.equal(dropTest([3, 3], [3, 3], 3, 3, PASS, 1).seen, null);
+  // Past the work bound the normal form answers, and the switch in between holds.
+  const flat = (K, cases) => dropTest(Array(K).fill(1), Array(K).fill(0), 1, 1, PASS, cases).seen;
+  assert.ok(flat(1300, 2000) > 50 && flat(1300, 2000) < 90, `${flat(1300, 2000)}`);
+  assert.ok(Math.abs(flat(1440, 2000) - flat(1448, 2000)) <= 3, `${flat(1440, 2000)} ${flat(1448, 2000)}`);
+  assert.equal(flat(1448, 5), null);
 });
 
 // P(|T| <= t) for whole degrees of freedom, in closed form (Abramowitz and Stegun 26.7.3 and 26.7.4).
@@ -196,12 +215,11 @@ test('the t tables hold the quantiles they name', () => {
 });
 
 test('N-5: the run guard', () => {
-  assert.equal(runGuard([9, 9], [1, 1, 1], PASS), 'not_possible');
-  assert.equal(runGuard([9, 9, 9], [1, 1], PASS), 'not_possible');
+  assert.equal(runGuard([9], [1], PASS), 'not_possible');
   assert.equal(runGuard([9, 9, 9], [8, 8, 8], PASS), 'agrees');
   assert.equal(runGuard([9, 9, 9], [9, 9, 9], PASS), 'disagrees');
   assert.equal(runGuard([8, 8, 8], [9, 9, 9], PASS), 'disagrees');
-  // t = 3 / sqrt(1 * 2/3) = 3.674 with 4 df: past 2.776, not past 3.747.
+  // t = 3 / sqrt(1 * 2/3) = 3.674 with 4 df: past 2.776, not past 4.604.
   assert.equal(runGuard([11, 12, 13], [8, 9, 10], PASS), 'agrees');
   assert.equal(runGuard([11, 12, 13], [8, 9, 10], HUMAN), 'disagrees');
   // One bad run among good ones does not carry the side.
@@ -210,10 +228,9 @@ test('N-5: the run guard', () => {
 
 test('N-7: Welch on per-run costs, one-sided, degrees of freedom rounded down', () => {
   const f = (list) => list.map((v) => frac(BigInt(Math.round(v * 1000)), 1000n));
-  assert.equal(welch(f([1]), f([2, 2]), '0.5'), null);
-  assert.equal(welch(f([1, 1]), f([2, 2]), '0.5'), true);
-  assert.equal(welch(f([1, 1]), f([1, 1]), '0.5'), false);
-  assert.equal(welch(f([2, 2]), f([1, 1]), '0.5'), false);
+  const sig = (a, b) => welch(f(a), f(b), '1').significant;
+  assert.deepEqual([sig([1, 1], [2, 2]), sig([1, 1], [1, 1]), sig([2, 2], [1, 1])], [true, false, false]);
+  assert.equal(welch(f([1, 1]), f([2, 2]), '1').wide([0n, 1n]), false);
   const r = rng(4);
   let yes = 0;
   for (let round = 0; round < 300; round++) {
@@ -227,8 +244,12 @@ test('N-7: Welch on per-run costs, one-sided, degrees of freedom rounded down', 
     const df = (va + vb) ** 2 / (va ** 2 / (na - 1) + vb ** 2 / (nb - 1));
     const t = (mb - ma) / Math.sqrt(va + vb);
     if (Math.abs(df - Math.round(df)) < 1e-6) continue;
-    const want = t >= Number(tValue('0.5', Math.floor(df)));
-    assert.equal(welch(f(a), f(b), '0.5'), want, JSON.stringify({ a, b }));
+    const bar = Number(tValue('1', Math.floor(df)));
+    const want = t >= bar;
+    const got = welch(f(a), f(b), '1');
+    assert.equal(got.significant, want, JSON.stringify({ a, b }));
+    const half = bar * Math.sqrt(va + vb);
+    assert.deepEqual([got.wide(f([half + 0.002])[0]), got.wide(f([Math.max(0, half - 0.002)])[0])], [false, true]);
     if (want) yes += 1;
   }
   assert.ok(yes > 20 && yes < 280, `${yes}`);

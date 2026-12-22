@@ -33,17 +33,20 @@ async function receipt(runs, { tol = '0', cost = null, human = false, edit, N = 
 const both = async (a, b, opts) => compareReceipts(await check(await receipt(a, opts)), await check(await receipt(b, opts)));
 const times = (n, text, more) => Array.from({ length: n }, () => run(text, more));
 
+const P = (n) => 'P'.repeat(n);
+const F = (n) => 'F'.repeat(n);
+
 test('nothing changed: not worse, not better', async () => {
-  const got = await both(times(3, 'PPPPFF'), times(3, 'PPPPFF'));
+  const got = await both(times(3, P(20) + F(10)), times(3, P(20) + F(10)));
   assert.equal(got.reason, null);
   const p = got.claims.pass_rate;
-  assert.deepEqual([p.state, p.better, p.by, p.baseline, p.candidate, p.drop], ['not_worse', false, [], [2n, 3n], [2n, 3n], [0n, 1n]]);
+  assert.deepEqual([p.state, p.reason, p.better, p.by, p.notes, p.baseline, p.candidate, p.drop], ['not_worse', null, false, [], [], [2n, 3n], [2n, 3n], [0n, 1n]]);
   assert.deepEqual([got.claims.cost, got.claims.interventions], [null, null]);
-  assert.deepEqual([got.runs, got.cases, got.same_plan], [{ baseline: 3, candidate: 3 }, 6, false]);
+  assert.deepEqual([got.runs, got.cases, got.same_plan], [{ baseline: 3, candidate: 3 }, 30, false]);
 });
 
 test('N-8: a real drop is worse, and the broken cases are named in order', async () => {
-  const p = (await both(times(3, 'PPPPPPPPFF'), times(3, 'FFFFFPPPPF'))).claims.pass_rate;
+  const p = (await both(times(3, P(8) + F(2)), times(3, F(5) + P(4) + F(1)))).claims.pass_rate;
   assert.equal(p.state, 'worse');
   assert.deepEqual(p.by, ['D', 'B']);
   assert.deepEqual(p.newly_broken, { ids: ['case-0000', 'case-0001', 'case-0002', 'case-0003', 'case-0004'], left_out: 0 });
@@ -51,67 +54,83 @@ test('N-8: a real drop is worse, and the broken cases are named in order', async
   assert.equal(p.guard, 'agrees');
 });
 
+test('N-2: under 3 runs a side nothing is decided, though the tests are shown', async () => {
+  for (const [nA, nB] of [[1, 1], [2, 5], [5, 2]]) {
+    const got = await both(times(nA, P(30)), times(nB, F(20) + P(10)), { cost: 1, human: true });
+    for (const c of Object.values(got.claims)) assert.deepEqual([c.state, c.reason, c.better], ['unknown', 'too_few_runs', false]);
+    assert.deepEqual([got.claims.pass_rate.test.significant, got.claims.pass_rate.broken.broken], [true, 20]);
+    assert.equal(got.claims.pass_rate.newly_broken.ids.length, 20);
+  }
+  assert.equal((await both(times(3, P(30)), times(3, F(20) + P(10)))).claims.pass_rate.state, 'worse');
+});
+
+test('N-2: a side with no completed run', async () => {
+  const failed = run('PPPP', { outcome: 'failed' });
+  for (const [a, b, runs] of [[[failed], times(3, 'PPPP'), [0, 3]], [times(3, 'PPPP'), [failed], [3, 0]]]) {
+    const got = await both(a, b, { cost: 1, human: true });
+    assert.deepEqual([got.runs.baseline, got.runs.candidate], runs);
+    assert.deepEqual(Object.values(got.claims), Array(3).fill({ state: 'unknown', reason: 'too_few_runs', better: false }));
+  }
+});
+
 test('N-9: a drop the tests cannot tell from chance is unclear', async () => {
-  const p = (await both([run('PPPPPPPPPP')], [run('PPPPPPPFFF')])).claims.pass_rate;
-  assert.deepEqual([p.state, p.by, p.test.p, p.guard, p.test.least, p.smallest], ['unclear', [], '0.1250', 'not_possible', null, null]);
+  const p = (await both(times(3, P(40)), [run(P(40)), run(P(40)), run(F(2) + P(38))])).claims.pass_rate;
+  assert.deepEqual([p.state, p.by, p.test.p, p.guard], ['unclear', [], '0.2500', 'disagrees']);
   // Within the tolerance the same drop is not worse.
-  assert.equal((await both([run('PPPPPPPPPP')], [run('PPPPPPPFFF')], { tol: '0.3' })).claims.pass_rate.state, 'not_worse');
+  assert.equal((await both(times(3, P(40)), [run(P(40)), run(P(40)), run(F(2) + P(38))], { tol: '0.1' })).claims.pass_rate.state, 'not_worse');
+});
+
+test('N-8a: too little power is not a pass', async () => {
+  // 3 runs a side and no flaky case: 2 broken cases are the least the test notices.
+  const at = async (K, tol = '0') => (await both(times(3, P(K)), times(3, P(K)), { tol })).claims.pass_rate;
+  assert.deepEqual([(await at(20)).state, (await at(20)).test.seen], ['not_worse', 2], '2 of 20 is the limit itself');
+  assert.deepEqual([(await at(19)).state, (await at(19)).reason, (await at(19)).test.seen], ['unknown', 'too_few_runs', 2]);
+  assert.equal((await at(10, '0.2')).state, 'not_worse', 'a wider tolerance is the bound');
+  assert.equal((await at(10, '0.19')).state, 'unknown');
+  assert.deepEqual([(await at(1)).state, (await at(1)).test.seen], ['unknown', null]);
+  // A drop that is worse stays worse, however small the set.
+  assert.equal((await both(times(3, P(4)), times(3, F(4)))).claims.pass_rate.state, 'worse');
 });
 
 test('N-5: one bad run does not make a side worse', async () => {
-  const good = 'P'.repeat(40);
-  const bad = 'F'.repeat(30) + 'P'.repeat(10);
-  const p = (await both(times(3, good), [run(good), run(good), run(bad)])).claims.pass_rate;
+  const p = (await both(times(3, P(100)), [run(P(100)), run(P(100)), run(F(30) + P(70))])).claims.pass_rate;
   assert.deepEqual([p.test.significant, p.guard, p.broken.significant, p.state], [true, 'disagrees', false, 'unclear']);
-  // With two runs a side the guard is not possible, so test D decides alone.
-  const q = (await both(times(2, good), [run(good), run(bad)])).claims.pass_rate;
-  assert.deepEqual([q.test.significant, q.guard, q.state], [true, 'not_possible', 'worse']);
 });
 
-test('N-8: test B counts at tolerance 0 though the mean did not fall', async () => {
-  // 3 cases broke while 5 others came good.
-  const [a, b] = ['PPPFFFFFPPPPPPPPPPPP', 'FFFPPPPPPPPPPPPPPPPP'];
+test('N-8: broken cases under a mean that did not fall are a warning, not worse', async () => {
+  const [a, b] = [P(3) + F(5) + P(32), F(3) + P(37)];
   const p = (await both(times(3, a), times(3, b))).claims.pass_rate;
-  assert.deepEqual([p.state, p.by, p.better, p.drop[0] < 0n], ['worse', ['B'], false, true]);
-  // Tolerance above 0: 3 of 20 broken cases count past 0.14, not past 0.15.
-  assert.equal((await both(times(3, a), times(3, b), { tol: '0.14' })).claims.pass_rate.state, 'worse');
-  const q = (await both(times(3, a), times(3, b), { tol: '0.15' })).claims.pass_rate;
-  assert.deepEqual([q.state, q.better], ['not_worse', true]);
+  assert.deepEqual([p.state, p.by, p.notes, p.drop[0] < 0n], ['not_worse', ['B'], ['cases_broken'], true]);
+  assert.equal(p.newly_broken.ids.length, 3);
+  // D past its level, with the drop inside the tolerance.
+  const q = (await both(times(3, P(40)), times(3, F(4) + P(36)), { tol: '0.1' })).claims.pass_rate;
+  assert.deepEqual([q.state, q.by, q.notes], ['not_worse', ['D', 'B'], ['cases_broken', 'drop_within_tolerance']]);
 });
 
-test('A-6: better is the same tests with the sides swapped', async () => {
-  const [a, b] = [times(3, 'FFFFFFPPPP'), times(3, 'PPPPPPPPPP')];
+test('A-6: better is a higher mean and the same tests with the sides swapped', async () => {
+  const [a, b] = [times(3, F(6) + P(24)), times(3, P(30))];
   const p = (await both(a, b)).claims.pass_rate;
   assert.deepEqual([p.state, p.better], ['not_worse', true]);
   assert.equal(p.newly_fixed.ids.length, 6);
   assert.equal((await both(b, a)).claims.pass_rate.state, 'worse');
-});
-
-test('N-2: a side with no completed run is unknown', async () => {
-  const failed = { verdict: run('PPPP').verdict, outcome: 'failed' };
-  for (const [a, b, runs] of [[[failed], times(2, 'PPPP'), [0, 2]], [times(2, 'PPPP'), [failed], [2, 0]]]) {
-    const got = await both(a, b, { cost: 1, human: true });
-    assert.deepEqual([got.runs.baseline, got.runs.candidate], runs);
-    assert.deepEqual(Object.values(got.claims).map((c) => c.state), ['unknown', 'unknown', 'unknown']);
-  }
+  // As many fixed as broken: the mean did not rise.
+  assert.equal((await both(times(3, F(4) + P(36)), times(3, P(36) + F(4)))).claims.pass_rate.better, false);
 });
 
 test('an error or a missing case is not a pass, and a missing case needed a human', async () => {
-  const got = await both(times(3, 'PPPPPPPPPP'), times(3, 'EEEMMMPPPP'), { human: true });
+  const got = await both(times(3, P(10)), times(3, 'EEEMMMPPPP'), { human: true });
   assert.equal(got.claims.pass_rate.state, 'worse');
-  assert.deepEqual(got.claims.interventions.candidate, [3n, 10n]);
-  // Interventions are judged at 1%: 9 of 30 against 0 of 30 is far past it.
+  assert.deepEqual([got.claims.interventions.baseline, got.claims.interventions.candidate, got.claims.interventions.drop], [[0n, 1n], [3n, 10n], [3n, 10n]]);
   assert.equal(got.claims.interventions.state, 'worse');
   assert.equal(got.claims.interventions.broken, null);
 });
 
-test('1.4: interventions use the 1% level', async () => {
-  // Two cases needed a human in all 3 candidate runs and never before: p = 1/400 for both levels;
-  // one case: 1/20 is past neither.
-  const quiet = run('PPPPPP', { interventions: [0, 0, 0, 0, 0, 0] });
-  const loud = (k) => run('PPPPPP', { interventions: [0, 0, 0, 0, 0, 0].map((_, i) => (i < k ? 2 : 0)) });
-  const at = async (k) => (await both(times(3, 'PPPPPP').map(() => quiet), times(3, 'PPPPPP').map(() => loud(k)), { human: true })).claims.interventions;
-  assert.deepEqual([(await at(2)).state, (await at(2)).test.p, (await at(2)).drop], ['worse', '0.0025', [1n, 3n]]);
+test('1.4: interventions use the 0.5% level', async () => {
+  // k cases needed a human in all 3 candidate runs and never before: 20^-k.
+  const K = 40;
+  const loud = (k) => run(P(K), { interventions: Array.from({ length: K }, (_, i) => (i < k ? 2 : 0)) });
+  const at = async (k) => (await both([0, 1, 2].map(() => loud(0)), [0, 1, 2].map(() => loud(k)), { human: true })).claims.interventions;
+  assert.deepEqual([(await at(2)).state, (await at(2)).test.p, (await at(2)).drop], ['worse', '0.0025', [1n, 20n]]);
   assert.deepEqual([(await at(1)).state, (await at(1)).test.p], ['unclear', '0.0500']);
   assert.equal((await at(0)).state, 'not_worse');
 });
@@ -119,19 +138,40 @@ test('1.4: interventions use the 1% level', async () => {
 test('N-7: cost', async () => {
   const pay = (list) => list.map((c) => run('PPPP', { cost: [c, c, c, c] }));
   const cost = async (a, b, tol = '0') => (await both(a, b, { cost: 1, tol })).claims.cost;
-  assert.equal((await cost(pay(['0.1', '0.1', '0.1']), pay(['0.2', '0.2', '0.2']))).state, 'worse');
-  assert.equal((await cost(pay(['0.1', '0.1', '0.1']), pay(['0.2', '0.2', '0.2']), '1')).state, 'not_worse');
-  assert.equal((await cost(pay(['0.1', '0.12', '0.09']), pay(['0.1', '0.13', '0.11']))).state, 'unclear');
-  assert.equal((await cost(pay(['0.1']), pay(['9', '9']))).state, 'unclear');
-  const cheaper = await cost(pay(['0.2', '0.2']), pay(['0.1', '0.1']));
+  const state = async (...a) => { const c = await cost(...a); return [c.state, c.reason]; };
+  const three = (c) => pay([c, c, c]);
+  assert.deepEqual(await state(three('0.1'), three('0.2')), ['worse', null]);
+  assert.deepEqual(await state(three('0.1'), three('0.2'), '1'), ['not_worse', null]);
+  assert.deepEqual(await state(pay(['0.1', '0.101', '0.099']), pay(['0.1', '0.103', '0.101'])), ['unclear', null]);
+  // A half width over 25% of the baseline could hide a real rise.
+  assert.deepEqual(await state(pay(['0.1', '0.15', '0.05']), pay(['0.1', '0.13', '0.08'])), ['unknown', 'too_few_runs']);
+  assert.deepEqual(await state(pay(['0.1', '0.1']), three('9')), ['unknown', 'too_few_runs']);
+  const cheaper = await cost(three('0.2'), three('0.1'));
   assert.deepEqual([cheaper.state, cheaper.better], ['not_worse', true]);
+  // A run that finished nothing is not usable.
+  const idle = run('FFFF', { cost: ['0', '0', '0', '0'] });
+  const fewer = await cost(three('0.1'), [...pay(['0.1', '0.1']), idle]);
+  assert.deepEqual([fewer.state, fewer.reason, fewer.usable], ['unknown', 'too_few_runs', [3, 2]]);
   // 0.2's rules for unknown costs and for a side that finished nothing.
-  const part = [run('PPPP', { cost: ['0.1', '0.1', '0.1', null] })];
-  assert.equal((await cost(part, pay(['0.1']))).state, 'unknown');
-  assert.equal((await cost(pay(['0.1']), part)).state, 'unknown');
-  assert.equal((await cost(pay(['0.01']), part)).state, 'worse');
-  assert.equal((await cost(pay(['0.1']), [run('FFFF', { cost: ['0.1', '0.1', '0.1', '0.1'] })])).state, 'worse');
-  assert.equal((await cost([run('FFFF', { cost: ['0.1', '0.1', '0.1', '0.1'] })], pay(['0.1']))).state, 'unknown');
+  const part = [...pay(['0.1', '0.1']), run('PPPP', { cost: ['0.1', '0.1', '0.1', null] })];
+  assert.deepEqual(await state(part, three('0.1')), ['unknown', null]);
+  assert.deepEqual(await state(three('0.1'), part), ['unknown', null]);
+  assert.deepEqual(await state(three('0.01'), part), ['worse', null]);
+  assert.deepEqual(await state(three('0.1'), [idle, idle, idle]), ['worse', null]);
+  assert.deepEqual(await state([idle, idle, idle], three('0.1')), ['unknown', null]);
+});
+
+test('N-16: at most 50 case IDs are listed, in UTF-8 byte order', async () => {
+  // U+FFFF sorts before U+10000 in UTF-8, and after it in UTF-16.
+  const [low, high] = ['z\uffff', 'z\u{10000}'];
+  const edit = (l) => { l.set.case_ids.splice(-2, 2, low, high); };
+  const p = (await both(times(3, P(60)), times(3, F(60)), { edit })).claims.pass_rate;
+  assert.deepEqual([p.newly_broken.ids.length, p.newly_broken.left_out], [50, 10]);
+  const q = (await both(times(3, P(60)), times(3, P(50) + F(10)), { edit })).claims.pass_rate;
+  assert.deepEqual(q.newly_broken.ids.slice(-3), ['case-0057', low, high]);
+  // A lock in UTF-16 order is not a lock.
+  const wrong = await receipt(times(3, P(60)), { edit: (l) => { l.set.case_ids.splice(-2, 2, high, low); } });
+  assert.equal((await check(wrong)).import.reason, 'lock_invalid');
 });
 
 test('N-1: the same plan twice compares only the later runs', async () => {
@@ -141,7 +181,7 @@ test('N-1: the same plan twice compares only the later runs', async () => {
   const got = compareReceipts(await check(cut(3)), await check(full));
   assert.deepEqual([got.same_plan, got.runs, got.claims.pass_rate.state], [true, { baseline: 3, candidate: 3 }, 'worse']);
   const same = compareReceipts(await check(full), await check(full));
-  assert.deepEqual([same.reason, same.runs, same.claims.pass_rate.state], [null, { baseline: 6, candidate: 0 }, 'unknown']);
+  assert.deepEqual([same.reason, same.runs, same.claims.pass_rate.reason], [null, { baseline: 6, candidate: 0 }, 'too_few_runs']);
   // The candidate is an earlier copy, or a fork: nothing to compare.
   assert.equal(compareReceipts(await check(full), await check(cut(3))).reason, 'forked');
 });
@@ -168,8 +208,8 @@ test('files that cannot be compared say why', async () => {
   assert.deepEqual(await reason(g, await check(wider)), [null, null, false]);
 });
 
-// The 0.2 vectors hold for what 0.3 keeps: what stops a comparison, when a cost is unknown, and that
-// a state can only be worse or unclear where the exact rule already called the headline worse.
+// The 0.2 vectors hold for what 0.3 keeps: what stops a comparison. Their sides have 1 or 2 runs, so every
+// claim that is compared at all has too few runs.
 for (const name of readdirSync(VECTORS).filter((d) => statSync(join(VECTORS, d)).isDirectory()).sort()) {
   test(`0.2 compare vector ${name}`, async () => {
     const read = (f) => new Uint8Array(readFileSync(join(VECTORS, name, f)));
@@ -186,14 +226,10 @@ for (const name of readdirSync(VECTORS).filter((d) => statSync(join(VECTORS, d))
       assert.equal(got.claims, null);
       return;
     }
-    for (const [claim, headline] of [['pass_rate', 'mean'], ['cost', 'per'], ['interventions', 'rate']]) {
-      const c = got.claims[claim];
-      assert.equal(c === null, want[claim] === null, claim);
-      if (c === null) continue;
-      const old = want.tests[claim][headline];
-      assert.equal(c.state === 'unknown', old === 'unknown', `${claim}: ${c.state} ${old}`);
-      if (old === 'worse') assert.ok(['worse', 'unclear'].includes(c.state), `${claim}: ${c.state}`);
-      if (old === 'not_worse' && claim !== 'pass_rate') assert.equal(c.state, 'not_worse');
+    const few = Math.min(got.runs.baseline, got.runs.candidate) < 3;
+    for (const claim of ['pass_rate', 'cost', 'interventions']) {
+      assert.equal(got.claims[claim] === null, want[claim] === null, claim);
+      if (few && got.claims[claim] !== null) assert.equal(got.claims[claim].reason, 'too_few_runs');
     }
   });
 }

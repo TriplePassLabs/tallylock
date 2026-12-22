@@ -8,7 +8,7 @@ import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
-import { parseShare, parsePasted, loadShared, sourceLine, SOURCE_NOTE } from './share.js';
+import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, compareHeadline, claimRows, compareNotes } from './words.js';
 
 const $ = (id) => document.getElementById(id);
@@ -272,11 +272,11 @@ function renderDetails(res) {
 }
 
 // The verdict comes first and takes the focus, so a screen reader starts there.
-function show(res, bytes, fileLine, note, done) {
+function show(res, bytes, line, note, done) {
   if (running) running.abort();
   shownNow = { bytes, res };
   [$('result-title').textContent, $('result-title').className] = headline(res);
-  $('file-name').textContent = fileLine;
+  $('file-name').textContent = line;
   $('source-note').textContent = note;
   $('source-note').hidden = note === '';
   renderRows(res);
@@ -343,7 +343,7 @@ async function readShared(ref, run) {
   const late = setTimeout(run.abort, LINK_SECONDS * 1000);
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
-    return { bytes, name: ref.path, line: `${sourceLine(ref)} (${bytes.length} bytes)`, note: SOURCE_NOTE };
+    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref) };
   } finally {
     clearTimeout(late);
   }
@@ -411,10 +411,10 @@ async function fill(side, load) {
   $('comparison').hidden = true;
   state.textContent = 'Checking…';
   try {
-    const { bytes, line } = await load(run);
+    const { bytes, line, note = '' } = await load(run);
     const res = await runJob('check', [bytes], () => {});
     if (!run.current()) return;
-    state.textContent = `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line}`;
+    state.textContent = `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line} ${note}`.trim();
     if (!res.signed_label) slots[side] = bytes;
   } catch (e) {
     if (run.current()) state.textContent = `This page could not check the file: ${errorText(e)}`;

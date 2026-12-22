@@ -62,9 +62,9 @@ function browser(files = site()) {
     state.worker = on;
   };
   // What the worker answers, or 'network' when it leaves the request to the browser.
-  state.request = async (path, { visit = false, origin = ORIGIN } = {}) => {
+  state.request = async (path, { visit = false, origin = ORIGIN, method = 'GET' } = {}) => {
     let answer = 'network';
-    state.worker.fetch({ request: { url: origin + path, mode: visit ? 'navigate' : 'cors' }, respondWith: (p) => { answer = p; } });
+    state.worker.fetch({ request: { url: origin + path, method, mode: visit ? 'navigate' : 'cors' }, respondWith: (p) => { answer = p; } });
     return answer;
   };
   // Follow a visit to its end: the final path and response.
@@ -178,6 +178,8 @@ test('no receipt and no other site reaches the worker or its cache', async () =>
   for (const [path, origin] of [['/octo/evals/x.json', 'https://raw.githubusercontent.com'], ['/api/blocks/tip/height', 'https://mempool.space']]) {
     assert.equal(await b.request(path, { origin }), 'network');
   }
+  assert.equal(await b.request(HOME, { visit: true, method: 'POST' }), 'network');
+  assert.equal(await b.request(`${SAVED}verify.js`, { method: 'HEAD' }), 'network');
   assert.equal(await b.request('/tallylock/', { visit: true }), 'network');
   assert.equal(await b.request('/tallylock/board/', { visit: true }), 'network');
   assert.deepEqual(b.asked, []);

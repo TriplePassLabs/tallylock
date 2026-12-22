@@ -53,47 +53,55 @@ const say = async (a, b, ea, eb) => {
 };
 const three = (text) => [text, text, text];
 
+const P = (n) => 'P'.repeat(n);
+const F = (n) => 'F'.repeat(n);
+
 test('worse, better, no clear change, not enough runs', async () => {
-  const worse = await say(three('PPPPPPPP'), three('FFFFPPPP'));
+  const worse = await say(three(P(30)), three(F(4) + P(26)));
   assert.deepEqual(worse.head, ['Worse: pass rate', 'state-bad']);
-  const better = await say(three('FFFFPPPP'), three('PPPPPPPP'));
+  assert.deepEqual(worse.rows[0].lines, ['It fell from 1.000 to 0.867.', 'If nothing had changed, that would happen by chance in at most 0.01% of comparisons.',
+    '4 cases passed every baseline run and no candidate run. If nothing had changed, that would happen by chance in at most 0.01% of comparisons.']);
+  const better = await say(three(F(4) + P(26)), three(P(30)));
   assert.deepEqual(better.head, ['Better: pass rate', 'state-ok']);
-  assert.deepEqual(better.rows[0].lines, ['It rose from 0.500 to 1.000.']);
-  const same = await say(three('PPPPFFFF'), three('PPPPFFFF'));
+  assert.deepEqual(better.rows[0].lines, ['It rose from 0.867 to 1.000.']);
+  const same = await say(three(P(20) + F(10)), three(P(20) + F(10)));
   assert.deepEqual(same.head, ['No clear change', null]);
-  assert.deepEqual(same.rows[0].lines, ['It stayed at 0.500.']);
-  assert.ok(same.notes.includes('Every case gave the same result in every run.'));
-  const few = await say(['PPPPPPPP'], ['PPPPPPFF']);
+  assert.deepEqual(same.rows[0].lines, ['It stayed at 0.667.']);
+  const unclear = await say(three(P(40)), [P(40), P(40), F(2) + P(38)]);
+  assert.deepEqual(unclear.head, ['No clear change', 'state-warn']);
+  assert.match(unclear.rows[0].lines[1], /can happen by chance/);
+  const few = await say([P(30)], [F(20) + P(10)]);
   assert.deepEqual(few.head, ['Not enough runs', 'state-warn']);
-  assert.ok(few.notes.includes('With these runs, no drop in pass rate could be told from chance.'));
-  assert.ok(few.notes.some((x) => x.includes('Make 3 to 5 runs on each side')));
-  assert.deepEqual(few.rows[0].lines, ['It fell from 1.000 to 0.750.', 'If nothing had changed, a difference this large could still happen by chance in up to 25% of comparisons.']);
-  const unclear = await say(['PPPPPPPPPP', 'PPPPPPPPPF'], ['PPPPPPPPPF', 'PPPPPPPPFF']);
-  assert.deepEqual(unclear.head, ['Not enough runs', 'state-warn']);
+  assert.deepEqual(few.rows[0], { name: 'Pass rate', word: 'Not enough runs.', cls: 'state-warn', lines: ['It fell from 1.000 to 0.333.'] });
+  assert.match(few.notes.at(-1), /^Each side needs at least 3 completed runs, and 5 is better\./);
+  assert.ok(!few.notes.join(' ').includes('Worse'));
+  const small = await say(three(P(8)), three(P(8)));
+  assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
+  assert.deepEqual(small.rows[0].lines.slice(1), ['This check would only notice a loss if about 2 of 8 cases that always went well broke. That is too coarse to call it fine.', 'Use more runs or more cases.']);
+  const swapped = await say(three(P(3) + F(5) + P(32)), three(F(3) + P(37)));
+  assert.deepEqual(swapped.head, ['Better: pass rate', 'state-ok']);
+  assert.ok(swapped.rows[0].lines.some((x) => x.startsWith('Look at the broken cases below: 3 cases passed every baseline run')));
 });
 
 test('N-17: what the comparison could have seen', async () => {
-  const { got, notes } = await say(three('PPPPPPPPPP'), three('PPPPPPPPFF'));
-  assert.equal(got.claims.pass_rate.test.least, 0);
+  const { notes } = await say(three(P(30)), three(P(28) + F(2)));
   assert.deepEqual(notes, [
-    'Compared 3 runs of the candidate with 3 runs of the baseline, on 10 cases in the locked set.',
-    'The smallest drop in pass rate this comparison could tell from chance is 0.200.',
-    'Each comparison has at most a 5% chance to say "worse" when nothing changed.',
+    'Compared 3 runs of the candidate with 3 runs of the baseline, on 30 cases in the locked set.',
+    'This check would notice if about 3 of 30 cases that always passed broke.',
+    'With 5 runs on each side it would notice smaller losses.',
+    'When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.',
   ]);
 });
 
 test('cost and interventions read in their own direction', async () => {
-  const dear = await say(three('PPPP'), three('PPPP'), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.2', '0.2', '0.2'] });
+  const dear = await say(three(P(20)), three(P(20)), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.2', '0.2', '0.2'] });
   assert.deepEqual(dear.head, ['Worse: cost per finished task', 'state-bad']);
   assert.deepEqual(dear.rows[1], { name: 'Cost per finished task', word: 'Worse.', cls: 'state-bad',
-    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in at most 0.5% of comparisons.'] });
-  const loud = await say(three('PPPPPP'), three('PPPPPP'), { human: 0.1 }, { human: 4 });
-  assert.equal(loud.rows[1].name, 'Human intervention rate');
-  assert.match(loud.rows[1].lines[0], /^It rose from 0\.167 to 0\.667\.$/);
-  const calm = await say(three('PPPPPP'), three('PPPPPP'), { human: 4 }, { human: 0.1 });
-  assert.match(calm.rows[1].lines[0], /^It fell from 0\.667 to 0\.167\.$/);
-  assert.equal(calm.rows[1].word, 'Better.');
-  assert.deepEqual(calm.head, ['Better: human intervention rate', 'state-ok']);
+    lines: ['It went from 0.100000 USD to 0.200000 USD.', 'If nothing had changed, that would happen by chance in at most 1% of comparisons.'] });
+  const loud = await say(three(P(100)), three(P(100)), { human: 0.1 }, { human: 16 });
+  assert.deepEqual([loud.head, loud.rows[1].name, loud.rows[1].lines[0]], [['Worse: human intervention rate', 'state-bad'], 'Human intervention rate', 'It rose from 0.010 to 0.160.']);
+  const calm = await say(three(P(100)), three(P(100)), { human: 16 }, { human: 0.1 });
+  assert.deepEqual([calm.head, calm.rows[1].word, calm.rows[1].lines[0]], [['Better: human intervention rate', 'state-ok'], 'Better.', 'It fell from 0.160 to 0.010.']);
 });
 
 test('a copied run is named', async () => {

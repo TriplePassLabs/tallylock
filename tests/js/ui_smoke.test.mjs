@@ -187,9 +187,9 @@ test('S-3: a share link loads one file, checks it and says where it came from', 
   assert.equal(nodes.status.textContent, 'Checked the linked file. Integrity: intact.');
   assert.equal(nodes['result-title'].textContent, 'The file is intact and its claim matches its data.');
   assert.equal(doc.focused, nodes['result-title'], 'a screen reader starts at the verdict');
-  assert.equal(nodes['file-name'].textContent, `Loaded from GitHub: repository octo/evals, commit ${COMMIT}, file sample.json. (${SAMPLE.length} bytes)`);
+  assert.equal(nodes['file-name'].textContent, `File: sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
   assert.equal(nodes['source-note'].hidden, false);
-  assert.match(nodes['source-note'].textContent, /^The address does not show who made this file\./);
+  assert.equal(nodes['source-note'].textContent, 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
   assert.equal(asked.length, 1);
   assert.equal(asked[0][0], `https://raw.githubusercontent.com/${at('sample.json')}`);
   assert.equal(location.hash, `#gh=${at('sample.json')}`);
@@ -299,9 +299,9 @@ test('I-4: a comparison link names the candidate first', async () => {
   put('cand.json', await side('PPPPP', 'cand'));
   const link = `#gh=${at('cand.json')}&base=${at('base.json')}`;
   go(link);
-  await until(() => nodes['comparison-title'].textContent === 'No clear change');
-  assert.match(nodes['state-cand'].textContent, /file cand\.json\./);
-  assert.match(nodes['state-base'].textContent, /file base\.json\./);
+  await until(() => nodes['comparison-title'].textContent === 'Not enough runs');
+  assert.match(nodes['state-cand'].textContent, /File: cand\.json at commit c{40} .* This does not show that octo published it\.$/);
+  assert.match(nodes['state-base'].textContent, /File: base\.json at commit /);
   assert.equal(nodes.result.hidden, true);
   assert.equal(location.hash, link);
   // The receipt above can take a side; the address then no longer names this comparison.

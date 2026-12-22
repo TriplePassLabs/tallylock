@@ -14,7 +14,7 @@ test('a valid link gives one address on the one origin', () => {
     file: { owner: 'octo', repo: 'evals', commit: C, path: 'receipts/a.tallylock.json', url: `${RAW_ORIGIN}/${ref()}` },
     base: null,
   });
-  assert.equal(sourceLine(got.file), `Loaded from GitHub: repository octo/evals, commit ${C}, file receipts/a.tallylock.json.`);
+  assert.equal(sourceLine(got.file), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
 });
 
 test('every accepted form keeps its exact address, on the one origin', () => {

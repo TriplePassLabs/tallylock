@@ -16,7 +16,9 @@ export function parseRef(text) {
   const parts = path.split('/');
   if (dots(repo) || parts.length > 16 || !path.endsWith('.json')) return null;
   if (!parts.every((s) => SEGMENT.test(s) && !dots(s))) return null;
-  return { owner, repo, commit, path, url: `${RAW_ORIGIN}/${owner}/${repo}/${commit}/${path}` };
+  const url = `${RAW_ORIGIN}/${text}`;
+  // The browser must read the address exactly as it is written here.
+  return new URL(url).href === url ? { owner, repo, commit, path, url } : null;
 }
 
 // A fragment with its '#': {file, base} with base null for one file, or null when it is not a share link.
@@ -84,5 +86,5 @@ export async function loadShared(ref, limit, deps) {
 
 // Where the file came from. GitHub serves a fork's commits under the parent repository's name, so
 // the address never shows who wrote the file.
-export const sourceLine = (ref) => `Loaded from GitHub: repository ${ref.owner}/${ref.repo}, commit ${ref.commit}, file ${ref.path}.`;
-export const SOURCE_NOTE = 'The address does not show who made this file. Anyone can put a commit under a public repository\'s name on GitHub by making a fork of it.';
+export const sourceLine = (ref) => `Loaded from GitHub, addressed through ${ref.owner}/${ref.repo}. This does not show that ${ref.owner} published it.`;
+export const fileLine = (ref, size) => `File: ${ref.path} at commit ${ref.commit} (${size} bytes)`;
