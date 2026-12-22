@@ -135,7 +135,7 @@ function costTest(v) {
 // gate-noise/ holds the reports of `tallylock gate`; its `compare` part is the same comparison.
 const FILES = ['compare-noise', 'gate-noise'].flatMap((family) => (existsSync(join(ROOT, family)) ? readdirSync(join(ROOT, family)) : [])
   .filter((name) => existsSync(join(ROOT, family, name, 'expected.json'))).map((name) => [family, name]));
-ran.files = { 'compare-noise': 0, 'gate-noise': 0, 'without a lock': 0 };
+ran.files = { 'compare-noise': 0, 'gate-noise': 0, 'without a lock': 0, 'with new cases': 0 };
 for (const [family, name] of FILES) {
   test(`comparison vector ${family}/${name}`, async () => {
     const file = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))));
@@ -157,6 +157,8 @@ for (const [family, name] of FILES) {
     }
     if (want.min_detectable !== undefined && want.min_detectable !== '0.10') return;
     assert.equal(got.reason === 'forked' ? 'forked_ledger' : got.reason, want.reason);
+    assert.equal(got.added_cases, want.added_cases);
+    if (got.added_cases) ran.files['with new cases'] += 1;
     if (want.same_plan !== undefined && got.reason === null) assert.equal(got.same_plan, want.same_plan);
     if (got.reason === null) {
       const lock = a.evidence.lock;

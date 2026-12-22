@@ -388,7 +388,7 @@ const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_k
 // Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, added_cases, copies, claims}:
 // reason null, or the first thing that keeps the two files from being compared, with claims null.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: null, copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: 0, copies: [], claims: null };
   const stop = (reason, side = null) => ({ ...out, reason, side });
   if (!valid(base)) return stop('not_valid', 'baseline');
   if (!valid(cand)) return stop('not_valid', 'candidate');
