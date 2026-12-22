@@ -328,6 +328,7 @@ def test_digest_rejects_in_place_final_file_mutation(tmp_path, monkeypatch):
     filesystem = api()
     target = tmp_path / "output.txt"
     target.write_bytes(b"original")
+    os.utime(target, ns=(10**18, 10**18))  # some kernels tick once per millisecond or slower: a rewrite in the same tick looks unchanged
     real_read = os.read
     changed = False
 
