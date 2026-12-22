@@ -80,6 +80,21 @@ def test_a_program_that_does_not_exist_makes_no_plan(repo, capsys):
     assert list(repo.iterdir()) == []
 
 
+@pytest.mark.parametrize("word", ["API_KEY=sk-secret", "SEED={seed}", "_x=", "A=/bin/sk-secret"])
+def test_a_variable_in_front_of_the_command_is_explained_and_its_value_is_not_repeated(repo, capsys, word):
+    for mode in ("--json", "--human"):
+        assert cli.main(["run", mode, "--no-anchor", "--", word, sys.executable, "e.py"]) == 5
+        text = "".join(capsys.readouterr())
+        assert "environment variables go before tallylock, like this: NAME=... tallylock run -- YOUR_COMMAND" in text
+        assert word not in text and "sk-secret" not in text and "no program" not in text
+    assert list(repo.iterdir()) == []
+
+
+def test_a_program_with_an_equals_sign_in_its_name_still_runs(repo, capsys):
+    program(repo/"bin"/"a=b")
+    assert call(capsys, "run", "--json", "--no-anchor", "--", "bin/a=b")[0] == 0
+
+
 def test_an_existing_plan_is_not_touched_when_its_program_is_gone(repo, capsys):
     program(repo/"e.sh")
     assert call(capsys, "run", "--json", "--no-anchor", "--", "./e.sh")[0] == 0

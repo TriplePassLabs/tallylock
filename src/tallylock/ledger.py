@@ -1195,7 +1195,7 @@ def find_program(repo: Path, argv) -> None:
     """Refuse a command whose program cannot start, so that a typing mistake makes no plan. This looks where the start
     itself looks: in the folders of PATH, or at a path as the command's folder sees it. A program that is gone again
     when the run starts fails there, as before."""
-    if "{seed}" in argv[0]:
+    if "{seed}" in argv[0] and not _VARIABLE.match(argv[0]):
         return  # Its name is known only when an attempt has its number.
     names = [argv[0]] if os.path.dirname(argv[0]) else [os.path.join(folder, argv[0]) for folder in os.get_exec_path()]
     places = [os.path.join(repo, name) for name in names]
@@ -1205,10 +1205,15 @@ def find_program(repo: Path, argv) -> None:
     raise TallyLockError(f"cannot start the command: {_why(argv[0], OSError(reason, os.strerror(reason)))}", code=5)
 
 
+_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
 def _why(program: str, error: OSError) -> str:
     """Name the program that is missing; many Macs have python3 and no python."""
     if not isinstance(error, FileNotFoundError):
         return str(error.strerror)
+    if _VARIABLE.match(program):  # Its value is often a key, so it is not repeated.
+        return "environment variables go before tallylock, like this: NAME=... tallylock run -- YOUR_COMMAND"
     hint = " Use python3." if program == "python" and shutil.which("python3") else ""
     return f"there is no program named {program!r}.{hint}"
 
