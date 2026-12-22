@@ -41,6 +41,8 @@ Exit code 3: blocked.
 
 An eval without a lock can be gated by its plain score: `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` for each version, then `tallylock gate` with `--score-direction higher` or `lower`. `--rule exact` brings back the 0.2 rule, where any drop blocks.
 
+Read the first line of the answer, also when the check passed. `the baseline runs disagree with each other` means that a baseline run is far below the others and that without it the check would say `worse`. The text names the run. Look at it, or record the baseline again.
+
 Every reason has a code and a severity (`block`, `warn` or `note`), listed in [the protocol](PROTOCOL.md#release-gate-step-3). Add `--json` for the `tallylock.release-gate.v2` report, `--summary-md FILE` for a GitHub job summary and `--comment-md FILE` for a short pull request comment.
 
 ## The GitHub workflow

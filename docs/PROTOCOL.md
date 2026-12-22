@@ -754,11 +754,27 @@ A claim is, in this order:
 
 1. `unknown`, `too_few_runs`, with fewer than 3 completed runs on a side.
 2. `worse`, when a test is significant (test D only when its guard agrees) and the headline moved the wrong way beyond the baseline's tolerance.
-3. `not_worse` and `better`, when the headline moved the right way and a test with the sides swapped is significant.
-4. `unknown`, `too_few_runs`, when the check is too weak. `would_notice` is the smallest number `c` of broken cases that test B calls significant among `c` plus the cases with `m_i = nA` that did not break. The check is too weak when there is no such `c`, or when it is over `ceil(k * d)` for the `k` cases of the lock, where `d` is `--min-detectable` (default 0.10) or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, or the tolerance when that is larger; it does not apply when the baseline cost is 0. For a score it is the tolerance or `--min-detectable` times the largest absolute score of the baseline, whichever is larger: a candidate cannot widen the bound it is judged by. For the first two claims the sentence of `too_few_runs` names the smallest equal number of runs a side that would do with the same cases.
-5. `unclear` with the warning `runs_disagree`, when test D is significant, its guard does not agree and the headline moved beyond tolerance.
-6. `unclear`, when the headline moved the wrong way beyond tolerance.
-7. `not_worse`.
+3. `unclear` with the warning `runs_disagree`, for the pass rate and the interventions, when a very bad baseline run hides that the claim would be `worse`, and the claim would not be `unknown` by step 5. See [below](#a-baseline-run-that-hides-a-drop).
+4. `not_worse` and `better`, when the headline moved the right way and a test with the sides swapped is significant.
+5. `unknown`, `too_few_runs`, when the check is too weak. `would_notice` is the smallest number `c` of broken cases that test B calls significant among `c` plus the cases with `m_i = nA` that did not break. The check is too weak when there is no such `c`, or when it is over `ceil(k * d)` for the `k` cases of the lock, where `d` is `--min-detectable` (default 0.10) or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, or the tolerance when that is larger; it does not apply when the baseline cost is 0. For a score it is the tolerance or `--min-detectable` times the largest absolute score of the baseline, whichever is larger: a candidate cannot widen the bound it is judged by. For the first two claims the sentence of `too_few_runs` names the smallest equal number of runs a side that would do with the same cases.
+6. `unclear` with the warning `runs_disagree`, when test D is significant, its guard does not agree and the headline moved beyond tolerance.
+7. `unclear`, when the headline moved the wrong way beyond tolerance.
+8. `not_worse`.
+
+#### A baseline run that hides a drop
+
+Sort the baseline's runs by their number of good cases, lowest first, equal ones in the order of the plan. For `j` from 1 to `floor(nA / 2)`, run `j` stands apart from the `m = nA - j` runs after it when both hold:
+
+- Test D at 0.5%, with those `m` runs as the baseline and run `j` alone as the candidate, is significant.
+- With `m` of 3 or more: `gap > 0` and `gap^2 >= t^2 * s^2 * (1 + 1/m)`, where `gap` is the mean of the `m` run totals minus the total of run `j`, `s^2` is their sample variance and `t` is the table value at 0.5% for `m - 1` degrees of freedom.
+
+If run `j` stands apart, and next to the `m` runs the candidate would be `worse` by step 2, where two runs a side are enough, then the first `j` runs hide a drop. The smallest such `j` counts. For the interventions a good case is one that needed no human, so these are the runs with the most interventions, and the claim's own levels apply.
+
+`runs_disagree` in the claim says whose runs disagree: `{side: "baseline", runs}` here, `{side: "candidate", runs: []}` in step 6, else null. `runs` holds the attempt numbers of the runs to look at, in rising order. The sentence of the warning names at most 10 of them.
+
+Costs and plain scores have no such step.
+
+#### Unknown costs
 
 Unknown costs keep a cost `unknown` as in 0.2, with one change: a candidate whose cost is only a lower bound is `worse` only when at least 3 runs show it by the same Welch test on their known costs.
 
@@ -774,7 +790,7 @@ New reasons:
 |---|---|
 | `too_few_runs` | block, or warn when the claim is in `--allow-unknown` and both sides have 3 runs |
 | `claim_unclear` | warn, or block with `--on-unclear block` |
-| `runs_disagree` | warn, next to `claim_unclear`: test D is significant and its guard does not agree |
+| `runs_disagree` | warn, next to `claim_unclear`: test D is significant and its guard does not agree, or baseline runs far below the others hide a drop |
 | `cases_broken` | warn: test B is significant and the average did not move beyond tolerance |
 | `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant, and the headline moved the wrong way within tolerance |
 
@@ -806,7 +822,7 @@ Text from a file or from the context is shown with these code points as escapes,
 3. `not compared`
 4. `not enough runs`, when `too_few_runs` blocks or no claim is known
 5. `the cost is not known`, when `claim_unknown` blocks
-6. `the runs disagree with each other`
+6. `the runs disagree with each other` for the candidate's; `the baseline runs disagree with each other`, or `the anchor runs`, when a very bad run there hides a drop
 7. `a real drop, inside your tolerance`, or `a real rise` for a claim that should stay low
 8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant
 
