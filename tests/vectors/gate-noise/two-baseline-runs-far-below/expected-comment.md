@@ -2,7 +2,7 @@
 
 The pass rate rose from 0.702 to 0.918, but runs 2 and 4 of the baseline pull its average down.
 
-Runs 2 and 4 of the baseline are far below its other runs. Without them, the pass rate would be worse. Check those runs, or record the baseline again.
+Runs 2 and 4 of the baseline are far below its other runs. Without them, this comparison would say that the pass rate got worse. Check those runs, or record the baseline again.
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.003329 USD would look like noise. Record more runs.
 

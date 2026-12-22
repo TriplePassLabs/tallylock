@@ -109,7 +109,7 @@ test('N-8b: runs that disagree are named as that', async () => {
 test('N-8c: a baseline run that hides a drop is named, in the words of the gate', async () => {
   const low = await say([P(100), F(60) + P(40), P(100), P(100), P(100)], Array(5).fill(F(5) + P(95)));
   assert.deepEqual([low.head, low.rows[0].word, low.rows[0].cls, low.rows[0].lines], [['The baseline runs disagree with each other', 'state-warn'], 'The baseline runs disagree with each other.', 'state-warn', [
-    'It rose from 0.880 to 0.950.', 'Run 2 of the baseline is far below its other runs. Without it, the pass rate would be worse. Check that run, or record the baseline again.']]);
+    'It rose from 0.880 to 0.950.', 'Run 2 of the baseline is far below its other runs. Without it, this comparison would say that the pass rate got worse. Check that run, or record the baseline again.']]);
   assert.equal(low.got.claims.pass_rate.better, false);
   // The words of the shared vectors, which the gate wrote.
   let read = 0;

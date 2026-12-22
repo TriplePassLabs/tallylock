@@ -535,7 +535,7 @@ def test_a_baseline_run_that_hides_a_drop_is_named(name, title, word, runs):
     warned = [item for item in case["reasons"] if item["code"] == "runs_disagree"]
     assert [(item["severity"], item["detail"]) for item in warned] == [("warn", (
         f"{runs} of the baseline {'is' if one else 'are'} far {word} its other runs. Without "
-        f"{'it' if one else 'them'}, the {title} would be worse. Check {'that run' if one else 'those runs'}, or record the baseline again."))]
+        f"{'it' if one else 'them'}, this comparison would say that the {title} got worse. Check {'that run' if one else 'those runs'}, or record the baseline again."))]
     assert case["verdict"] == "pass" and case["claims"][warned[0]["claim"]] == "unclear"
     comment, summary = ((CASES/name/f"expected-{text}.md").read_text() for text in ("comment", "summary"))
     head = "### TallyLock (release): the baseline runs disagree with each other, check passed"

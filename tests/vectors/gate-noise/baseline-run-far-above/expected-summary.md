@@ -11,7 +11,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | human intervention rate | unclear | 0.150, worst 0.150 | 0.170, worst 0.750 | 0 |
 
 - Warning: `claim_unclear`. The human intervention rate fell from 0.170 to 0.150, but run 2 of the baseline pulls its average up.
-- Warning: `runs_disagree`. Run 2 of the baseline is far above its other runs. Without it, the human intervention rate would be worse. Check that run, or record the baseline again.
+- Warning: `runs_disagree`. Run 2 of the baseline is far above its other runs. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record the baseline again.
 
 What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
 

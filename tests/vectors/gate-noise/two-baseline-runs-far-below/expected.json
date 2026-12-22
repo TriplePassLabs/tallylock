@@ -12,7 +12,7 @@
    "code": "runs_disagree",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "Runs 2 and 4 of the baseline are far below its other runs. Without them, the pass rate would be worse. Check those runs, or record the baseline again."
+   "detail": "Runs 2 and 4 of the baseline are far below its other runs. Without them, this comparison would say that the pass rate got worse. Check those runs, or record the baseline again."
   },
   {
    "code": "too_few_runs",

@@ -81,7 +81,7 @@ function lookAt({ runs }, up) {
   const shown = runs.slice(0, NAMED_RUNS);
   const last = more > 0 ? `${more} more` : shown.pop();
   return `Run${one ? '' : 's'} ${shown.length ? `${shown.join(', ')} and ` : ''}${last} of the baseline ${one ? 'is' : 'are'} far ${up ? 'above' : 'below'} its other runs. `
-    + `Without ${one ? 'it' : 'them'}, the ${NAMES[up ? 'interventions' : 'pass_rate']} would be worse. Check ${one ? 'that run' : 'those runs'}, or record the baseline again.`;
+    + `Without ${one ? 'it' : 'them'}, this comparison would say that the ${NAMES[up ? 'interventions' : 'pass_rate']} got worse. Check ${one ? 'that run' : 'those runs'}, or record the baseline again.`;
 }
 
 // The sentences under one counting claim. up: the claim reads as a share that should stay low.

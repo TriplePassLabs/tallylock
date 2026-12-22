@@ -146,7 +146,8 @@ def _look_at(name: str, evidence: dict, side: str) -> str:
     (are, them, those) = ("is", "it", "that run") if len(runs) == 1 else ("are", "them", "those runs")
     found = _named_runs(runs)
     return (f"{found[0].upper()}{found[1:]} of the {side} {are} far {'below' if falls else 'above'} its other runs. "
-            f"Without {them}, the {TITLES[name]} would be worse. Check {those}, or record the {side} again.")
+            f"Without {them}, this comparison would say that the {TITLES[name]} got worse. Check {those}, or record "
+            f"the {side} again.")
 
 
 def unclear(name: str, evidence: dict, side: str) -> str:

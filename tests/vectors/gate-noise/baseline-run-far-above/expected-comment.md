@@ -2,7 +2,7 @@
 
 The human intervention rate fell from 0.170 to 0.150, but run 2 of the baseline pulls its average up.
 
-Run 2 of the baseline is far above its other runs. Without it, the human intervention rate would be worse. Check that run, or record the baseline again.
+Run 2 of the baseline is far above its other runs. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record the baseline again.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
