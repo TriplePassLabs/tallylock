@@ -396,6 +396,13 @@ def _claim_compare(report):
     return lines
 
 
+def _demo(report):
+    kept = (f"Everything is in {report['kept']}: the eval, its git repository and every recorded run." if report['kept']
+            else 'The demo worked in a temporary folder, which is gone now. Keep one with: tallylock demo --keep DIR')
+    return ['', 'Done. That is TallyLock: every run counted, the real score, and a worse version stopped.', kept,
+            'Next, in your own repository: tallylock run --repeat 5 -- YOUR_EVAL_COMMAND']
+
+
 def _adapter(report):
     if report['kind'] == 'inspect':
         return [f"Read {len(report['records'])} attempts from the Inspect log. They are declared, not signed."]
@@ -443,7 +450,7 @@ def _capabilities(report):
     return [f"{len(names)} commands: " + ', '.join(names) + '.', 'Use --json for the full machine-readable list.']
 
 
-_HUB = {'tallylock.export.v1': _export,
+_HUB = {'tallylock.demo.v1': _demo, 'tallylock.export.v1': _export,
         'tallylock.receipt-verification.v1': _receipt_file,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.registry-migration.v1': _registry_migration,

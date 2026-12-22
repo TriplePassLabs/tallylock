@@ -20,7 +20,7 @@ LIMITATIONS = [
 PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
-            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger'}
+            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger', 'demo'}
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -40,12 +40,21 @@ class _Parser(argparse.ArgumentParser):
         raise TallyLockError("Invalid command arguments", code=2)
 
 
+class _TopParser(_Parser):
+    commands = None
+
+    def format_help(self):
+        from . import start
+        return start.help_text(self.commands.help)
+
+
 class _Commands:
     # Every command takes --json/--human, including the nested proof and evidence actions.
     def __init__(self, subparsers, common):
-        self._subparsers, self._common = subparsers, common
+        self._subparsers, self._common, self.help = subparsers, common, {}
 
     def add_parser(self, name, **kwargs):
+        self.help[name] = kwargs['help']
         return self._subparsers.add_parser(name, parents=[self._common], **kwargs)
 
 
@@ -68,12 +77,13 @@ def _positive(value):
 
 
 def _parser():
-    parser = _Parser(prog='tallylock', description='Freeze external outputs and verify receipts offline.')
+    parser = _TopParser(prog='tallylock')
     parser.add_argument('--version', action='version', version=__version__)
     common = _Parser(add_help=False)
     common.add_argument('--json', action='store_true', help='Print one JSON report line')
     common.add_argument('--human', action='store_true', help='Print a short plain-language summary')
-    commands = _Commands(parser.add_subparsers(dest='command', required=True), common)
+    subparsers = parser.add_subparsers(dest='command', required=True, parser_class=_Parser)
+    commands = parser.commands = _Commands(subparsers, common)
     init = commands.add_parser('init', help='Create a fresh editable manifest')
     init.add_argument('--out', required=True, type=_path)
     init.add_argument('--name', default='Evaluation receipt')
@@ -257,6 +267,8 @@ def _parser():
     label_verify.add_argument('receipt', type=_path)
     label_verify.add_argument('signed_label', metavar='label', type=_path)
     _label_policy(label_verify)
+    demo = commands.add_parser('demo', help='See it work: a toy eval, its real score, and a gate that stops a worse version')
+    demo.add_argument('--keep', metavar='DIR', type=_path)
     commands.add_parser('capabilities', help='Print every command as machine-readable JSON')
     commands.add_parser('agent-guide', help='Print the guide for AI assistants')
     return parser
@@ -605,7 +617,7 @@ def _dispatch(args, report, phase):
     if command in ('run', 'score', 'check', 'refresh', 'export', 'compare', 'import'):
         return _tally_command(command, args, phase)
     if command in ('registry.add', 'registry.verify', 'registry.migrate', 'board', 'adapters.import', 'capabilities',
-                   'agent-guide', 'lock.new'):
+                   'agent-guide', 'lock.new', 'demo'):
         return _hub_command(command, args, phase)
     if command == 'evidence.export':
         from . import evidence
@@ -1154,12 +1166,20 @@ def _hub(command, args, phase):
                 'trust': result.get('trust'), 'result': result}
     if command == 'lock.new':
         return _lock_new(args, phase)
+    if command == 'demo':
+        from . import demo
+        return demo.run(args.keep, _show if args.human_mode else lambda text: None)
     if command == 'capabilities':
         from . import capabilities
         return {**capabilities.capabilities(), 'code': 0}
     from importlib.resources import files
     return {'format': 'tallylock.agent-guide.v1', 'code': 0,
             'markdown': files('tallylock').joinpath('data/agent-guide.md').read_text(encoding='utf-8')}
+
+
+def _show(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
 
 
 def _lock_new(args, phase):
@@ -1305,7 +1325,8 @@ def main(argv=None) -> int:
     try:
         parser = _parser()
         if not argv:
-            parser.print_help()
+            from . import start
+            parser._print_message(start.GUIDE, sys.stdout)
             return 0
         try:
             args = parser.parse_args(argv)

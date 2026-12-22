@@ -22,6 +22,7 @@ except ImportError:  # pragma: no cover - exercised only on platforms without fl
 # The macOS Finder writes this file into folders it has shown; it is never part of a run.
 FINDER_FILE = ".DS_Store"
 _CHUNK = 1024 * 1024
+DURABLE = True  # Only `tallylock demo` turns this off, for the folder it deletes.
 _LOCK_MAX = 64 * 1024
 
 
@@ -62,6 +63,8 @@ def _parts(path: str) -> list[str]:
 
 def sync(fd: int) -> None:
     """Flush one descriptor to the drive itself. On macOS fsync stops at the drive's cache, so ask for a full flush."""
+    if not DURABLE:
+        return
     os.fsync(fd)
     full = getattr(fcntl, "F_FULLFSYNC", None)
     if full is not None:
