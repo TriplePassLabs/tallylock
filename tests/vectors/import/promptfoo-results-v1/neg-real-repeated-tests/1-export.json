@@ -1,0 +1,894 @@
+{
+  "evalId": "eval-3SU-2026-12-22T05:14:28",
+  "results": {
+    "version": 3,
+    "timestamp": "2026-12-22T05:14:28.523Z",
+    "prompts": [
+      {
+        "id": "bbd43fca751644c7338f0f8a975eecd9cea769beafe6b511e93382c89c9c0f23",
+        "raw": "What is {{question}}? Answer with the number only.",
+        "label": "What is {{question}}? Answer with the number only.",
+        "provider": "arith-table",
+        "metrics": {
+          "score": 4,
+          "testPassCount": 4,
+          "testFailCount": 0,
+          "testErrorCount": 0,
+          "testCacheHitCount": 0,
+          "assertPassCount": 4,
+          "assertFailCount": 0,
+          "totalLatencyMs": 5,
+          "tokenUsage": {
+            "prompt": 28,
+            "completion": 12,
+            "cached": 0,
+            "total": 40,
+            "numRequests": 4,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            },
+            "assertions": {
+              "total": 0,
+              "prompt": 0,
+              "completion": 0,
+              "cached": 0,
+              "numRequests": 0,
+              "completionDetails": {
+                "reasoning": 0,
+                "acceptedPrediction": 0,
+                "rejectedPrediction": 0,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0
+              }
+            }
+          },
+          "namedScores": {
+            "exact": 4
+          },
+          "namedScoresCount": {
+            "exact": 4
+          },
+          "namedScoreWeights": {
+            "exact": 4
+          },
+          "cost": 0.0012000000000000001
+        }
+      }
+    ],
+    "results": [
+      {
+        "cost": 0.00030000000000000003,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {
+            "exact": 1
+          },
+          "namedScoreWeights": {
+            "exact": 1
+          },
+          "tokensUsed": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0
+          },
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "Assertion passed",
+              "assertion": {
+                "type": "equals",
+                "value": "4",
+                "metric": "exact"
+              }
+            }
+          ]
+        },
+        "id": "b5e7fd4d-de78-4070-b303-c50b9450ee17",
+        "latencyMs": 2,
+        "namedScores": {
+          "exact": 1
+        },
+        "prompt": {
+          "raw": "What is 2+2? Answer with the number only.",
+          "label": "What is {{question}}? Answer with the number only.",
+          "config": {
+            "provider": "file://grader.js"
+          }
+        },
+        "promptId": "bbd43fca751644c7338f0f8a975eecd9cea769beafe6b511e93382c89c9c0f23",
+        "promptIdx": 0,
+        "repeatGroupId": "test-0-vars-0",
+        "repeatIndex": 0,
+        "provider": {
+          "id": "arith-table",
+          "label": ""
+        },
+        "response": {
+          "output": "4",
+          "tokenUsage": {
+            "prompt": 7,
+            "completion": 3,
+            "cached": 0,
+            "total": 10,
+            "numRequests": 1,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            },
+            "assertions": {
+              "total": 0,
+              "prompt": 0,
+              "completion": 0,
+              "cached": 0,
+              "numRequests": 0,
+              "completionDetails": {
+                "reasoning": 0,
+                "acceptedPrediction": 0,
+                "rejectedPrediction": 0,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0
+              }
+            }
+          },
+          "cost": 0.00030000000000000003
+        },
+        "score": 1,
+        "success": true,
+        "testCase": {
+          "description": "arith-1",
+          "vars": {
+            "question": "2+2"
+          },
+          "assert": [
+            {
+              "type": "equals",
+              "value": "4",
+              "metric": "exact"
+            }
+          ],
+          "options": {
+            "provider": "file://grader.js"
+          },
+          "metadata": {}
+        },
+        "testIdx": 0,
+        "tokenUsage": {
+          "prompt": 7,
+          "completion": 3,
+          "cached": 0,
+          "total": 10,
+          "numRequests": 1,
+          "completionDetails": {
+            "reasoning": 0,
+            "acceptedPrediction": 0,
+            "rejectedPrediction": 0,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0
+          },
+          "assertions": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            }
+          }
+        },
+        "vars": {
+          "question": "2+2"
+        },
+        "metadata": {
+          "_promptfooFileMetadata": {}
+        },
+        "failureReason": 0
+      },
+      {
+        "cost": 0.00030000000000000003,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {
+            "exact": 1
+          },
+          "namedScoreWeights": {
+            "exact": 1
+          },
+          "tokensUsed": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0
+          },
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "Assertion passed",
+              "assertion": {
+                "type": "equals",
+                "value": "4",
+                "metric": "exact"
+              }
+            }
+          ]
+        },
+        "id": "60cfdb0b-9ac6-4d4b-bbda-e4e6ce0c3255",
+        "latencyMs": 1,
+        "namedScores": {
+          "exact": 1
+        },
+        "prompt": {
+          "raw": "What is 2+2? Answer with the number only.",
+          "label": "What is {{question}}? Answer with the number only.",
+          "config": {
+            "provider": "file://grader.js"
+          }
+        },
+        "promptId": "bbd43fca751644c7338f0f8a975eecd9cea769beafe6b511e93382c89c9c0f23",
+        "promptIdx": 0,
+        "repeatGroupId": "test-0-vars-0",
+        "repeatIndex": 1,
+        "provider": {
+          "id": "arith-table",
+          "label": ""
+        },
+        "response": {
+          "output": "4",
+          "tokenUsage": {
+            "prompt": 7,
+            "completion": 3,
+            "cached": 0,
+            "total": 10,
+            "numRequests": 1,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            },
+            "assertions": {
+              "total": 0,
+              "prompt": 0,
+              "completion": 0,
+              "cached": 0,
+              "numRequests": 0,
+              "completionDetails": {
+                "reasoning": 0,
+                "acceptedPrediction": 0,
+                "rejectedPrediction": 0,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0
+              }
+            }
+          },
+          "cost": 0.00030000000000000003
+        },
+        "score": 1,
+        "success": true,
+        "testCase": {
+          "description": "arith-1",
+          "vars": {
+            "question": "2+2"
+          },
+          "assert": [
+            {
+              "type": "equals",
+              "value": "4",
+              "metric": "exact"
+            }
+          ],
+          "options": {
+            "provider": "file://grader.js"
+          },
+          "metadata": {}
+        },
+        "testIdx": 1,
+        "tokenUsage": {
+          "prompt": 7,
+          "completion": 3,
+          "cached": 0,
+          "total": 10,
+          "numRequests": 1,
+          "completionDetails": {
+            "reasoning": 0,
+            "acceptedPrediction": 0,
+            "rejectedPrediction": 0,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0
+          },
+          "assertions": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            }
+          }
+        },
+        "vars": {
+          "question": "2+2"
+        },
+        "metadata": {
+          "_promptfooFileMetadata": {}
+        },
+        "failureReason": 0
+      },
+      {
+        "cost": 0.00030000000000000003,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {
+            "exact": 1
+          },
+          "namedScoreWeights": {
+            "exact": 1
+          },
+          "tokensUsed": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0
+          },
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "Assertion passed",
+              "assertion": {
+                "type": "equals",
+                "value": "9",
+                "metric": "exact"
+              }
+            }
+          ]
+        },
+        "id": "44bf79b2-23b6-4e7c-ba31-30140824d5d8",
+        "latencyMs": 1,
+        "namedScores": {
+          "exact": 1
+        },
+        "prompt": {
+          "raw": "What is 3*3? Answer with the number only.",
+          "label": "What is {{question}}? Answer with the number only.",
+          "config": {
+            "provider": "file://grader.js"
+          }
+        },
+        "promptId": "bbd43fca751644c7338f0f8a975eecd9cea769beafe6b511e93382c89c9c0f23",
+        "promptIdx": 0,
+        "repeatGroupId": "test-1-vars-0",
+        "repeatIndex": 0,
+        "provider": {
+          "id": "arith-table",
+          "label": ""
+        },
+        "response": {
+          "output": "9",
+          "tokenUsage": {
+            "prompt": 7,
+            "completion": 3,
+            "cached": 0,
+            "total": 10,
+            "numRequests": 1,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            },
+            "assertions": {
+              "total": 0,
+              "prompt": 0,
+              "completion": 0,
+              "cached": 0,
+              "numRequests": 0,
+              "completionDetails": {
+                "reasoning": 0,
+                "acceptedPrediction": 0,
+                "rejectedPrediction": 0,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0
+              }
+            }
+          },
+          "cost": 0.00030000000000000003
+        },
+        "score": 1,
+        "success": true,
+        "testCase": {
+          "description": "arith-2",
+          "vars": {
+            "question": "3*3"
+          },
+          "assert": [
+            {
+              "type": "equals",
+              "value": "9",
+              "metric": "exact"
+            }
+          ],
+          "options": {
+            "provider": "file://grader.js"
+          },
+          "metadata": {}
+        },
+        "testIdx": 2,
+        "tokenUsage": {
+          "prompt": 7,
+          "completion": 3,
+          "cached": 0,
+          "total": 10,
+          "numRequests": 1,
+          "completionDetails": {
+            "reasoning": 0,
+            "acceptedPrediction": 0,
+            "rejectedPrediction": 0,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0
+          },
+          "assertions": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            }
+          }
+        },
+        "vars": {
+          "question": "3*3"
+        },
+        "metadata": {
+          "_promptfooFileMetadata": {}
+        },
+        "failureReason": 0
+      },
+      {
+        "cost": 0.00030000000000000003,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {
+            "exact": 1
+          },
+          "namedScoreWeights": {
+            "exact": 1
+          },
+          "tokensUsed": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0
+          },
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "Assertion passed",
+              "assertion": {
+                "type": "equals",
+                "value": "9",
+                "metric": "exact"
+              }
+            }
+          ]
+        },
+        "id": "9ae199e6-641c-4a74-bc32-7335faa340ee",
+        "latencyMs": 1,
+        "namedScores": {
+          "exact": 1
+        },
+        "prompt": {
+          "raw": "What is 3*3? Answer with the number only.",
+          "label": "What is {{question}}? Answer with the number only.",
+          "config": {
+            "provider": "file://grader.js"
+          }
+        },
+        "promptId": "bbd43fca751644c7338f0f8a975eecd9cea769beafe6b511e93382c89c9c0f23",
+        "promptIdx": 0,
+        "repeatGroupId": "test-1-vars-0",
+        "repeatIndex": 1,
+        "provider": {
+          "id": "arith-table",
+          "label": ""
+        },
+        "response": {
+          "output": "9",
+          "tokenUsage": {
+            "prompt": 7,
+            "completion": 3,
+            "cached": 0,
+            "total": 10,
+            "numRequests": 1,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            },
+            "assertions": {
+              "total": 0,
+              "prompt": 0,
+              "completion": 0,
+              "cached": 0,
+              "numRequests": 0,
+              "completionDetails": {
+                "reasoning": 0,
+                "acceptedPrediction": 0,
+                "rejectedPrediction": 0,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0
+              }
+            }
+          },
+          "cost": 0.00030000000000000003
+        },
+        "score": 1,
+        "success": true,
+        "testCase": {
+          "description": "arith-2",
+          "vars": {
+            "question": "3*3"
+          },
+          "assert": [
+            {
+              "type": "equals",
+              "value": "9",
+              "metric": "exact"
+            }
+          ],
+          "options": {
+            "provider": "file://grader.js"
+          },
+          "metadata": {}
+        },
+        "testIdx": 3,
+        "tokenUsage": {
+          "prompt": 7,
+          "completion": 3,
+          "cached": 0,
+          "total": 10,
+          "numRequests": 1,
+          "completionDetails": {
+            "reasoning": 0,
+            "acceptedPrediction": 0,
+            "rejectedPrediction": 0,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0
+          },
+          "assertions": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0,
+            "cached": 0,
+            "numRequests": 0,
+            "completionDetails": {
+              "reasoning": 0,
+              "acceptedPrediction": 0,
+              "rejectedPrediction": 0,
+              "cacheReadInputTokens": 0,
+              "cacheCreationInputTokens": 0
+            }
+          }
+        },
+        "vars": {
+          "question": "3*3"
+        },
+        "metadata": {
+          "_promptfooFileMetadata": {}
+        },
+        "failureReason": 0
+      }
+    ],
+    "stats": {
+      "successes": 4,
+      "failures": 0,
+      "errors": 0,
+      "tokenUsage": {
+        "prompt": 28,
+        "completion": 12,
+        "cached": 0,
+        "total": 40,
+        "numRequests": 4,
+        "completionDetails": {
+          "reasoning": 0,
+          "acceptedPrediction": 0,
+          "rejectedPrediction": 0,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0
+        },
+        "assertions": {
+          "total": 0,
+          "prompt": 0,
+          "completion": 0,
+          "cached": 0,
+          "numRequests": 0,
+          "completionDetails": {
+            "reasoning": 0,
+            "acceptedPrediction": 0,
+            "rejectedPrediction": 0,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0
+          }
+        }
+      },
+      "durationMs": 16,
+      "evaluationDurationMs": 16
+    },
+    "repeatStability": {
+      "totalGroups": 2,
+      "unstableGroups": 0,
+      "groupsWithErrors": 0,
+      "cachedResults": 0,
+      "groups": [
+        {
+          "repeatGroupId": "test-0-vars-0",
+          "promptIdx": 0,
+          "provider": {
+            "id": "arith-table",
+            "label": ""
+          },
+          "description": "arith-1",
+          "promptLabel": "What is {{question}}? Answer with the number only.",
+          "repetitions": 2,
+          "passed": 2,
+          "failed": 0,
+          "errors": 0,
+          "cached": 0,
+          "unstable": false,
+          "passRate": 1,
+          "passRateConfidenceInterval": {
+            "confidenceLevel": 0.95,
+            "lower": 0.34238022750665303,
+            "upper": 1
+          }
+        },
+        {
+          "repeatGroupId": "test-1-vars-0",
+          "promptIdx": 0,
+          "provider": {
+            "id": "arith-table",
+            "label": ""
+          },
+          "description": "arith-2",
+          "promptLabel": "What is {{question}}? Answer with the number only.",
+          "repetitions": 2,
+          "passed": 2,
+          "failed": 0,
+          "errors": 0,
+          "cached": 0,
+          "unstable": false,
+          "passRate": 1,
+          "passRateConfidenceInterval": {
+            "confidenceLevel": 0.95,
+            "lower": 0.34238022750665303,
+            "upper": 1
+          }
+        }
+      ]
+    }
+  },
+  "config": {
+    "tags": {},
+    "description": "arith regression set",
+    "prompts": [
+      "What is {{question}}? Answer with the number only."
+    ],
+    "providers": [
+      "file://provider.js"
+    ],
+    "tests": [
+      {
+        "description": "arith-1",
+        "vars": {
+          "question": "2+2"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "4",
+            "metric": "exact"
+          }
+        ]
+      },
+      {
+        "description": "arith-2",
+        "vars": {
+          "question": "3*3"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "9",
+            "metric": "exact"
+          }
+        ]
+      },
+      {
+        "description": "arith-3",
+        "vars": {
+          "question": "10-7"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "3",
+            "metric": "exact"
+          },
+          {
+            "type": "llm-rubric",
+            "value": "GARBLE the verdict",
+            "metric": "rubric"
+          }
+        ]
+      },
+      {
+        "description": "arith-4",
+        "vars": {
+          "question": "8/2"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "4",
+            "metric": "exact"
+          },
+          {
+            "type": "assert-set",
+            "assert": [
+              {
+                "type": "llm-rubric",
+                "value": "is a number",
+                "metric": "rubric"
+              },
+              {
+                "type": "icontains",
+                "value": "4",
+                "metric": "digits"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "description": "arith-5",
+        "vars": {
+          "question": "5+5"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "10",
+            "metric": "exact"
+          },
+          {
+            "type": "javascript",
+            "value": "file://broken.js",
+            "metric": "concise"
+          }
+        ]
+      },
+      {
+        "description": "arith-6",
+        "vars": {
+          "question": "9-9"
+        },
+        "metadata": {
+          "level": 2
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "0",
+            "metric": "exact"
+          }
+        ]
+      },
+      {
+        "description": "arith-7",
+        "vars": {
+          "question": "6*7"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "42",
+            "metric": "exact"
+          }
+        ]
+      },
+      {
+        "description": "arith-8",
+        "vars": {
+          "question": "1/0"
+        },
+        "assert": [
+          {
+            "type": "equals",
+            "value": "none",
+            "metric": "exact"
+          }
+        ]
+      }
+    ],
+    "env": {},
+    "sharing": false,
+    "outputPath": [
+      "~/tl03/fixtures/out-pf/repeat-2.json"
+    ],
+    "extensions": [],
+    "metadata": {},
+    "evaluateOptions": {},
+    "defaultTest": {
+      "options": {
+        "provider": "file://grader.js"
+      },
+      "vars": {},
+      "assert": [],
+      "metadata": {}
+    },
+    "basePath": "~/tl03/fixtures/rec/promptfoo"
+  },
+  "shareableUrl": null,
+  "metadata": {
+    "promptfooVersion": "0.128.0",
+    "nodeVersion": "v26.13.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "exportedAt": "2026-12-22T05:14:28.551Z",
+    "evaluationCreatedAt": "2026-12-22T05:14:28.523Z"
+  },
+  "vars": [
+    "question"
+  ],
+  "runtimeOptions": {
+    "eventSource": "cli",
+    "showProgressBar": false,
+    "repeat": 2,
+    "maxConcurrency": 4,
+    "cache": false,
+    "filterFirstN": 2,
+    "providerSelectorMode": "runtime-first"
+  }
+}

@@ -1,0 +1,63 @@
+{
+ "evalId": "eval-4h1-2026-12-22T05:08:56",
+ "results": {
+  "version": 3,
+  "timestamp": "2026-12-22T05:08:56.515Z",
+  "prompts": [],
+  "results": [
+   {
+    "cost": 0,
+    "id": "row-0",
+    "latencyMs": 1,
+    "namedScores": {},
+    "prompt": {
+     "raw": "2+2",
+     "label": "p"
+    },
+    "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+    "promptIdx": 0,
+    "provider": {
+     "id": "table",
+     "label": ""
+    },
+    "response": {
+     "output": "4"
+    },
+    "score": 1,
+    "success": true,
+    "testCase": {
+     "vars": {
+      "\ufb01": 1.5,
+      "\ud83d\ude00": [
+       true,
+       null,
+       100.0
+      ],
+      "a": "\u00e9\n"
+     },
+     "assert": [],
+     "options": {},
+     "metadata": {}
+    },
+    "testIdx": 0,
+    "vars": {
+     "q": "2+2"
+    },
+    "metadata": {},
+    "failureReason": 0,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "reason": "r",
+     "componentResults": []
+    }
+   }
+  ],
+  "stats": {}
+ },
+ "config": {},
+ "shareableUrl": null,
+ "metadata": {
+  "promptfooVersion": "0.128.0"
+ }
+}
