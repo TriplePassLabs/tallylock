@@ -1,0 +1,30 @@
+# Changelog
+
+Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
+
+## 0.3.0 (not released yet)
+
+- **The gate understands noise.** `tallylock gate` and `tallylock compare --claims` now ask whether a drop is more than run-to-run noise, name the cases that broke, and say how small a drop they could have seen. The old rule is still there as `--rule exact`.
+- **Gate any eval.** Plain `tallylock run` scores can be gated with `--score-direction`. New imports: a simple JSON Lines file any eval can write, Inspect AI logs and promptfoo results.
+- **macOS is supported**, and tested in CI next to Linux.
+- **The browser verifier works well on iPhone and iPad**, can be installed and used offline, compares two receipts, and opens share links.
+- **`tallylock share`** prints a link and a badge that open a receipt already checked.
+- **`tallylock demo`** shows the whole flow in a few seconds, offline.
+- Timestamps no longer hold up the next run.
+- A run whose score was not found now says so clearly.
+- The docs were split up and the README rewritten.
+
+## 0.2.0 (2026-12-21)
+
+- One receipt file per plan, checked by `tallylock verify` or in the browser, timestamp proofs included.
+- Imports from Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry, with claims for pass rate, cost per finished task and human intervention rate.
+- `tallylock gate` and `tallylock merge-ledger`, used by the GitHub Action.
+- Signed builder labels with Sigstore: `tallylock label sign` and `tallylock label verify`.
+
+Pre-releases: 0.2.0a1 and a2 (2026-12-17), 0.2.0b1 and b2 (2026-12-19), 0.2.0b3 (2026-12-20).
+
+## 0.1 (alphas, 2026-11-07 to 2026-11-12)
+
+- `tallylock run`, `score` and `check`: a locked plan, a ledger of every attempt and a claim line.
+- Instant RFC 3161 timestamps and Bitcoin timestamps through OpenTimestamps, checked without running a node.
+- `compare`, `export`, `registry` and the static Receipts Board.

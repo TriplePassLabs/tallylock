@@ -112,7 +112,7 @@ tallylock check "PASTE THE CLAIM LINE HERE"
 
 ## Import results from your eval tool
 
-Arrives in 0.2.0b1. Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
+Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
 
 ```sh
 tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json

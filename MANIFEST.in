@@ -1,4 +1,4 @@
-include LICENSE NOTICE README.md RUNBOOK.md PLAN.md pyproject.toml
+include LICENSE NOTICE README.md CHANGELOG.md CONTRIBUTING.md CITATION.cff SECURITY.md pyproject.toml
 
 # Public source inputs needed to rebuild, test, and audit an sdist.
 graft src/tallylock

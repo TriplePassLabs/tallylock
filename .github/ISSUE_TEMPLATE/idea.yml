@@ -1,0 +1,10 @@
+name: Idea or question
+description: An eval tool we should read, a check you need, or something that is not clear.
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What are you trying to do?
+      description: The problem matters more than the solution. If it is about an eval tool, name it and its version.
+    validations:
+      required: true

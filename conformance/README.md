@@ -15,7 +15,7 @@ For contributor checks, use:
 python -m pytest tests/test_conformance.py tests/test_reference_verify.py
 ```
 
-See [RUNBOOK.md](../RUNBOOK.md) for isolated environment guidance.
+See [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for isolated environment guidance.
 
 The reference reads only its caller-selected case and the fixed published schema.
 Envelope artifact paths stay data. Only the production-side test harness creates

@@ -1,0 +1,149 @@
+"""Share a receipt file: a link that opens it in the browser verifier, and a badge that points there (0.3, Part 5)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+import re
+
+from . import claims, ledger, receipt
+from .errors import TallyLockError
+
+
+FORMAT = "tallylock.share.v1"
+PAGE = "https://triplepasslabs.com/tallylock/verify/"
+OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\Z")
+REPO = re.compile(r"[A-Za-z0-9._-]{1,100}\Z")
+COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+SEGMENT = re.compile(r"[A-Za-z0-9._@+=-]{1,128}\Z")
+MAX_PATH = 400
+MAX_SEGMENTS = 16
+_REMOTE = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([^/]+)/([^/]+?)(?:\.git)?/?\Z")
+NOTE = ("The badge is only a picture. The link is the check: it loads the receipt file from GitHub and recomputes "
+        "the numbers in the reader's browser. It does not show that the eval ran honestly.")
+
+
+@dataclass
+class Source:
+    """Where the receipt file is on GitHub. A missing part is read from the local git repository."""
+    github: str | None = None
+    commit: str | None = None
+    path: str | None = None
+
+
+def _require(condition, message, code=2):
+    if not condition:
+        raise TallyLockError(message, code=code)
+
+
+def link(owner: str, repo: str, commit: str, path: str) -> str:
+    """The share link for one file at one commit, or an error naming the part that cannot be in a link."""
+    _require(OWNER.match(owner) and REPO.match(repo) and repo not in (".", ".."),
+             "--github must be OWNER/REPO, as GitHub writes it")
+    _require(COMMIT.match(commit), "--commit must be the full 40-character commit, not a branch or a short form")
+    parts = path.split("/")
+    _require(len(path) <= MAX_PATH and len(parts) <= MAX_SEGMENTS and path.endswith(".json")
+             and all(SEGMENT.match(part) and part not in (".", "..") for part in parts),
+             "the path in the repository can use only letters, digits and . _ @ + = - between slashes, "
+             "and must end in .json")
+    return f"{PAGE}#gh={owner}/{repo}/{commit}/{path}"
+
+
+def _from_git(file: Path, data: bytes, source: Source) -> tuple[str, str, str]:
+    """Fill the missing parts of source from the repository that holds file; the committed bytes must be these."""
+    root = None
+    if source.github is None or source.commit is None or source.path is None:
+        try:
+            root = Path(ledger._git(file.parent, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
+        except (TallyLockError, UnicodeDecodeError):
+            raise TallyLockError("this file is not in a git repository. Give --github OWNER/REPO, --commit SHA and "
+                                 "--path PATH", code=2) from None
+    github, commit, path = source.github, source.commit, source.path
+    if path is None:
+        path = file.resolve().relative_to(root.resolve()).as_posix()
+    if commit is None:
+        try:
+            commit = ledger._git(root, ["log", "-1", "--format=%H", "--", f":(top,literal){path}"]).decode().strip()
+        except TallyLockError:  # A repository without any commit.
+            commit = ""
+        _require(commit, "commit the receipt file first: a share link names the commit that holds it")
+    if github is None:
+        try:
+            remote = ledger._git(root, ["remote", "get-url", "origin"]).decode().strip()
+        except TallyLockError:
+            remote = ""
+        match = _REMOTE.match(remote)
+        _require(match, "the origin remote is not a GitHub repository. Give --github OWNER/REPO")
+        github = f"{match[1]}/{match[2]}"
+    if root is not None and COMMIT.match(commit):
+        try:
+            committed = ledger._git(root, ["cat-file", "blob", f"{commit}:{path}"])
+        except TallyLockError:
+            raise TallyLockError("the receipt file is not in that commit at that path", code=2) from None
+        _require(committed == data, "the receipt file differs from the one in that commit. Commit it first")
+    return github, commit, path
+
+
+def _runs(report: dict, line: str | None) -> tuple[str, str]:
+    """(short text for the badge, full text for screen readers) from a claim the receipt check has matched."""
+    count = report["attempts_in_file"]
+    failed = None
+    headline = None
+    for kind, groups in claims.parse_set(line) or [] if line is not None else []:
+        failed = int(groups["failed"])
+        if kind == "pass_rate" and groups["mean"] != "none":
+            half = f" ± {groups['half']}" if groups["half"] is not None else ""
+            headline = f"pass rate {groups['mean']}{half}"
+        elif kind == "classic" and headline is None and groups["mean"] != "unscored":
+            half = f" ± {groups['half']}" if groups["half"] is not None else ""
+            headline = f"score {groups['mean']}{half}"
+    runs = f"{count} run{'' if count == 1 else 's'}" + (f", {failed} failed" if failed else "")
+    text = f"{headline} · {runs}" if headline else f"{runs} recorded"
+    return text, f"TallyLock: {text}. Open the receipt to check it."
+
+
+def _width(text: str) -> int:
+    """A generous width in pixels at 11 px sans-serif, so the text never leaves its box."""
+    return round(sum(4.2 if char in " .,:·" else 7.0 for char in text)) + 12
+
+
+def badge(text: str, alt: str) -> str:
+    """A static SVG: no script, no link, no font file. Both arguments are made by this module from checked digits."""
+    left, right = _width("TallyLock"), _width(text)
+    total = left + right
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" viewBox="0 0 {total} 20" role="img" '
+            f'aria-label="{alt}"><title>{alt}</title><rect width="{total}" height="20" rx="3" fill="#1b2430"/>'
+            f'<path d="M{left} 0h{right - 3}a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-{right - 3}z" fill="#0b6e4f"/>'
+            '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">'
+            f'<text x="{left / 2:g}" y="14">TallyLock</text><text x="{left + right / 2:g}" y="14">{text}</text>'
+            "</g></svg>\n")
+
+
+def share(file: Path, source: Source, *, badge_path: str | None = None) -> tuple[dict, bytes | None]:
+    """Check the receipt file, then give the tallylock.share.v1 report and the badge bytes to write."""
+    data = receipt._read(file)
+    report = receipt.verify_data(data, check_proofs=True)
+    _require(report["code"] == 0 and report["claim"]["state"] in ("match", "no_claim"),
+             "this receipt file does not pass its own check, so there is nothing to share. "
+             "Run tallylock verify on it to see why", code=3)
+    _, state = receipt._inspect(data)
+    text, alt = _runs(report, state["doc"]["claim"])
+    github, commit, path = _from_git(file, data, source)
+    _require(github.count("/") == 1, "--github must be OWNER/REPO, as GitHub writes it")
+    url = link(*github.split("/"), commit, path)
+    markdown = f"[{alt}]({url})"
+    picture = None
+    if badge_path is not None:
+        _require(all(SEGMENT.match(part) for part in badge_path.split("/") if part) and badge_path.endswith(".svg"),
+                 "--badge must be a relative or absolute .svg path without spaces")
+        picture = badge(text, alt).encode("utf-8")
+        markdown = f"[![{alt}]({badge_path})]({url})"
+    return {"format": FORMAT, "code": 0, "link": url, "markdown": markdown, "text": text, "badge": badge_path,
+            "plan_id": report["plan_id"], "file_sha256": hashlib.sha256(data).hexdigest(), "note": NOTE}, picture
+
+
+def human_lines(report: dict) -> list[str]:
+    lines = ["Share link:", report["link"], "Markdown to paste:", report["markdown"]]
+    if report["badge"] is not None:
+        lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
+    return lines + ["The link works once that commit is on GitHub in a public repository.", report["note"]]

@@ -34,4 +34,4 @@ The receipt author, harness, model endpoint, network transport, artifacts, proof
 | Make whole runs bad together so that noise looks like a regression, or the reverse | The run guard needs the run totals to agree before a drop over the whole set counts | Test B has no such guard. With strong shared noise the rule calls 6.7% of unchanged releases worse in simulation (docs/METHODS.md) |
 | Treat a service change as model-weight drift | Fixed protocol, uncertainty, calibration and attribution limits | Provider internals remain unknown |
 
-Required verifier invariants and their test cases are listed in [acceptance tests](ACCEPTANCE.md). These defenses become implementation claims only after their tests and independent review pass.
+Required verifier invariants and their test cases are listed in [acceptance tests](history/ACCEPTANCE.md). These defenses become implementation claims only after their tests and independent review pass.

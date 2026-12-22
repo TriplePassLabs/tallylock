@@ -64,7 +64,7 @@ def main(argv=None):
         wheel_files = len(entries)
 
     required = {name: (root / name).read_bytes() for name in
-                ("pyproject.toml", "README.md", "LICENSE", "NOTICE", "RUNBOOK.md",
+                ("pyproject.toml", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "SECURITY.md",
                  "docs/PROTOCOL.md", "docs/QUICKSTART.md", "docs/INTEGRATION.md",
                  "conformance/README.md", "tools/reference_verify.py", "tools/check_install.py",
                  "tools/check_distribution.py", "tests/reference_corpus_author.py")}

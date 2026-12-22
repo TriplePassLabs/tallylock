@@ -14,7 +14,7 @@ Make one real evaluation auditable without requiring its author to remain online
 
 The narrow product is an evidence layer for existing harnesses. The first milestone does not include a production inference runner, generic agent framework, dashboard, transparency service, signatures, trusted execution, custom Bitcoin consensus implementation, or paid evaluation sweep.
 
-The useful distinction from hashing a log is the explicit binding of plan, artifacts, ordered records, final outcome and verification policy, with interoperable timestamp proofs and honest evidence reporting. Novelty and market demand are hypotheses, not established facts. See [alternatives](docs/SOURCES.md).
+The useful distinction from hashing a log is the explicit binding of plan, artifacts, ordered records, final outcome and verification policy, with interoperable timestamp proofs and honest evidence reporting. Novelty and market demand are hypotheses, not established facts. See [alternatives](../SOURCES.md).
 
 ## Problems in the original plan and decisions
 
