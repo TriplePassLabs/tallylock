@@ -4,6 +4,8 @@ This folder is the browser page at `triplepasslabs.com/tallylock/verify/`. It is
 
 The page checks a receipt file in the browser: integrity, completeness, the claim, the RFC 3161 timestamp tokens and the OpenTimestamps proofs. These checks make no requests. Bitcoin blocks are checked online only when the reader presses "Check Bitcoin online". The rules are in `docs/PROTOCOL.md` ("Receipt file") and in full in `docs/roadmap/V0.2_STEP1B_PROOFS.md`.
 
+Since 0.3 the page also compares two receipts, opens a receipt from a share link, reads the exports of three import profiles again, works on phones and works offline. The rules are in `docs/roadmap/V0.3_FLAGSHIP.md` (Parts 1, 3 and 4B) and `docs/roadmap/V0.3_IMPORT_PROFILES.md`.
+
 Signed labels (0.2 step 5) are not checked here. A dropped file that is strict JSON with `mediaType` `application/vnd.dev.sigstore.bundle.v0.3+json` gets one fixed block that says so and points to `tallylock label verify`; the page shows no identity, time, subject or other field from it (spec V0.2_STEP5_SIGNED_LABELS.md, Part 5). `label.js` holds the check.
 
 ## Modules
@@ -11,7 +13,7 @@ Signed labels (0.2 step 5) are not checked here. A dropped file that is strict J
 Page shell and 1A checks:
 
 - `index.html`: the page, its Content Security Policy and the buttons.
-- `verify.css`: the styles for both themes and the 320 px layout.
+- `verify.css`: the styles for both themes, from 320 px up, with safe areas, text that follows the system size on phones, and touch targets of at least 44 px.
 - `label.js`: recognizes a signed label (step 5, P-1), so the page shows its fixed block instead of a receipt check.
 - `ui.js`: page wiring. File text reaches the page only through `textContent`. It holds the sample request and hands the browser `fetch` to `headers.js` for the button.
 - `verify.js`: the receipt-file verifier. Integrity stages 1 to 21 in spec order (stage 18 checks outputs), completeness wording, the claim row and the proof rows.
@@ -38,33 +40,88 @@ Proof checks, added in 1B:
 
 Import checks, added in step 2:
 
-- `imports.js`: the import row. The lock table with each profile's Supports line, the case-results shape, checks I1 to I8 in seq order and `identical_case_results`. The page never runs an importer, so it shows "Not re-derived in this page."
+- `imports.js`: the import row. The lock table with each profile's Supports line, the case-results shape, checks I1 to I8 in seq order and `identical_case_results`.
+
+Added in 0.3:
+
+- `reimport.js`: reads the exports of `cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1` again and compares the result with the committed case results, byte for byte. It is written from the profile document, apart from the Python importers, so the two check each other. For the five profiles of 0.2 the page still says "Not re-derived in this page".
+- `noise.js`: the noise rule, and which two receipts can be compared. Exact BigInt integers and fractions only, written from the spec apart from `src/tallylock/noise.py`.
+- `words.js`: the verdict line of a receipt and the sentences of a comparison.
+- `share.js`: the share link grammar and the one request it allows.
+- `check.js`, `worker.js`, `jobs.js`: a check runs in a web worker, so the page stays usable while it reads a large file. When a worker cannot start within 4 seconds, the same code runs in the page.
+- `sw.js`: the service worker that keeps the offline copy. Partly generated.
+- `manifest.webmanifest`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: for "Add to Home Screen".
 
 ## Generated modules
 
-Do not edit these three by hand. Regenerate them from the repository root:
+Do not edit the tables and icons by hand, or the block between the two "Generated" lines of `sw.js`. Regenerate them from the repository root:
 
 ```sh
 node tests/js/gen/make_tsa_roots.mjs          # web/verify/tsa-roots.js from src/tallylock/data/tsa/
 node tests/js/gen/make_difficulty.mjs         # web/verify/difficulty.js from src/tallylock/data/difficulty.json
 python tests/vectors/make_casefold_table.py   # web/verify/casefold.js (needs Python 3.12)
+node tests/js/gen/make_icons.mjs              # the three icons
+node tests/js/gen/make_sw.mjs                 # the version, policy and file digests in web/verify/sw.js
 ```
 
-Add `--check` to either Node command to compare the file with the generator without writing. The Node tests do the same check. The page also checks each pinned root's SHA-256 at load. If one differs, the time row says "The page's pinned roots are damaged. Reload the page."
+**After any change to a file in this folder, run `make_sw.mjs`.** `tests/js/sw.test.mjs` fails until you do, and a stale list would leave readers without an offline copy.
+
+Add `--check` to any of the Node commands to compare the file with the generator without writing. The Node tests do the same check. The page also checks each pinned root's SHA-256 at load. If one differs, the time row says "The page's pinned roots are damaged. Reload the page."
 
 ## Size
 
-Budget: 225 KB for all page code and tables (`.js`, `.html` and `.css`), raised from the 200 KB of 1B for the step 2 import row and claim checks. This README and the sample are not served as code and do not count. Measured on this branch: 220,134 bytes (step 5 added 1,223 bytes: `label.js` and the signed-label block). `tests/js/page.test.mjs` fails at 225,000 bytes or more.
+Budget: 305 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 303,700 bytes. `tests/js/page.test.mjs` fails at the budget.
+
+The 0.3 part is about 84 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (9 KB), the offline copy (7 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
+`index.html` holds this policy, and `sw.js` repeats it, with `frame-ancestors 'none'`, on the pages it serves:
+
 ```
-default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none';
-connect-src 'self' https://blockstream.info https://mempool.space; media-src 'none'; object-src 'none';
-frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none';
+connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com;
+media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self';
+base-uri 'none'; form-action 'none'
 ```
 
-1B changed only `connect-src`. `'self'` is for the sample. The two servers are for the online check.
+A browser applies this policy and the one in the server's header together, so the header must allow the same things. **The site must change before this version is deployed.** The block for `/tallylock/verify/*` in the site's `_headers` needs `raw.githubusercontent.com` in `connect-src`, and `'self'` in `img-src`, `worker-src` and `manifest-src`:
+
+```
+/tallylock/verify/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache, no-transform
+```
+
+Keep the other headers of that block as they are. `no-transform` matters: a changed byte fails the digest check of the offline copy. With the old header the page still checks files, but share links, the worker, the icons and the offline copy do not work.
+
+## What a share link sends
+
+`https://triplepasslabs.com/tallylock/verify/#gh=OWNER/REPO/COMMIT/PATH` opens one receipt from a public GitHub repository. `#gh=CANDIDATE&base=BASELINE` opens two and compares them.
+
+- The part after `#` is never sent to the page's own server.
+- The page makes one GET request for each file, to `https://raw.githubusercontent.com/OWNER/REPO/COMMIT/PATH`, with no cookies and no referrer, and follows no redirect. GitHub sees your IP address and which file you opened. "Stop" cancels it.
+- COMMIT must be a full commit hash, so the file behind a link cannot change. Nothing in a link is decoded: a link with a percent sign, a space or any other character outside the grammar in `share.js` is refused before any request.
+- The page says "Loaded from GitHub, addressed through OWNER/REPO. This does not show that OWNER published it.", because GitHub serves a commit of a fork under the name of the original repository.
+- A file from a link gets the same checks and the same size limit as a dropped file.
+
+## Comparing two receipts
+
+The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). It shows better, worse, no clear change or not enough runs, the cases that broke or were fixed, and how large a loss it could have noticed. The rule and its numbers are those of `tallylock compare --claims`. The page has no options: the smallest loss to notice is the default, 10%.
+
+What the page leaves out: plain scores without a lock (Part 2.1), the worst single run, and the p of a cost. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
+
+## The offline copy
+
+On the first visit the browser saves the page's files. After that the page opens without a network, also from the Home Screen. A checker made of files from two versions could give a wrong verdict, so the copy follows four rules:
+
+1. With a network, every file comes from the network. The service worker answers nothing.
+2. Without one, a visit goes to `saved/VERSION/`, and only the saved copy answers there. The page then says that it is the saved copy and which version.
+3. The copy is saved only when every file has the SHA-256 listed in `sw.js`. A half-finished update leaves the old copy in place.
+4. Each file is checked against the list again when it is served. A changed or missing file gives an error, not a checker.
+
+VERSION is the start of the SHA-256 of that list. Receipts, the sample and anything from other sites are never saved. The copy cannot be fresher than the last visit with a network.
 
 ## What "Check Bitcoin online" sends
 
@@ -82,6 +139,30 @@ The page sends no cookies and no referrer, and follows no redirect. It stops aft
 - SHA256: `428c11448aeaba6902cbca41aa7a544ae8807112f19f96630f00e7dd744e83a9`
 - `tallylock verify sample.tallylock.json` reports integrity intact and a matching claim.
 
-The page fetches it only when someone presses "Try a sample". It is data, so it does not count toward the page's 225 KB code budget. To replace it, copy a file from the built board's `receipts/` folder, check it with `tallylock verify FILE`, and update the size and digest above.
+The page fetches it only when someone presses "Try a sample". It is data, so it does not count toward the page's size budget. To replace it, copy a file from the built board's `receipts/` folder, check it with `tallylock verify FILE`, and update the size and digest above.
 
 "Tamper with it" changes one digit in a copy of the last file checked (the first digit in the first ledger line) and checks the copy. The logic is in `tamper.js`.
+
+## Tests
+
+```sh
+node --test tests/js/                                    # every rule and vector, no browser
+node tests/js/browser/engines.mjs OUT [chromium|firefox|webkit]   # Playwright: verdicts, layouts, links, offline
+node tests/js/browser/ios.mjs OUT UDID...                # Mobile Safari in the iOS Simulator, without a window
+node tests/js/browser/touch.mjs OUT iPhone iPad        # taps and the file field there, through safaridriver
+```
+
+The browser tests serve the page from 127.0.0.1 with the headers above. Every shared receipt must give the same verdict there as in Node. They write screenshots to OUT. Look at them: a test finds text that is cut off, but not a page that looks wrong.
+
+## Build notes
+
+Choices where the spec was silent, for 0.3:
+
+1. A share link outside the grammar is refused, never repaired. The paste field takes a share link of this page or its part from `#` on, nothing else.
+2. Text pasted as a receipt is checked and never put in the link field or the address.
+3. The saved copy has its own address, `saved/VERSION/`, so a page never mixes its files with those of the network.
+4. A baseline with fewer than 3 usable cost runs is "not enough runs", also when the candidate's cost is a lower bound. N-7 names an exception for the candidate only.
+5. A baseline that cost nothing has no share to measure, so the power floor of N-8a is skipped for it, as in the shared vectors.
+6. A candidate run whose first export file is also in the baseline is named as a copy (0.2, G-14).
+7. A file whose case results do not follow from its own export keeps the exit code of `tallylock verify`, but its headline is red and it cannot be compared.
+8. A lower-bound cost counts the runs it looked at, as in the shared vectors, not the "usable" runs of N-7.

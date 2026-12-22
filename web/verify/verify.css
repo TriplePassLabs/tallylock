@@ -99,7 +99,10 @@ button, input[type="text"] {
   border-radius: 6px;
 }
 
+/* A slow tap on an iPhone must press the button, not select its text. */
 button {
+  -webkit-user-select: none;
+  user-select: none;
   padding: 8px 16px;
   border: 1px solid var(--accent);
   background: var(--accent);

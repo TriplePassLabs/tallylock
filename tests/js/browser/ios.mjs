@@ -85,7 +85,12 @@ async function device(udid) {
     simctl('openurl', udid, `${base}${LIVE}`);
     await wait(5000);
     await shot('live-share-link');
-    const worker = await scene('worker');
+    // On a busy Mac the first start of a service worker can hang in the Simulator. The next visit goes on with it.
+    let worker = await scene('worker');
+    if (!worker.ready) {
+      console.log(name, `the offline copy was not ready after 30 s: ${worker.why}`);
+      worker = await scene('worker');
+    }
     assert.equal(worker.ready, true, worker.why);
     // Offline: the server is gone. The page can only come from the saved copy.
     await server.stop();

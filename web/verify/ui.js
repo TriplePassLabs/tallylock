@@ -447,7 +447,7 @@ async function compare() {
   try {
     got = await runJob('compare', [slots.base, slots.cand], () => {});
   } catch (e) {
-    if (run.current()) title.textContent = `The comparison could not run: ${errorText(e)}`;
+    if (run.current()) title.textContent = `This browser could not finish the comparison: ${errorText(e)} Run tallylock compare BASELINE CANDIDATE --claims instead.`;
     return;
   }
   if (!run.current()) return;

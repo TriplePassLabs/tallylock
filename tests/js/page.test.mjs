@@ -32,7 +32,7 @@ test('page code stays under its budget', () => {
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
     'headers.js', 'difficulty.js', 'proofs.js', 'imports.js', 'reimport.js', 'noise.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 310 * 1000, `${total} bytes`);
+  assert.ok(total < 305 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {
@@ -160,6 +160,7 @@ test('I-2 and I-3: what the page needs on a phone', () => {
   for (const side of ['top', 'right', 'bottom', 'left']) assert.ok(css.includes(`env(safe-area-inset-${side})`), side);
   assert.ok(css.includes('[hidden] { display: none !important; }'), 'a row with a display rule stays hidden');
   assert.match(css, /button, input\[type="text"\] \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
+  assert.match(css, /\nbutton \{[^}]*-webkit-user-select: none;[^}]*/, 'a slow tap presses, it does not select text');
   assert.match(css, /input\[type="text"\] \{[^}]*font-size: max\(16px, 1rem\);/);
   assert.equal([...html.matchAll(/<input type="file"[^>]*accept="\.json,application\/json"/g)].length, 3);
   // Every control has a name, and the verdict is a heading that can take the focus.

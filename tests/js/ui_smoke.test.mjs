@@ -9,6 +9,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeImportReceipt, baseLock, tailOf, verdicts } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
+import { caseResults } from '../../web/verify/reimport.js';
+import { canonicalize } from '../../web/verify/canonical.js';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const SAMPLE = readFileSync(join(WEB, 'sample.tallylock.json'));
@@ -140,6 +142,39 @@ test('ui.js: an import receipt shows the import row, the trust statement and one
   await nodes.sample.click();
   await until(() => nodes.status.textContent.startsWith('Checked the sample'));
   assert.equal(nodes['import-row'].hidden, true);
+});
+
+test('P-5: the import row says what the page derived again, what differs and what it could not', async () => {
+  const lock = baseLock(2, (l) => {
+    Object.assign(l, { profile: 'cases-jsonl-v1', options: {}, cost: null, interventions: null });
+    l.pass_rule = { conditions: [{ name: 'pass', source: 'any', test: '==', value: '1' }] };
+  });
+  const text = (run) => [{ run }, ...lock.set.case_ids.map((id, i) => ({ case: id, pass: i === 0 }))].map((x) => JSON.stringify(x)).join('\n');
+  const show = async (edit, drop = []) => {
+    const attempts = [];
+    for (const run of ['one', 'two']) {
+      const { results } = await caseResults(lock, new TextEncoder().encode(text(run)), '0.3.0');
+      edit(results, run);
+      attempts.push({ verdict: results.verdict, exportText: text(run), scoreText: canonicalize(results), aggregate: results.aggregate });
+    }
+    const outer = await makeImportReceipt({ lock, attempts });
+    outer.attempts.forEach((a, i) => { if (!drop.includes(i)) a.outputs = { 'import/1-export.json': Buffer.from(attempts[i].exportText).toString('base64') }; });
+    nodes.status.textContent = '';
+    nodes.file.files = [new File([toBytes(outer)], 'cases.tallylock.json')];
+    await Promise.all(nodes.file.handlers.change.map((fn) => fn()));
+    await until(() => nodes.status.textContent.startsWith('Checked the file'));
+    return [nodes['result-title'].textContent, nodes['row-import'].textContent];
+  };
+  const asIs = () => {};
+  const [good, row] = await show(asIs);
+  assert.equal(good, 'The file is intact. It makes no claim.');
+  assert.ok(row.includes('Re-derived: this page read the export of 2 attempts itself and got the same case results.'), row);
+  assert.ok(!row.includes('Not re-derived'));
+  assert.ok((await show(asIs, [0]))[1].includes('Re-derived: this page read the export of 1 attempt itself and got the same case results. The other exports are not in this file, only their hashes.'));
+  assert.ok((await show(asIs, [0, 1]))[1].includes('Not re-derived: this file does not hold the bytes of its exports, only their hashes.'));
+  const [bad, why] = await show((cr, run) => { if (run === 'two') { cr.verdict[1] = 'pass'; cr.aggregate.numerator = 2; } });
+  assert.equal(bad, 'The file is intact, but its case results do not follow from the export in it.');
+  assert.ok(why.includes('The export of attempt 2 does not give the case results in this file.') && !why.includes('Re-derived'), why);
 });
 
 test('ui.js: a signed label shows only the fixed block (step 5, P-1 and P-2), and a receipt after it hides the block', async () => {
