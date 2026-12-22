@@ -980,6 +980,14 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
     return reports
 
 
+def _why(program: str, error: OSError) -> str:
+    """Name the program that is missing; many Macs have python3 and no python."""
+    if not isinstance(error, FileNotFoundError):
+        return str(error.strerror)
+    hint = " Use python3." if program == "python" and shutil.which("python3") else ""
+    return f"there is no program named {program!r}.{hint}"
+
+
 def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stderr, cwd, importing) -> dict:
     """Run, seal and record one attempt. The caller holds the run lock; want notes the stamps this head needs."""
     directory = plan.directory
@@ -1017,7 +1025,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
                                            env={**os.environ, "TALLYLOCK_SEED": str(seq),
                                                 "TALLYLOCK_ATTEMPT": str(seq)})
             except OSError as error:
-                raise TallyLockError(f"cannot start the command: {error.strerror}", code=5) from error
+                raise TallyLockError(f"cannot start the command: {_why(executed[0], error)}", code=5) from error
             pumps = [threading.Thread(target=_pump, args=(process.stdout, stdout, staging/"stdout.log", scanner,
                                                           streams["stdout"])),
                      threading.Thread(target=_pump, args=(process.stderr, stderr, staging/"stderr.log", None,

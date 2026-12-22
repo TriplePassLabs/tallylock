@@ -62,10 +62,10 @@ def warning(reports: list[dict], repo: Path, score_file: Path | None = None) -> 
         return None
     done = sum(item["outcome"] == "completed" for item in reports)
     who = "This run" if len(reports) == 1 else f"{len(missing)} of {done} finished runs"
-    lines = [f"tallylock: warning: {who} printed no score, so it cannot count toward the real score." if len(missing) == 1
-             else f"tallylock: warning: {who} printed no score, so they cannot count toward the real score."]
+    what = "printed no score" if score_file is None else "left no usable score file"
+    lines = [f"tallylock: warning: {who} {what}, so {'it' if len(missing) == 1 else 'they'} cannot count toward the "
+             "real score."]
     if score_file is not None:
-        lines[0] = lines[0].replace("printed no score", "left no usable score file")
         return "\n".join(lines + ["The file named by --score-file must hold exactly this shape: "
                                   '{"numerator": 74, "denominator": 100}']) + "\n"
     found = likely(repo/missing[-1]["receipt"]/"artifacts")

@@ -60,7 +60,7 @@ def test_the_demo_plays_offline_in_time_and_leaves_no_trace(user):
     assert done.stderr == "" and tree(root) == before
     assert took < 15
     text = done.stdout
-    for part in ("$ tallylock run --repeat 5", "-- python eval.py", "$ tallylock score", "Real score 0.900", "$ tallylock check",
+    for part in ("$ tallylock run --repeat 5", "-- python3 eval.py", "$ tallylock score", "Real score 0.900", "$ tallylock check",
                  "every number matches", "claimed 1, recorded 5", "$ tallylock gate version-b.json", "blocked",
                  "gone now"):
         assert part in text, part

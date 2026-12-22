@@ -163,6 +163,19 @@ def test_macos_ships_the_certificates_file():
     assert context.cert_store_stats()["x509_ca"] > 50
 
 
+def test_a_missing_python_points_to_python3(tmp_path, monkeypatch):
+    project = Project(tmp_path, [])
+    (tmp_path/"bin").mkdir()
+    (tmp_path/"bin/python3").symlink_to(sys.executable)
+    monkeypatch.setenv("PATH", str(tmp_path/"bin"))
+    for argv, text in (("python", "there is no program named 'python'. Use python3."),
+                       ("no-such-eval", "there is no program named 'no-such-eval'.")):
+        plan = ledger.start_plan(project.repo, [argv, "eval.py"], git=project.git)
+        with pytest.raises(TallyLockError) as caught:
+            project.run(plan)
+        assert caught.value.code == 5 and caught.value.message == f"cannot start the command: {text}"
+
+
 def test_the_git_that_only_asks_for_developer_tools_is_named(tmp_path, monkeypatch, capsys):
     shim = tmp_path/"git"
     shim.write_text("#!/bin/sh\necho 'xcrun: error: invalid active developer path' >&2\nexit 1\n")

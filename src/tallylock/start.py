@@ -13,7 +13,7 @@ See it work first. Nothing to set up, no network, nothing kept:
 
 Then use your own eval, inside a git repository:
   1. Make the eval print its score on a line of its own:  tallylock: score=0.74
-  2. tallylock run --repeat 5 -- python eval.py           record five runs
+  2. tallylock run --repeat 5 -- python3 eval.py          record five runs
   3. tallylock score                                      the real score, with its range
   4. tallylock check "CLAIM LINE"                         recheck a line someone pasted
 

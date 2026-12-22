@@ -16,10 +16,10 @@ Free and open source (Apache-2.0). Built by [TriplePass Labs](https://triplepass
 
 ```sh
 pipx install tallylock        # or: uv tool install tallylock
-tallylock --version
+tallylock demo                # see it work first: about 5 seconds, no network, nothing kept
 ```
 
-Version `0.2.0` is the stable 0.2 release for Linux with Python 3.11 through 3.14, published with trusted publishing and signed provenance. On Windows, use WSL or a Linux container: commands that write files need Linux, and `tallylock doctor` says so. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
+TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon and Intel), with Python 3.11 through 3.14. Releases are published with trusted publishing and signed provenance. On a Mac, use `pipx` or `uv tool`: Homebrew's Python refuses a plain `pip install`, and the `python3` that comes with macOS is too old. On Windows, use WSL or a Linux container. `tallylock doctor` says whether a system can run it. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
 
 ## Record every run
 
@@ -33,7 +33,7 @@ tallylock check "<claim line>"                             # anyone recomputes i
 
 The first run locks the plan: the commit, the command and the config files. Changing any of them starts a new plan, and the old one stays visible. The ledger lives in `.tallylock/`. Commit it when you want others to check your claim. `run` exits with your command's own exit code, so a failing eval still fails your CI.
 
-Each ledger update gets an instant RFC 3161 timestamp from two public services and a Bitcoin timestamp through OpenTimestamps a few hours later. `tallylock refresh` finishes pending proofs. See [the quickstart](docs/QUICKSTART.md#record-every-run-and-get-the-real-score) and [the method](docs/METHODS.md).
+Each ledger update gets an instant RFC 3161 timestamp from two public services and a Bitcoin timestamp through OpenTimestamps a few hours later. Stamps are asked for in the background while the next run works. At the end `run` waits up to 30 seconds for the rest, and `tallylock refresh` finishes what is still missing. See [the quickstart](docs/QUICKSTART.md#record-every-run-and-get-the-real-score) and [the method](docs/METHODS.md).
 
 ## More commands
 

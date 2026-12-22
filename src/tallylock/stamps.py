@@ -89,7 +89,6 @@ class _Head:
     """What the services said about one ledger head. Only the writer thread changes it."""
     seq: int
     digest: str
-    origins: tuple
     nonce: str = field(default_factory=lambda: secrets.token_hex(16))
     waiting: set = field(default_factory=set)
     failed: set = field(default_factory=set)
@@ -133,7 +132,7 @@ class Stamper:
 
     def ask(self, seq: int, digest: str, *, origins=(), services=()) -> None:
         """Queue one head for the calendars in origins and for the (url, host) timestamp services."""
-        head = self.heads[seq] = _Head(seq, digest, tuple(origins))
+        head = self.heads[seq] = _Head(seq, digest)
         head.waiting.update(origins)
         _, commitment = timestamping._fresh_stamp(digest, head.nonce)
         for origin in origins:

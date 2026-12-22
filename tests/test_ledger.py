@@ -700,7 +700,7 @@ def test_timestamp_head_stores_tokens_that_verify_offline(tmp_path, tsa):
     report = ledger.timestamp_head(project.repo, plan.plan_id, tsas=TSAS, post=post)
     head = ledger.ledger_head(project.repo, plan.plan_id)
     assert report["format"] == "tallylock.ledger-tsa.v1" and report["seq"] == 3 and report["head_sha256"] == head
-    assert report["state"] == "stamped" and calls == list(TSAS)
+    assert report["state"] == "stamped" and sorted(calls) == sorted(TSAS)  # Asked at the same time since 0.3.
     first, second = report["tsas"]
     assert first == {"url": TSAS[0], "tsa": "tsa.one.test", "state": "stamped", "time": "2026-11-07T12:00:00Z",
                      "signer": "Ledger Test TSA", "reason": None,

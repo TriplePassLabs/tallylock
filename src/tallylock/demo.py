@@ -95,7 +95,7 @@ class _Demo:
         """Run one TallyLock command in this process and show it with the first lines of its output."""
         from . import cli
         shown = " ".join(["tallylock", *(f'"{item}"' if " " in item else item for item in argv)])
-        shown = shown.replace(sys.executable, "python")
+        shown = shown.replace(sys.executable, "python3")
         self.show(f"\n$ {shown}\n")
         output = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
         real = sys.stdout, sys.stderr
@@ -151,7 +151,7 @@ def _story(demo: _Demo, repo: Path) -> None:
     second = version("B")
     demo.run("export", second[:8], "--format", "receipt", "--out", "version-b.json", lines=1)
     demo.say("6. The gate compares the two versions, and stops the release.")
-    demo.run("gate", "version-b.json", "--baseline", "version-a.json", "--no-require-timestamp", expect=3, lines=8)
+    demo.run("gate", "version-b.json", "--baseline", "version-a.json", "--no-require-timestamp", expect=3, lines=14)
 
 
 def run(keep: Path | None = None, show=lambda text: None) -> dict:

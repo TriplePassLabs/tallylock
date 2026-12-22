@@ -18,8 +18,8 @@ The receipt author, harness, model endpoint, network transport, artifacts, proof
 | Present pending calendar acknowledgement as confirmed | Separate submission and completed Bitcoin checks | Calendar availability affects completion |
 | Present a stale/reorganized anchor | Cached tip/provenance and confirmation policy in output; refresh separately | Offline verifier cannot learn new chain state |
 | Replace local artifacts during finalization | Immutable snapshot, one writer, atomic commit, consistency checks | A hostile host can fabricate all writer inputs |
-| Crash after sealing but before timestamp request | Durable core before network I/O, idempotent resume | Remote submission may have happened even if response was lost |
-| Trigger requests to attacker-selected servers | Offline network prohibition; no artifact URL fetch; online calendar allowlist | Configured calendars still see submission metadata |
+| Crash after sealing but before timestamp request | Durable core before network I/O, the wanted stamps noted before the head exists, idempotent resume | Remote submission may have happened even if response was lost |
+| Trigger requests to attacker-selected servers | Offline network prohibition; no artifact URL fetch; online calendar allowlist; the list of pending stamps names services by host only, and `refresh` connects only to its standard services or the ones on its command line | Configured calendars still see submission metadata |
 | Execute code from a scorer or imported log | Verify data only; rescore only in an explicit isolated action | Receipt integrity says nothing about scorer safety |
 | Read files outside bundle | Reject traversal, links, absolute and colliding paths; regular files only | Local OS and verifier permissions remain trusted |
 | Exhaust parser memory/CPU | Documented limits, bounded proof parsing and streamed artifacts | Operational policy may reject unusually large valid receipts |
