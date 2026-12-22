@@ -232,8 +232,9 @@ def test_a_note_far_ahead_of_the_ledger_is_named_and_kept(tmp_path):
     directory = project.plan().directory
     project.run(outputs=None)
     started.mark(directory, 5)
-    with pytest.raises(TallyLockError, match="Attempt 5 .* ends with attempt 1. An older .tallylock"):
+    with pytest.raises(TallyLockError, match="Attempt 5 .* ends with attempt 1. An older .tallylock") as refused:
         project.run(outputs=None)
+    assert started.notice(directory) == refused.value.message  # Someone who only looks gets the same answer.
     assert started.read(directory)["seq"] == 5
     (directory/started.FILE).unlink()
     assert project.run(outputs=None)["seq"] == 2

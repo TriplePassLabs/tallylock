@@ -73,11 +73,20 @@ def unrecorded(directory: Path) -> tuple[int, bool] | None:
         return None
     alive = locked(directory)
     # In this order: a run that ends in between has written its line and is not reported as lost.
+    return (note["seq"], alive) if note["seq"] > _listed(directory) else None
+
+
+def _listed(directory: Path) -> int:
     try:
-        lines = (directory/"ledger.jsonl").read_bytes().count(b"\n")
+        return (directory/"ledger.jsonl").read_bytes().count(b"\n")
     except OSError:
-        lines = 0
-    return (note["seq"], alive) if note["seq"] > lines else None
+        return 0
+
+
+def _saved(directory: Path, seq: int) -> bool:
+    """Whether the receipt of an attempt is complete, so that the next run can list it with its own outcome."""
+    receipt = directory/"attempts"/f"run-{seq}"
+    return any(path.exists() for path in (receipt/"result.json", receipt/".prove"/"seal.json"))
 
 
 def notice(directory: Path) -> str | None:
@@ -88,10 +97,13 @@ def notice(directory: Path) -> str | None:
     seq, alive = found
     if alive:
         return f"Attempt {seq} of plan {directory.name[:8]} is running now. It is not counted yet."
-    receipt = directory/"attempts"/f"run-{seq}"
-    sealed = any(path.exists() for path in (receipt/"result.json", receipt/".prove"/"seal.json"))
+    entries = _listed(directory)
+    while _saved(directory, entries + 1):
+        entries += 1
+    if seq > entries + 1:
+        return ahead(directory, seq, entries).message  # The next run refuses it with the same words.
     return (f"Attempt {seq} of plan {directory.name[:8]} was started and never recorded, because TallyLock was stopped. "
-            f"The next tallylock run counts it{'' if sealed else ' as aborted'}, and so does tallylock refresh.")
+            f"The next tallylock run counts it{'' if seq <= entries else ' as aborted'}, and so does tallylock refresh.")
 
 
 def ahead(directory: Path, seq: int, entries: int) -> TallyLockError:
