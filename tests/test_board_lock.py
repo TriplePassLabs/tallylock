@@ -229,6 +229,26 @@ def test_an_edited_receipt_file_is_not_shown(tmp_path, name):
     put(tmp_path/"edited", {**doc, **edit})
     result, page, data = built(tmp_path/"edited", tmp_path/"site")
     assert (result["rows"], result["excluded"], data["rows"]) == (0, 1, []) and "Could not verify" in page
+    # Without its last run the file is whole in itself, and only the claim tells.
+    assert reasons(tmp_path/"edited")[0].startswith("the claim does not match" if name in ("claim", "last run left out") else
+                                                    "the receipt file is broken: ")
+
+
+def test_the_claim_in_entry_json_must_be_the_one_in_the_receipt_file(tmp_path):
+    """Both claims are true. The page would show one of them, and the file that it offers holds the other."""
+    doc = plan(lock_of(), runs(12, FAILED, 14))
+    put(tmp_path/"reg", {**doc, "claim": claim_of(doc, upto=2)}, claim=doc["claim"])
+    assert reasons(tmp_path/"reg") == ["the receipt file's claim differs from entry.json"]
+
+
+def test_a_bundle_is_checked_without_the_number_of_plans_in_its_repository(tmp_path):
+    """An export holds one plan of its repository, so nobody can count the others there. Every kind of line follows that rule."""
+    doc = plan(lock_of(**FULL), runs(12, 14), plans=2)
+    text = " | ".join([GENERATOR.classic_claim(doc).replace("(1 of 1 in repo)", "(1 of 2 in repo)"), doc["claim"]])
+    bundle = repo_of(tmp_path/"bundle", doc)
+    found = [claims.check_set(bundle, text, bundle=alone)["segments"] for alone in (True, False)]
+    assert text.count("(1 of 2 in repo)") == 4
+    assert [[item["verdict"] for item in items] for items in found] == [["match"] * 4, ["mismatch"] * 4]
 
 
 @pytest.mark.parametrize("setup", ["text", {"dataset": "text"}, {"harness": 5}, {"decoding": ["a"]}, {"other": 1}, []])
@@ -318,7 +338,8 @@ def test_every_run_has_its_mark_and_failed_and_aborted_runs_are_named(tmp_path):
     items = [text_of(item) for item in re.findall(r"<li[^>]*>(.*?)</li>", card.split('<ol class="each num">')[1].split("</ol>")[0])]
     assert items == ["1 0.600", "2 ✕ failed", "3 0.850", "4 0.700", "5 ✕ aborted", "6 0.700", "7 ✕ failed"]
     assert "3 runs without a result: counted in the claim as failed, never averaged in." in card
-    assert data["rows"][0]["failed"] == 3 and '<dd class="num">3</dd>' in page.split("Failed runs counted")[1][:40]
+    assert [data["rows"][0][name] for name in ("runs", "completed", "failed")] == [7, 4, 3]
+    assert '<dd class="num">3</dd>' in page.split("Failed runs counted")[1][:40]
 
 
 # True claims that no export writes: a part of the set, a classic line, leading zeros, another plan count in one line.
@@ -655,8 +676,8 @@ def test_groups_can_be_given_and_replace_the_ties_of_locked_plans_too(tmp_path):
 
 
 def test_a_folder_entry_gives_the_card_of_the_receipt_entry(tmp_path):
-    doc = plan(lock_of(**FULL), runs(12, KILLED, 14), setup=SETUP)
-    repo = repo_of(tmp_path/"repo", doc)
+    doc = plan(lock_of(**FULL), runs(12, KILLED, 14), setup=SETUP, plans=2)
+    repo = repo_of(tmp_path/"repo", doc, plan(lock_of(), runs(12), number=2))
     found = []
     for folder in (False, True):
         reg = tmp_path/f"reg-{folder}"
@@ -734,10 +755,10 @@ def stranger(name, any_text):
     docs = []
     for title in ("A", "B"):
         manifest = GENERATOR.plan(lock, 2, argv=["python", any_text, title])
-        manifest["metadata"]["tallylock_plan"].update(setup=setup, head=any_text)
+        manifest["metadata"]["tallylock_plan"].update(setup=setup, head=any_text[::-1])
         specs = [{"verdict": ["pass", "fail", "pass"], "exports": [f"{title}{seq}".encode()], "run_ref": f"{title}{seq}"} for seq in range(2)]
         doc = GENERATOR.doc(lock, specs, manifest=manifest, outputs=True)
-        docs.append({**doc, "claim": claim_of(doc), "label": {"title": f"{title} {name}", "submitted_by": name, "links": []}})
+        docs.append({**doc, "claim": claim_of(doc), "label": {"title": f"{title} {name} {title}", "submitted_by": name, "links": []}})
     return docs
 
 
@@ -752,6 +773,8 @@ def test_text_from_a_stranger_adds_no_tag_and_hides_nothing(tmp_path):
         assert data["rows"][0]["lock"]["name"] == change(MARKUP) and change(MARKUP + UNSEEN) in data["rows"][0]["argv"]
     page = pages["hostile"]
     assert Tags(page).found == Tags(pages["plain"]).found and len(cards(page)) == 2
+    # The page shortens titles that end alike. These do not, so both show their whole text, in the title and in the comparison.
+    assert all(html.unescape(card).count(f"{title} {MARKUP} {title}") == 1 for card in cards(page).values() for title in "AB")
     assert "<img" not in page and page.lower().count("<script") == 1 and "&lt;script&gt;alert(2)&lt;/script&gt;" in page
     assert gatewords.visible(page.replace("\n", "")) == page.replace("\n", "")
     assert r"\u{202E}\u{000A}\u{0000}\u{200B}\u{FEFF}" in page
