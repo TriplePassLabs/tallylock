@@ -340,7 +340,7 @@ def plain_vectors(reg):
 
 
 @pytest.mark.parametrize("name", ["live", "vectors"])
-def test_a_board_of_plain_plans_stays_byte_for_byte_as_0_3_0_built_it(tmp_path, name):
+def test_a_board_of_plain_plans_is_byte_for_byte_what_it_was_before_plans_with_a_lock(tmp_path, name):
     reg = FIXTURE / "registry"
     if name == "vectors":
         plain_vectors(reg := tmp_path / "reg")

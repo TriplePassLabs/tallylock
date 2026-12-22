@@ -1,4 +1,4 @@
-"""Plans with a lock on the Receipts Board (0.3.1): one section for each lock, one card for each plan.
+"""Plans with a lock on the Receipts Board (0.3): one section for each lock, one card for each plan.
 
 A number on a card is a group of the plan's claim set, which the registry has checked, or the pass rate of one run in the
 ledger. Whether two average pass rates are clearly apart is an answer of the noise rule's code. Plans under different

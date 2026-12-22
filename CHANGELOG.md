@@ -2,11 +2,6 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.1 (not released yet)
-
-- **The Receipts Board shows plans with a lock.** `tallylock registry add` and `tallylock board` now take them. A card shows the pass rate with its range, a mark for every run, failed and aborted runs by name, cost per finished task and human intervention rate where the lock has them, and what counts as a pass. Plans under the same lock share one section and one axis. They are ranked only against plans with the same recorded settings, and the board says when two of them are not clearly apart.
-- The board of plain plans is the same as before.
-
 ## 0.3.0 (2026-12-22)
 
 - **The gate understands noise.** `tallylock gate` and `tallylock compare --claims` now ask whether a drop is more than run-to-run noise, name the cases that broke, and say how small a drop they could have seen. A very bad baseline run that hides a drop is named too. The old rule is still there as `--rule exact`.
@@ -14,6 +9,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **macOS is supported**, and tested in CI next to Linux.
 - **The browser verifier works well on iPhone and iPad**, can be installed and used offline, compares two receipts, and opens share links.
 - **`tallylock share`** prints a link and a badge that open a receipt already checked.
+- **The Receipts Board shows plans with a lock.** `tallylock registry add` and `tallylock board` take them. A card gives the pass rate with its range, a mark for every run, failed and aborted runs by name, what counts as a pass, and the cost per finished task and the human intervention rate where the lock has them. Plans under the same lock share one section and one axis, and the board says when the averages of two of them are not clearly apart. The board of plain plans is the same as before.
+- **One bad entry no longer stops the whole board.** A receipt file made by hand could hold a commit or a setup that `tallylock board` cannot read. `tallylock registry verify` now names such an entry with the reason, and the board is built without it.
 - **`tallylock demo`** shows the whole flow offline, in about 10 seconds on a small two-core machine. One new version is only unlucky and passes, one is worse and is stopped.
 - Timestamps no longer hold up the next run.
 - **An attempt is no longer lost after its command ran.** Outputs that a receipt cannot hold, an unreadable score file, a reader that went away (`| head`) or a kill while sealing used to leave no record. Now the attempt is recorded, as failed where something is missing.

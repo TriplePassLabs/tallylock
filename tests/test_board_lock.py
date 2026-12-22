@@ -1,4 +1,4 @@
-"""Plans with a lock in the registry and on the Receipts Board (0.3.1): one claim set, one card, no number of its own."""
+"""Plans with a lock in the registry and on the Receipts Board (0.3): one claim set, one card, no number of its own."""
 import copy
 from fractions import Fraction
 import html
@@ -656,23 +656,65 @@ def test_a_long_pass_rule_is_cut_short_and_says_so():
     assert "&lt;b&gt;" in words[1]
 
 
+def odd(kind, change):
+    """A valid receipt file of one run whose plan facts were changed first. kind: plain, or with a lock."""
+    manifest = GENERATOR.plan(lock_of(), 1) if kind == "lock" else GENERATOR.base.plan(1)
+    manifest["metadata"]["tallylock_plan"]["setup"] = copy.deepcopy(SETUP)
+    change(manifest["metadata"]["tallylock_plan"])
+    if kind == "plain":
+        return GENERATOR.base.Builder(None).doc([{"score": (7, 10)}], manifest=manifest, outputs=(1,))
+    doc = GENERATOR.doc(lock_of(), runs(12), manifest=manifest, outputs=True)
+    return {**doc, "claim": claim_of(doc)}
+
+
 @pytest.mark.parametrize("edit, words", [({"head": 7}, "the commit of the plan is not text"), ({"setup": [1]}, "must hold a JSON object"),
                                          ({"setup": {"\u202e##[error]": 1}}, r"unknown field '\u202e##[error]'")])
 @pytest.mark.parametrize("folder", [False, True])
-def test_a_plan_that_the_board_cannot_read_is_left_out_and_the_rest_is_built(tmp_path, folder, edit, words):
-    lock, reg = lock_of(), tmp_path/"reg"
-    manifest = GENERATOR.plan(lock, 2)
-    manifest["metadata"]["tallylock_plan"].update(edit)
-    doc = GENERATOR.doc(lock, runs(12, 13), manifest=manifest, outputs=True)
-    doc["claim"] = claim_of(doc)
+@pytest.mark.parametrize("kind", ["plain", "lock"])
+def test_a_plan_that_the_board_cannot_read_is_named_with_the_reason_and_the_rest_is_built(tmp_path, capsys, kind, folder, edit, words):
+    """One bad entry never stops the board. Until 0.3.0 such a plain plan did, with an exception."""
+    doc, reg = odd(kind, lambda info: info.update(edit)), tmp_path/"reg"
     repo = repo_of(tmp_path/"repo", doc)
     with pytest.raises(TallyLockError, match=re.escape(words)):
         registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
-    put(reg, doc)
-    put(reg, plan(lock, runs(12, 14), title="Good"))
+    put(reg, plan(lock_of(), runs(12, 14), title="Good"))
+    if folder:
+        shutil.copytree(repo, reg/"entries"/doc["plan_id"])
+        entry = {"format": registry.ENTRY_FORMAT, "plan_id": doc["plan_id"], "claim": doc["claim"], **META}
+        (reg/"entries"/doc["plan_id"]/"entry.json").write_text(json.dumps(entry))
+    else:
+        put(reg, doc)
     result, page, _ = built(reg, tmp_path/"site")
     assert (result["rows"], result["excluded"]) == (1, 1) and list(cards(page)) == ["good"]
-    assert html.escape(words) in page.split("Could not verify")[1]
+    left_out = page.split("Could not verify")[1]
+    assert html.escape(words) in left_out and doc["plan_id"][:12] in left_out
+    assert cli.main(["registry", "verify", str(reg), "--human"]) == 3
+    assert f"- {doc['plan_id'][:8]}: " in capsys.readouterr().out
+
+
+ODD = [None, 5, -1, 2**53 - 1, True, "", "\u202e\n\0", "a" * 5000, [], [None], {}, {"a": 1}, {"name": 5}]
+
+
+@pytest.mark.parametrize("path", ["head", "setup", "unknown", "setup.dataset", "setup.harness", "setup.model", "setup.decoding",
+                                  "setup.prompt_template_sha256", "setup.dataset.name", "setup.model.name", "setup.decoding.temperature"])
+@pytest.mark.parametrize("kind", ["plain", "lock"])
+def test_no_value_in_a_plan_can_stop_the_registry_or_the_board(tmp_path, kind, path):
+    """A receipt file passes its own checks with many of them. Each is shown or left out with a reason, next to a good entry
+    that it is compared with."""
+    *parents, field = path.split(".")
+    for number, value in enumerate(ODD):
+        def change(info):
+            for part in parents:
+                info = info[part]
+            info[field] = value
+        reg = tmp_path/f"reg-{number}"
+        good, doc = odd(kind, lambda info: None), odd(kind, change)
+        put(reg, good)
+        put(reg, doc)
+        items = {item["plan_id"]: item for item in registry.verify_registry(reg)["entries"]}
+        item = items[doc["plan_id"]]
+        assert items[good["plan_id"]]["ok"] and (item["ok"] or item["reason"]), value
+        assert built(reg, tmp_path/f"site-{number}")[0]["rows"] == 1 + item["ok"], value
 
 
 @pytest.mark.parametrize("name", EVIL)
