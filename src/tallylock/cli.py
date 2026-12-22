@@ -1098,8 +1098,11 @@ def _tally(command, args, phase):
         from . import claims
         verdict = claims.check_set(repo, text)
     report = {**verdict, 'code': 0 if verdict['verdict'] == 'match' else 3}
-    if args.online and verdict['verdict'] == 'match':
-        _online(report, repo, verdict['plan_id'])
+    if verdict['verdict'] == 'match':
+        # The line is true for the runs it was written for. A reader must hear of the later ones.
+        report['attempts'] = len(ledger._read(repo, verdict['plan_id'])[0])
+        if args.online:
+            _online(report, repo, verdict['plan_id'])
     return report
 
 

@@ -27,7 +27,7 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 
 1. `tallylock run -- YOUR_COMMAND` runs the command once and records the attempt. Repeat it for each new attempt. Failed attempts are recorded too. If a finished run has no score, stderr names the line your command should print. Timestamps come in the background; after the last attempt `run` waits up to 30 seconds. An `anchor` or `instant` state of `pending` means the run is recorded and `tallylock refresh` finishes the stamp. Read `unversioned` in the JSON report: it names files whose change makes no new version, such as a prompt that git ignores. If the eval reads one of them, tell the user and run again with `--config FILE`. Never give a file with secrets to `--config`, because the receipt holds its SHA-256.
 2. `tallylock score` shows the claim line for the plan. It reports the best run, the average over scored runs, a 95% range, and how many runs failed.
-3. `tallylock check "CLAIM LINE"` re-computes the numbers from the ledger. Exit code 0 means the claim matches. Exit code 3 means it does not.
+3. `tallylock check "CLAIM LINE"` re-computes the numbers from the ledger. Exit code 0 means the claim matches. Exit code 3 means it does not. A line can match and still be out of date: when `attempts` in the JSON report is larger than `seq`, more runs were recorded after it. Say so, and quote the new line too.
 4. `tallylock check --online "CLAIM LINE"` also checks each ledger head's completed Bitcoin proof against two public block services. A head whose proof is still pending says to run `tallylock refresh`. Exit code 3 means a completed proof failed its check.
 
 ## Imports from eval tools

@@ -282,7 +282,11 @@ def _score(report):
 
 def _check(report):
     if report['verdict'] == 'match':
-        return ['Claim checked: every number matches the recorded runs.'] + _timestamps(report)
+        lines, seq, now = ['Claim checked: every number matches the recorded runs.'], report['seq'], report.get('attempts') or 0
+        if now > seq:
+            lines.append(f"It covers {'run 1' if seq == 1 else f'runs 1 to {seq}'}. The plan has {now} runs now, so this line is out of "
+                         'date. tallylock score prints the new one.')
+        return lines + _timestamps(report)
     if report['verdict'] == 'not_found':
         return ['Claim not found in this repository. It cannot be checked here.']
     broken = next((item['detail'] for item in report['reasons'] if 'detail' in item), None)

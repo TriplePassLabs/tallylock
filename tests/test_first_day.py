@@ -252,6 +252,32 @@ def test_a_wrong_file_name_is_named(repo, capsys, monkeypatch):
     assert code == 5 and "cannot open the folder" in out and "nodir: No such file or directory" in out
 
 
+def test_an_old_line_says_that_more_runs_were_recorded_since(repo, locked, capsys):
+    """An early lucky line still matches its runs. A reader must hear of the later ones."""
+    def check(line):
+        assert cli.main(["check", line, "--human"]) == 0
+        return capsys.readouterr().out.splitlines()
+
+    def record(*argv):
+        code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", *argv)
+        assert code == 0, report
+        score = call(capsys, "score", "--json", "--plan", report["plan_id"])[1]
+        return score.get("claim_set") or score["claim"]
+    for argv in (["--", sys.executable, "evals/mine.py"],
+                 ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py", "results.jsonl",
+                  "12"]):
+        old = record(*argv)
+        assert check(old) == ["Claim checked: every number matches the recorded runs."]
+        record(*argv)
+        new = record(*argv)
+        assert check(old) == ["Claim checked: every number matches the recorded runs.",
+                              "It covers run 1. The plan has 3 runs now, so this line is out of date. tallylock score prints the new "
+                              "one."]
+        assert len(check(new)) == 1
+        report = call(capsys, "check", old, "--json")[1]
+        assert (report["verdict"], report["seq"], report["attempts"]) == ("match", 1, 3)
+
+
 @pytest.mark.parametrize("argv", [["help"], ["help", "run"], ["help", "lock", "new"]])
 def test_help_is_a_word_too(capsys, argv):
     assert cli.main(argv) == 0
