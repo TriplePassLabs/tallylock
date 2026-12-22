@@ -237,7 +237,8 @@ function countClaim(a, b, K, tol, level) {
   const state = byD || byB ? 'worse' : beyond ? 'unclear' : 'not_worse';
   return {
     state, better: state === 'not_worse' && better, by: [byD ? 'D' : null, byB ? 'B' : null].filter(Boolean),
-    baseline: base, candidate: cand, drop, test: d, guard, smallest: dropAt(d, d.least, nA, nB, K), broken, x, y,
+    baseline: base, candidate: cand, drop, test: d, guard, smallest: dropAt(d, d.least, nA, nB, K), broken,
+    per_case: level.testB ? { x, y } : undefined,
   };
 }
 
@@ -288,13 +289,17 @@ function costClaim(a, b, tol) {
   };
 }
 
+// A candidate run whose main export file is also a baseline run's is a copy, not a new run (0.2 G-14).
+const firstFile = (r) => r.cr.source.files[0].sha256;
+const copies = (a, b) => b.flatMap((r) => a.filter((x) => firstFile(x) === firstFile(r)).slice(0, 1).map((x) => ({ seq: r.seq, same_as: x.seq })));
+
 const withoutTolerance = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance')));
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent';
 
 // Compare two results of verifyReceiptBytes. {reason, same_plan, runs, claims}: reason null, or the
 // first thing that keeps the two files from being compared, with claims null.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, copies: [], claims: null };
   const stop = (reason, side = null) => ({ ...out, reason, side });
   if (!valid(base)) return stop('not_valid', 'baseline');
   if (!valid(cand)) return stop('not_valid', 'candidate');
@@ -314,6 +319,7 @@ export function compareReceipts(base, cand) {
   const [a, b] = [A.runs.map((r) => r.cr), later.map((r) => r.cr)];
   out.runs = { baseline: a.length, candidate: b.length };
   out.cases = K;
+  out.copies = copies(A.runs, later);
   const none = a.length === 0 || b.length === 0;
   const claim = (on, fn) => (!on ? null : none ? { state: 'unknown', better: false } : fn());
   const tol = L.tolerance;
@@ -324,12 +330,14 @@ export function compareReceipts(base, cand) {
   };
   const p = out.claims.pass_rate;
   if (!none) {
+    const { x, y } = p.per_case;
+    delete p.per_case;
     const ids = (hit) => {
-      const all = L.set.case_ids.filter((_, i) => hit(p.x[i], p.y[i]));
+      const all = L.set.case_ids.filter((_, i) => hit(x[i], y[i]));
       return { ids: all.slice(0, LIST_MAX), left_out: Math.max(0, all.length - LIST_MAX) };
     };
-    p.newly_broken = ids((x, y) => x === a.length && y === 0);
-    p.newly_fixed = ids((x, y) => x === 0 && y === b.length);
+    p.newly_broken = ids((was, now) => was === a.length && now === 0);
+    p.newly_fixed = ids((was, now) => was === 0 && now === b.length);
     // The third claim reads the other way: the share of case runs that needed a human.
     const h = out.claims.interventions;
     if (h !== null) [h.baseline, h.candidate] = [sub([1n, 1n], h.baseline), sub([1n, 1n], h.candidate)];

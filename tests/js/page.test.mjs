@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { render as renderWorker } from './gen/make_sw.mjs';
+import { ICONS, matches as iconMatches } from './gen/make_icons.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const read = (f) => readFileSync(join(WEB, f), 'utf8');
@@ -15,18 +17,22 @@ const SAMPLE_FETCH = "fetch(SAMPLE_URL, { cache: 'no-store', credentials: 'omit'
 // The online check: ui.js hands the browser fetch to headers.js, which makes every provider request.
 const PROVIDER_FETCH = 'fetch: (url, opts) => fetch(url, opts),';
 const HEADERS_FETCH = 'res = await deps.fetch(url, {';
-const ALLOWED = { 'ui.js': [SAMPLE_FETCH, PROVIDER_FETCH], 'headers.js': [HEADERS_FETCH] };
+// S-3: share.js makes the one request a share link names. I-5: sw.js fetches page code only (sw.test.mjs).
+const SHARE_FETCH = 'reply = await deps.fetch(ref.url, {';
+const SW_FETCHES = ["fetch(SCOPE + (name === 'index.html' ? '' : name), { cache: 'no-cache', credentials: 'omit', redirect: 'error' })",
+  "fetch(SCOPE, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'error' })", 'fetch(e.request).catch('];
+const ALLOWED = { 'ui.js': [SAMPLE_FETCH, PROVIDER_FETCH], 'headers.js': [HEADERS_FETCH], 'share.js': [SHARE_FETCH], 'sw.js': SW_FETCHES };
 
 // The sample receipt is data the page loads on request, not page code, and the
 // README is not served to the page, so neither counts toward the code budget.
 const DATA = ['sample.tallylock.json', 'README.md'];
 
-test('page code stays under the step 2 budget of 225 KB', () => {
+test('page code stays under its budget', () => {
   const code = files.filter((f) => !DATA.includes(f));
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
     'headers.js', 'difficulty.js', 'proofs.js', 'imports.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 225 * 1000, `${total} bytes`);
+  assert.ok(total < 300 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {
@@ -41,10 +47,11 @@ test('index.html: no inline script, handlers or style attributes', () => {
   assert.doesNotMatch(html, /javascript:/i);
   assert.doesNotMatch(html, /(src|href)\s*=\s*"(https?:)?\/\//i);
   assert.match(html, /Content-Security-Policy/);
-  // The policy allows same-origin requests (the sample) and the two providers, nothing else (CSP after 1B).
-  assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'none'; `
-    + `connect-src 'self' https://blockstream.info https://mempool.space; media-src 'none'; object-src 'none'; frame-src 'none'; `
-    + `worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'"`));
+  // The policy allows same-origin requests (the sample, the offline copy), the two providers and, since
+  // 0.3, GitHub's file server for share links (S-3), the page's own workers (I-5, I-6), manifest and icons.
+  assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; `
+    + `connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; `
+    + `worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"`));
 });
 
 test('index.html has the sample and tamper buttons, tamper disabled at first', () => {
@@ -104,7 +111,58 @@ test('the provider requests go only to the two origins in the CSP, and only from
   assert.equal([...ui.matchAll(/checkOnline\b/g)].length, 2);
   assert.equal([...ui.matchAll(/online: deps/g)].length, 1);
   // No other module touches the network.
-  for (const f of files.filter((x) => x.endsWith('.js') && !['ui.js', 'headers.js'].includes(x))) {
+  for (const f of files.filter((x) => x.endsWith('.js') && !['ui.js', 'headers.js', 'share.js', 'sw.js'].includes(x))) {
     assert.doesNotMatch(read(f), /\bfetch\b|https?:\/\//, f);
   }
+});
+
+test('S-3: a share link reaches one origin, and only from the address or a reader opening it', () => {
+  const src = read('share.js');
+  assert.equal(src.split(SHARE_FETCH).length, 2);
+  assert.equal([...src.matchAll(/\bfetch\s*\(/g)].length, 1);
+  assert.ok(src.includes("export const RAW_ORIGIN = 'https://raw.githubusercontent.com';"));
+  // The other address is this page's own, which a pasted link must start with.
+  assert.ok(src.includes("export const PAGE_URL = 'https://triplepasslabs.com/tallylock/verify/';"));
+  assert.equal([...src.matchAll(/https?:\/\//g)].length, 2);
+  const ui = read('ui.js');
+  assert.equal([...ui.matchAll(/\bloadShared\(/g)].length, 1);
+  assert.equal([...ui.matchAll(/\breadShared\(/g)].length, 4, 'its definition, one file, and the two of a comparison');
+});
+
+test('I-5: sw.js lists every page code file, the policy of index.html and nothing else', () => {
+  const sw = read('sw.js');
+  assert.equal(sw, renderWorker(), 'run node tests/js/gen/make_sw.mjs');
+  const listed = [...sw.matchAll(/^  '([^']+)': '[0-9a-f]{64}',$/gm)].map((m) => m[1]);
+  assert.deepEqual(listed, files.filter((f) => /\.(html|css|js)$/.test(f) && f !== 'sw.js').sort());
+  assert.ok(!listed.includes('sample.tallylock.json'));
+  let rest = sw;
+  for (const f of SW_FETCHES) {
+    assert.equal(rest.split(f).length, 2, f);
+    rest = rest.replace(f, '');
+  }
+  assert.doesNotMatch(rest, /\bfetch\s*\(|importScripts/);
+});
+
+test('I-5: the manifest and the icons are complete, local and drawn by their generator', () => {
+  const m = JSON.parse(read('manifest.webmanifest'));
+  assert.deepEqual([m.start_url, m.scope, m.id, m.display], ['./', './', './', 'standalone']);
+  assert.deepEqual(m.icons.map((i) => i.src).sort(), ['icon-192.png', 'icon-512.png', 'icon-512.png']);
+  assert.doesNotMatch(read('manifest.webmanifest'), /https?:/);
+  for (const [name, size] of Object.entries(ICONS)) assert.ok(iconMatches(readFileSync(join(WEB, name)), size), name);
+  const html = read('index.html');
+  for (const link of ['<link rel="manifest" href="manifest.webmanifest">', '<link rel="apple-touch-icon" href="apple-touch-icon.png">']) assert.ok(html.includes(link), link);
+});
+
+test('I-2 and I-3: what the page needs on a phone', () => {
+  const html = read('index.html');
+  const css = read('verify.css');
+  assert.ok(html.includes('viewport-fit=cover') && !/user-scalable|maximum-scale/.test(html), 'pinch zoom stays on');
+  for (const side of ['top', 'right', 'bottom', 'left']) assert.ok(css.includes(`env(safe-area-inset-${side})`), side);
+  assert.match(css, /button, input\[type="text"\] \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
+  assert.match(css, /input\[type="text"\] \{[^}]*font-size: max\(16px, 1rem\);/);
+  assert.equal([...html.matchAll(/<input type="file"[^>]*accept="\.json,application\/json"/g)].length, 3);
+  // Every control has a name, and the verdict is a heading that can take the focus.
+  assert.ok(html.includes('<label for="link">'));
+  assert.match(html, /<h2 id="result-title" tabindex="-1">/);
+  assert.match(html, /<h2 id="comparison-title" tabindex="-1">/);
 });

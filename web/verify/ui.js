@@ -7,11 +7,18 @@ import { timeLines, bitcoinLines, onlinePlan } from './proofs.js';
 import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
-import { isSignedLabel } from './label.js';
+import { runJob, startWorker } from './check.js';
+import { parseShare, parsePasted, loadShared, sourceLine, SOURCE_NOTE } from './share.js';
+import { headline, compareHeadline, claimRows, compareNotes } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
-// The only request this page makes: a real board receipt next to the page, and only when
+const LINK_SECONDS = 120;
+// The browser's fetch, handed to headers.js for "Check Bitcoin online" and to share.js for a share link.
+const NET = {
+  fetch: (url, opts) => fetch(url, opts),
+};
+// The page's one request of its own: a real board receipt next to the page, and only when
 // "Try a sample" is pressed.
 const SAMPLE_URL = 'sample.tallylock.json';
 // The last file checked, sample or chosen; "Tamper with it" always starts from it.
@@ -19,6 +26,16 @@ let original = null;
 // The file shown now with its offline result, and the online run in progress (an AbortController).
 let shownNow = null;
 let running = null;
+// The two files of a comparison, as {bytes, name}, or null.
+const slots = { base: null, cand: null };
+// The newest run of each part of the page. An older one that ends later shows nothing.
+const newest = {};
+function begin(part) {
+  if (newest[part]) newest[part].abort();
+  const ctrl = new AbortController();
+  newest[part] = ctrl;
+  return { signal: ctrl.signal, abort: () => ctrl.abort(), current: () => newest[part] === ctrl };
+}
 
 // File text for display: escaped, and cut short when very long.
 function shown(s) {
@@ -41,6 +58,15 @@ function fact(list, name, value, mono = true) {
 }
 
 const json = (v) => JSON.stringify(v);
+const errorText = (e) => shown(e && e.message ? e.message : String(e));
+
+// How far the work is, from 0 to 1; null hides the bar and undefined shows it without an end.
+function progress(part) {
+  const bar = $('progress');
+  bar.hidden = part === null;
+  if (part === undefined) bar.removeAttribute('value');
+  else if (part !== null) bar.value = part;
+}
 
 const CLAIM_WORDS = {
   match: 'receipt fields match',
@@ -167,7 +193,7 @@ async function checkOnline() {
   const progress = $('row-bitcoin').querySelector('.progress');
   progress.textContent = 'Checking: 0 requests so far.';
   const deps = {
-    fetch: (url, opts) => fetch(url, opts),
+    ...NET,
     sleep: (ms) => sleep(ms, ctrl.signal),
     clock: () => performance.now(),
     now: () => new Date().toISOString().replace(/\.[0-9]{3}Z$/, 'Z'),
@@ -178,7 +204,7 @@ async function checkOnline() {
   try {
     res = await verifyReceiptBytes(now.bytes, { online: deps });
   } catch (e) {
-    if (!ctrl.signal.aborted) $('status').textContent = `The online check could not run: ${shown(e && e.message ? e.message : String(e))}`;
+    if (!ctrl.signal.aborted) $('status').textContent = `The online check could not run: ${errorText(e)}`;
   }
   running = null;
   if (shownNow !== now) return;
@@ -245,11 +271,14 @@ function renderDetails(res) {
   details.hidden = false;
 }
 
-async function show(bytes, fileLine, done) {
+// The verdict comes first and takes the focus, so a screen reader starts there.
+function show(res, bytes, fileLine, note, done) {
   if (running) running.abort();
-  const res = await verifyReceiptBytes(bytes);
   shownNow = { bytes, res };
+  [$('result-title').textContent, $('result-title').className] = headline(res);
   $('file-name').textContent = fileLine;
+  $('source-note').textContent = note;
+  $('source-note').hidden = note === '';
   renderRows(res);
   renderDetails(res);
   $('result').hidden = false;
@@ -257,36 +286,179 @@ async function show(bytes, fileLine, done) {
   $('result-title').focus();
 }
 
-async function checkOriginal(load, what) {
-  const status = $('status');
+// The page's address names the file on show: a share link while its file is, else nothing.
+const address = (hash) => history.replaceState(null, '', hash === '' ? location.pathname : hash);
+
+// Nothing of an earlier file stays on show while the next one loads.
+function clearResult() {
+  if (running) running.abort();
   original = null;
-  $('tamper').disabled = true;
+  shownNow = null;
+  for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = true;
+  $('result').hidden = true;
+  $('signed-label').hidden = true;
+}
+
+// load(run): {bytes, line, name, note}. what: the file in the page's own words.
+async function checkOriginal(load, what, hash = '') {
+  const run = begin('file');
+  const status = $('status');
+  clearResult();
+  address(hash);
   status.textContent = 'Checking…';
+  progress(undefined);
   try {
-    const { bytes, name, size } = await load();
+    const { bytes, line, name, note = '' } = await load(run);
+    const res = await runJob('check', [bytes], (x) => { if (run.current()) progress(x); });
+    if (!run.current()) return;
     // P-1: a signed label gets one fixed block and nothing from the file.
-    $('signed-label').hidden = !isSignedLabel(bytes);
-    if (!$('signed-label').hidden) {
-      if (running) running.abort();
-      shownNow = null;
+    if (res.signed_label) {
+      $('signed-label').hidden = false;
       $('result').hidden = true;
       status.textContent = '';
       return;
     }
-    await show(bytes, `File: ${name} (${size} bytes)`, (res) => `Checked ${what}. Integrity: ${res.integrity}.`);
+    show(res, bytes, line, note, () => `Checked ${what}. Integrity: ${res.integrity}.`);
     original = { bytes, name };
-    $('tamper').disabled = false;
+    for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = false;
   } catch (e) {
-    status.textContent = `This page could not check ${what}: ${shown(e && e.message ? e.message : String(e))}`;
+    if (run.current()) status.textContent = `This page could not check ${what}: ${errorText(e)}`;
+  } finally {
+    if (run.current()) progress(null);
   }
 }
 
-function check(file) {
+const sized = (name, size) => `File: ${name} (${size} bytes)`;
+
+async function readFile(file) {
+  // Reading one byte past the limit is enough for the size check.
+  const part = file.size > LIMITS.file ? file.slice(0, LIMITS.file + 1) : file;
+  return { bytes: new Uint8Array(await part.arrayBuffer()), name: shown(file.name), line: sized(shown(file.name), file.size) };
+}
+
+const check = (file) => checkOriginal(() => readFile(file), 'the file');
+
+// S-3: the one file a share link names, from GitHub.
+async function readShared(ref, run) {
+  const late = setTimeout(run.abort, LINK_SECONDS * 1000);
+  try {
+    const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
+    return { bytes, name: ref.path, line: `${sourceLine(ref)} (${bytes.length} bytes)`, note: SOURCE_NOTE };
+  } finally {
+    clearTimeout(late);
+  }
+}
+
+const hashOf = ({ owner, repo, commit, path }) => `${owner}/${repo}/${commit}/${path}`;
+
+async function openShare({ file, base }) {
+  if (base === null) {
+    await checkOriginal((run) => readShared(file, run), 'the linked file', `#gh=${hashOf(file)}`);
+    return;
+  }
+  begin('file');
+  clearResult();
+  address(`#gh=${hashOf(file)}&base=${hashOf(base)}`);
+  progress(null);
+  $('status').textContent = 'This link compares two receipts. The result is below.';
+  await Promise.all([fill('base', (run) => readShared(base, run)), fill('cand', (run) => readShared(file, run))]);
+}
+
+// The page's address when it opens, and when a reader changes it.
+function openAddress() {
+  if (location.hash === '') return;
+  const link = parseShare(location.hash);
+  if (link !== null) {
+    openShare(link);
+    return;
+  }
+  begin('file');
+  clearResult();
+  progress(null);
+  $('status').textContent = 'This is not a valid share link, so nothing was loaded. Ask for the link again, or choose the file here.';
+}
+
+function openText(text) {
+  const link = parsePasted(text);
+  if (link !== null) return openShare(link);
+  if (!/^\s*\{/.test(text)) {
+    $('status').textContent = 'That is not a share link of this page, and not the text of a receipt.';
+    return undefined;
+  }
   return checkOriginal(async () => {
-    // Reading one byte past the limit is enough for the size check.
-    const part = file.size > LIMITS.file ? file.slice(0, LIMITS.file + 1) : file;
-    return { bytes: new Uint8Array(await part.arrayBuffer()), name: shown(file.name), size: file.size };
-  }, 'the file');
+    const bytes = new TextEncoder().encode(text);
+    return { bytes, name: 'pasted text', line: `Pasted text (${bytes.length} bytes)` };
+  }, 'the pasted text');
+}
+
+// A pasted file or receipt never enters the text field, which would be slow on a phone.
+function paste(e) {
+  const data = e.clipboardData;
+  if (!data) return;
+  const text = data.getData('text');
+  if (data.files && data.files[0]) check(data.files[0]);
+  else if (/^\s*\{/.test(text) || parsePasted(text) !== null) openText(text);
+  else return;
+  e.preventDefault();
+}
+
+// I-4: one side of the comparison. With both sides there, the comparison runs.
+async function fill(side, load) {
+  const run = begin(side);
+  const state = $(`state-${side}`);
+  begin('compare');
+  slots[side] = null;
+  $('comparison').hidden = true;
+  state.textContent = 'Checking…';
+  try {
+    const { bytes, line } = await load(run);
+    const res = await runJob('check', [bytes], () => {});
+    if (!run.current()) return;
+    state.textContent = `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line}`;
+    if (!res.signed_label) slots[side] = bytes;
+  } catch (e) {
+    if (run.current()) state.textContent = `This page could not check the file: ${errorText(e)}`;
+  }
+  if (run.current() && slots.base !== null && slots.cand !== null) await compare();
+}
+
+async function compare() {
+  const run = begin('compare');
+  const title = $('comparison-title');
+  [title.textContent, title.className] = ['Comparing…', ''];
+  for (const id of ['claims', 'moved', 'comparison-notes']) $(id).replaceChildren();
+  $('comparison').hidden = false;
+  let got;
+  try {
+    got = await runJob('compare', [slots.base, slots.cand], () => {});
+  } catch (e) {
+    if (run.current()) title.textContent = `The comparison could not run: ${errorText(e)}`;
+    return;
+  }
+  if (!run.current()) return;
+  [title.textContent, title.className] = compareHeadline(got);
+  $('claims').replaceChildren(...claimRows(got).map(({ name, word, cls, lines: text }) => {
+    const row = el('div', null, 'row');
+    const dd = el('dd', null);
+    lines(dd, [word, ...text], cls);
+    row.append(el('dt', name), dd);
+    return row;
+  }));
+  const p = got.claims && got.claims.pass_rate;
+  $('moved').replaceChildren(...(p && p.newly_broken ? [
+    ...caseList('Cases that passed every baseline run and no candidate run', p.newly_broken),
+    ...caseList('Cases that passed no baseline run and every candidate run', p.newly_fixed),
+  ] : []));
+  $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
+  title.focus();
+}
+
+// Case IDs come from the files: shown as text, escaped.
+function caseList(title, { ids, left_out: more }) {
+  if (!ids.length) return [];
+  const ul = el('ul', null, 'plain');
+  ul.append(...ids.map((id) => el('li', shown(id), 'value')));
+  return [el('h3', `${title}: ${ids.length + more}`), ul, ...(more ? [el('p', `And ${more} more.`, 'note')] : [])];
 }
 
 function trySample() {
@@ -294,7 +466,8 @@ function trySample() {
     const reply = await fetch(SAMPLE_URL, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
     if (!reply.ok) throw new Error(`the server answered ${reply.status}`);
     const bytes = new Uint8Array(await reply.arrayBuffer());
-    return { bytes, name: `${SAMPLE_URL}, the sample from this site`, size: bytes.length };
+    const name = `${SAMPLE_URL}, the sample from this site`;
+    return { bytes, name, line: sized(name, bytes.length) };
   }, 'the sample');
 }
 
@@ -305,46 +478,85 @@ async function tamper() {
     $('status').textContent = 'This file has no digit to change, so there is nothing to tamper with.';
     return;
   }
+  const run = begin('file');
+  const { name } = original;
+  progress(0);
   try {
-    await show(t.bytes, `File: ${original.name}, a copy with one byte changed (${t.bytes.length} bytes)`,
-      (res) => tamperText(t, res));
+    const res = await runJob('check', [t.bytes], (x) => { if (run.current()) progress(x); });
+    if (run.current()) show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
   } catch (e) {
-    $('status').textContent = `This page could not check the changed copy: ${shown(e && e.message ? e.message : String(e))}`;
+    if (run.current()) $('status').textContent = `This page could not check the changed copy: ${errorText(e)}`;
+  } finally {
+    if (run.current()) progress(null);
   }
 }
 
+// A file input with its button, and a drop target around them.
+function fileInput(target, button, input, take) {
+  button.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    if (input.files && input.files[0]) take(input.files[0]);
+    input.value = '';
+  });
+  target.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    target.classList.add('over');
+  });
+  target.addEventListener('dragleave', () => target.classList.remove('over'));
+  target.addEventListener('drop', (e) => {
+    e.preventDefault();
+    target.classList.remove('over');
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) take(f);
+  });
+}
+
+// I-5: with no network, sw.js serves the saved copy of this page under saved/VERSION/.
+function offline() {
+  const saved = /\/saved\/([0-9a-f]{12})\/$/.exec(location.pathname);
+  if (saved === null) {
+    if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    return;
+  }
+  $('offline').textContent = `You are offline. This is the saved copy of this page, version ${saved[1]}. A newer version may fix a fault in this one. Reload the page when you are online again. The sample, share links and the Bitcoin check need a network.`;
+  $('offline').hidden = false;
+}
+
 function setup() {
-  const drop = $('drop');
-  const input = $('file');
   // Path rules follow Unicode 15.0.0. An engine older than that leaves U+1E08F (class 230, new in
   // 15.0) before U+0316 (class 220), so it could accept a path the reference rejects.
   if ('\u{1E08F}̖'.normalize('NFC') !== '̖\u{1E08F}') {
     for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
-    $('pick').disabled = true;
-    $('sample').disabled = true;
+    for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = true;
     $('status').textContent = "This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.";
     return;
   }
-  $('pick').addEventListener('click', () => input.click());
+  offline();
+  startWorker();
+  $('status').textContent = '';
   $('sample').addEventListener('click', trySample);
   $('tamper').addEventListener('click', tamper);
-  input.addEventListener('change', () => {
-    if (input.files && input.files[0]) check(input.files[0]);
-    input.value = '';
-  });
+  fileInput($('drop'), $('pick'), $('file'), check);
+  for (const side of ['base', 'cand']) {
+    // A file chosen by hand ends what a comparison link in the address says.
+    const take = (load) => {
+      if (location.hash.includes('&base=')) address('');
+      return fill(side, load);
+    };
+    fileInput($(`slot-${side}`), $(`pick-${side}`), $(`file-${side}`), (file) => take(() => readFile(file)));
+    $(`use-${side}`).addEventListener('click', () => {
+      const { bytes, name } = original;
+      return take(async () => ({ bytes, line: sized(name, bytes.length) }));
+    });
+  }
+  const link = $('link');
+  $('open').addEventListener('click', () => openText(link.value));
+  link.addEventListener('keydown', (e) => { if (e.key === 'Enter') openText(link.value); });
+  document.addEventListener('paste', paste);
+  window.addEventListener('hashchange', openAddress);
   // Stop the browser from opening a file dropped anywhere on the page.
   for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
-  drop.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    drop.classList.remove('over');
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) check(f);
-  });
+  openAddress();
 }
 
 setup();

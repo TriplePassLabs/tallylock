@@ -124,7 +124,8 @@ function labelError(label) {
   return null;
 }
 
-async function checkIntegrity(bytes, st) {
+// progress(part): how much of the check is done, from 0 to 1, for the page.
+async function checkIntegrity(bytes, st, progress) {
   // Stage 1: raw size only.
   if (bytes.length > LIMITS.file) fail(1, 'too_large', 'file', null, `${bytes.length} bytes`);
 
@@ -217,6 +218,7 @@ async function checkIntegrity(bytes, st) {
   st.lines = lines.map((l) => l.value);
   st.headHex = lineHash[M - 1];
   st.lineHashes = lineHash;
+  progress(0.2);
 
   // Stage 14: attempts[] shape.
   const items = top.attempts;
@@ -246,6 +248,7 @@ async function checkIntegrity(bytes, st) {
     const aErr = attemptTableError(r);
     if (aErr) fail(15, 'receipt_invalid', aErr, seq);
     results.push({ value: r, bytes: core.bytes });
+    progress(0.2 + (0.3 * seq) / M);
   }
   st.results = results.map((r) => r.value);
 
@@ -286,6 +289,7 @@ async function checkIntegrity(bytes, st) {
       if (decoded.length !== score.bytes) fail(17, 'artifact_mismatch', 'score_artifact', seq, 'bytes');
     }
     st.artifacts.push(decoded);
+    progress(0.5 + (0.1 * seq) / M);
   }
 
   // Stage 18: outputs, when present, hold exactly the non-score inventory paths with matching bytes.
@@ -304,6 +308,7 @@ async function checkIntegrity(bytes, st) {
       if (bytes.length !== r.inventory[p].bytes) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: bytes`);
       if ((await sha256Hex(bytes)) !== r.inventory[p].sha256) fail(18, 'artifact_mismatch', 'outputs', seq, `${p}: sha256`);
     }
+    progress(0.6 + (0.1 * seq) / M);
   }
   st.outputs = items.map((it) => it.outputs !== null);
 
@@ -463,17 +468,20 @@ function buildResult(st, f, row = null) {
 }
 
 // opts: {roots, online, blocksOnTop, table} for the proof rows (see proofs.js). The page passes
-// only `online`, after the button is pressed.
+// only `online`, after the button is pressed, and `progress`.
 export async function verifyReceiptBytes(input, opts = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const st = {};
+  const progress = opts.progress ?? (() => {});
   try {
-    await checkIntegrity(bytes, st);
+    await checkIntegrity(bytes, st, progress);
   } catch (e) {
     if (e instanceof Fail) return buildResult(st, e);
     throw e;
   }
+  progress(0.7);
   const out = buildResult(st, null, await importRow(st));
+  progress(0.8);
   out.proofs = await checkProofs(st, out.exit_code, opts);
   // 5.3 precedence: an inconsistent import row (2) comes before the Bitcoin and budget rows.
   if (out.import.state === 'inconsistent') out.proofs.code = 2;
