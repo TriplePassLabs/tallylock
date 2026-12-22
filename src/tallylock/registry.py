@@ -164,7 +164,9 @@ def add_entry(registry: Path, bundle_or_repo: Path, plan_id: str, meta: dict, *,
     """
     clean = _meta(meta)
     source = Path(bundle_or_repo)
-    ledger.load_plan(source, plan_id)
+    plan = ledger.load_plan(source, plan_id)["metadata"]["tallylock_plan"]
+    _require("lock" not in plan, "the Receipts Board cannot show a plan with a lock yet. Its receipt file works without the "
+                                 "board: tallylock export, verify and share", code=4)
     whole(source, plan_id)
     claim = clean.get("claim")
     if claim is None:

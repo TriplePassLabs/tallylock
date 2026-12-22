@@ -156,6 +156,14 @@ def test_score_check_and_export_round_trip_a_claim_set(repo, capsys):
     assert verified["committed"]["lock"]["case_count"] == 3 and verified["trust"][0].startswith("These numbers")
 
 
+def test_the_board_says_plainly_that_it_takes_no_plan_with_a_lock_yet(repo, capsys):
+    plan, = ledger.list_plans(repo/"repo")
+    code, report = call(capsys, "registry", "add", str(repo/"registry"), str(repo/"repo"), plan, "--title", "Mine",
+                        "--trust", "declared", "--submitted-by", "me")
+    assert code == 4 and "cannot show a plan with a lock yet" in report["errors"][0]["message"]
+    assert not (repo/"registry").exists()
+
+
 def test_export_refuses_a_claim_set_over_1000_characters_and_writes_nothing(repo, capsys, monkeypatch):
     capsys.readouterr()
     plan = ledger.list_plans(repo/"repo")[0]

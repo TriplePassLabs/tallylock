@@ -201,7 +201,7 @@ tallylock compare OLD_PLAN NEW_PLAN                                # same setup?
 tallylock refresh                                                  # finish pending timestamps
 tallylock export PLAN --out bundle/                                # one plan that verifies on its own
 tallylock registry add registry/ bundle/ PLAN --title "My eval" --trust declared --submitted-by me
-tallylock board registry/ --out site/                              # static Receipts Board page
+tallylock board registry/ --out site/                              # static Receipts Board page, plain scores only for now
 tallylock adapters import inspect logs/run.eval                    # Inspect AI logs as declared attempts
 tallylock export PLAN --format intoto --out statement.json         # sign with cosign attest-blob
 ```
