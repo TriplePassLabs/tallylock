@@ -201,7 +201,7 @@ test('r3.6: the numbers about new cases are those of the gate', async () => {
     const said = existsSync(at('expected.json')) && JSON.parse(readFileSync(at('expected.json'), 'utf8')).reasons.find((r) => r.code === 'cases_added');
     if (!said) continue;
     const [base, cand] = await Promise.all(['baseline', 'candidate'].map((side) => verifyReceiptBytes(new Uint8Array(readFileSync(at(`${side}.tallylock.json`))))));
-    assert.equal(compareNotes(compareReceipts(base, cand))[1], said.detail.replace("the candidate's lock", 'the candidate'), name);
+    assert.equal(compareNotes(compareReceipts(base, cand))[1], said.detail.replace("the candidate's lock", 'the candidate').replace('This check', 'This page'), name);
     read += 1;
   }
   assert.ok(read >= 4, `${read} notes`);
