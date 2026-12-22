@@ -102,18 +102,14 @@ jobs:
           python tools/check_install.py --python "$source_env/bin/python" --expected-version "$expected_version"
 
   macos:
-    # The full suite on Apple silicon, and the newest Python on Intel.
-    runs-on: ${{ matrix.os }}
+    # Apple silicon.
+    runs-on: macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
-        os: [macos-15]
         python-version: ['3.11', '3.12', '3.13', '3.14']
-        include:
-          - os: macos-15-intel
-            python-version: '3.14'
     env:
       PIP_NO_INPUT: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'

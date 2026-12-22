@@ -16,10 +16,10 @@ Free and open source (Apache-2.0). Built by [TriplePass Labs](https://triplepass
 
 ```sh
 pipx install tallylock        # or: uv tool install tallylock
-tallylock demo                # see it work first: about 5 seconds, no network, nothing kept
+tallylock demo                # see it work first: a few seconds, no network, nothing kept
 ```
 
-TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon and Intel), with Python 3.11 through 3.14. Releases are published with trusted publishing and signed provenance. On a Mac, use `pipx` or `uv tool`: Homebrew's Python refuses a plain `pip install`, and the `python3` that comes with macOS is too old. On Windows, use WSL or a Linux container. `tallylock doctor` says whether a system can run it. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
+TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon), with Python 3.11 through 3.14. Releases are published with trusted publishing and signed provenance. On a Mac, use `pipx` or `uv tool`: Homebrew's Python refuses a plain `pip install`, and the `python3` that comes with macOS is too old. On Windows, use WSL or a Linux container. `tallylock doctor` says whether a system can run it. For offline installs from a reviewed wheel or source checkout, see the [quickstart](docs/QUICKSTART.md). On Ubuntu or Debian, a plain venv needs the matching venv package, for example `python3.12-venv`.
 
 ## Record every run
 

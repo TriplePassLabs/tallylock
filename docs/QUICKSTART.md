@@ -1,6 +1,6 @@
 # Offline quickstart
 
-TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon and Intel), with Python 3.11 through 3.14. Select one of those interpreters explicitly; a system default may be older or newer and unsupported. [On a Mac](#on-a-mac) lists what is different there. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
+TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon), with Python 3.11 through 3.14. Intel Macs are not tested. Select one of those interpreters explicitly; a system default may be older or newer and unsupported. [On a Mac](#on-a-mac) lists what is different there. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
 
 ```sh
 sudo apt install python3.12-venv
