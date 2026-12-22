@@ -188,7 +188,7 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
     other = {"candidate_wrong_commit", "candidate_dirty", "no_timestamp", "too_many_failed_runs", "baseline_wrong_commit",
              "anchor_wrong_commit", "same_plan", "baseline_mutable", "tolerance_widened", "tolerance_narrowed",
              "replayed_baseline_export", "identical_to_baseline", "identical_case_results",
-             "cases_broken", "cases_not_locked", "drop_within_tolerance", "setup_differs", "dataset_unknown",
+             "cases_broken", "cases_not_locked", "cases_added", "drop_within_tolerance", "setup_differs", "dataset_unknown",
              "policy_changed"}
     sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
                                                                              "earlier_plans_blocked"}
