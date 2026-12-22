@@ -67,8 +67,8 @@ def test_verify_with_a_plan_id_says_how_to_make_the_file(repo, capsys):
 
 def test_verify_says_plainly_that_there_is_no_such_file(repo, capsys):
     (repo/"dangling.json").symlink_to("nowhere.json")
-    for typed in ("nowhere.json", "no/such/folder/x.json", "dangling.json"):
-        assert text(capsys, "verify", typed, code=5) == [f"There is no file {typed}."]
+    for typed, code in (("nowhere.json", 5), ("no/such/folder/x.json", 5), ("dangling.json", 2)):
+        assert text(capsys, "verify", typed, code=code) == [f"There is no file {typed}."]
 
 
 def test_export_with_a_file_says_what_it_takes(repo, capsys):
