@@ -18,7 +18,7 @@ export function parseRef(text) {
   if (!parts.every((s) => SEGMENT.test(s) && !dots(s))) return null;
   const url = `${RAW_ORIGIN}/${text}`;
   // The browser must read the address exactly as it is written here.
-  return new URL(url).href === url ? { owner, repo, commit, path, url } : null;
+  return String(new URL(url)) === url ? { owner, repo, commit, path, url } : null;
 }
 
 // A fragment with its '#': {file, base} with base null for one file, or null when it is not a share link.

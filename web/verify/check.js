@@ -2,42 +2,54 @@
 
 import { JOBS } from './jobs.js';
 
+const START_MS = 4000;
 const waiting = new Map();
 let worker = null;
+let ready = null;
 let last = 0;
 
-function stopped() {
+// Without a working worker, every waiting job runs here on the page instead.
+function stop() {
+  if (worker !== null) worker.terminate();
   worker = null;
-  for (const { retry } of waiting.values()) retry();
+  const jobs = [...waiting.values()];
   waiting.clear();
+  for (const { here } of jobs) here();
 }
 
 // The worker starts with the page, so a check still works when the network goes away later.
 export function startWorker() {
   if (typeof Worker === 'undefined') return;
   worker = new Worker('worker.js', { type: 'module' });
-  worker.onerror = stopped;
-  worker.onmessage = ({ data }) => {
-    const w = waiting.get(data.id);
-    if (!w) return;
-    if (data.progress !== undefined) {
-      w.progress(data.progress);
-      return;
-    }
-    waiting.delete(data.id);
-    if (data.error !== undefined) w.reject(new Error(data.error));
-    else w.resolve(data.done);
-  };
+  worker.onerror = stop;
+  ready = new Promise((resolve) => {
+    worker.onmessage = ({ data }) => {
+      if (data.ready) {
+        resolve(true);
+        return;
+      }
+      const w = waiting.get(data.id);
+      if (!w) return;
+      if (data.progress !== undefined) {
+        w.progress(data.progress);
+        return;
+      }
+      waiting.delete(data.id);
+      if (data.error !== undefined) w.reject(new Error(data.error));
+      else w.resolve(data.done);
+    };
+  });
 }
 
-// job: 'check' with one file or 'compare' with two, as Uint8Arrays. Without a worker, or when it
-// could not start, the same code runs here.
-export function runJob(job, files, progress) {
+// job: 'check' with one file or 'compare' with two, as Uint8Arrays. Without a worker, or when it has
+// not started some seconds after it was needed, the same code runs here.
+export async function runJob(job, files, progress) {
   const here = () => JOBS[job](files, progress);
+  if (worker !== null && !(await Promise.race([ready, new Promise((resolve) => { setTimeout(resolve, START_MS, false); })]))) stop();
   if (worker === null) return here();
   return new Promise((resolve, reject) => {
     const id = last += 1;
-    waiting.set(id, { resolve, reject, progress, retry: () => resolve(here()) });
+    waiting.set(id, { resolve, reject, progress, here: () => here().then(resolve, reject) });
     worker.postMessage({ id, job, files });
   });
 }

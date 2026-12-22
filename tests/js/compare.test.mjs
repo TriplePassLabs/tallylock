@@ -17,10 +17,10 @@ const check = async (outer) => verifyReceiptBytes(toBytes(outer));
 const WORD = { P: 'pass', F: 'fail', E: 'error', M: 'missing' };
 const run = (text, more = {}) => ({ verdict: [...text].map((c) => WORD[c]), ...more });
 let made = 0;
-async function receipt(runs, { tol = '0', cost = null, human = false, edit, N = 20 } = {}) {
+async function receipt(runs, { tol = '0', costTol, cost = null, human = false, edit, N = 20 } = {}) {
   const K = runs[0].verdict.length;
   const lock = baseLock(K, (l) => {
-    l.tolerance = { pass_rate: tol, cost_per_finished_task: tol, intervention_rate: tol };
+    l.tolerance = { pass_rate: tol, cost_per_finished_task: costTol ?? tol, intervention_rate: tol };
     if (cost === null) l.cost = null;
     if (!human) l.interventions = null;
     if (edit) edit(l);
@@ -92,6 +92,17 @@ test('N-8a: too little power is not a pass', async () => {
   assert.equal((await both(times(3, P(4)), times(3, F(4)))).claims.pass_rate.state, 'worse');
 });
 
+test('N-8a: the floor does not stop a clear improvement', async () => {
+  // The fixed cases widen the null, so c alone would call both sets too small.
+  for (const [n, K, fixed, seen] of [[3, 30, 15, 4], [5, 20, 6, 3]]) {
+    const p = (await both(times(n, F(fixed) + P(K - fixed)), times(n, P(K)))).claims.pass_rate;
+    assert.deepEqual([p.state, p.reason, p.better, p.test.seen], ['not_worse', null, true, seen]);
+  }
+  // One fixed case is not a clear improvement, so the floor holds.
+  const p = (await both(times(3, F(1) + P(9)), times(3, P(10)))).claims.pass_rate;
+  assert.deepEqual([p.state, p.reason, p.better], ['unknown', 'too_few_runs', false]);
+});
+
 test('N-5: one bad run does not make a side worse', async () => {
   const p = (await both(times(3, P(100)), [run(P(100)), run(P(100)), run(F(30) + P(70))])).claims.pass_rate;
   assert.deepEqual([p.test.significant, p.guard, p.broken.significant, p.state], [true, 'disagrees', false, 'unclear']);
@@ -137,7 +148,7 @@ test('1.4: interventions use the 0.5% level', async () => {
 
 test('N-7: cost', async () => {
   const pay = (list) => list.map((c) => run('PPPP', { cost: [c, c, c, c] }));
-  const cost = async (a, b, tol = '0') => (await both(a, b, { cost: 1, tol })).claims.cost;
+  const cost = async (a, b, tol = '0') => (await both(a, b, { cost: 1, costTol: tol })).claims.cost;
   const state = async (...a) => { const c = await cost(...a); return [c.state, c.reason]; };
   const three = (c) => pay([c, c, c]);
   assert.deepEqual(await state(three('0.1'), three('0.2')), ['worse', null]);
@@ -156,7 +167,17 @@ test('N-7: cost', async () => {
   const part = [...pay(['0.1', '0.1']), run('PPPP', { cost: ['0.1', '0.1', '0.1', null] })];
   assert.deepEqual(await state(part, three('0.1')), ['unknown', null]);
   assert.deepEqual(await state(three('0.1'), part), ['unknown', null]);
+  // The candidate's known costs are 0.1, 0.1 and 0.075 a task: worse than 0.01 by the test, however high the rest.
   assert.deepEqual(await state(three('0.01'), part), ['worse', null]);
+  assert.deepEqual(await state(three('0.01'), part, '9'), ['unknown', null]);
+  // Past the tolerance, but not past the test: noise alone does not block.
+  const wild = [...pay(['0.1', '0.5']), run('PPPP', { cost: ['0.1', '0.1', '0.1', null] })];
+  assert.deepEqual(await state(three('0.1'), wild), ['unknown', null]);
+  // Three completed runs, but only two finished a task.
+  assert.deepEqual(await state(three('0.01'), [pay(['0.1'])[0], part[2], idle]), ['unknown', null]);
+  // Clearly cheaper, though the runs vary by more than the floor allows.
+  const varied = await cost(pay(['1.2', '1.6', '1.4']), three('0.01'));
+  assert.deepEqual([varied.state, varied.better], ['not_worse', true]);
   assert.deepEqual(await state(three('0.1'), [idle, idle, idle]), ['worse', null]);
   assert.deepEqual(await state([idle, idle, idle], three('0.1')), ['unknown', null]);
 });

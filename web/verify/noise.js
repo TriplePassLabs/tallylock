@@ -218,16 +218,16 @@ function countClaim(a, b, K, tol, level) {
     state: 'not_worse', reason: null, better: false, by: [byD ? 'D' : null, byB ? 'B' : null].filter(Boolean), notes: [],
     baseline: base, candidate: cand, drop, tolerance: tol, test: d, guard, broken, per_case: { x, y },
   };
-  // N-8 to N-10. A loss the test could not have noticed is not a pass (N-8a).
+  // A-6: the mean rose, and a test with the sides swapped is significant.
+  out.better = drop[0] < 0n && ((dropTest(y, x, nB, nA, level).significant && runGuard(tb, ta, level) === 'agrees')
+    || (level.testB && brokenTest(y, x, nB, nA).significant));
+  // N-8 to N-10. A loss the test could not have noticed is not a pass, unless the claim is better (N-8a).
   if (byB && !beyond) out.notes.push('cases_broken');
   if (byD && !beyond) out.notes.push('drop_within_tolerance');
   if ((byD || byB) && beyond) out.state = 'worse';
+  else if (out.better) out.state = 'not_worse';
   else if (d.seen === null || above([BigInt(d.seen), BigInt(K)], most(MIN_DETECTABLE, tol))) Object.assign(out, { state: 'unknown', reason: 'too_few_runs' });
   else if (beyond) out.state = 'unclear';
-  // A-6: the tests with the sides swapped, for wording only.
-  if (out.state === 'not_worse' && drop[0] < 0n) {
-    out.better = (dropTest(y, x, nB, nA, level).significant && runGuard(tb, ta, level) === 'agrees') || (level.testB && brokenTest(y, x, nB, nA).significant);
-  }
   return out;
 }
 
@@ -239,14 +239,16 @@ const money = (cr) => {
   });
   return { known, unknown, finished: BigInt(cr.verdict.filter((v) => v === 'pass').length) };
 };
+const perTask = (runs) => runs.filter((r) => r.finished > 0n).map((r) => frac(r.known, r.finished * ATTO));
 const costSide = (crs) => {
   const runs = crs.map(money);
   const finished = runs.reduce((s, r) => s + r.finished, 0n);
   return {
     per: finished === 0n ? null : frac(runs.reduce((s, r) => s + r.known, 0n), finished * ATTO),
     bound: runs.some((r) => r.unknown > 0),
-    // N-7: a run is usable when it finished a task and has no unknown cost.
-    usable: runs.filter((r) => r.finished > 0n && r.unknown === 0).map((r) => frac(r.known, r.finished * ATTO)),
+    // N-7: a run is usable when it finished a task and has no unknown cost. known: usable or not.
+    usable: perTask(runs.filter((r) => r.unknown === 0)),
+    known: perTask(runs),
   };
 };
 
@@ -274,13 +276,16 @@ function costClaim(a, b, tol) {
   if (A.per === null || A.bound) return { ...out, state: 'unknown' };
   if (B.per === null) return { ...out, state: 'worse' };
   const beyond = above(B.per, mul(A.per, add([1n, 1n], tol)));
-  // 0.2: the true cost can only be above a lower bound.
-  if (B.bound) return { ...out, state: beyond ? 'worse' : 'unknown' };
-  if (Math.min(...out.usable) < RUNS_MIN) return { ...out, state: 'unknown', reason: 'too_few_runs' };
+  const few = { ...out, state: 'unknown', reason: 'too_few_runs' };
+  if (A.usable.length < RUNS_MIN) return few;
+  // A true cost can only be above its lower bound, so known costs that are worse are enough.
+  if (B.bound) return { ...out, state: beyond && B.known.length >= RUNS_MIN && welch(A.usable, B.known, COST_LEVEL).significant ? 'worse' : 'unknown' };
+  if (B.usable.length < RUNS_MIN) return few;
   const test = welch(A.usable, B.usable, COST_LEVEL);
   if (beyond && test.significant) return { ...out, state: 'worse' };
-  if (test.wide(mul(A.per, most(COST_DETECTABLE, tol)))) return { ...out, state: 'unknown', reason: 'too_few_runs' };
-  return { ...out, state: beyond ? 'unclear' : 'not_worse', better: above(A.per, B.per) && welch(B.usable, A.usable, COST_LEVEL).significant };
+  if (above(A.per, B.per) && welch(B.usable, A.usable, COST_LEVEL).significant) return { ...out, better: true };
+  if (test.wide(mul(A.per, most(COST_DETECTABLE, tol)))) return few;
+  return { ...out, state: beyond ? 'unclear' : 'not_worse' };
 }
 
 // A candidate run whose main export file is also a baseline run's is a copy, not a new run (0.2 G-14).

@@ -3,6 +3,7 @@
 
 import { JOBS } from './jobs.js';
 
+self.postMessage({ ready: true });
 self.onmessage = async ({ data: { id, job, files } }) => {
   try {
     const done = await JOBS[job](files, (progress) => self.postMessage({ id, progress }));

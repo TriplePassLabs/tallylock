@@ -88,7 +88,7 @@ function costLines(c) {
   if (c.candidate === null) return ['The candidate finished no task.'];
   const same = c.baseline[0] * c.candidate[1] === c.candidate[0] * c.baseline[1];
   const out = [same ? `It stayed at ${usd(c.baseline)}.` : `It went from ${usd(c.baseline)} to ${usd(c.candidate, c.bounds[1])}.`];
-  if (c.state === 'worse' && !c.bounds[1]) out.push(`${RARE} in at most 1% of comparisons.`);
+  if (c.state === 'worse') out.push(`${RARE} in at most 1% of comparisons.`);
   if (c.state === 'unclear') out.push('The cost differs from run to run so much that this can happen by chance.');
   if (tooFew(c) && c.enough) out.push(Math.min(...c.usable) < RUNS_MIN ? `Fewer than ${RUNS_MIN} runs on a side finished a task.` : 'The cost differs from run to run so much that a real rise could hide in it. Use more runs.');
   else if (c.state === 'unknown') out.push('Some costs in the candidate are unknown.');

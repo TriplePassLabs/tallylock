@@ -71,8 +71,9 @@ async function run(engine) {
   const problems = [];
   const open = async (view = {}, hash = '') => {
     const context = await browser.newContext(view);
-    // The stand-in for GitHub: made files, the sample, and nothing else.
-    await context.route(`${RAW}/**`, (route) => {
+    // The stand-in for GitHub: made files, the sample, and nothing else. Only where a test uses a link:
+    // Playwright's Firefox leaves a worker's requests hanging while a route is set.
+    if (hash !== '') await context.route(`${RAW}/**`, (route) => {
       const name = new URL(route.request().url()).pathname.split('/').pop();
       const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
       const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
