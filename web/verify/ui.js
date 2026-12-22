@@ -39,8 +39,10 @@ function begin(part) {
   return { signal: ctrl.signal, abort: () => ctrl.abort(), current: () => newest[part] === ctrl };
 }
 
-// File text for display: escaped, and cut short when very long.
-function shown(value) {
+// File text for display: escaped, cut short when very long, and between two marks for put(). escapeForDisplay
+// leaves neither mark in the text itself.
+const shown = (value) => `\u2068${cut(value)}\u2069`;
+function cut(value) {
   const s = String(value);
   // A character is one or two units, so the start of a long text is enough.
   const head = [...s.slice(0, 2 * SHOW_MAX)].slice(0, SHOW_MAX).join('');
@@ -55,9 +57,20 @@ function shown(value) {
 const ROWS_MAX = 200;
 const some = (list, max = 50) => list.slice(0, max).join(', ') + (list.length > max ? ` and ${list.length - max} more` : '');
 
+// Sets a node's text. File text goes into a <bdi>, so that letters written from right to left cannot move
+// the digits and words beside it; the marks themselves never reach the page or a copied text.
+function put(node, text) {
+  node.replaceChildren(...String(text).split(/\u2068([^\u2069]*)\u2069/).flatMap((part, i) => {
+    if (i % 2 === 0) return part === '' ? [] : [part];
+    const own = document.createElement('bdi');
+    own.textContent = part;
+    return [own];
+  }));
+}
+
 function el(tag, text, cls) {
   const node = document.createElement(tag);
-  if (text !== undefined && text !== null) node.textContent = text;
+  if (text !== undefined && text !== null) put(node, text);
   if (cls) node.className = cls;
   return node;
 }
@@ -228,7 +241,7 @@ async function checkOnline() {
   try {
     res = await verifyReceiptBytes(now.bytes, { online: deps });
   } catch (e) {
-    if (!ctrl.signal.aborted) $('status').textContent = `The online check could not run: ${errorText(e)}`;
+    if (!ctrl.signal.aborted) put($('status'), `The online check could not run: ${errorText(e)}`);
   }
   running = null;
   if (shownNow !== now) return;
@@ -266,8 +279,8 @@ function renderDetails(res) {
   fact(facts, 'Plan number', String(p.plan_number));
   fact(facts, 'Attempts allowed', String(p.max_attempts));
   fact(facts, 'Command (argv)', shown(json(p.argv)));
-  fact(facts, 'Model', shown(`${p.model.id} (${p.model.evidence})${p.model.sha256 ? `, sha256 ${p.model.sha256}` : ''}`));
-  fact(facts, 'Dataset', shown(`${p.dataset.name}${p.dataset.sha256 ? `, sha256 ${p.dataset.sha256}` : ', no digest'}`));
+  fact(facts, 'Model', `${shown(p.model.id)} (${shown(p.model.evidence)})${p.model.sha256 ? `, sha256 ${shown(p.model.sha256)}` : ''}`);
+  fact(facts, 'Dataset', `${shown(p.dataset.name)}${p.dataset.sha256 ? `, sha256 ${shown(p.dataset.sha256)}` : ', no digest'}`);
   const fields = Object.entries(p.plan_fields);
   for (const [k, v] of fields.slice(0, ROWS_MAX)) fact(facts, shown(k), shown(json(v)));
   if (fields.length > ROWS_MAX) fact(facts, 'More fields', `and ${fields.length - ROWS_MAX} more, not shown here`, false);
@@ -332,7 +345,7 @@ function usable(on) {
 function show(res, bytes, line, note, done) {
   if (running) running.abort();
   shownNow = { bytes, res, offline: res };
-  $('file-name').textContent = line;
+  put($('file-name'), line);
   $('source-note').textContent = note;
   $('source-note').hidden = note === '';
   verdict(res);
@@ -383,7 +396,7 @@ async function checkOriginal(load, what, hash = '') {
     $('tamper').disabled = false;
     usable(true);
   } catch (e) {
-    if (run.current()) status.textContent = `This page could not check ${what}: ${errorText(e)}`;
+    if (run.current()) put(status, `This page could not check ${what}: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }
@@ -485,6 +498,7 @@ function empty(side, words) {
   begin('compare');
   slots[side] = null;
   $('comparison').hidden = true;
+  $('compare-status').textContent = '';
   $(`state-${side}`).textContent = words;
 }
 
@@ -497,10 +511,10 @@ async function fill(side, load) {
     const { bytes, line, note = '' } = await load(run);
     const res = await runJob('check', [bytes], () => {});
     if (!run.current()) return;
-    state.textContent = `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line} ${note}`.trim();
+    put(state, `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line} ${note}`.trim());
     if (!res.signed_label) slots[side] = bytes;
   } catch (e) {
-    if (run.current()) state.textContent = `This page could not check the file: ${errorText(e)}`;
+    if (run.current()) put(state, `This page could not check the file: ${errorText(e)}`);
   }
   if (run.current() && slots.base !== null && slots.cand !== null) await compare();
 }
@@ -508,14 +522,13 @@ async function fill(side, load) {
 async function compare() {
   const run = begin('compare');
   const title = $('comparison-title');
-  [title.textContent, title.className] = ['Comparing…', ''];
-  for (const id of ['claims', 'moved', 'comparison-notes']) $(id).replaceChildren();
-  $('comparison').hidden = false;
+  const state = $('compare-status');
+  state.textContent = 'Comparing…';
   let got;
   try {
     got = await runJob('compare', [slots.base, slots.cand], () => {});
   } catch (e) {
-    if (run.current()) title.textContent = `This browser could not finish the comparison: ${errorText(e)} Run tallylock compare BASELINE CANDIDATE --claims instead.`;
+    if (run.current()) put(state, `This browser could not finish the comparison (${errorText(e)}). Run tallylock compare BASELINE CANDIDATE --claims instead.`);
     return;
   }
   if (!run.current()) return;
@@ -538,6 +551,8 @@ async function compare() {
     ...caseList('Cases that needed a human in no candidate run and in every baseline run', h.newly_fixed),
   ] : []));
   $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
+  state.textContent = '';
+  $('comparison').hidden = false;
   title.focus();
 }
 
@@ -577,7 +592,7 @@ async function tamper() {
     usable(false);
     show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
   } catch (e) {
-    if (run.current()) $('status').textContent = `This page could not check the changed copy: ${errorText(e)}`;
+    if (run.current()) put($('status'), `This page could not check the changed copy: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }

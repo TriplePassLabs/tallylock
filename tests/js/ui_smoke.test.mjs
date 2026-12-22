@@ -20,9 +20,13 @@ class Node {
     Object.assign(this, { tag, children: [], text: '', className: '', hidden: false, disabled: false, handlers: {}, id: '' });
   }
   set textContent(v) { this.children = []; this.text = String(v); }
-  get textContent() { return this.text + this.children.map((c) => c.textContent).join(' '); }
-  append(...c) { this.children.push(...c); }
-  replaceChildren(...c) { this.children = c; this.text = ''; }
+  // Blocks are set apart by a space here; text and <bdi> run on.
+  get textContent() {
+    const inline = (c) => ['#text', 'bdi'].includes(c.tag);
+    return this.children.reduce((s, c, i, all) => s + (i > 0 && !inline(c) && !inline(all[i - 1]) ? ' ' : '') + c.textContent, this.text);
+  }
+  append(...c) { this.children.push(...c.map((x) => (typeof x === 'string' ? Object.assign(new Node('#text'), { text: x }) : x))); }
+  replaceChildren(...c) { this.children = []; this.text = ''; this.append(...c); }
   addEventListener(type, fn) { (this.handlers[type] ??= []).push(fn); }
   click() { return Promise.all((this.handlers.click ?? []).map((fn) => fn({ preventDefault() {} }))); }
   focus() { doc.focused = this; }
@@ -455,6 +459,46 @@ test('I-4: a comparison link names the candidate first', async () => {
   await nodes['use-base'].click();
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
   assert.match(nodes['comparison-notes'].textContent, /^The baseline has no locked case list/);
+});
+
+test('file text stands in an element of its own, so its letters cannot move the digits beside it', async () => {
+  const name = '\u05d0\u05d1 12.json';
+  await pickFile('file', await side('PPPPP', 'rtl'), name);
+  await until(() => nodes['file-name'].textContent.includes('12.json'));
+  assert.deepEqual(nodes['file-name'].children.map((c) => [c.tag, c.textContent]).slice(0, 2), [['#text', 'File: '], ['bdi', name]]);
+  assert.match(nodes['file-name'].textContent, /^File: \u05d0\u05d1 12\.json \(\d+ bytes\)$/, 'copied text holds no extra characters');
+  await pickFile('file-base', await side('PPPPP', 'rtl-2'), name);
+  await until(() => nodes['state-base'].textContent.includes('12.json'));
+  assert.equal(nodes['state-base'].children.find((c) => c.tag === 'bdi').textContent, name);
+  // Facts, case names and errors from the file too; a mark inside the text cannot end its element.
+  const crowd = await makeImportReceipt({ lock: baseLock(4), attempts: [{ verdict: verdicts({ pass: 4 }) }], editPlan: (p) => {
+    p.model = { ...p.model, id: 'a\u2069b\u05d0' };
+    p.metadata.tallylock_plan['\u05d0 key'] = 5;
+  } });
+  await pickFile('file', toBytes(crowd), 'facts.json');
+  await until(() => nodes['file-name'].textContent.includes('facts.json'));
+  const row = (key) => nodes.facts.children.map((r) => r.children).find(([dt]) => dt.textContent === key);
+  assert.deepEqual(row('Model')[1].children.map((c) => c.tag).slice(0, 2), ['bdi', '#text']);
+  assert.equal(row('Model')[1].children[0].textContent, 'a\\u{2069}b\u05d0');
+  assert.deepEqual(row('\u05d0 key').map((n) => n.children[0].tag), ['bdi', 'bdi']);
+  for (const node of Object.values(nodes)) assert.doesNotMatch(node.textContent, /[\u2066-\u2069]/, node.id);
+});
+
+test('a comparison that runs or fails is said in a live region', async () => {
+  const { JOBS } = await import('../../web/verify/jobs.js');
+  const { compare } = JOBS;
+  let during = null;
+  JOBS.compare = (...args) => { during = [nodes['compare-status'].textContent, nodes.comparison.hidden]; return compare(...args); };
+  await pickFile('file-base', await side('PPPPP', 'live-a'), 'a.json');
+  await pickFile('file-cand', await side('PPPPP', 'live-b'), 'b.json');
+  await until(() => !nodes.comparison.hidden);
+  assert.deepEqual([during, nodes['compare-status'].textContent, doc.focused], [['Comparing…', true], '', nodes['comparison-title']]);
+  JOBS.compare = async () => { throw new RangeError('too big'); };
+  await pickFile('file-cand', await side('PPPPP', 'live-c'), 'c.json');
+  await until(() => nodes['compare-status'].textContent.startsWith('This browser could not finish'));
+  assert.equal(nodes['compare-status'].textContent, 'This browser could not finish the comparison (too big). Run tallylock compare BASELINE CANDIDATE --claims instead.');
+  assert.equal(nodes.comparison.hidden, true, 'no heading without a result');
+  JOBS.compare = compare;
 });
 
 // Last, because every import wires the page once more.

@@ -167,4 +167,10 @@ test('I-2 and I-3: what the page needs on a phone', () => {
   assert.ok(html.includes('<label for="link">'));
   assert.match(html, /<h2 id="result-title" tabindex="-1">/);
   assert.match(html, /<h2 id="comparison-title" tabindex="-1">/);
+  // What changes without a focus is said by a live region that is there from the start.
+  for (const id of ['status', 'state-base', 'state-cand', 'compare-status']) assert.match(html, new RegExp(`<p id="${id}" class="status" role="status" aria-live="polite">`), id);
+  assert.ok(html.indexOf('id="compare-status"') < html.indexOf('id="comparison"'), 'outside the part that is hidden');
+  // A part that scrolls can be reached and named without a mouse.
+  assert.ok(html.includes('<h3 id="attempts-title">Attempts in this file</h3>'));
+  assert.ok(html.includes('<div class="table-wrap" tabindex="0" role="region" aria-labelledby="attempts-title">'));
 });

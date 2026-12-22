@@ -147,6 +147,8 @@ button:disabled {
 h2[tabindex="-1"]:focus { outline: none; }
 
 .status { color: var(--muted); min-height: 1.55em; margin: 0; overflow-wrap: anywhere; }
+#compare-status { margin-top: 12px; }
+#compare-status:empty { min-height: 0; margin: 0; }
 
 .file-name { color: var(--muted); overflow-wrap: anywhere; }
 
