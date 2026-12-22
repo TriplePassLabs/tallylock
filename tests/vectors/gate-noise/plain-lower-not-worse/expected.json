@@ -69,10 +69,10 @@
   "setup": {
    "command_changed": false,
    "blocking": [],
+   "baseline_only": [],
    "changed": [
     "code version"
    ],
-   "one_side_only": [],
    "dataset_known": true
   }
  }

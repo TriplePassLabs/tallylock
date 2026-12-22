@@ -7,6 +7,12 @@
    "severity": "note",
    "claim": "score",
    "detail": "Also different, and taken as the change under test: code version."
+  },
+  {
+   "code": "drop_within_tolerance",
+   "severity": "note",
+   "claim": "score",
+   "detail": "The score fell from 0.900 to 0.700. This is a real drop, more than chance explains, but inside the tolerance of 0.2."
   }
  ],
  "claims": {
@@ -69,10 +75,10 @@
   "setup": {
    "command_changed": false,
    "blocking": [],
+   "baseline_only": [],
    "changed": [
     "code version"
    ],
-   "one_side_only": [],
    "dataset_known": true
   }
  }

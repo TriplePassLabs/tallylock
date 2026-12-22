@@ -10,19 +10,19 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | better | 0.001103, worst 0.001154 | 0.001293, worst 0.001364 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 4 cases failed every baseline run and passed every candidate run:
-- case-001
-- case-002
-- case-003
-- case-004
+- `case-001`
+- `case-002`
+- `case-003`
+- `case-004`
 
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000126 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000146 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 5a045e0d275a7c3917b4e91ed96b3dda75737c158818bd77b3ba51fd04634bbe; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 3572c1c8b33a34e8316310fbfc3e689fe20d393033ccfb50dabb617032fe65e2; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 b1a45da34e5fbb4191238c1e6ca8076defd62836f2e1f839fa2ea6ee95c29cee.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 6bef7213449795bc8031704e84f229e54bafd8bde85e6d49657579a292fcd640.
 
 0 earlier plans since the baseline, 0 blocked.
 

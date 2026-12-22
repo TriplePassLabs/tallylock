@@ -9,7 +9,7 @@ import secrets
 import shutil
 import stat
 
-from . import canonical, ledger
+from . import canonical, ledger, started
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
 from .stamps import PENDING_FILE
@@ -24,7 +24,7 @@ _GATE_LIMIT = 1024 * 1024
 _FILE_LIMIT = 64 * 1024 * 1024
 # Local state that never travels: the plan's run lock and its list of stamps still to come, each attempt's .prove
 # checkpoint folder and Finder files.
-_IGNORED_PLAN = {"run.lock", PENDING_FILE}
+_IGNORED_PLAN = {"run.lock", PENDING_FILE, started.FILE}
 _IGNORED_ATTEMPT = {".prove"}
 _ATTEMPT_FILES = {"manifest.json", "result.json", "records.jsonl", "redacted.json"}
 _ATTEMPT_DIRS = {"artifacts", "proofs"}
@@ -302,6 +302,9 @@ def merge(source: Path, into: Path, *, check: bool = False, redact: bool = False
     source, into = Path(source), Path(into)
     from_ids, into_ids = _plan_ids(source, "FROM"), _plan_ids(into, "INTO")
     for plan_id in from_ids:
+        found = started.unrecorded(_plans_dir(source)/plan_id)
+        if found is not None and not found[1]:
+            raise TallyLockError(started.notice(_plans_dir(source)/plan_id), code=3)
         _verify(source, plan_id, "from")
     for plan_id in into_ids:
         if check or plan_id in from_ids:

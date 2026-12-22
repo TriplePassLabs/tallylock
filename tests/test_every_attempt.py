@@ -240,20 +240,19 @@ def test_whichever_flush_fails_after_the_command_nothing_is_lost_silently(tmp_pa
         found, _ = broken_disk(monkeypatch, project, number, 10**6 if lasting else number)
         plan_id = project.plan().plan_id
         ledger.recover(project.repo, plan_id)
-        entries = ledger.verify_ledger(project.repo, plan_id)["entries"]
+        checked = ledger.verify_ledger(project.repo, plan_id)
+        assert checked["entries"] == 1, (number, found)
         if isinstance(found, dict):
-            assert entries == 1
             ends.add(found["outcome"])
         elif "could not be recorded" in found.message:
-            assert lasting and entries == 0, (number, found.message)
-            ends.add("lost, and said so")
+            assert lasting and checked["ledger"][0]["outcome"] == "aborted"
+            ends.add("counted later, and said so")
         else:
-            assert entries == 1, (number, found.message)
             ends.add("finished by refresh")
         after = project.run(outputs=None)
-        assert (after["seq"], after["outcome"]) == (entries + 1, "completed"), number
-        project.intact(entries + 1)
-    assert ends == ({"lost, and said so", "finished by refresh"} if lasting else
+        assert (after["seq"], after["outcome"]) == (2, "completed"), number
+        project.intact(2)
+    assert ends == ({"counted later, and said so", "finished by refresh"} if lasting else
                     {"completed", "failed", "finished by refresh"}), ends
 
 
@@ -313,10 +312,11 @@ def test_a_kill_while_sealing_never_blocks_the_plan(program, where):
     assert killed.returncode == 9 and lines(repo) == 0
     out, _ = start(*argv).communicate(timeout=30)
     report = json.loads(out)
-    # A seal with a journal is finished; an attempt cut before that left nothing to finish.
-    assert (report["code"], report["recovered"]) == (0, [1] if where == "_finalize" else [])
-    assert report["seq"] == (2 if where == "_finalize" else 1)
-    intact(repo, report["plan_id"], report["seq"])
+    assert (report["code"], report["recovered"], report["seq"]) == (0, [1], 2)
+    # A seal with a journal is finished; an attempt cut before that is counted without what it left.
+    entry = json.loads(next(repo.glob(".tallylock/plans/*/ledger.jsonl")).read_bytes().splitlines()[0])
+    assert (entry["outcome"], entry["score"] is None) == (("completed", False) if where == "_finalize" else ("aborted", True))
+    intact(repo, report["plan_id"], 2)
 
 
 def test_a_reader_that_goes_away_does_not_stop_the_eval(program):

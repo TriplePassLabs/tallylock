@@ -4,9 +4,9 @@ Too few runs to judge: the baseline has 1 completed run and the candidate has 1,
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
-| pass rate | 0.950 | 0.850 | -0.100 | unknown |
-| cost per finished task | 0.001053 | 0.001176 | +0.000124 | unknown |
-| human intervention rate | 0.000 | 0.000 | 0.000 | unknown |
+| pass rate | 0.950 | 0.850 | -0.100 | not enough runs |
+| cost per finished task | 0.001053 | 0.001176 | +0.000124 | not enough runs |
+| human intervention rate | 0.000 | 0.000 | 0.000 | not enough runs |
 
 1 baseline run and 1 candidate run of 20 cases.
 

@@ -243,7 +243,7 @@ def _parser():
     gate.add_argument('--on-lock-change', choices=['block', 'accept'], default='block')
     gate.add_argument('--on-tolerance-widen', choices=['block', 'accept'], default='block')
     gate.add_argument('--max-failed-runs', type=_integer, default=0)
-    gate.add_argument('--on-identical', choices=['warn', 'block'], default='warn')
+    gate.add_argument('--on-identical', choices=['note', 'warn', 'block'])
     gate.add_argument('--on-no-baseline', choices=['block', 'first-only', 'pass'], default='first-only')
     gate.add_argument('--no-require-timestamp', action='store_true')
     gate.add_argument('--allow-dirty', action='store_true')
@@ -828,7 +828,7 @@ def _tally(command, args, phase):
         tsa = False if args.no_tsa else None
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
-                                      importing=importing)
+                                      importing=importing, dataset=args.dataset)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
@@ -867,6 +867,7 @@ def _tally(command, args, phase):
                       if (repo/'.tallylock'/'plans'/item/'ledger.jsonl').exists() else 0)
         summary = tally.plan_summary(repo, plan_id)
         overview = tally.repo_summary(repo)
+        _note_open_runs(repo)
         claim = tally.format_claim(summary, overview) if summary['attempts'] else None
         half = tally._fields(summary, overview['count'])['half'] if summary['attempts'] else None
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
@@ -879,8 +880,8 @@ def _tally(command, args, phase):
             lock = manifest['metadata']['tallylock_plan']['lock']
             report['import'] = {key: row[key] for key in ('state', 'reason', 'seq', 'field')}
             report['lock'] = importrow.committed_lock(lock)
-            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [receipt.completeness(
-                len(entries), manifest['metadata']['tallylock_plan']['max_attempts'])]
+            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [receipt.one_attempt(
+                receipt.completeness(len(entries), manifest['metadata']['tallylock_plan']['max_attempts']))]
             report['identical_case_results'] = row['identical']
             report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['count'],
                                                                     summary['ledger_head']))
@@ -902,7 +903,9 @@ def _tally(command, args, phase):
         _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans])
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
+        from . import registry
         plan_id = _plan_id(repo, args.plan)
+        registry.whole(repo, plan_id)
         labelled = args.label_title is not None or args.label_submitted_by is not None or args.label_link
         if args.with_outputs and args.format != 'receipt':
             raise TallyLockError("--with-outputs applies to --format receipt only", code=2)
@@ -930,11 +933,11 @@ def _tally(command, args, phase):
             phase[0] = 'output'
             _write(args.out, canonical.dumps(intoto.to_intoto(repo, plan_id)))
         else:
-            from . import registry
             registry.export(repo, plan_id, args.out)
         return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': args.format,
                 'out': str(args.out), 'note': 'Bundles include the full stdout and stderr of every run. '
                                               'Read them before you publish.' if args.format == 'bundle' else None}
+    _note_open_runs(repo)
     if command == 'compare':
         from . import compare
         result = compare.compare((repo, _plan_id(repo, args.left)), (repo, _plan_id(repo, args.right)))
@@ -962,6 +965,17 @@ def _warn(text):
         pass
 
 
+def _note_open_runs(repo):
+    """Name every attempt that started and is not in its ledger, so that no count looks complete when it is not."""
+    from . import ledger, started
+    for plan_id in ledger.list_plans(repo):
+        try:
+            notice = started.notice(repo/'.tallylock'/'plans'/plan_id)
+        except TallyLockError as error:
+            raise _Shown(error.message, code=error.code) from None
+        _warn(None if notice is None else f'tallylock: note: {notice}\n')
+
+
 def _note_pending(args, directories):
     """Tell the human summary how many recorded runs still wait for a timestamp; the JSON report does not change."""
     from .stamps import Pending
@@ -972,7 +986,7 @@ def _claims_compare(args, phase):
     """Part 4: two receipt files, or two plans of this repository built as receipt files in memory. The noise rule of
     0.3 decides unless --rule exact asks for the 0.2 rule."""
     from . import claimcompare, noisecompare, receipt
-    sides = []
+    sides, repo = [], None
     for value in (args.left, args.right):
         if _regular_file(value):
             sides.append(receipt._read(_path(value)))
@@ -983,6 +997,8 @@ def _claims_compare(args, phase):
             sides.append(receipt.build(repo, plan_id, claim=False)[0])
         except TallyLockError as error:
             raise _Shown(error.message, code=error.code) from None
+    if repo is not None:
+        _note_open_runs(repo)
     phase[0] = 'local'
     if args.rule == 'exact':
         if args.min_detectable is not None:
@@ -998,8 +1014,8 @@ def _claims_compare(args, phase):
 def _detectable(text):
     """N-8a: the share of cases a check must be able to notice, over 0 and at most 1."""
     from decimal import Decimal
-    from .imports import lock as locks
-    if not locks.unsigned(text) or not 0 < Decimal(text) <= 1:
+    from .gate import decimal
+    if not decimal(text) or not 0 < Decimal(text) <= 1:
         raise _Shown("--min-detectable must be a decimal over 0 and at most 1, such as 0.10", code=2)
     return text
 
@@ -1007,7 +1023,6 @@ def _detectable(text):
 def _gate(args, phase):
     """0.2 step 3, Part 5: the release gate over receipt files; it reads files only."""
     from . import canonical, gate, receipt
-    from .imports import lock as locks
     options = gate.Options()
     if not gate.NAME.fullmatch(args.name):
         raise _Shown("--name must be 1 to 32 of a-z, 0-9 and -, starting with a letter or digit", code=2)
@@ -1031,7 +1046,7 @@ def _gate(args, phase):
                         else 'not_requested' if args.no_baseline else 'none')
     for option in ('candidate_commit', 'baseline_commit', 'anchor_commit', 'baseline_ancestor',
                    'require_immutable_baseline', 'anchor_ancestor', 'on_earlier_blocked', 'on_lock_change',
-                   'on_tolerance_widen', 'max_failed_runs', 'on_identical', 'on_no_baseline', 'allow_dirty',
+                   'on_tolerance_widen', 'max_failed_runs', 'on_no_baseline', 'allow_dirty',
                    'record_only'):
         setattr(options, option, getattr(args, option))
     options.allow_unknown = tuple(allowed)
@@ -1042,12 +1057,15 @@ def _gate(args, phase):
     if args.rule == 'exact' and (noise_only or args.comment_md is not None or args.earlier_verdicts is not None):
         raise _Shown("--min-detectable, --on-unclear, the plain score options, --comment-md and --earlier-verdicts "
                      "need --rule noise", code=2)
+    if args.rule == 'exact' and args.on_identical == 'note':
+        raise _Shown("--on-identical note needs --rule noise", code=2)
+    options.on_identical = args.on_identical or ('warn' if args.rule == 'exact' else 'note')
     if args.score_direction is None and any(name in noise_only for name in (
             'score_tolerance', 'on_command_change', 'on_dataset_unknown')):
         raise _Shown("--score-tolerance, --on-command-change and --on-dataset-unknown need --score-direction", code=2)
     if args.min_detectable is not None:
         _detectable(args.min_detectable)
-    if args.score_tolerance is not None and not locks.unsigned(args.score_tolerance):
+    if args.score_tolerance is not None and not gate.decimal(args.score_tolerance):
         raise _Shown("--score-tolerance must be a decimal such as 0.02", code=2)
     for name, value in noise_only.items():
         setattr(options, name, value)

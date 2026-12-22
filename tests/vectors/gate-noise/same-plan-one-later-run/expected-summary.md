@@ -6,27 +6,27 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | unknown | 0.633, worst 0.633 | 0.907, worst 0.867 | 0 |
-| cost per finished task | unknown | 0.001579, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
-| human intervention rate | unknown | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | not enough runs | 0.633, worst 0.633 | 0.907, worst 0.867 | 0 |
+| cost per finished task | not enough runs | 0.001579, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
+| human intervention rate | not enough runs | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
-- Warning: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 1, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
 
 Broken cases (7). They passed every baseline run and no candidate run:
-- case-001
-- case-002
-- case-003
-- case-004
-- case-006
-- case-008
-- case-010
+- `case-001`
+- `case-002`
+- `case-003`
+- `case-004`
+- `case-006`
+- `case-008`
+- `case-010`
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 25dd2b9b0600ff77bd2a8a8c1b47ffa211750bf4130f47cdde7383c9d849f1f4; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 6 runs, 6 completed, 0 failed; file SHA-256 0ab25748eb134a89668baf0f209cbb5c64450f38abe4d16e77a7a20d958feb5f.
+Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 6 runs, 6 completed, 0 failed; file SHA-256 f00a42edb77c75b289af476b3ac462abbaa4f840a56ba63517e8e9bfcf72d499.
 
 0 earlier plans since the baseline, 0 blocked.
 

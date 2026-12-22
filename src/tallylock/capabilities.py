@@ -280,11 +280,13 @@ _COMMANDS = [
                       _opt("--store", "Restored ledger store folder (read only)"),
                       _opt("--earlier-plans", "JSON list of {plan_id, head}: stored plans since the baseline"),
                       _opt("--on-earlier-blocked", "What earlier blocked plans do", choices=["warn", "block"]),
-                      _opt("--allow-unknown", "Comma list of claim types whose unknown state only warns"),
+                      _opt("--allow-unknown", "Comma list of claim types whose unknown state only warns; it never "
+                                              "waives the 3 runs a side"),
                       _opt("--on-lock-change", "What a lock change does", choices=["block", "accept"]),
                       _opt("--on-tolerance-widen", "What a wider candidate tolerance does", choices=["block", "accept"]),
                       _opt("--max-failed-runs", "Most failed attempts the candidate may hold (default 0)"),
-                      _opt("--on-identical", "What identical case results do", choices=["warn", "block"]),
+                      _opt("--on-identical", "What identical case results do; default note, or warn with --rule exact",
+                           choices=["note", "warn", "block"]),
                       _opt("--on-no-baseline", "What a missing baseline does", choices=["block", "first-only", "pass"]),
                       _opt("--no-require-timestamp", "Do not require a checked RFC 3161 token on the newest head",
                            value=False),
@@ -292,7 +294,7 @@ _COMMANDS = [
                       _opt("--record-only", "Check the candidate file and record it; compare nothing", value=False),
                       _opt("--context", "JSON object of declared strings shown and never trusted (repository, ref, "
                                         "sha, run_id, run_attempt, run_url, event, baseline_tag, baseline_immutable, "
-                                        "ledger_store, anchor_tag, receipt_url)"),
+                                        "ledger_store, anchor_tag, baseline_branch, receipt_url)"),
                       _opt("--summary-md", "Write the GitHub job summary to this file"),
                       _opt("--name", "The gate's name, a-z, 0-9 and -, default release"),
                       _opt("--rule", "noise (default) blocks only what run-to-run noise does not explain; exact is the "
@@ -311,7 +313,8 @@ _COMMANDS = [
                                                    "dataset (default warn)", choices=["warn", "block"]),
                       _opt("--comment-md", "Write a one-screen pull request comment to this file"),
                       _opt("--earlier-verdicts", "JSON list of {run_id, run_attempt, verdict}: earlier checks of the "
-                                                 "same commit, shown in the comment")],
+                                                 "same commit, shown in the comment; verdict is pass, blocked, "
+                                                 "recorded or no_answer")],
              note="Runs no git, no network and no eval. Exit 0 pass or recorded, 3 blocked, 2 invalid arguments, 5 a "
                   "file that cannot be read."),
     _command("merge-ledger", "Merge every plan of one ledger folder into another, append only.",

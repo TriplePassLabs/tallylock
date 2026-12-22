@@ -4,13 +4,13 @@
  "reasons": [
   {
    "code": "identical_to_baseline",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
   },
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "3 candidate attempts have the same case results as an earlier attempt of the candidate plan."
   },
@@ -18,13 +18,19 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 1.000 to 0.900, but the runs on each side differ from each other too much to call the drop real. One bad run can do this."
+   "detail": "The pass rate fell from 1.000 to 0.900. The drop is more than case noise explains, but only some of the runs show it."
+  },
+  {
+   "code": "runs_disagree",
+   "severity": "warn",
+   "claim": "pass_rate",
+   "detail": "The runs disagree with each other about the pass rate, even without the candidate's worst run. Something such as an outage may have hit some of them. Run it again."
   },
   {
    "code": "too_few_runs",
    "severity": "block",
    "claim": "cost",
-   "detail": "This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000750 USD would look like noise. Record more runs."
+   "detail": "This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on."
   }
  ],
  "claims": {
@@ -76,7 +82,7 @@
     "method": "exact",
     "informative_cases": 20,
     "run_guard": "disagrees",
-    "would_notice": 3
+    "would_notice": 1
    },
    "broken": {
     "level": "0.01",
@@ -102,7 +108,7 @@
     "baseline": 5,
     "candidate": 5
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 5,
     "candidate": 5
    },
@@ -120,12 +126,12 @@
     "candidate": "1/500"
    },
    "test": {
-    "level": "0.01",
+    "level": "0.005",
     "p": "0.1870",
     "significant": false,
     "method": "welch",
     "df": 4,
-    "half_width": "0.000750"
+    "half_width": "0.000921"
    }
   },
   "interventions": {
@@ -137,6 +143,7 @@
     "baseline": 5,
     "candidate": 5
    },
+   "causes": [],
    "cases": 40,
    "observed": {
     "baseline": "0",
@@ -155,6 +162,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

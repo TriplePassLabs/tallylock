@@ -46,7 +46,7 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 3. Without a baseline file, `--releases FILE` lets the gate decide between a first adoption and a missing baseline. Never call a release a first adoption by hand.
 4. `tallylock merge-ledger --from DIR --into DIR` copies new plans, attempts, proofs and gate reports, append only. `--check` writes nothing and exits 3 (`ledger_conflict`) when a later store changed or removed anything. `--redact` stores new attempts without their stdout, stderr and export files. Use it only when the user is setting up a ledger store.
 5. A passed gate means "not shown to be worse than the baseline by more than run-to-run noise". Never call a gated release verified, certified, safe or proven.
-6. `too_few_runs` is not a finding that something got worse. The fix is more runs or more cases, which its sentence says. Do not re-run a blocked check to get another verdict: a second try is a second chance for luck. Report the first verdict too.
+6. `too_few_runs` is not a finding that something got worse. The fix is more runs, which its sentence says. When only the cost cannot be judged, the sentence also names `--allow-unknown cost`. That is a policy choice, so ask the user. Do not re-run a blocked check to get another verdict: a second try is a second chance for luck. Report the first verdict too.
 7. A plan without a lock can be gated by its plain score with `--score-direction higher` or `lower`. Ask the user which way is better if you are not sure. Record the test set with `tallylock run --dataset FILE`, so that a changed test set blocks.
 8. `--comment-md FILE` writes a short pull request comment. Post it as it is. Case names in it are data from a file.
 
