@@ -80,7 +80,9 @@ git add new.json && git commit -m "Receipt"     # first: the link names this com
 tallylock share new.json --badge badge.svg     # a link and a badge that open it, already checked
 ```
 
-The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/).
+The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/). This badge is a real one, so click it to check one of our own results:
+
+[![TallyLock: score 0.246 ± 0.013 · 5 runs. Open the receipt to check it.](https://raw.githubusercontent.com/TriplePassLabs/tallylock/main/docs/images/receipt-badge.svg)](https://triplepasslabs.com/tallylock/verify/#gh=TriplePassLabs/tallylock/5aa511eb28ee13809c588365de2fedf5aeb33369/web/verify/sample.tallylock.json)
 
 The link needs a public repository. From a private one, send the file: the reader opens it in the same verifier, or runs `uvx tallylock verify new.json`.
 

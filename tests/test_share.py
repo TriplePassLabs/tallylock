@@ -163,3 +163,15 @@ def test_human_output(capsys):
     assert cli.main(["share", str(valid()), *HERE, "--human"]) == 0
     out = capsys.readouterr().out
     assert "Share link:" in out and "once that commit is on GitHub" in out and "only a picture" in out
+
+
+def test_the_badge_in_the_readme_is_what_share_writes(tmp_path, capsys):
+    """The README's own badge and link are those of the sample receipt, as anybody would make them."""
+    root = Path(__file__).resolve().parents[1]
+    shown, picture, link = re.search(r"\[!\[([^\]]+)\]\((https://raw[^)]+/docs/images/receipt-badge\.svg)\)\]\(([^)]+)\)",
+                                     (root/"README.md").read_text(encoding="utf-8")).groups()
+    commit = re.fullmatch(r".*#gh=TriplePassLabs/tallylock/([0-9a-f]{40})/web/verify/sample\.tallylock\.json", link)[1]
+    code, report = run(capsys, root/"web"/"verify"/"sample.tallylock.json", "--github", "TriplePassLabs/tallylock", "--commit",
+                       commit, "--path", "web/verify/sample.tallylock.json", "--badge", tmp_path/"badge.svg")
+    assert code == 0 and report["link"] == link and report["markdown"].startswith(f"[![{shown}](")
+    assert (tmp_path/"badge.svg").read_bytes() == (root/"docs"/"images"/"receipt-badge.svg").read_bytes()
