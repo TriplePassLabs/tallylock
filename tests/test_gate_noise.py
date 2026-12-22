@@ -177,7 +177,8 @@ def test_without_a_baseline_a_blocked_check_does_not_say_that_it_compared():
         options.candidate_commit = "0" * 40
         options.on_no_baseline = "pass"
         first = gate.evaluate(candidate, options, releases=[])["trust"][0]
-        assert first == "This check compared nothing. It blocks for another reason, named here as Blocked."
+        assert first == ("This check did not compare the candidate with a baseline. It blocks for another reason, named here "
+                         "as Blocked.")
 
 
 def test_every_reason_that_can_block_the_noise_check_has_its_place():
@@ -216,7 +217,7 @@ def test_no_check_says_that_nothing_was_worse_when_it_found_something_worse(case
     if report["verdict"] == "pass" and not found and report["compare"] is not None:
         assert "by more than run-to-run noise and the tolerance" in report["trust"][0]
     first = report["trust"][0]
-    if "could not tell" in first or "compared nothing" in first or "could not compare" in first:
+    if "could not tell" in first or "did not compare" in first or "could not compare" in first:
         assert "not shown to be worse" not in first
 
 
@@ -242,7 +243,11 @@ def test_an_earlier_blocked_plan_has_a_sentence_of_its_own():
     # What was not tested, or gave no answer, says nothing about the candidate.
     earlier = {"earlier_plans_blocked"}
     assert gate._noise_first("blocked", False, False, {"all": earlier, "block": earlier}) == (
-        "This check compared nothing. At least one earlier plan since the baseline was blocked, so this check blocks too.")
+        "This check did not compare the candidate with a baseline. At least one earlier plan since the baseline was blocked, "
+        "so this check blocks too.")
+    # An anchor can be compared although the baseline was not. Then the check did compare something, and says what it found.
+    both = gate._noise_first("blocked", False, False, {"all": earlier | {"anchor_drop_within_tolerance"}, "block": earlier})
+    assert both.startswith("This check did not compare the candidate with a baseline. It found a real change for the worse")
     for code in sorted(gate._NO_ANSWER):
         for prefix in ("", "anchor_"):
             untold = earlier | {prefix + code}

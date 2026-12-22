@@ -664,11 +664,11 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
     if main & _NO_ANSWER:
         return f"{done} It could not tell whether {who[0].lower()}{who[1:]} got worse."
     if "earlier_plans_blocked" in codes:
-        return done if compared else f"This check compared nothing. {found}"
+        return done if compared else f"This check did not compare the candidate with a baseline. {found}"
     if compared:
         return (f"{done}{'' if found is not None else ' ' + _NOT_WORSE} It blocks for another reason, named here as "
                 "Blocked.")
-    return "This check compared nothing. It blocks for another reason, named here as Blocked."
+    return "This check did not compare the candidate with a baseline. It blocks for another reason, named here as Blocked."
 
 
 def _noise_first(verdict: str, plain: bool, compared: bool, codes: dict[str, set[str]]) -> str:
