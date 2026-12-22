@@ -140,6 +140,9 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* A verdict takes the focus for screen readers; it is not a control, so it needs no ring. */
+h2[tabindex="-1"]:focus { outline: none; }
+
 .status { color: var(--muted); min-height: 1.55em; margin: 0; overflow-wrap: anywhere; }
 
 .file-name { color: var(--muted); overflow-wrap: anywhere; }
