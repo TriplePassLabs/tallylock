@@ -182,6 +182,26 @@ def test_any_failure_to_seal_still_leaves_a_failed_attempt(tmp_path, monkeypatch
     project.intact(1)
 
 
+@pytest.mark.parametrize("which", [1, 2])
+def test_no_thread_left_after_the_start_stops_the_command_and_records_it(tmp_path, monkeypatch, which):
+    project = Eval(tmp_path, "import time\nopen('eval.pid', 'w').write(str(os.getpid()))\ntime.sleep(60)")
+    calls, real = [], command.threading.Thread
+
+    class Thread(real):
+        def start(self):
+            calls.append(self)
+            if len(calls) == which:
+                until(lambda: (project.repo/"eval.pid").exists() and (project.repo/"eval.pid").read_text())
+                raise RuntimeError("can't start new thread")
+            super().start()
+    monkeypatch.setattr(command.threading, "Thread", Thread)
+    began = time.monotonic()
+    report = project.run(outputs=None)
+    assert time.monotonic() - began < 40 and gone(pid(project.repo, "eval"))
+    assert (report["outcome"], report["exit_code"]) == ("failed", -signal.SIGKILL)
+    project.intact(1)
+
+
 def broken_disk(monkeypatch, project, first, last):
     """Let the flushes numbered first to last after the end of the command fail; return a run's report or error."""
     ran, calls = command.run, []

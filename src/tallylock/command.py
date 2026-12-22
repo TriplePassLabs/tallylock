@@ -95,6 +95,9 @@ def run(argv, *, cwd, env, streams, signals: Signals) -> tuple[int, int | None]:
         command.stop(signals.signum)
     try:
         code = command.wait(streams)
+    except Exception:
+        # No thread left to read its output, for example. It must not run on alone.
+        code = command.kill()
     finally:
         signals.command = None
         stopped = command.close()
@@ -104,9 +107,13 @@ def run(argv, *, cwd, env, streams, signals: Signals) -> tuple[int, int | None]:
 class _Command:
     def __init__(self, argv, cwd, env):
         self._own_group = not _terminal()
-        self._process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, cwd=cwd,
-                                         env=env, process_group=0 if self._own_group else None)
         self._cancel, self._hurry = Cancel(), threading.Event()
+        try:
+            self._process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, cwd=cwd,
+                                             env=env, process_group=0 if self._own_group else None)
+        except BaseException:
+            self._cancel.close()
+            raise
         self._pumps, self._seen = [], set()
         self._stopper, self._asked = None, 0.0
 
@@ -147,14 +154,21 @@ class _Command:
             self._gone(self._asked + TERMINAL_WAIT)
         self._send(signum)
         if not self._gone(end):
-            # Again and again, for a process that was being born.
-            end = time.monotonic() + STOP_WAIT
-            while self._send(signal.SIGKILL) and time.monotonic() < end:
-                time.sleep(.02)
+            self._end()
         end = time.monotonic() + _DRAIN
         for pump in self._pumps:
             pump.join(max(0, end - time.monotonic()))
         self._cancel.set()
+
+    def kill(self) -> int:
+        self._end()
+        return self._process.wait()
+
+    def _end(self) -> None:
+        # Again and again, for a process that was being born.
+        end = time.monotonic() + STOP_WAIT
+        while self._send(signal.SIGKILL) and time.monotonic() < end:
+            time.sleep(.02)
 
     def _gone(self, end: float) -> bool:
         """Wait until every process of the command is gone, the time is up or a second signal came."""
