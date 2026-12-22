@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { makeImportReceipt, baseLock, tailOf, ruleOf, check, checkFull, verdicts } from './helpers/make_import.mjs';
 import { lockError } from '../../web/verify/imports.js';
 import { parseClaimSet, scaled, atto, formatMillionths, CLAIM_TYPES } from '../../web/verify/claim.js';
+import { headline } from '../../web/verify/words.js';
 
 const K200 = 200;
 
@@ -160,6 +161,11 @@ test('import row: one case per reason I1 to I8, first failure in seq order', asy
     assert.equal(r.claim, 'no_claim');
     assert.equal(r.proofs.code, 2);
   }
+  // 2 also wins over the 3 of a damaged timestamp.
+  const [outer] = cases.at(-1);
+  outer.heads = [{ seq: 1, ots: null, tsr: ['AAAA'] }];
+  const r = await checkFull(outer);
+  assert.deepEqual([r.proofs.code, r.proofs.time.tokens[0].reason, headline(r)], [2, 'malformed', ['The recorded runs are intact, but the import check of this file failed.', 'state-bad']]);
 });
 
 test('import row: replays, run references and the pair cases', async () => {

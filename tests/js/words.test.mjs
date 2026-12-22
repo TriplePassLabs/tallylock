@@ -32,6 +32,29 @@ test('over every shared receipt, the good line appears exactly where the check p
   assert.ok(good > 20 && bad > 100, `${good} good, ${bad} bad`);
 });
 
+test('the verdict of one receipt: every sentence, and which one wins', () => {
+  const but = (what, cls = 'state-bad') => [`The recorded runs are intact, but ${what}`, cls];
+  const res = { integrity: 'intact', import: { state: 'not an import plan' }, reimport: null, claim: 'match',
+    proofs: { proof_mismatch_kind: null, damaged: false, time: { state: 'checked' }, bitcoin: { state: 'no_proof' } } };
+  // Each step adds one more fault to the same result, and that fault takes over.
+  for (const [fault, want] of [
+    [() => {}, ['The file is intact and its claim matches its data.', 'state-ok']],
+    [() => { res.claim = 'no_claim'; }, ['The file is intact. It makes no claim.', 'state-ok']],
+    [() => { res.proofs.bitcoin.state = 'unsupported'; }, but('some of the proofs in this file could not be checked.', 'state-warn')],
+    [() => { res.proofs.damaged = true; }, but('a timestamp in this file is damaged or not genuine.')],
+    [() => { res.claim = 'not_a_claim'; }, but('the claim in this file is not a TallyLock claim line.')],
+    [() => { res.claim = 'mismatch'; }, but('the claim in this file does not match them.')],
+    [() => { res.proofs.proof_mismatch_kind = 'ots_digest'; }, but('a timestamp in this file is damaged or not genuine.')],
+    [() => { res.reimport = [{ seq: 1, state: 'differs', reason: null }]; }, but('the case results do not follow from the export in this file.')],
+    [() => { res.import.state = 'inconsistent'; }, but('the import check of this file failed.')],
+    [() => { res.integrity = 'unsupported'; }, ['This page cannot check this file.', 'state-warn']],
+    [() => { res.integrity = 'broken'; }, ['This receipt is broken.', 'state-bad']],
+  ]) {
+    fault();
+    assert.deepEqual(headline(res), want);
+  }
+});
+
 let made = 0;
 const NUMBERS = { P: 'pass', F: 'fail' };
 async function side(runs, edit = {}) {

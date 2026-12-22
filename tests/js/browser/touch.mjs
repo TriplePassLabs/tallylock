@@ -61,7 +61,7 @@ async function device(type) {
     await until('result-title', 'This receipt is broken.');
     await shot('tampered');
     await call('POST', `${at}/element/${await find('#file')}/value`, { text: join(ROOT, 'web/verify/sample.tallylock.json') });
-    await until('status', 'Checked the file. Integrity: intact.');
+    await until('status', 'Checked the file.');
     await run('(text) => { document.getElementById("link").value = text; document.getElementById("open").click(); }', `#gh=${REF}`);
     await until('source-note', 'Loaded from GitHub, addressed through TriplePassLabs/tallylock.');
     assert.equal(await text('result-title'), 'The file is intact and its claim matches its data.');

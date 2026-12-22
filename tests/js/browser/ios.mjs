@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN, NOT_GENUINE } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 
 const [OUT, ...UDIDS] = [resolve(process.argv[2]), ...process.argv.slice(3)];
@@ -61,11 +61,11 @@ async function device(udid) {
     assert.ok(got.ok, `${name}: ${what}: ${got.error}`);
     return got;
   };
-  // One timestamp that does not check out beside a good one: it is named first, and the heading stays.
+  // A forged timestamp beside a good one: the heading says it, here and in a comparison, and its row names it first.
   const badTimestamp = async (what) => {
     const got = await scene('token');
-    assert.deepEqual([got.verdict, got.time.slice(0, 3), got.mark], ['The file is intact and its claim matches its data.', BAD_TOKEN, 'state-warn'], `${name} ${what}`);
-    assert.deepEqual(got.compared, ['Not compared', `The file is intact and its claim matches its data. File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
+    assert.deepEqual([got.verdict, got.time.slice(0, 3), got.mark], [NOT_GENUINE, BAD_TOKEN, 'state-warn'], `${name} ${what}`);
+    assert.deepEqual(got.compared, ['Not compared', `${NOT_GENUINE} File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
     fits(`${name} ${what}`, got.page);
     await shot(what);
   };
@@ -92,7 +92,7 @@ async function device(udid) {
       await shot(`compare-dark-${size}`);
     }
     await badTimestamp('bad-timestamp-dark-largest-text');
-    console.log(name, 'a timestamp that does not check out is named first');
+    console.log(name, 'a forged timestamp takes the good heading away');
     await simctl('ui', udid, 'content_size', 'large');
     const all = QUICK ? { got: want } : await scene('verdicts');
     assert.deepEqual(all.got, want);

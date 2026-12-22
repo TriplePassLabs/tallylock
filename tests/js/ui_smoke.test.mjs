@@ -114,8 +114,8 @@ test('ui.js: a timestamp that does not check out is the first thing in its row',
   nodes.file.files = [new File([JSON.stringify(outer)], 'damaged.tallylock.json')];
   await Promise.all(nodes.file.handlers.change.map((fn) => fn()));
   await until(() => nodes.status.textContent.startsWith('Checked the file'));
-  // The other rows decide the exit code and the headline, as PROTOCOL.md says.
-  assert.equal(nodes['result-title'].className, 'state-ok');
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The recorded runs are intact, but a timestamp in this file is damaged or not genuine.', 'state-bad']);
+  assert.equal(nodes.status.textContent, 'Checked the file.');
   assert.match(nodes['row-time'].textContent, /^A timestamp in this file does not check out: timestamp 1 of attempt 5 is not a readable timestamp reply \(malformed\)\. The time below comes from another timestamp, and that one checks out\. Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by DigiCert/);
 });
 
@@ -193,7 +193,7 @@ test('P-5: the import row says what the page derived again, what differs and wha
   assert.ok((await show(asIs, [0]))[1].includes('Re-derived: this page read the export of 1 attempt itself and got the same case results. The other exports are not in this file, only their hashes.'));
   assert.ok((await show(asIs, [0, 1]))[1].includes('Not re-derived: this file does not hold the bytes of its exports, only their hashes.'));
   const [bad, why] = await show((cr, run) => { if (run === 'two') { cr.verdict[1] = 'pass'; cr.aggregate.numerator = 2; } });
-  assert.equal(bad, 'The file is intact, but its case results do not follow from the export in it.');
+  assert.equal(bad, 'The recorded runs are intact, but the case results do not follow from the export in this file.');
   assert.ok(why.includes('The export of attempt 2 does not give the case results in this file.') && !why.includes('Re-derived'), why);
 });
 
@@ -240,7 +240,7 @@ test('S-3: a share link loads one file, checks it and says where it came from', 
   put('sample.json', SAMPLE);
   go(`#gh=${at('sample.json')}`);
   await until(() => nodes.status.textContent.startsWith('Checked the linked file'));
-  assert.equal(nodes.status.textContent, 'Checked the linked file. Integrity: intact.');
+  assert.equal(nodes.status.textContent, 'Checked the linked file.');
   assert.equal(nodes['result-title'].textContent, 'The file is intact and its claim matches its data.');
   assert.equal(doc.focused, nodes['result-title'], 'a screen reader starts at the verdict');
   assert.equal(nodes['file-name'].textContent, `File: sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
@@ -342,12 +342,12 @@ test('an online check that contradicts a proof takes the good heading away, here
   providerFetch = async (url) => new Response(replies[url][0].body, { status: replies[url][0].status });
   await doc.getElementById('online').click();
   await until(() => !nodes.status.textContent.startsWith('Checked the file'));
-  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The file is intact, but a timestamp proof in it does not match.', 'state-bad']);
-  assert.equal(nodes.status.textContent, 'Online check done. The file is intact, but a timestamp proof in it does not match.');
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The recorded runs are intact, but a timestamp in this file is damaged or not genuine.', 'state-bad']);
+  assert.equal(nodes.status.textContent, 'Online check done. The recorded runs are intact, but a timestamp in this file is damaged or not genuine.');
   assert.match(nodes['row-time'].textContent, /^The proof check stopped: the OpenTimestamps proof on head 3 could not be checked: a checked Bitcoin header contradicts the proof\./);
   assert.equal(doc.focused, nodes['result-title'], 'the button is gone, so the new verdict takes the focus');
   // The comparison would only repeat the check without a network, so the file leaves it.
-  assert.match(nodes['state-base'].textContent, /^The file is intact, but a timestamp proof in it does not match\./);
+  assert.match(nodes['state-base'].textContent, /^The recorded runs are intact, but a timestamp in this file is damaged or not genuine\./);
   assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled, nodes.comparison.hidden], [true, true, true]);
   assert.ok(!nodes['state-base'].textContent.includes('claim matches'));
   providerFetch = answer;
@@ -456,16 +456,22 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   assert.match(nodes['comparison-notes'].textContent, /^The baseline did not pass its own check/);
 });
 
-test('I-4: a timestamp that does not check out changes nothing in the comparison', async () => {
-  // This page does not trust the test service that signed the one timestamp in each file.
+test('I-4: a damaged timestamp is said in the line of its file, and the comparison still answers', async () => {
   const file = (name) => readFileSync(join(WEB, '..', '..', 'tests', 'vectors', 'compare-noise', 'worse', `${name}.tallylock.json`));
+  // This page does not trust the test service that signed the one timestamp in each file. That alone is no fault of the file.
   await pickFile('file', file('baseline'), 'alone.json');
   await until(() => nodes['file-name'].textContent.includes('alone.json'));
+  const [good, cls] = [nodes['result-title'].textContent, nodes['result-title'].className];
+  assert.deepEqual([/^The file is intact/.test(good), cls], [true, 'state-ok']);
   assert.match(nodes['row-time'].textContent, /^A timestamp in this file does not check out: timestamp 1 of attempt 5 is not signed by a service that this check trusts \(untrusted\)\. No timestamp token in this file passed its check\./);
+  const damaged = JSON.parse(file('candidate'));
+  damaged.heads[0].tsr[0] = 'AAAA';
   await pickFile('file-base', file('baseline'), 'base.json');
-  await pickFile('file-cand', file('candidate'), 'cand.json');
+  await pickFile('file-cand', JSON.stringify(damaged), 'cand.json');
   await until(() => !nodes.comparison.hidden);
   assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
+  assert.ok(nodes['state-base'].textContent.startsWith(`${good} File: base.json`));
+  assert.ok(nodes['state-cand'].textContent.startsWith('The recorded runs are intact, but a timestamp in this file is damaged or not genuine. File: cand.json'));
 });
 
 test('I-4: a comparison link names the candidate first', async () => {

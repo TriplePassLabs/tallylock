@@ -87,7 +87,7 @@ const SCENES = {
     out.comparison = layout();
     return out;
   },
-  // One timestamp that does not check out beside a good one: as a side of a comparison, and then alone.
+  // A forged timestamp beside a good one: as a side of a comparison, and then alone.
   async token() {
     const bytes = await bytesOf('/made/bad-token.json');
     give('file-base', bytes, 'bad-token.json');

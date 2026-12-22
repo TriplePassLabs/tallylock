@@ -392,7 +392,7 @@ async function checkOriginal(load, what, hash = '') {
       status.textContent = '';
       return;
     }
-    show(res, bytes, line, note, () => `Checked ${what}. Integrity: ${res.integrity}.`);
+    show(res, bytes, line, note, () => `Checked ${what}.`);
     original = { bytes, name };
     $('tamper').disabled = false;
     usable(true);

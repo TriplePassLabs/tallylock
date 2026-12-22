@@ -9,14 +9,16 @@ import { differs } from './reimport.js';
 export function headline(res) {
   if (res.integrity === 'broken') return ['This receipt is broken.', 'state-bad'];
   if (res.integrity === 'unsupported') return ['This page cannot check this file.', 'state-warn'];
-  const but = (what, cls = 'state-bad') => [`The file is intact, but ${what}`, cls];
+  const but = (what, cls = 'state-bad') => [`The recorded runs are intact, but ${what}`, cls];
+  const time = 'a timestamp in this file is damaged or not genuine.';
   const p = res.proofs;
-  if (res.import.state === 'inconsistent') return but('its import check failed.');
-  if (differs(res.reimport)) return but('its case results do not follow from the export in it.');
-  if (p.proof_mismatch_kind !== null) return but('a timestamp proof in it does not match.');
-  if (res.claim === 'mismatch') return but('its claim does not match its data.');
-  if (res.claim === 'not_a_claim') return but('its claim is not a TallyLock claim line.');
-  if ([p.time.state, p.bitcoin.state].some((s) => s === 'unsupported' || s === 'roots_damaged')) return but('some of its proofs could not be checked.', 'state-warn');
+  if (res.import.state === 'inconsistent') return but('the import check of this file failed.');
+  if (differs(res.reimport)) return but('the case results do not follow from the export in this file.');
+  if (p.proof_mismatch_kind !== null) return but(time);
+  if (res.claim === 'mismatch') return but('the claim in this file does not match them.');
+  if (res.claim === 'not_a_claim') return but('the claim in this file is not a TallyLock claim line.');
+  if (p.damaged) return but(time);
+  if ([p.time.state, p.bitcoin.state].some((s) => s === 'unsupported' || s === 'roots_damaged')) return but('some of the proofs in this file could not be checked.', 'state-warn');
   if (res.claim === 'no_claim') return ['The file is intact. It makes no claim.', 'state-ok'];
   return ['The file is intact and its claim matches its data.', 'state-ok'];
 }

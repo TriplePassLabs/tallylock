@@ -8,10 +8,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes, toExpected, proofsExpected } from '../../web/verify/verify.js';
 import { badTokenLines, timeLines, bitcoinLines, onlinePlan, tokenLine, DIFFICULTY_LINE } from '../../web/verify/proofs.js';
+import { headline } from '../../web/verify/words.js';
 import { encodeBase64 } from '../../web/verify/base64.js';
 import { sha256Hex } from '../../web/verify/sha256.js';
 import { makeReceipt, toBytes } from './helpers/make_receipt.mjs';
-import { makeToken, makeCert, pki, keyPair, name, caExts, tsaExts } from './helpers/forge.mjs';
+import { seq, int, octet } from './helpers/der_build.mjs';
+import { makeToken, makeCert, pki, keyPair, name, caExts, tsaExts, attr, OIDS } from './helpers/forge.mjs';
 import { proof, bitcoin, pending, op, TAG, varuint } from './helpers/ots_build.mjs';
 import { fakeNet } from './helpers/fake_net.mjs';
 
@@ -50,7 +52,7 @@ test('the sample receipt: time checked on head 5 by FreeTSA and DigiCert, Bitcoi
   assert.deepEqual(onlinePlan(r.proofs), { heights: [975020, 975023, 975026], ranges: 1, headers: 107, requests: 115 });
 });
 
-test('every timestamp that does not check out gets a sentence, five at most; the code stays 0', async () => {
+test('every timestamp that does not check out gets a sentence, five at most; a damaged one fails the check', async () => {
   const damaged = async (...which) => {
     const outer = JSON.parse(new TextDecoder().decode(SAMPLE));
     for (const [seq, number] of which) {
@@ -58,7 +60,7 @@ test('every timestamp that does not check out gets a sentence, five at most; the
       tokens[number - 1] = `N${tokens[number - 1].slice(1)}`;
     }
     const r = await verifyReceiptBytes(enc(JSON.stringify(outer)));
-    assert.equal(r.proofs.code, 0);
+    assert.equal(r.proofs.code, which.length ? 3 : 0);
     return [r, badTokenLines(r.proofs)];
   };
   const line = (seq, number) => `A timestamp in this file does not check out: timestamp ${number} of attempt ${seq} is not a readable timestamp reply (malformed).`;
@@ -83,14 +85,45 @@ test('time row states with synthetic roots', async () => {
   assert.deepEqual(await state(async (d) => [{ seq: 2, ots: null, tsr: [await tsr(d[2])] }]), [0, 'older_head', 2, [null], null, null]);
   const broken = (sig) => { const s = sig.slice(); s[s.length - 1] ^= 1; return s; };
   assert.deepEqual(await state(async (d) => [{ seq: 3, ots: null, tsr: [await tsr(d[3], { sigEdit: broken }), await tsr(d[3])] }]),
-    [0, 'checked', 3, ['signature', null], null, null]);
+    [3, 'checked', 3, ['signature', null], null, null]);
   assert.deepEqual(await state(async (d) => [{ seq: 3, ots: null, tsr: [await tsr(d[3], { sigEdit: broken })] }]),
-    [0, 'not_verified', null, ['signature'], null, null]);
+    [3, 'not_verified', null, ['signature'], null, null]);
   assert.deepEqual(await state(async (d) => [{ seq: 1, ots: null, tsr: [await tsr(d[1])] }, { seq: 3, ots: null, tsr: [await tsr(d[2])] }]),
     [2, 'mismatch', null, [], 'tsr_imprint', 3]);
   // The earliest time on head M is chosen by parsed time, not by string (r2 resolution 1).
   const r = await run(await receipt(1, async (d) => [{ seq: 1, ots: null, tsr: [await tsr(d[1], { genTime: '20261107213218.5Z' }), await tsr(d[1], { genTime: '20261107213218Z' })] }]));
   assert.equal(r.proofs.time.text, 'Attempts 1 to 1 signed at 2026-11-07T21:32:18Z by Test TSA.');
+});
+
+const NOT_GENUINE = ['The recorded runs are intact, but a timestamp in this file is damaged or not genuine.', 'state-bad'];
+
+test('a damaged or forged timestamp fails the check, also beside a good one; one that this check cannot judge does not', async () => {
+  const [late, stranger] = [await pki({ signerOpts: { na: '261107213217Z' } }), await pki()];
+  const by = ({ signer, signerKey }) => ({ signer, signerKey });
+  const flip = (sig) => { const s = sig.slice(); s[s.length - 1] ^= 1; return s; };
+  const kinds = {
+    malformed: async (d) => b64((await makeToken({ digest: d, ...by(PKI) })).slice(0, -1)),
+    rejected: (d) => tsr(d, { status: 2 }),
+    digest: (d) => tsr(d, { attrs: (a) => [a[0], attr(OIDS.messageDigest, octet(new Uint8Array(32))), ...a.slice(2)] }),
+    binding: (d) => tsr(d, { ess: 'none' }),
+    signature: (d) => tsr(d, { sigEdit: flip }),
+    expired: (d) => tsr(d, by(late)),
+    untrusted: (d) => tsr(d, by(stranger)),
+    unsupported: (d) => tsr(d, { tstDer: seq(int(2)) }),
+  };
+  for (const [reason, make] of Object.entries(kinds)) {
+    const fails = !['untrusted', 'unsupported'].includes(reason);
+    for (const [state, good] of [['checked', [tsr]], ['not_verified', []]]) {
+      const bytes = await receipt(1, async (d) => [{ seq: 1, ots: null, tsr: await Promise.all([make, ...good].map((token) => token(d[1]))) }]);
+      const r = await run(bytes, { roots: [...PKI.roots, ...late.roots] });
+      assert.deepEqual([r.proofs.time.tokens[0].reason, r.proofs.time.state, r.proofs.code, r.exit_code], [reason, state, fails ? 3 : 0, 0]);
+      assert.deepEqual(headline(r), fails ? NOT_GENUINE : ['The file is intact and its claim matches its data.', 'state-ok'], reason);
+      assert.equal(badTokenLines(r.proofs).length, 1 + good.length, `${reason}: named in the time row`);
+    }
+  }
+  // A timestamp of another head is still a mismatch, which ends the check with 2.
+  const r = await run(await receipt(2, async (d) => [{ seq: 1, ots: null, tsr: [await kinds.signature(d[1])] }, { seq: 2, ots: null, tsr: [await tsr(d[1])] }]));
+  assert.deepEqual([r.proofs.code, r.proofs.proof_mismatch_kind, headline(r)], [2, 'tsr_imprint', NOT_GENUINE]);
 });
 
 test('Bitcoin row offline: pending, older head, mismatches', async () => {
@@ -207,8 +240,14 @@ async function budgetReceipt(tokens, otsFor) {
 }
 
 test('signature budget at receipt level: exceeded, at limit, with a later OTS mismatch, with a valid Bitcoin row', async () => {
-  let p = proofsExpected(await run(await budgetReceipt(130)));
+  const over = await budgetReceipt(130);
+  let p = proofsExpected(await run(over));
   assert.deepEqual([p.code, p.time.state, p.time.tokens.length], [4, 'unsupported', 125]);
+  // A damaged token before the stop: 4 still wins, and the headline says what was found.
+  const outer = JSON.parse(new TextDecoder().decode(over));
+  outer.heads[0].tsr[0] = 'AAAA';
+  const both = await run(toBytes(outer));
+  assert.deepEqual([both.proofs.code, both.proofs.time.state, both.proofs.time.tokens[0].reason, headline(both)], [4, 'unsupported', 'malformed', NOT_GENUINE]);
   p = proofsExpected(await run(await budgetReceipt(125)));
   assert.deepEqual([p.code, p.time.state, p.time.tokens.length], [0, 'not_verified', 125]);
   p = proofsExpected(await run(await budgetReceipt(130, (seq, d) => (seq === 17 ? b64(proof(d[16], [pending('a')])) : null))));

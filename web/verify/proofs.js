@@ -158,7 +158,9 @@ export async function checkProofs(st, baseCode, opts = {}) {
     if (time.state === 'checked' || bitcoin.state === 'anchored') out.consistency = CONSISTENCY(M);
     if (bitcoin.checked_against && bitcoin.state !== 'anchored') code = Math.max(code, 3);
   }
-  return { ...out, code, time, bitcoin };
+  // A damaged or forged token fails the check, also beside a good one. These two kinds cannot be judged here.
+  const damaged = time.tokens.some((t) => ![null, 'untrusted', 'unsupported'].includes(t.reason));
+  return { ...out, code: damaged ? Math.max(code, 3) : code, damaged, time, bitcoin };
 }
 
 // The heights the button would ask for, and its request count (4.1), or null for no button.

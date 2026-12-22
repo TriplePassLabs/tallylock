@@ -11,7 +11,8 @@ import { ROOT } from './server.mjs';
 export const MADE = join(ROOT, '.worker', 'made');
 export const HOSTILE = ['<img src=x onerror=alert(1)>', '"><script>alert(1)</script>', '[a](javascript:alert(1))', '</li><b>bold</b>', `long-${'x'.repeat(120)}`];
 
-// The start of the time row for bad-token.json.
+// The heading and the start of the time row for bad-token.json.
+export const NOT_GENUINE = 'The recorded runs are intact, but a timestamp in this file is damaged or not genuine.';
 export const BAD_TOKEN = ['A timestamp in this file does not check out: timestamp 1 of attempt 5 was changed after it was signed (digest).',
   'The time below comes from another timestamp, and that one checks out.',
   'Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by DigiCert SHA256 RSA4096 Timestamp Responder 2026 1.'];

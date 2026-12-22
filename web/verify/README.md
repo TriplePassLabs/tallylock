@@ -70,9 +70,9 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 317,731 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 319,882 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The 0.3 part is about 98 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (21 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (20 KB), the sentences (12 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The 0.3 part is about 100 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (21 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (18 KB), the sentences (13 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (5 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 

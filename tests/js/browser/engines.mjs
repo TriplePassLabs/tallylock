@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN, NOT_GENUINE } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 
 const OUT = resolve(process.argv[2] || 'engine-screenshots');
@@ -133,16 +133,16 @@ async function run(engine) {
     await checked(page, 'Changed one byte');
     assert.equal(await verdict(page), 'This receipt is broken.');
     await layout(page, `${name} tampered`);
-    // One timestamp that does not check out beside a good one: it is named first, and the heading stays.
+    // A forged timestamp beside a good one: the heading says it, here and in a comparison, and its row names it first.
     await page.setInputFiles('#file', join(MADE, 'bad-token.json'));
     await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('bad-token'));
     assert.deepEqual((await page.locator('#row-time p').allInnerTexts()).slice(0, 3), BAD_TOKEN);
     assert.equal(await page.locator('#row-time p').first().getAttribute('class'), 'state-warn');
-    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], ['The file is intact and its claim matches its data.', 'state-ok']);
+    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [NOT_GENUINE, 'state-bad']);
     await page.setInputFiles('#file-base', join(MADE, 'bad-token.json'));
     await page.setInputFiles('#file-cand', SAMPLE_FILE);
     await compared(page);
-    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `The file is intact and its claim matches its data. File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
+    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `${NOT_GENUINE} File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
     await layout(page, `${name} bad timestamp`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-bad-timestamp.png`), fullPage: true });
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
@@ -206,8 +206,8 @@ async function run(engine) {
   await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('wrong-online'));
   assert.equal(await page.getAttribute('#result-title', 'class'), 'state-ok');
   await page.click('#online');
-  await checked(page, 'Online check done. The file is intact, but a timestamp proof in it does not match.');
-  assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], ['The file is intact, but a timestamp proof in it does not match.', 'state-bad']);
+  await checked(page, `Online check done. ${NOT_GENUINE}`);
+  assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [NOT_GENUINE, 'state-bad']);
   await page.context().close();
   console.log(`${engine}: share links, Stop and the online check`);
 
