@@ -518,25 +518,70 @@ def test_runs_that_disagree_are_unclear_with_their_own_warning():
     held = expected("runs-disagree-within-tolerance")
     assert held["claims"]["pass_rate"] == "not_worse"
     assert not {item["code"] for item in held["reasons"]} & {"runs_disagree", "drop_within_tolerance"}
+    assert "the runs disagree with each other" in gatewords.compare_lines({**expected("run-guard-disagrees")["compare"],
+                                                                           "code": 0}, str)[-1]
     # One very bad last run does not hide the drop, and neither do two of five.
     assert expected("one-very-bad-run")["claims"]["pass_rate"] == "worse"
     assert expected("two-very-bad-runs")["claims"]["pass_rate"] == "worse"
 
 
+@pytest.mark.parametrize("name, title, word, runs", [
+    ("baseline-run-far-below", "pass rate", "below", "Run 1"), ("two-baseline-runs-far-below", "pass rate", "below",
+                                                                "Runs 2 and 4"),
+    ("baseline-run-far-below-after-a-failed-run", "pass rate", "below", "Run 3"),
+    ("baseline-run-far-above", "human intervention rate", "above", "Run 2")])
+def test_a_baseline_run_that_hides_a_drop_is_named(name, title, word, runs):
+    case, one = expected(name), runs.startswith("Run ")
+    warned = [item for item in case["reasons"] if item["code"] == "runs_disagree"]
+    assert [(item["severity"], item["detail"]) for item in warned] == [("warn", (
+        f"{runs} of the baseline {'is' if one else 'are'} far {word} its other runs. Without "
+        f"{'it' if one else 'them'}, the {title} would be worse. Check {'that run' if one else 'those runs'}, or record the baseline again."))]
+    assert case["verdict"] == "pass" and case["claims"][warned[0]["claim"]] == "unclear"
+    comment, summary = ((CASES/name/f"expected-{text}.md").read_text() for text in ("comment", "summary"))
+    head = "### TallyLock (release): the baseline runs disagree with each other, check passed"
+    assert comment.splitlines()[0] == head
+    assert warned[0]["detail"] in comment and warned[0]["detail"] in summary
+    assert not any("no clear change" in text or "better" in text for text in (comment, summary))
+    # The terminal form of the comparison says it too, with the same words, and so does its last line.
+    lines = gatewords.compare_lines({**case["compare"], "code": 0}, str)
+    assert f"Warning: {warned[0]['detail']}" in lines
+    assert lines[-1].endswith("but the baseline runs disagree with each other.")
+
+
+def test_the_unclear_sentence_of_a_baseline_run_says_what_the_average_did():
+    def text(before, after, name="pass_rate", runs=(3,), side="baseline"):
+        return gatewords.unclear(name, {"observed": {"baseline": before, "candidate": after}, "state": "unclear",
+                                        "test": {"method": "exact", "p": None, "significant": False},
+                                        "runs_disagree": {"side": "baseline", "runs": list(runs)}}, side)
+    assert text("4/5", "9/10") == (
+        "The pass rate rose from 0.800 to 0.900, but run 3 of the baseline pulls its average down.")
+    assert text("4/5", "4/5") == "The pass rate stayed at 0.800, but run 3 of the baseline pulls its average down."
+    assert text("4/5", "3/4", runs=(1, 4), side="anchor") == (
+        "The pass rate fell from 0.800 to 0.750, but runs 1 and 4 of the anchor pull its average down.")
+    assert text("1/5", "1/10", "interventions") == (
+        "The human intervention rate fell from 0.200 to 0.100, but run 3 of the baseline pulls its average up.")
+    assert "but runs 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more of the baseline pull" in text("4/5", "4/5",
+                                                                                           runs=range(1, 13))
+    assert "but runs 1, 2 and 5 of the baseline pull" in text("4/5", "4/5", runs=(1, 2, 5))
+
+
 def claim(state="not_worse", *, better=False, significant=False, guard="disagrees", broken=0, real=False,
-          name="pass_rate", worse_by="1/50"):
+          name="pass_rate", worse_by="1/50", whose=None):
     """The parts of a claim object that the headline reads."""
     out = {"state": state, "reason": None, "better": better, "runs": {"baseline": 5, "candidate": 5},
            "observed": {"worse_by": worse_by}, "test": {"significant": significant}}
     if name in ("pass_rate", "interventions"):
         out["test"]["run_guard"], out["broken"] = guard, {"count": broken, "significant": real}
+        out["runs_disagree"] = whose and {"side": whose, "runs": [1] if whose == "baseline" else []}
     return out
 
 
-def first_answer(**claims):
-    compare = {"reason": None, **{name: claims.get(name) for name in noisecompare.CLAIMS}}
-    return gatewords.headline({"compare": compare, "verdict": "pass", "reasons": [], "claims": {
-        name: item["state"] for name, item in claims.items()}})
+def first_answer(anchor=None, **claims):
+    def compared(found):
+        return {"reason": None, **{name: found.get(name) for name in noisecompare.CLAIMS}}
+    return gatewords.headline({"compare": compared(claims), "verdict": "pass", "reasons": [], "claims": {
+        name: item["state"] for name, item in claims.items()},
+        "anchor": None if anchor is None else {"compare": compared(anchor)}})
 
 
 def test_the_headline_says_the_most_important_thing():
@@ -551,8 +596,15 @@ def test_the_headline_says_the_most_important_thing():
     assert first_answer(pass_rate=good, interventions=human) == "a real rise, inside your tolerance"
     assert first_answer(pass_rate=good, cost=claim(significant=True, name="cost")) == (
         "a real rise, inside your tolerance")
-    assert first_answer(pass_rate=claim("unclear", significant=True)) == "the runs disagree with each other"
+    odd, low = claim("unclear", significant=True, whose="candidate"), claim("unclear", whose="baseline")
+    assert first_answer(pass_rate=odd) == "the runs disagree with each other"
     assert first_answer(pass_rate=claim(significant=True)) == "no clear change"
+    # N-8c, also with the anchor, whose claims have no line of their own above.
+    assert first_answer(pass_rate=low) == "the baseline runs disagree with each other"
+    assert first_answer(pass_rate=low, interventions=held) == "the baseline runs disagree with each other"
+    assert first_answer(pass_rate=low, interventions=odd) == "the runs disagree with each other"
+    assert first_answer(pass_rate=good, anchor={"pass_rate": low}) == "the anchor runs disagree with each other"
+    assert first_answer(pass_rate=low, anchor={"pass_rate": low}) == "the baseline runs disagree with each other"
     # Broken cases: only when test B is significant.
     assert first_answer(pass_rate=claim(better=True, broken=3, real=True)) == "better overall, but 3 cases broke"
     assert first_answer(pass_rate=claim(better=True, broken=1, real=True)) == "better overall, but 1 case broke"

@@ -64,7 +64,8 @@
    "count": 0,
    "cases": [],
    "left_out": 0
-  }
+  },
+  "runs_disagree": null
  },
  "cost": {
   "state": "unknown",
@@ -136,7 +137,8 @@
    "count": 0,
    "cases": [],
    "left_out": 0
-  }
+  },
+  "runs_disagree": null
  },
  "score": null,
  "setup": null

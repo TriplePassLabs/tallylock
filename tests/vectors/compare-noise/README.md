@@ -11,6 +11,7 @@ Each case folder holds `baseline.tallylock.json`, `candidate.tallylock.json` and
 | `baseline`, `candidate` | runs, completed and failed in the whole file; `compared` is the number of completed candidate runs that count |
 | `min_detectable` | the power floor that was used (N-8a) |
 | `pass_rate`, `cost`, `interventions` | the claim objects of `tests/vectors/noise/README.md`; null when the lock does not enable the claim; `{state: not_comparable}` when a precondition failed |
+| `runs_disagree` in a claim | as there, but `runs` holds attempt numbers: `baseline-run-far-below-after-a-failed-run` names attempt 3, the second completed run |
 | `score`, `setup` | null here; the gate fills them for plans without a lock |
 
 The command exits 3 when a claim is `worse`, `unknown` or `not_comparable`, else 0.

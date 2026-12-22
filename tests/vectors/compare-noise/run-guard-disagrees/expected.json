@@ -56,6 +56,10 @@
    "count": 0,
    "cases": [],
    "left_out": 0
+  },
+  "runs_disagree": {
+   "side": "candidate",
+   "runs": []
   }
  },
  "cost": {
@@ -135,7 +139,8 @@
    "count": 0,
    "cases": [],
    "left_out": 0
-  }
+  },
+  "runs_disagree": null
  },
  "score": null,
  "setup": null

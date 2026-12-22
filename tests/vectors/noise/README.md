@@ -2,7 +2,7 @@
 
 The rule alone: per-run results in, one claim of `tallylock.claim-compare.v2` with all its evidence out. No receipt files. A second implementation can be checked against these files and nothing else. Written by `tests/vectors/make_noise_vectors.py` with fixed seeds, no clock and no network, so running it again gives byte-identical files; `tests/test_gate_noise.py` checks that. `tests/test_noise.py` checks the same rule against a brute-force reference that shares no code with it.
 
-Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`. `expected` is the whole claim object. Every key is always present.
+Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`. `expected` is the whole claim object, apart from `random.json`. Every key is always present.
 
 | File | `baseline` and `candidate` | Other inputs |
 |---|---|---|
@@ -10,6 +10,7 @@ Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`.
 | `interventions.json` | the same, with `1` for a case that needed a human or is missing | `cases`, `case_ids`, `tolerance`, `min_detectable` |
 | `cost.json` | one object per completed run: `cost_usd` (decimal string, the known cost), `finished` (tasks), `unknown` (tasks with unknown cost, missing ones included) | `tolerance`, a share of the baseline |
 | `score.json` | one exact fraction per scored run | `direction`, `tolerance`, `min_detectable` |
+| `random.json` | 400 small random tables, many with bad baseline runs: the same strings, and `claim` says which of the two claims they are. `expected` holds only `state`, `better`, `p`, `run_guard`, `would_notice`, the number of `broken` cases and `runs_disagree` | `tolerance`, `min_detectable` |
 | `constants.json` | not cases: the levels, `z` at 2.5% and 0.5%, the t table, the work bound and the other fixed numbers | |
 
 ## Values
@@ -24,7 +25,7 @@ Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`.
 
 `test` of `pass_rate` and `interventions` is test D: `level`, `p`, `significant` (the tail alone, without the guard), `method` (`exact` or `normal`), `informative_cases`, `run_guard` (`agrees`, also when it does so only without some of the candidate's lowest runs, at most half of them, `disagrees`, or `not_possible` under 3 runs on a side) and `would_notice`, the `c` of N-6a, or null.
 
-The warning `runs_disagree` of N-8b has no field of its own. It holds when the state is `unclear`, `test.significant` is true and `test.run_guard` is `disagrees`.
+`runs_disagree` of `pass_rate` and `interventions` is null or the object behind the warning of that name. `{side: "candidate", runs: []}` is N-8b: the state is `unclear`, `test.significant` is true and `test.run_guard` is `disagrees`. `{side: "baseline", runs}` is N-8c: without these baseline runs the candidate would be worse. Here `runs` holds the places in `baseline`, counted from 1, in rising order. In the results for receipt files (`compare-noise/`, `gate-noise/`) they are attempt numbers.
 
 `test` of `cost` and `score` is the Welch test: `level`, `p`, `significant`, `method` (`welch`), `df` (the table row used) and `half_width` (t times the standard error, 6 decimals, rounded up). With no variance on either side `p` and `df` are null, `half_width` is `0.000000` and any move the wrong way is significant. It is null when a side has fewer than 2 values.
 
@@ -35,9 +36,10 @@ The warning `runs_disagree` of N-8b has no field of its own. It holds when the s
 1. Fewer than 3 completed (scored) runs on a side: `unknown`, `too_few_runs`. The tests are still shown when both sides have a run.
 2. Costs only. The baseline finished nothing or has unknown costs: `unknown`, `cost_unknown`. The candidate finished nothing: `worse`. Fewer than 3 usable baseline runs: `unknown`, `too_few_runs`. The candidate has unknown costs: every run that finished a task counts with its known cost; `worse` when at least 3 such runs are significantly dearer and the headline is beyond tolerance, else `unknown`, `cost_unknown`. Fewer than 3 usable candidate runs: `unknown`, `too_few_runs`.
 3. A test is significant (test D only when its guard agrees) and the move is beyond tolerance: `worse`.
-4. Better by A-6: `not_worse`, `better`.
-5. The power floor is not met: `unknown`, `too_few_runs`. For the pass rate and the interventions that is `would_notice` null or over `ceil(k * max(min_detectable, tolerance))`, in whole cases and exact fractions (N-8a). For a cost it is a half width over `max(1/4, tolerance)` of the baseline headline, for a score one over the larger of the tolerance and `min_detectable` times the largest absolute score of the baseline (C-3).
-6. The move is beyond tolerance: `unclear`, with `runs_disagree` when test D is significant. Otherwise `not_worse`.
+4. Pass rate and interventions only: baseline runs far below the others hide that the claim would be `worse` (N-8c): `unclear`, not `better`, with `runs_disagree`. This does not apply when step 6 would say `unknown`.
+5. Better by A-6: `not_worse`, `better`.
+6. The power floor is not met: `unknown`, `too_few_runs`. For the pass rate and the interventions that is `would_notice` null or over `ceil(k * max(min_detectable, tolerance))`, in whole cases and exact fractions (N-8a). For a cost it is a half width over `max(1/4, tolerance)` of the baseline headline, for a score one over the larger of the tolerance and `min_detectable` times the largest absolute score of the baseline (C-3).
+7. The move is beyond tolerance: `unclear`, with `runs_disagree` when test D is significant. Otherwise `not_worse`.
 
 ## Choices these files pin
 
@@ -45,6 +47,7 @@ The warning `runs_disagree` of N-8b has no field of its own. It holds when the s
 - For "better" the sides are swapped as a whole, in tests D, B and Welch. The guard may then leave out the baseline's lowest runs.
 - The guard tries every number of left out runs from 0 to `floor(nB / 2)`, the lowest totals first. One of them is enough. `guard-leaves-out-one-of-six-only`, `guard-leaves-out-two-of-six-only` and `guard-leaves-out-no-more-than-half` pin this.
 - The guard is at 2.5% in both claims.
+- N-8c looks at the lowest baseline runs first, equal totals in the given order, and stops at the first number of runs that will do. A run stands apart at 0.5% in both claims. The claim's own levels decide whether the candidate would be worse, and two baseline runs are enough for that.
 - The power floor of a cost is skipped when the baseline headline is 0. The power floor of a score is a share of the largest absolute score of the baseline, so a candidate cannot widen it. When every baseline score is 0 it is the tolerance.
 - When the least common denominator of all scores of both sides has more than 8,192 bits, the claim is only `{"state": "not_comparable"}`: the exact mean may be too long to write down.
 - The table holds 2.1098156 for 17 degrees of freedom at 2.5%. The 0.2 table holds 2.1098155, one last digit that was cut and not rounded. The 0.2 table is unchanged.

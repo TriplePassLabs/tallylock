@@ -67,6 +67,21 @@ def counts(before, after):
     return tuple(["1" * passed + "0" * (cases - passed) for passed in side] for side in (before, after))
 
 
+def low_start(seed, runs, bad, keep=.3, cases=100):
+    """Steady cases of which 30% now pass 70%, and `bad` first baseline runs that pass only `keep` of everything."""
+    rng = random.Random(seed)
+
+    def run(rate, fallen=0):
+        return "".join(str(int(rng.random() < (.7 if case < fallen else rate))) for case in range(cases))
+    return [run(keep) for _ in range(bad)] + ["1" * cases] * (runs - bad), [run(1, cases * 3 // 10)
+                                                                            for _ in range(runs)]
+
+
+def needed(side):
+    """The same runs for the interventions: a case that did not pass needed a human."""
+    return [run.translate(str.maketrans("01", "10")) for run in side]
+
+
 def flags(runs):
     return [[int(char) for char in run] for run in runs]
 
@@ -119,6 +134,38 @@ def pass_rate_cases():
     yield "runs-disagree-and-broken-cases", rows(*["11111/00000"] * 3, *["11111/11100"] * 20, *SAME5), "0", {}
     yield "runs-disagree-in-a-check-that-is-too-weak", rows(*["111/110"] * 9, "111/111"), "0", {}
     yield "runs-disagree-on-an-improvement", rows(*["11110/11111"] * 20, *SAME5), "0", {}
+    # N-8c: baseline runs far below the others hide a drop.
+    for runs, bad, keep in ((3, 1, .5), (5, 1, .3), (10, 2, .3)):
+        yield f"{bad}-of-{runs}-baseline-runs-far-below", low_start(f"low {runs}", runs, bad, keep), "0", {}
+    # Without that run the candidate falls by exactly 0.1.
+    steady = ["1" * 90 + "0" * 10] * 5
+    for name, tolerance in (("over", "0.0999"), ("at", "0.1")):
+        yield f"baseline-run-far-below-and-a-drop-{name}-the-tolerance", (["0" * 100, *["1" * 100] * 4], steady), \
+            tolerance, {}
+    yield "baseline-run-far-below-and-a-break-that-chance-explains", (
+        ["1" * 60 + "0" * 40, *["1" * 98 + "01"] * 4], [*["1" * 98 + "10"] * 4, "1" * 98 + "00"]), "0", {}
+    yield "baseline-run-far-below-and-no-drop", low_start("no drop", 5, 1)[:1] + (["1" * 100] * 5,), "0", {}
+    yield "baseline-run-far-below-and-still-worse", (["1" * 50 + "0" * 50, *["1" * 100] * 4],
+                                                     ["0" * 10 + "1" * 40 + "0" * 50] * 5), "0", {}
+    yield "baseline-run-far-below-instead-of-better", (["0" * 100, *["000" + "1" * 97] * 4],
+                                                       ["111" + run[3:] for run in low_start("better", 5, 0)[1]]), \
+        "0", {}
+    yield "baseline-run-far-below-in-a-set-that-is-too-small", (["0" * 10, *["1" * 10] * 2],
+                                                                ["1110111000"] * 3), "0", {}
+    yield "baseline-run-far-below-and-candidate-runs-that-disagree", (
+        ["0" * 40 + "1" * 60, *["1" * 100] * 4], [*["0" * 5 + "1" * 95] * 4, "0" * 60 + "1" * 40]), "0", {}
+    for name, totals in (("four-runs-with-two-left", (50, 60, 100, 100)),
+                         ("both-runs-of-a-tie", (100, 60, 100, 60, 100)), ("three-of-six", (50, 55, 60, 100, 100, 100)),
+                         ("three-of-five-are-too-many", (50, 55, 60, 100, 100)),
+                         ("spread-that-explains-it", (60, 80, 90, 100, 100))):
+        yield f"baseline-runs-far-below-{name}", (counts(totals, [90])[0], ["1" * 90 + "0" * 10] * 5), "0", {}
+    # One of two equal totals is enough: the first in the plan.
+    tie = ["1" * 100] * 14
+    tie[8], tie[4] = "1" * 30 + "0" * 70, "1" * 10 + "0" * 40 + "1" * 20 + "0" * 30
+    yield "baseline-runs-far-below-first-of-a-tie", (tie, ["0" * 10 + "1" * 90] * 14), "0", {}
+    # Four cases that only that run failed are 1 in 625 by chance, three are 1 in 125.
+    for total in (96, 97):
+        yield f"baseline-run-at-{total}-of-100", (counts((total, *[100] * 4), [99])[0], ["1" * 99 + "0"] * 5), "0", {}
     # N-2: under 3 runs the tests are shown and decide nothing.
     yield "one-run-a-side", rows(*["1/0"] * 9, "0/1", *["1/1"] * 30), "0", {}
     yield "two-runs-a-side", rows(*["11/00"] * 9, *["11/11"] * 30), "0", {}
@@ -178,6 +225,12 @@ def intervention_cases():
     yield "run-guard-disagrees", rows(*["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
     yield "run-guard-agrees-without-the-worst-run", rows(*["00000/01111", "00000/11011", "00000/00101"] * 6,
                                                          *["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
+    # N-8c with test D at 0.5%: 7 new cases are 1.6% next to the other baseline runs, 10 are 0.3%.
+    for count in (7, 10):
+        rise = rows(*[f"01000/{'0' * (case % 5)}1{'0' * (4 - case % 5)}" for case in range(20, 20 + count)],
+                    *["01000/00000"] * 20, *["00000/00000"] * 20)
+        yield f"baseline-run-far-above-and-{count}-new-cases", rise, "0", {}
+    yield "2-of-10-baseline-runs-far-above", tuple(map(needed, low_start("low 10", 10, 2))), "0", {}
     yield "too-few-cases", rows(*["000/000"] * 10), "0", {}
     yield "just-enough-cases", rows(*["000/000"] * 11), "0", {}
     yield "eight-cases-with-five-runs", rows(*["00000/00000"] * 8), "0", {}
@@ -274,6 +327,26 @@ def score_cases():
         "higher", "0", {}
 
 
+def random_tables():
+    """(claim, baseline, candidate, tolerance): small tables, half of them with bad runs in the baseline."""
+    for seed in range(400):
+        rng = random.Random(f"table {seed}")
+        cases, na, nb = rng.randint(6, 40), rng.randint(2, 9), rng.randint(2, 9)
+        rates = [rng.choice((1, 1, 1, .9, .5, 0)) for _ in range(cases)]
+        after = [rate * rng.choice((1, 1, 1, rng.choice((1, .7, .3)))) for rate in rates]
+        poor, keep = rng.choice((0, 0, 1, 2, 3)), rng.choice((0, .3, .6))
+        last = rng.choice((1, 1, 1, .3))
+
+        def run(chances, part):
+            return "".join(str(int(rng.random() < rate * part)) for rate in chances)
+        left = [run(rates, keep if index < poor else 1) for index in range(na)]
+        rng.shuffle(left)
+        right = [run(after, last if index == 0 else 1) for index in range(nb)]
+        claim = rng.choice(("pass_rate", "interventions"))
+        yield claim, *((left, right) if claim == "pass_rate" else (needed(left), needed(right))), rng.choice(
+            ("0", "0", "0.05"))
+
+
 def rule_vectors() -> dict:
     def ids(count):
         return [f"c{index:04d}" for index in range(count)]
@@ -282,7 +355,7 @@ def rule_vectors() -> dict:
         "levels": {"pass_rate": noise.PASS_RATE, "broken_cases": noise.BROKEN, "interventions": noise.INTERVENTIONS,
                    "cost": noise.COST, "score": noise.SCORE},
         "z": {"0.025": "1.959963984540054", "0.005": "2.5758293035489004"},
-        "guard": noise.GUARD, "exact_bits": noise.EXACT_BITS, "score_bits": noise.SCORE_BITS,
+        "guard": noise.GUARD, "apart": noise.APART, "exact_bits": noise.EXACT_BITS, "score_bits": noise.SCORE_BITS,
         "fewest_runs": noise.FEWEST_RUNS, "shown_cases": noise.SHOWN_CASES,
         "min_detectable": noise.MIN_DETECTABLE, "cost_half_width_share": str(noise.COST_SHARE),
         "t_levels": list(noise._LEVELS), "t": {str(row): list(values) for row, values in noise._T.items()}}}
@@ -299,6 +372,15 @@ def rule_vectors() -> dict:
             "name": name, "baseline": left, "candidate": right, "cases": len(names), "tolerance": tolerance,
             "min_detectable": "0.10", "case_ids": names,
             "expected": noise.interventions(flags(left), flags(right), tolerance, names)})
+
+    out["random"] = []
+    for claim, left, right, tolerance in random_tables():
+        found = getattr(noise, claim)(flags(left), flags(right), tolerance, ids(len(left[0])))
+        out["random"].append({
+            "claim": claim, "baseline": left, "candidate": right, "tolerance": tolerance, "min_detectable": "0.10",
+            "expected": {**{key: found[key] for key in ("state", "better")},
+                         **{key: found["test"][key] for key in ("p", "run_guard", "would_notice")},
+                         "broken": found["broken"]["count"], "runs_disagree": found["runs_disagree"]}})
 
     def money(side):
         return [(Fraction(item["cost_usd"]), item["finished"], item["unknown"]) for item in side]
@@ -326,10 +408,10 @@ class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, extra=()) -> bytes:
+                manifest=None, first=(), extra=()) -> bytes:
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
         lock = build.make_lock(case_ids=names, tolerance=tolerance)
-        specs = pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag) + list(extra)
+        specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
         return self.file(lock, specs, head, n=n or max(len(specs), 1), manifest=manifest)
 
     def plain(self, scores, head, *, argv=None, setup=None, n=None, manifest=None, extra=(), outputs=False) -> bytes:
@@ -423,6 +505,16 @@ def compare_pairs(files: Files):
     serial = files.builder.forge.serial
     yield "two-very-bad-runs", *pair(masked("2 of 5", 100, 5, .3, 2))
     yield "ten-flaky-cases", *pair(rows(*["11010/10100", "01010/01101"] * 5))
+    # N-8c, spec r3.5.
+    yield "baseline-run-far-below", *pair(low_start("low 5", 5, 1))
+    left, right = low_start("two low", 5, 2)
+    yield "two-baseline-runs-far-below", *pair(([left[2], left[0], left[3], left[1], left[4]], right))
+    yield "baseline-run-far-below-after-a-failed-run", *pair(([left[2], left[0], *left[3:], left[2]], right),
+                                                             b_first=pairs.failed(1))
+    calm = [[int(case == run) for case in range(40)] for run in range(5)]
+    loud = [[int(case < 30 and case % 5 == run) for case in range(40)] for run in range(5)]
+    calm[1] = [int(case < 30) for case in range(40)]
+    yield "baseline-run-far-above", *pair(rows(*["11111/11111"] * 40), b_counts=calm, c_counts=loud)
     files.builder.forge.serial = serial
 
 
@@ -442,7 +534,7 @@ def gate_cases(files: Files):
                          ("unclear", "pass"), ("not-worse", "pass"), ("better", "pass"),
                          ("better-with-broken-cases", "pass"), ("tolerance-holds", "pass"),
                          ("runs-disagree-within-tolerance", "blocked"), ("one-very-bad-run", "blocked"),
-                         ("two-very-bad-runs", "blocked"),
+                         ("two-very-bad-runs", "blocked"), ("baseline-run-far-above", "pass"),
                          ("tolerance-hides-broken-cases", "pass"), ("tolerance-holds-a-real-drop", "pass"),
                          ("tolerance-passed", "blocked"), ("one-run-a-side", "blocked"), ("too-few-cases", "blocked"),
                          ("eight-cases-and-five-runs", "pass"), ("ten-flaky-cases", "blocked"),
@@ -457,6 +549,9 @@ def gate_cases(files: Files):
     yield "too-few-cases-with-a-wider-floor", *case(*found["too-few-cases"], ["--min-detectable", "0.2"]), "pass"
     yield "run-guard-disagrees-cost-allowed", *case(*found["run-guard-disagrees"],
                                                     [*both, "--allow-unknown", "cost"]), "pass"
+    # A run that passes little is also dear for each finished task, so the cost of these cannot be judged.
+    for name in ("baseline-run-far-below", "two-baseline-runs-far-below", "baseline-run-far-below-after-a-failed-run"):
+        yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
     yield "cost-baseline-lower-bound-allowed", *case(*found["cost-baseline-lower-bound-unknown"],
                                                      [*both, "--allow-unknown", "cost"]), "pass"
     yield "earlier-verdicts", *case(*found["not-worse"], [*both, "--earlier-verdicts", "./earlier-verdicts.json"], **{

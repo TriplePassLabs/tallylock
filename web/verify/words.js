@@ -41,7 +41,8 @@ const REASONS = {
 
 const tooFew = (c) => c.reason === 'too_few_runs';
 const within = (c) => c.state === 'not_worse' && (c.notes ?? []).includes('drop_within_tolerance');
-const disagree = (c) => (c.notes ?? []).includes('runs_disagree');
+// Whose runs disagree with each other (N-8b, N-8c): 'candidate', 'baseline' or undefined.
+const disagree = (c) => c.disagree?.side;
 // Cases that broke for sure (test B), whatever the average did.
 const broke = (c) => (c && c.broken && c.broken.significant ? c.broken.broken : 0);
 
@@ -54,7 +55,8 @@ export function compareHeadline(got) {
   if (on.some((c) => c.state === 'worse')) return ['Worse', 'state-bad'];
   if (on.some(tooFew)) return ['Not enough runs', 'state-warn'];
   if (on.some((c) => c.state === 'unknown')) return ['The cost is not known', 'state-warn'];
-  if (on.some(disagree)) return ['The runs disagree with each other', 'state-warn'];
+  if (on.some((c) => disagree(c) === 'candidate')) return ['The runs disagree with each other', 'state-warn'];
+  if (on.some(disagree)) return ['The baseline runs disagree with each other', 'state-warn'];
   const real = on.find(within);
   if (real) return [`A real ${real === passed ? 'drop' : 'rise'}, inside your tolerance`, 'state-warn'];
   const unclear = on.some((c) => c.state === 'unclear');
@@ -71,6 +73,17 @@ const chance = (test, level) => (test.p === null ? `${RARE} in at most ${level} 
 // What a broken case is, for each of the two counting claims.
 const BROKE = ['passed every baseline run and no candidate run', 'needed a human in every candidate run and in no baseline run'];
 
+const NAMED_RUNS = 10;
+// N-8c, in the words of the gate: which baseline runs hide what, and what to do.
+function lookAt({ runs }, up) {
+  const one = runs.length === 1;
+  const more = runs.length - NAMED_RUNS;
+  const shown = runs.slice(0, NAMED_RUNS);
+  const last = more > 0 ? `${more} more` : shown.pop();
+  return `Run${one ? '' : 's'} ${shown.length ? `${shown.join(', ')} and ` : ''}${last} of the baseline ${one ? 'is' : 'are'} far ${up ? 'above' : 'below'} its other runs. `
+    + `Without ${one ? 'it' : 'them'}, the ${NAMES[up ? 'interventions' : 'pass_rate']} would be worse. Check ${one ? 'that run' : 'those runs'}, or record the baseline again.`;
+}
+
 // The sentences under one counting claim. up: the claim reads as a share that should stay low.
 function countLines(c, cases, up) {
   if (c.drop === undefined) return [];
@@ -81,13 +94,14 @@ function countLines(c, cases, up) {
     if (c.by.includes('D')) out.push(chance(c.test, up ? '0.5%' : '2.5%'));
     if (c.by.includes('B')) out.push(`${which}. ${chance(c.broken)}`);
   }
-  if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
+  if (disagree(c) === 'baseline') out.push(lookAt(c.disagree, up));
+  else if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
   else if (c.state === 'unclear') out.push(CANNOT_TELL);
   if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${which}. That is more than chance explains, though other cases improved.`);
   if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
     out.push(c.seen === null ? `This check could miss a loss even if every one of the ${cases} cases broke.`
-      : `This check would usually notice a loss only if ${c.seen} of ${cases} cases that always ${up ? 'went without a human' : 'passed'} broke. That is too coarse to call it fine.`, 'Use more runs or more cases.');
+      : `This check would usually notice a loss only if ${c.seen} of ${cases} cases that always ${up ? 'went without a human' : 'passed'} broke. That is too coarse to call it fine.`, `Record at least ${c.needed} runs a side: for cases like these that should be enough.`);
   }
   return out;
 }
@@ -117,7 +131,7 @@ export function claimRows(got) {
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, found]) => {
     const c = { ...found, enough: enoughRuns(got) };
     const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : 'state-ok']
-      : disagree(c) ? ['The runs disagree with each other.', 'state-warn']
+      : disagree(c) ? [disagree(c) === 'baseline' ? 'The baseline runs disagree with each other.' : 'The runs disagree with each other.', 'state-warn']
         : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
     return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions') };
   });
