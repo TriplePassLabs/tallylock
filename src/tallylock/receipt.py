@@ -594,7 +594,7 @@ def verify_file(path, **options) -> dict:
 
 
 def reimport(state: dict) -> list[dict]:
-    """--reimport (5.2, Python only): rerun the importer on the export bytes in the file and compare the result with
+    """--reimport (5.2): rerun the importer on the export bytes in the file and compare the result with
     the committed case results byte for byte. The importer version field is shown, never compared."""
     from . import imports
     lock = state["manifest"]["metadata"]["tallylock_plan"]["lock"]

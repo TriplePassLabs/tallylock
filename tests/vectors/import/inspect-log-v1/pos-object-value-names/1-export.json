@@ -1,0 +1,82 @@
+{
+ "version": 2,
+ "status": "success",
+ "eval": {
+  "eval_id": "SKWzJLUguXHT4wh7qSygEz",
+  "task": "arith",
+  "dataset": {
+   "name": "golden"
+  },
+  "config": {
+   "epochs": 1
+  },
+  "packages": {
+   "inspect_ai": "0.3.298"
+  }
+ },
+ "samples": [
+  {
+   "id": "c1",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "rubric": {
+     "value": {
+      "tone": 1,
+      "facts": "C"
+     },
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "c2",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "rubric": {
+     "value": {
+      "tone": null
+     },
+     "history": []
+    },
+    "rubric/tone": {
+     "value": 1,
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "c3",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "rubric": {
+     "value": {
+      "tone": 1
+     },
+     "history": []
+    },
+    "rubric/tone": {
+     "value": 1,
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+{"run": "r1"}
+{"case": "c1", "pass": true, "run": ""}
+{"case": "c2", "pass": true}
+{"case": "c3", "pass": true}

@@ -1,0 +1,15 @@
+# An HTTP provider on this machine: promptfoo keeps HTTP answers in its disk cache for 14 days by default.
+description: arith cached
+prompts: ['{{question}}']
+providers:
+  - id: http://127.0.0.1:18777/answer
+    label: arith-server
+    config:
+      method: POST
+      headers: { 'content-type': application/json }
+      body: { question: '{{prompt}}' }
+      transformResponse: json.answer
+sharing: false
+tests:
+  - { description: arith-1, vars: { question: '2+2' }, assert: [{ type: equals, value: '4' }] }
+  - { description: arith-2, vars: { question: '3*3' }, assert: [{ type: equals, value: '9' }] }
