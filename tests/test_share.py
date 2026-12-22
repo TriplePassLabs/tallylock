@@ -36,9 +36,9 @@ def test_link_and_markdown(capsys):
     assert report["badge"] is None
 
 
-# The budget vectors take seconds each and are covered by the receipt tests.
+# The largest vectors take up to a minute each and are covered by the receipt tests.
 @pytest.mark.parametrize("path", sorted(path for path in FILES.glob("*/expected.json")
-                                        if not path.parent.name.startswith("budget-")),
+                                        if not path.parent.name.startswith(("budget-", "claim-df-500"))),
                          ids=lambda path: path.parent.name)
 def test_only_receipts_that_pass_are_shared(path, capsys):
     from tallylock import receipt

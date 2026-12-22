@@ -1,0 +1,23 @@
+name: Something is wrong
+description: A command failed, a verdict looks wrong, or the docs did not match what happened.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: The command you ran, what you expected, and what you saw. Remove anything private first.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `tallylock --version`, or "browser page".
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `tallylock doctor`
+      render: text

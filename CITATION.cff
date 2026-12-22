@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: If you use TallyLock in published work, please cite it.
+title: TallyLock
+abstract: A command line tool that locks an AI evaluation plan, records every attempt, tells real regressions from noise and writes a receipt anyone can check.
+type: software
+authors:
+  - family-names: Ayers
+    given-names: Christopher
+license: Apache-2.0
+repository-code: https://github.com/TriplePassLabs/tallylock
+url: https://triplepasslabs.com/tallylock/

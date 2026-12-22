@@ -1,7 +1,5 @@
 # Import results from your eval tool
 
-Imports arrive in TallyLock 0.2.0b1. Check `tallylock --version` first: earlier versions do not have `lock`, `import`, `run --import` or the three new claim lines.
-
 TallyLock reads the export your eval tool already writes. It locks the regression set before the first run, records each export as one attempt, and prints three claim lines: pass rate, cost per finished task and human intervention rate. Anyone can recheck them from the receipt file.
 
 The full rules are in [the step 2 spec](roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md). The protocol summary is in [PROTOCOL.md](PROTOCOL.md#imports-and-claim-types-step-2).
@@ -188,7 +186,7 @@ The pass rate fell, so it is `worse`. Cost is `unknown` because the baseline's c
 
 ### Gate a release on the comparison
 
-`tallylock gate CANDIDATE --baseline BASELINE` (arrives in 0.2.0b2) puts this comparison in front of a release: a worse claim blocks, and so by default do an unknown claim, a lock change, a wider tolerance, a dirty tree and a missing timestamp. It reads files only. See [Gate a release](../README.md#gate-a-release) in the README for the GitHub workflow, and [the release gate](PROTOCOL.md#release-gate-step-3) in the protocol for every step and reason code.
+`tallylock gate CANDIDATE --baseline BASELINE` puts this comparison in front of a release: a worse claim blocks, and so by default do an unknown claim, a lock change, a wider tolerance, a dirty tree and a missing timestamp. It reads files only. See [Gate a release](RELEASE_CHECK.md) for the GitHub workflow, and [the release gate](PROTOCOL.md#release-gate-step-3) in the protocol for every step and reason code.
 
 ## Phoenix: `phoenix-experiment-v1`
 
