@@ -558,29 +558,30 @@ def test_sections_without_a_verified_timestamp_stand_by_name_and_then_by_lock_an
 
 
 def test_beside_a_lock_plain_plans_follow_the_same_order_and_alone_they_keep_theirs(tmp_path, services):
-    def plain(name, moment):
-        doc = odd("plain", lambda info: info["setup"]["dataset"].update(name=name, sha256=hashlib.sha256(name.encode()).hexdigest()))
+    def plain(name, score, moment):
+        manifest = GENERATOR.base.plan(1)
+        manifest["metadata"]["tallylock_plan"]["setup"] = {**SETUP, "dataset": {"name": name}}
+        doc = GENERATOR.base.Builder(None).doc([{"score": (score, 10)}], manifest=manifest, outputs=(1,))
         return stamped(doc, services[0], moment) if moment else doc
     for reg in (tmp_path/"plain", tmp_path/"both"):
-        for name, moment in (("New", "20261220120000Z"), ("Old", "20261101120000Z"), ("No date", None)):
-            put(reg, plain(name, moment))
+        for entry in (("New", 9, "20261220120000Z"), ("Old", 2, "20261101120000Z"), ("No date", 5, None)):
+            put(reg, plain(*entry))
     put(tmp_path/"both", stamped(plan(named("A lock"), runs(20, 20)), services[0], "20261110120000Z"))
     page = built(tmp_path/"both", tmp_path/"site-both")[1]
     assert names(page) == ["Old", "A lock", "New", "No date"] and page.count(ORDER) == 1
     assert [part.count(UNDATED) for part in sections(page)] == [0, 0, 0, 1]
-    page, by_id = built(tmp_path/"plain", tmp_path/"site-plain")[1], {}
-    for path in (tmp_path/"plain"/"entries").iterdir():
-        by_id[path.name] = json.loads(json.loads((path/registry.RECEIPT_FILE).read_text())["plan"])["metadata"]["tallylock_plan"]["setup"]
-    assert names(page) == [by_id[plan_id]["dataset"]["name"] for plan_id in sorted(by_id)] and ORDER not in page and UNDATED not in page
+    page = built(tmp_path/"plain", tmp_path/"site-plain")[1]
+    assert names(page) == ["New", "No date", "Old"] and ORDER not in page and UNDATED not in page
 
 
-@pytest.mark.parametrize("name", [
+@pytest.mark.parametrize("one, other", [("golden set", name) for name in (
     "golden set", "Golden SET", "goldenset", "golden-set.", "\uff47\uff4f\uff4c\uff44\uff45\uff4e \uff53\uff45\uff54", "g\u043el\u0501\u0435n s\u0435t",
     "GOLDEN SE\u03a4", "g\u00f6ld\u00ebn s\u00e9t", "g0lden set", "goIden set", "go1den set", "g\u043elden s\u0451t",
-    "g\u0585lden set", "\u13c0OLDEN SET", "g\u2c9flden set", "\u0262\u1d0f\u029f\u1d05\u1d07\u0274 set", "g\u0665lden set"])
-def test_two_sets_whose_names_look_the_same_both_say_so(tmp_path, name):
+    "g\u0585lden set", "\u13c0OLDEN SET", "g\u2c9flden set", "\u0262\u1d0f\u029f\u1d05\u1d07\u0274 set", "g\u0665lden set")]
+    + [("first set", "\ufb01rst set"), ("caf\u00e9", "caf\u00ea"), ("\u043a\u043e\u0442", "\u041aO\u0442")])
+def test_two_sets_whose_names_look_the_same_both_say_so(tmp_path, one, other):
     """No table of letters: any letter that is not ASCII may stand for one that is."""
-    ours, theirs = named("golden set"), named(name, "b")
+    ours, theirs = named(one), named(other, "b")
     put(tmp_path/"reg", plan(ours, runs(12, 14), title="Ours"))
     put(tmp_path/"reg", plan(theirs, runs(20, 20), title="Theirs"))
     found = {text_of(re.search(r'Lock <b>\w+</b>', part)[0]): part for part in sections(built(tmp_path/"reg", tmp_path/"site")[1])}
@@ -600,13 +601,16 @@ def test_sets_with_other_names_say_nothing_about_names(tmp_path, name):
 
 def test_a_plain_benchmark_with_the_name_of_a_set_says_that_it_has_no_lock(tmp_path):
     put(tmp_path/"reg", plan(named("Golden set"), runs(12, 14)))
+    put(tmp_path/"other", plan(named("Silver set"), runs(12, 14)))
     for version in ("1", "2"):
-        put(tmp_path/"reg", odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": version})))
-    put(tmp_path/"plain", odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": "1"})))
-    put(tmp_path/"plain", odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": "2"})))
+        for reg in ("reg", "other", "plain"):
+            put(tmp_path/reg, odd("plain", lambda info: info["setup"].update(dataset={"name": "golden set", "version": version})))
     page = built(tmp_path/"reg", tmp_path/"site")[1]
     assert page.count(ALIKE + "compare the lock.") == 1 and page.count(ALIKE + "this one has no lock.") == 2
-    assert "looks like" not in built(tmp_path/"plain", tmp_path/"site-plain")[1]
+    # Two plain benchmarks often have one name and differ in their settings.
+    for reg in ("other", "plain"):
+        page = built(tmp_path/reg, tmp_path/f"site-{reg}")[1]
+        assert "looks like" not in page and names(page).count("golden set") == 2
 
 
 COMPARED = ("Entries are compared by the average of their runs, not case by case. "
