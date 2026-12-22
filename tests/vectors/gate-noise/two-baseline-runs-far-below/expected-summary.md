@@ -14,6 +14,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `runs_disagree`. Runs 2 and 4 of the baseline are far below its other runs. Without them, this comparison would say that the pass rate got worse. Check those runs, or record the baseline again.
 - Warning: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.003329 USD would look like noise. Record more runs.
 
+No case went from passing every run to passing none.
+
 What this check could see: it would usually notice if 2 of 100 cases that always passed broke, or if 1 of 100 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.003329 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 18e112bb105e6568bbc576da179684ff7aa01806ddaf901e48d3a9478041f6a1; plan 4907ad8d at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

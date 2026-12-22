@@ -293,6 +293,9 @@ def advice(compare: dict) -> str | None:
     return "Five runs a side can see smaller changes than three." if fewest in (3, 4) else None
 
 
+NOTHING_BROKE = "No case went from passing every run to passing none."
+
+
 def _case_lines(title: str, item: dict, limit: int, code) -> list[str]:
     left = item["count"] - min(limit, len(item["cases"]))
     return [title, *[f"- {code(name)}" for name in item["cases"][:limit]],
@@ -324,6 +327,9 @@ def evidence_lines(compare: dict | None, code, limit: int, *, name_fixed: bool =
             continue
         if evidence["broken"]["count"]:
             blocks.append(_case_lines(broken_title(name, evidence["broken"]), evidence["broken"], limit, code))
+        elif name == "pass_rate" and evidence["broken"]["eligible"] and min(evidence["runs"].values()) >= 3:
+            # The first question about a pass rate that moved. It is no answer when no case could have broken.
+            blocks.append([NOTHING_BROKE])
         if evidence["fixed"]["count"]:
             title = f"{counted(evidence['fixed']['count'], 'case')} {_FIXED[name]}"
             blocks.append(_case_lines(f"{title}:", evidence["fixed"], limit, code) if name_fixed else [f"{title}."])

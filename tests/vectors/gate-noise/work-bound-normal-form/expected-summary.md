@@ -13,6 +13,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `claim_unclear`. The pass rate fell from 0.507 to 0.494. This check cannot tell it from noise: with nothing changed, a drop this large shows up more than 2.5% of the time.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
 
+No case went from passing every run to passing none.
+
 What this check could see: it would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000202 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 5858730b9f4e0a53a4a4ad492fd233d50506b02240baa6caf6a581fe9653f7a7; plan 4632f964 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
