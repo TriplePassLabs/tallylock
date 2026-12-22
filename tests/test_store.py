@@ -11,6 +11,7 @@ import sys
 
 import pytest
 
+from portable import deep_read, deep_write
 from tallylock import canonical, filesystem, records
 from tallylock.errors import TallyLockError
 
@@ -237,9 +238,7 @@ def test_wire_1024_byte_path_survives_stage_final_and_recovery(tmp_path):
     assert len(path.encode()) == 1025
     path = "/".join(["a" * 255] * 3 + ["b" * 254, "x"])
     assert len(path.encode()) == 1024
-    target = source / path
-    target.parent.mkdir(parents=True)
-    target.write_bytes(b"edge")
+    deep_write(source, path, b"edge")
     result = api().seal(receipt, source)
     assert path in result["inventory"]
     assert api().recover_seal(receipt) == result
@@ -355,12 +354,10 @@ def test_snapshot_freezes_caller_options_before_copy_and_rejects_source_set_chan
 def test_wire_over_limit_source_name_is_rejected_without_renaming(tmp_path):
     receipt, source = roots(tmp_path)
     name = "/".join(["a" * 255] * 4 + ["x"])
-    target = source / name
-    target.parent.mkdir(parents=True)
-    target.write_bytes(b"too long")
+    deep_write(source, name, b"too long")
     with pytest.raises(TallyLockError):
         api().seal(receipt, source)
-    assert target.read_bytes() == b"too long"
+    assert deep_read(source, name) == b"too long"
     assert not (receipt / "result.json").exists()
 
 

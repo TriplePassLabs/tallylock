@@ -11,6 +11,7 @@ import socket
 
 import pytest
 
+from portable import needs_case_twins, open_fds
 from tallylock.errors import TallyLockError
 
 
@@ -45,6 +46,7 @@ def test_internal_storage_prefix_does_not_consume_wire_path_allowance(tmp_path):
 
 
 def test_enumeration_rejects_colliding_empty_directory_prefixes(tmp_path):
+    needs_case_twins(tmp_path)
     (tmp_path / "A").mkdir()
     (tmp_path / "a").mkdir()
     with api().Directory(tmp_path) as directory:
@@ -87,7 +89,7 @@ def test_persist_file_rejects_changes_during_fsync(tmp_path, monkeypatch, change
 @pytest.mark.parametrize("operation", ["persist", "mkdir"])
 def test_new_primitives_drain_descriptors_after_sync_failure(tmp_path, monkeypatch, operation):
     (tmp_path / "file").write_bytes(b"data")
-    before = set(os.listdir("/proc/self/fd"))
+    before = open_fds()
     real_sync = os.fsync
     def broken(fd):
         raise OSError(errno.EIO, "injected fsync failure")
@@ -96,7 +98,7 @@ def test_new_primitives_drain_descriptors_after_sync_failure(tmp_path, monkeypat
         call = (lambda: directory.persist_file("file")) if operation == "persist" else (lambda: directory.mkdir_exclusive("new"))
         failure(call, code=5)
     monkeypatch.setattr(os, "fsync", real_sync)
-    assert set(os.listdir("/proc/self/fd")) == before
+    assert open_fds() == before
 
 
 def test_persist_never_retries_ambiguously_failed_close(tmp_path, monkeypatch):
@@ -211,10 +213,11 @@ def test_directory_rejects_ancestor_and_final_symlinks(tmp_path):
         failure(lambda: directory.read("dir-link/outside.txt"))
 
 
-def test_directory_rejects_nonregular_files_without_fifo_blocking(tmp_path):
+def test_directory_rejects_nonregular_files_without_fifo_blocking(tmp_path, monkeypatch):
     os.mkfifo(tmp_path / "waiting")
     listener = socket.socket(socket.AF_UNIX)
-    listener.bind(str(tmp_path / "socket"))
+    monkeypatch.chdir(tmp_path)  # macOS allows 104 bytes for a socket path.
+    listener.bind("socket")
 
     try:
         with api().Directory(tmp_path) as directory:
@@ -325,6 +328,7 @@ def test_digest_rejects_in_place_final_file_mutation(tmp_path, monkeypatch):
     filesystem = api()
     target = tmp_path / "output.txt"
     target.write_bytes(b"original")
+    os.utime(target, ns=(10**18, 10**18))  # some kernels tick once per millisecond or slower: a rewrite in the same tick looks unchanged
     real_read = os.read
     changed = False
 
@@ -417,7 +421,7 @@ def test_enumeration_fstat_failure_is_structured_and_closes_child_fd(tmp_path, m
     filesystem = api()
     (tmp_path / "output.txt").write_bytes(b"output")
     original_fstat = os.fstat
-    before = len(os.listdir("/proc/self/fd"))
+    before = len(open_fds())
 
     def broken_fstat(fd):
         raise OSError("injected child stat failure")
@@ -425,7 +429,7 @@ def test_enumeration_fstat_failure_is_structured_and_closes_child_fd(tmp_path, m
     with filesystem.Directory(tmp_path) as directory:
         monkeypatch.setattr(filesystem.os, "fstat", broken_fstat)
         failure(lambda: directory.list_files(), code=5)
-    assert len(os.listdir("/proc/self/fd")) == before
+    assert len(open_fds()) == before
     monkeypatch.setattr(filesystem.os, "fstat", original_fstat)
 
 
@@ -460,7 +464,7 @@ def test_transition_close_error_is_structured_and_closes_transferred_descriptor(
     (tmp_path / "nested").mkdir()
     (tmp_path / "nested" / "file.txt").write_bytes(b"data")
     original_close = os.close
-    before = len(os.listdir("/proc/self/fd"))
+    before = len(open_fds())
     first = True
 
     def close_then_fail(fd):
@@ -474,14 +478,14 @@ def test_transition_close_error_is_structured_and_closes_transferred_descriptor(
         monkeypatch.setattr(filesystem.os, "close", close_then_fail)
         failure(lambda: directory.read("nested/file.txt"), code=5)
         monkeypatch.setattr(filesystem.os, "close", original_close)
-    assert len(os.listdir("/proc/self/fd")) == before
+    assert len(open_fds()) == before
 
 
 def test_stream_final_close_error_preserves_primary_and_closes_parent(tmp_path, monkeypatch):
     filesystem = api()
     (tmp_path / "file.txt").write_bytes(b"data")
     original_close = os.close
-    before = len(os.listdir("/proc/self/fd"))
+    before = len(open_fds())
     first = True
 
     def close_then_fail(fd):
@@ -498,14 +502,14 @@ def test_stream_final_close_error_preserves_primary_and_closes_parent(tmp_path, 
         monkeypatch.setattr(filesystem.os, "close", original_close)
     assert caught.value.code == 5
     assert "primary stream failure" in str(caught.value)
-    assert len(os.listdir("/proc/self/fd")) == before
+    assert len(open_fds()) == before
 
 
 @contextmanager
 def close_faults(monkeypatch, *, fail_at=None, close_error=None):
     """Exercise real fd ownership while close reports failure after releasing it."""
     real_open, real_dup, real_close = os.open, os.dup, os.close
-    baseline = len(os.listdir("/proc/self/fd"))
+    baseline = len(open_fds())
     live, retries, closes = set(), [], []
 
     def opened(*args, **kwargs):
@@ -539,7 +543,7 @@ def close_faults(monkeypatch, *, fail_at=None, close_error=None):
                 real_close(fd)
             assert not leaked, f"leaked descriptors: {leaked}"
             assert not retries, f"retried released descriptors: {retries}"
-            assert len(os.listdir("/proc/self/fd")) == baseline
+            assert len(open_fds()) == baseline
 
 
 @pytest.mark.parametrize("fail_at", [1, 2, None])

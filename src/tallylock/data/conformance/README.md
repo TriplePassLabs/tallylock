@@ -37,7 +37,7 @@ python -m pytest tests/reference_corpus_author.py -q
 
 This is an authoring operation that writes source assets. Ordinary tests never
 import or invoke it. Review both the new bytes and the resulting fixed index.
-See the [source-checkout runbook](https://github.com/TriplePassLabs/tallylock/blob/build/integration-candidate/RUNBOOK.md)
+See the [source-checkout runbook](https://github.com/TriplePassLabs/tallylock/blob/main/docs/DEVELOPMENT.md)
 for isolated environment guidance.
 Math, lifecycle, resource and budget counterexamples rebind their record bytes,
 digest, length, root and IDs. The genuinely valid membership paths on impossible

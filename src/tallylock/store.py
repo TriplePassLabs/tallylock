@@ -138,7 +138,10 @@ def _set_pending(directory: Directory, manifest: dict, result: dict | None, path
 
 
 def _clear_pending(directory: Directory) -> None:
-    directory.unlink_file(_PENDING)
+    # The next pending write, or the release of the writer lock, syncs this folder. A record that a crash brings back
+    # names a finished publication, which _reconcile_pending clears.
+    with directory.grouped():
+        directory.unlink_file(_PENDING)
 
 
 def _reconcile_pending(directory: Directory, manifest: dict, result: dict | None) -> None:
@@ -410,7 +413,9 @@ def _stage(directory: Directory, manifest: dict, source: Directory | None, optio
     directory.mkdir_exclusive(f"{prefix}/artifacts")
     inventory = {}
     for path in names:
-        digest, size = source.copy_file_to(path, directory, f"{prefix}/artifacts/{path}")
+        # _persist_stage below syncs the whole stage before the journal can name it.
+        with directory.grouped():
+            digest, size = source.copy_file_to(path, directory, f"{prefix}/artifacts/{path}")
         role = "score" if path == options["score_path"] else options["roles"].get(path, "output")
         inventory[path] = {"sha256": digest, "bytes": size, "role": role,
                            "media_type": options["media_types"].get(path, "application/octet-stream")}
@@ -427,8 +432,9 @@ def _stage(directory: Directory, manifest: dict, source: Directory | None, optio
     schema.validate_result(result, manifest)
     records.check(manifest, result, built.data)
     data = canonical.dumps(result)
-    directory.atomic_write(f"{prefix}/records.jsonl", built.data)
-    directory.atomic_write(f"{prefix}/result.json", data)
+    with directory.grouped():
+        directory.atomic_write(f"{prefix}/records.jsonl", built.data)
+        directory.atomic_write(f"{prefix}/result.json", data)
     _check_stage(directory, manifest, token)
     _persist_stage(directory, result, prefix, data)
     return token, result, data

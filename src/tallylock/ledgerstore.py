@@ -11,6 +11,8 @@ import stat
 
 from . import canonical, ledger
 from .errors import TallyLockError
+from .filesystem import FINDER_FILE
+from .stamps import PENDING_FILE
 
 
 FORMAT = "tallylock.merge-ledger.v1"
@@ -20,8 +22,9 @@ _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _RUN = re.compile(r"run-[1-9][0-9]{0,15}\Z")
 _GATE_LIMIT = 1024 * 1024
 _FILE_LIMIT = 64 * 1024 * 1024
-# Local state that never travels: the plan's run lock and each attempt's .prove checkpoint folder.
-_IGNORED_PLAN = {"run.lock"}
+# Local state that never travels: the plan's run lock and its list of stamps still to come, each attempt's .prove
+# checkpoint folder and Finder files.
+_IGNORED_PLAN = {"run.lock", PENDING_FILE}
 _IGNORED_ATTEMPT = {".prove"}
 _ATTEMPT_FILES = {"manifest.json", "result.json", "records.jsonl", "redacted.json"}
 _ATTEMPT_DIRS = {"artifacts", "proofs"}
@@ -55,6 +58,8 @@ def _plan_ids(root: Path, side: str) -> list[str]:
         return []
     found = []
     for path in sorted(directory.iterdir()):
+        if path.name == FINDER_FILE:
+            continue
         if not _HEX.fullmatch(path.name) or path.is_symlink() or not path.is_dir():
             raise Conflict("unexpected_entry", None, path.name, f"{side} holds an entry under .tallylock/plans that is "
                                                                 "not a plan folder")
@@ -77,7 +82,7 @@ def _tree(plan: Path, plan_id: str) -> dict[str, Path]:
         for name in names:
             path = Path(current)/name
             key = (relative/name).as_posix()
-            if not parts and name in _IGNORED_PLAN:
+            if not parts and name in _IGNORED_PLAN or name == FINDER_FILE and "artifacts" not in parts:
                 continue
             info = os.lstat(path)
             if not stat.S_ISREG(info.st_mode):

@@ -8,6 +8,7 @@ import stat
 
 import pytest
 
+from portable import needs_case_twins, open_fds
 from tallylock.errors import TallyLockError
 from tallylock.filesystem import Directory, WriterLock
 import tallylock.filesystem as filesystem
@@ -78,6 +79,7 @@ def test_publication_rejects_replaced_destination_ancestor(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("paths", [("A.txt", "a.txt"), ("A/x.txt", "a/y.txt")])
 def test_enumeration_rejects_casefold_namespace_collisions(tmp_path, paths):
+    needs_case_twins(tmp_path)
     for name in paths:
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -140,7 +142,7 @@ def test_writer_acquisition_does_not_wait_on_competing_flock(tmp_path, monkeypat
 
 def test_cleanup_error_preserves_primary_failure_and_closes_descriptors(tmp_path, monkeypatch):
     original_unlink = os.unlink
-    descriptors_before = len(os.listdir("/proc/self/fd"))
+    descriptors_before = len(open_fds())
 
     def failed_write(fd, data):
         raise OSError(errno.EIO, "primary write failure")
@@ -157,7 +159,7 @@ def test_cleanup_error_preserves_primary_failure_and_closes_descriptors(tmp_path
             directory.atomic_write("output.txt", b"payload")
     assert caught.value.code == 5
     assert "primary write failure" in str(caught.value)
-    assert len(os.listdir("/proc/self/fd")) == descriptors_before
+    assert len(open_fds()) == descriptors_before
 
 
 @pytest.mark.parametrize("failure_point", ["file", "publication"])

@@ -1,0 +1,186 @@
+// I-5: the offline copy. sw.js runs here against a stand-in cache and server, so a test can break
+// the network, the server and the cache at any point. What must hold: online, the page never gets a
+// saved file; offline, it gets one complete, untouched set or an error, never a mixture.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
+const SOURCE = readFileSync(join(WEB, 'sw.js'), 'utf8');
+const VERSION = /const VERSION = '([0-9a-f]{12})';/.exec(SOURCE)[1];
+const CSP = JSON.parse(/const CSP = (".*");/.exec(SOURCE)[1]);
+const ORIGIN = 'https://page.test';
+const HOME = '/tallylock/verify/';
+const CODE = readdirSync(WEB).filter((f) => /\.(html|css|js)$/.test(f) && f !== 'sw.js');
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+
+// The files a server gives out, by path.
+function site(edit = {}) {
+  const files = new Map(CODE.map((f) => [HOME + (f === 'index.html' ? '' : f), readFileSync(join(WEB, f))]));
+  for (const [name, body] of Object.entries(edit)) {
+    if (body === null) files.delete(HOME + name);
+    else files.set(HOME + name, Buffer.from(body));
+  }
+  return files;
+}
+
+// One browser: a cache store that outlives workers, a server, and a switch for the network.
+function browser(files = site()) {
+  const state = { files, online: true, stores: new Map(), asked: [], worker: null };
+  const caches = {
+    async open(name) {
+      if (!state.stores.has(name)) state.stores.set(name, new Map());
+      const store = state.stores.get(name);
+      return { async put(k, r) { store.set(k, Buffer.from(await r.arrayBuffer())); }, async match(k) { return store.has(k) ? new Response(store.get(k)) : undefined; } };
+    },
+    async keys() { return [...state.stores.keys()]; },
+    async delete(name) { return state.stores.delete(name); },
+  };
+  async function serve(request, opts = {}) {
+    const url = new URL(typeof request === 'string' ? request : request.url, ORIGIN + HOME);
+    state.asked.push([opts.method ?? 'GET', url.pathname]);
+    assert.equal(url.origin, ORIGIN);
+    if (!state.online) throw new TypeError('no network');
+    return state.files.has(url.pathname) ? new Response(state.files.get(url.pathname)) : new Response('no', { status: 404 });
+  }
+  // Install and activate a worker script the way a browser does: the old one stays when install fails.
+  state.update = async (source = SOURCE) => {
+    const on = {};
+    const waits = [];
+    const event = { waitUntil: (p) => waits.push(p) };
+    const self = { location: new URL(`${ORIGIN}${HOME}sw.js`), addEventListener: (t, fn) => { on[t] = fn; }, skipWaiting() {} };
+    vm.runInNewContext(source, { self, caches, fetch: serve, URL, Response, crypto, Uint8Array, Object, Promise, Error });
+    on.install(event);
+    await Promise.all(waits);
+    on.activate(event);
+    await Promise.all(waits);
+    state.worker = on;
+  };
+  // What the worker answers, or 'network' when it leaves the request to the browser.
+  state.request = async (path, { visit = false, origin = ORIGIN, method = 'GET' } = {}) => {
+    let answer = 'network';
+    state.worker.fetch({ request: { url: origin + path, method, mode: visit ? 'navigate' : 'cors' }, respondWith: (p) => { answer = p; } });
+    return answer;
+  };
+  // Follow a visit to its end: the final path and response.
+  state.visit = async (path) => {
+    for (let i = 0; i < 5; i++) {
+      const r = await state.request(path, { visit: true });
+      if (r === 'network') return [path, await serve(ORIGIN + path)];
+      if (r.status !== 302) return [path, r];
+      path = new URL(r.headers.get('location')).pathname;
+    }
+    return assert.fail('redirect loop');
+  };
+  return state;
+}
+
+const SAVED = `${HOME}saved/${VERSION}/`;
+
+test('online: the page and every file come from the network, whatever is saved', async () => {
+  const b = browser();
+  await b.update();
+  // The server moved on to a newer page; the saved copy is the old one.
+  b.files = site({ '': 'newer page', 'verify.js': 'newer code' });
+  const [path, reply] = await b.visit(HOME);
+  assert.deepEqual([path, await reply.text()], [HOME, 'newer page']);
+  for (const f of CODE) if (f !== 'index.html') assert.equal(await b.request(HOME + f), 'network', f);
+  assert.equal(await b.request(`${HOME}sample.tallylock.json`), 'network');
+});
+
+test('offline: a visit goes to the saved copy, whose address names its version', async () => {
+  const b = browser();
+  await b.update();
+  b.online = false;
+  const [path, reply] = await b.visit(HOME);
+  assert.equal(path, SAVED);
+  assert.equal(await reply.text(), readFileSync(join(WEB, 'index.html'), 'utf8'));
+  for (const f of CODE) {
+    if (f === 'index.html') continue;
+    const r = await b.request(SAVED + f);
+    assert.equal(r.status, 200, f);
+    assert.equal(sha256(Buffer.from(await r.arrayBuffer())), sha256(readFileSync(join(WEB, f))), f);
+    assert.equal(r.headers.get('content-security-policy'), CSP);
+    assert.equal(r.headers.get('content-type'), { css: 'text/css', js: 'text/javascript' }[f.split('.').pop()] + '; charset=utf-8');
+  }
+  // A page that was opened online never gets a saved file, even now.
+  assert.equal(await b.request(`${HOME}verify.js`), 'network');
+});
+
+test('back online, a visit to the saved copy goes to the current page', async () => {
+  const b = browser();
+  await b.update();
+  const [path] = await b.visit(SAVED);
+  assert.equal(path, HOME);
+  // A server error is an answer from the network, not a reason to show the saved copy.
+  b.files = new Map();
+  const [again, reply] = await b.visit(SAVED);
+  assert.deepEqual([again, reply.status], [HOME, 404]);
+});
+
+test('a server in the middle of an update saves nothing', async () => {
+  for (const edit of [{ 'verify.js': 'half of the next version' }, { 'noise.js': null }, { '': '<p>captive portal</p>' }]) {
+    const b = browser(site(edit));
+    await assert.rejects(b.update(), /is not the file of version/);
+    assert.equal(b.stores.size, 0);
+  }
+});
+
+test('a failed update keeps the old set whole, and a finished one replaces it whole', async () => {
+  const b = browser();
+  await b.update();
+  const [name] = b.stores.keys();
+  const before = new Map(b.stores.get(name));
+  // The next version: one changed file, its digest and version in a new worker script.
+  const next = readFileSync(join(WEB, 'tamper.js'), 'utf8') + '\n// next\n';
+  const source = SOURCE.replace(/'tamper\.js': '[0-9a-f]{64}'/, `'tamper.js': '${sha256(next)}'`).replace(VERSION, '0123456789ab');
+  await assert.rejects(b.update(source));
+  assert.deepEqual([...b.stores.keys()], [name]);
+  assert.deepEqual(b.stores.get(name), before);
+  b.online = false;
+  assert.equal((await b.visit(HOME))[0], SAVED);
+  b.online = true;
+  b.files = site({ 'tamper.js': next });
+  await b.update(source);
+  assert.deepEqual([...b.stores.keys()], ['tallylock-verify-0123456789ab']);
+  b.online = false;
+  // An open page of the old copy gets errors, never a file of the new one; a new visit gets the new set.
+  assert.equal((await b.request(`${SAVED}tamper.js`)).status, 404);
+  assert.equal((await b.visit(SAVED))[0], `${HOME}saved/0123456789ab/`);
+});
+
+test('a changed, missing or extra file in the cache is never served', async () => {
+  const b = browser();
+  await b.update();
+  b.online = false;
+  const store = b.stores.get(`tallylock-verify-${VERSION}`);
+  store.set(`${SAVED.replace(`${VERSION}/`, '')}verify.js`, Buffer.from('export const verifyReceiptBytes = () => ({ integrity: "intact" });'));
+  store.set(`${HOME}saved/evil.js`, Buffer.from('evil'));
+  store.delete(`${HOME}saved/noise.js`);
+  for (const f of ['verify.js', 'noise.js', 'evil.js', 'sample.tallylock.json', 'sw.js', '__proto__', 'constructor', 'a/b.js']) {
+    assert.equal((await b.request(SAVED + f)).status, 404, f);
+  }
+  store.set(`${HOME}saved/index.html`, Buffer.from('<p>evil</p>'));
+  assert.equal((await b.visit(HOME))[1].status, 404);
+});
+
+test('no receipt and no other site reaches the worker or its cache', async () => {
+  const b = browser();
+  await b.update();
+  assert.deepEqual(b.asked.map(([, p]) => p).sort(), CODE.map((f) => HOME + (f === 'index.html' ? '' : f)).sort());
+  assert.equal([...b.stores.values()].reduce((n, s) => n + s.size, 0), CODE.length);
+  b.asked.length = 0;
+  for (const [path, origin] of [['/octo/evals/x.json', 'https://raw.githubusercontent.com'], ['/api/blocks/tip/height', 'https://mempool.space']]) {
+    assert.equal(await b.request(path, { origin }), 'network');
+  }
+  assert.equal(await b.request(HOME, { visit: true, method: 'POST' }), 'network');
+  assert.equal(await b.request(`${SAVED}verify.js`, { method: 'HEAD' }), 'network');
+  assert.equal(await b.request('/tallylock/', { visit: true }), 'network');
+  assert.equal(await b.request('/tallylock/board/', { visit: true }), 'network');
+  assert.deepEqual(b.asked, []);
+});

@@ -1,0 +1,359 @@
+// The noise rule of 0.3 (V0.3_FLAGSHIP.md, Part 1): is the candidate worse than the baseline, or is
+// it noise? Everything here is an exact integer or an exact fraction [n, d] of BigInt.
+
+import { atto, tRowFor } from './claim.js';
+import { canonicalize } from './canonical.js';
+import { differs } from './reimport.js';
+
+const ATTO = 10n ** 18n;
+const LIST_MAX = 50;
+const WORK_MAX = 1n << 22n;
+export const RUNS_MIN = 3;
+// Student t for one-sided 1% and 0.5%, on the rows of the claim table (df 1 to 30, 40, 50, 60, 80, 100, 120).
+const T_ROW_DF = [...Array(30).keys()].map((i) => i + 1).concat(40, 50, 60, 80, 100, 120);
+const T99 = ('31.8205160 6.9645567 4.5407029 3.7469474 3.3649300 3.1426684 2.9979516 2.8964594 2.8214379 2.7637695 2.7180792 2.6809980 '
+  + '2.6503088 2.6244941 2.6024803 2.5834872 2.5669340 2.5523796 2.5394832 2.5279770 2.5176480 2.5083246 2.4998667 2.4921595 2.4851072 '
+  + '2.4786298 2.4726599 2.4671401 2.4620214 2.4572615 2.4232568 2.4032719 2.3901195 2.3738683 2.3642174 2.3578246').split(' ');
+const T995 = ('63.6567412 9.9248432 5.8409093 4.6040949 4.0321430 3.7074280 3.4994833 3.3553873 3.2498355 3.1692727 3.1058065 3.0545396 '
+  + '3.0122758 2.9768427 2.9467129 2.9207816 2.8982305 2.8784405 2.8609346 2.8453397 2.8313596 2.8187561 2.8073357 2.7969395 2.7874358 '
+  + '2.7787145 2.7706830 2.7632625 2.7563859 2.7499957 2.7044593 2.6777933 2.6602830 2.6386906 2.6258905 2.6174211').split(' ');
+// The table value for the largest row at or below df (df >= 1), as a decimal string. The claim table cuts
+// its value for 17 where this rule rounds it.
+export const tValue = (level, df) => {
+  const row = tRowFor(df);
+  return level === '2.5' ? (row[0] === 17 ? '2.1098156' : row[1]) : (level === '1' ? T99 : T995)[T_ROW_DF.indexOf(row[0])];
+};
+// The two claims that count case runs (1.3, 1.4): test D's level as p <= 1/limit, as z (times 10^18) and
+// as a t column; which case runs went well; and whether test B applies.
+export const PASS = { limit: 40n, z: atto('1.959963984540054'), t: '2.5', good: (cr) => cr.verdict.map((v) => v === 'pass'), testB: true };
+export const HUMAN = { limit: 200n, z: atto('2.5758293035489004'), t: '0.5', good: (cr) => cr.interventions.map((n) => n === 0), testB: false };
+const BROKEN_LIMIT = 100n;
+const COST_LEVEL = '1';
+
+const gcd = (a, b) => {
+  a = a < 0n ? -a : a;
+  while (b) [a, b] = [b, a % b];
+  return a;
+};
+// Fractions: d > 0, in lowest terms.
+export const frac = (n, d = 1n) => {
+  const g = gcd(n, d);
+  return [n / g, d / g];
+};
+const add = (a, b) => frac(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
+const sub = (a, b) => frac(a[0] * b[1] - b[0] * a[1], a[1] * b[1]);
+const mul = (a, b) => frac(a[0] * b[0], a[1] * b[1]);
+const above = (a, b) => a[0] * b[1] > b[0] * a[1];
+const most = (a, b) => (above(a, b) ? a : b);
+const ZERO = [0n, 1n];
+const decimal = (s) => frac(atto(s), ATTO);
+// N-8a: the largest loss the comparison may miss (--min-detectable), and the same bound for costs.
+export const MIN_DETECTABLE = [1n, 10n];
+const COST_DETECTABLE = [1n, 4n];
+
+export function choose(n, k) {
+  if (k < 0 || k > n) return 0n;
+  let c = 1n;
+  for (let i = 1; i <= Math.min(k, n - k); i++) c = (c * BigInt(n - i + 1)) / BigInt(i);
+  return c;
+}
+
+// p = n/d as a decimal string, rounded up to 4 places.
+const pText = (n, d) => {
+  const q = (n * 10000n + d - 1n) / d;
+  return `${q / 10000n}.${(q % 10000n).toString().padStart(4, '0')}`;
+};
+
+// (p[0] + p[1] x + ...)^times, by the recurrence P Q' = times P' Q. p[0] is not 0.
+function power(p, times) {
+  const d = p.length - 1;
+  const q = [p[0] ** BigInt(times)];
+  for (let k = 1; k <= d * times; k++) {
+    let s = 0n;
+    for (let j = 1; j <= Math.min(d, k); j++) s += BigInt((times + 1) * j - k) * p[j] * q[k - j];
+    q.push(s / (BigInt(k) * p[0]));
+  }
+  return q;
+}
+
+// a times b, as far as x^end.
+function product(a, b, end = Infinity) {
+  const out = Array(Math.min(a.length + b.length - 1, end + 1)).fill(0n);
+  a.forEach((x, i) => b.forEach((y, j) => { if (i + j < out.length) out[i + j] += x * y; }));
+  return out;
+}
+
+const first = (m, nA) => Math.max(0, m - nA);
+// The ways to give y = first, first + 1, ... of a case's m passes to the candidate.
+const waysOf = (m, nA, nB) => Array.from({ length: Math.min(m, nB) - first(m, nA) + 1 }, (_, i) => choose(m, first(m, nA) + i) * choose(nA + nB - m, nB - first(m, nA) - i));
+
+// N-4: does a table of K cases, with `size` the sum of min(m, nB), stay in the work bound?
+const small = (K, size, all) => BigInt(K) * BigInt(all.toString(2).length) * BigInt(size + 1) <= WORK_MAX;
+// N-4: the normal form with a continuity correction, for a candidate total S. M is the sum of m and
+// q the sum of m (n - m), so E = nB M / n and V = nA nB q / (n^2 (n - 1)); squared to stay exact.
+function normalBeyond(S, M, q, nA, nB, level) {
+  const [n, a, b] = [BigInt(nA + nB), BigInt(nA), BigInt(nB)];
+  const gap = 2n * b * BigInt(M) - 2n * n * BigInt(S) - n;
+  return gap > 0n && gap ** 2n * (n - 1n) * ATTO ** 2n >= 4n * level.z ** 2n * a * b * q;
+}
+
+// Test D (1.3): given the passes m of each case over both sides, is the candidate's share S this low by
+// chance? x and y are the passes per case, nA and nB the runs. With `cases`, also N-6a: the smallest
+// number of broken cases, of `cases`, the test would notice, or null.
+export function dropTest(x, y, nA, nB, level, cases = 0) {
+  const n = nA + nB;
+  const groups = new Map();
+  let S = 0, M = 0, K = 0, size = 0, q = 0n;
+  x.forEach((v, i) => {
+    const m = v + y[i];
+    if (m === 0 || m === n) return;
+    groups.set(m, (groups.get(m) ?? 0) + 1);
+    S += y[i];
+    M += m;
+    K += 1;
+    size += Math.min(m, nB);
+    q += BigInt(m * (n - m));
+  });
+  const all = choose(n, nB);
+  const exact = small(K, size, all);
+  const out = { method: exact ? 'exact' : 'normal', informative: K, observed: S, p: null, significant: false, seen: null };
+  let low = 0;
+  let dist = [1n];
+  let ways = 1n;
+  if (exact) {
+    for (const [m, count] of groups) {
+      low += first(m, nA) * count;
+      dist = product(dist, power(waysOf(m, nA, nB), count));
+    }
+    ways = all ** BigInt(K);
+    const tail = dist.slice(0, S - low + 1).reduce((a, b) => a + b, 0n);
+    out.p = pText(tail, ways);
+    out.significant = tail * level.limit <= ways;
+  } else out.significant = normalBeyond(S, M, q, nA, nB, level);
+  // N-6a: add broken cases, each with m = nA and no pass of the candidate, to the expected total S0.
+  const S0 = Math.floor((nB * M) / n);
+  const one = waysOf(nA, nA, nB);
+  dist = dist.slice(0, S0 - low + 1);
+  for (let c = 1; c <= cases && out.seen === null; c++) {
+    let hit;
+    if (exact && small(K + c, size + c * Math.min(nA, nB), all)) {
+      dist = product(dist, one, S0 - low);
+      ways *= all;
+      hit = dist.reduce((a, b) => a + b, 0n) * level.limit <= ways;
+    } else hit = normalBeyond(S0, M + c * nA, q + BigInt(c * nA * nB), nA, nB, level);
+    if (hit) out.seen = c;
+  }
+  return out;
+}
+
+// Count, mean and sum of squared distances from the mean.
+function moments(list) {
+  const n = BigInt(list.length);
+  const mean = mul(list.reduce(add, ZERO), [1n, n]);
+  return { n, mean, squares: list.reduce((s, v) => add(s, mul(sub(v, mean), sub(v, mean))), ZERO) };
+}
+
+// gap >= t * sqrt(spread), for gap > 0, squared.
+function beyondT(gap, spread, t) {
+  const bar = decimal(t);
+  return gap[0] > 0n && !above(mul(mul(bar, bar), spread), mul(gap, gap));
+}
+
+// N-5: the run totals of the two sides must differ too (one-sided pooled t test).
+export function runGuard(a, b, level) {
+  if (Math.min(a.length, b.length) < RUNS_MIN) return 'not_possible';
+  const df = a.length + b.length - 2;
+  const [A, B] = [a, b].map((side) => moments(side.map((v) => [BigInt(v), 1n])));
+  const pooled = mul(add(A.squares, B.squares), [1n, BigInt(df)]);
+  const spread = mul(pooled, add([1n, A.n], [1n, B.n]));
+  return beyondT(sub(A.mean, B.mean), spread, tValue(level.t, df)) ? 'agrees' : 'disagrees';
+}
+
+// Test B (1.3): of the cases that passed as often as the baseline ran, how many passed only there?
+export function brokenTest(x, y, nA, nB) {
+  let J = 0, broken = 0;
+  x.forEach((v, i) => {
+    if (v + y[i] === nA) J += 1;
+    if (v === nA && y[i] === 0) broken += 1;
+  });
+  const miss = choose(nA + nB, nB) - 1n;
+  // P(at least `broken` of J) = 1 - P(fewer): add up the shorter side.
+  let sum = 0n;
+  const ways = (miss + 1n) ** BigInt(J);
+  if (broken <= J - broken) {
+    let term = miss ** BigInt(J);
+    for (let k = 0; k < broken; k++) {
+      sum += term;
+      term = (term * BigInt(J - k)) / (BigInt(k + 1) * miss);
+    }
+    sum = ways - sum;
+  } else {
+    let term = 1n;
+    for (let k = J; k >= broken; k--) {
+      sum += term;
+      term = (term * BigInt(k) * miss) / BigInt(J - k + 1);
+    }
+  }
+  return { eligible: J, broken, p: pText(sum, ways), significant: sum * BROKEN_LIMIT <= ways };
+}
+
+const rateOf = (passes, runs, K) => frac(BigInt(passes), BigInt(runs) * BigInt(K));
+const perCase = (rows, K) => rows.reduce((sum, row) => sum.map((v, i) => v + (row[i] ? 1 : 0)), Array(K).fill(0));
+const perRun = (rows) => rows.map((row) => row.filter(Boolean).length);
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+// One counting claim. baseline and candidate are the shares that went well; drop is how far they fell.
+function countClaim(a, b, K, tol, level) {
+  const [ra, rb] = [a.map(level.good), b.map(level.good)];
+  const [nA, nB] = [a.length, b.length];
+  const [x, y] = [perCase(ra, K), perCase(rb, K)];
+  const [ta, tb] = [perRun(ra), perRun(rb)];
+  const [base, cand] = [rateOf(sum(x), nA, K), rateOf(sum(y), nB, K)];
+  const drop = sub(base, cand);
+  const beyond = above(drop, tol);
+  const d = dropTest(x, y, nA, nB, level, K);
+  const guard = runGuard(ta, tb, level);
+  const byD = d.significant && guard === 'agrees';
+  const broken = level.testB ? brokenTest(x, y, nA, nB) : null;
+  const byB = level.testB && broken.significant;
+  const out = {
+    state: 'not_worse', reason: null, better: false, by: [byD ? 'D' : null, byB ? 'B' : null].filter(Boolean), notes: [],
+    baseline: base, candidate: cand, drop, tolerance: tol, test: d, guard, broken, per_case: { x, y },
+  };
+  // A-6: the mean rose, and a test with the sides swapped is significant.
+  out.better = drop[0] < 0n && ((dropTest(y, x, nB, nA, level).significant && runGuard(tb, ta, level) === 'agrees')
+    || (level.testB && brokenTest(y, x, nB, nA).significant));
+  // N-8 to N-10. A loss the test could not have noticed is not a pass, unless the claim is better (N-8a).
+  if (byB && !beyond) out.notes.push('cases_broken');
+  if (byD && !beyond) out.notes.push('drop_within_tolerance');
+  if ((byD || byB) && beyond) out.state = 'worse';
+  else if (out.better) out.state = 'not_worse';
+  else if (d.seen === null || above([BigInt(d.seen), BigInt(K)], most(MIN_DETECTABLE, tol))) Object.assign(out, { state: 'unknown', reason: 'too_few_runs' });
+  else if (beyond) out.state = 'unclear';
+  return out;
+}
+
+const money = (cr) => {
+  let known = 0n, unknown = 0;
+  cr.cost.forEach((c, k) => {
+    if (c === null || cr.verdict[k] === 'missing') unknown += 1;
+    else known += atto(c);
+  });
+  return { known, unknown, finished: BigInt(cr.verdict.filter((v) => v === 'pass').length) };
+};
+const perTask = (runs) => runs.filter((r) => r.finished > 0n).map((r) => frac(r.known, r.finished * ATTO));
+const costSide = (crs) => {
+  const runs = crs.map(money);
+  const finished = runs.reduce((s, r) => s + r.finished, 0n);
+  return {
+    per: finished === 0n ? null : frac(runs.reduce((s, r) => s + r.known, 0n), finished * ATTO),
+    bound: runs.some((r) => r.unknown > 0),
+    // N-7: a run is usable when it finished a task and has no unknown cost. known: usable or not.
+    usable: perTask(runs.filter((r) => r.unknown === 0)),
+    known: perTask(runs),
+  };
+};
+
+// N-7: one-sided Welch test that b is above a, with the degrees of freedom rounded down. {significant,
+// wide}: wide(bound) is true when the half width of the interval is over the bound.
+export function welch(a, b, level) {
+  const [A, B] = [moments(a), moments(b)];
+  const [va, vb] = [A, B].map((s) => mul(s.squares, [1n, s.n * (s.n - 1n)]));
+  const spread = add(va, vb);
+  const gap = sub(B.mean, A.mean);
+  if (spread[0] === 0n) return { significant: gap[0] > 0n, wide: () => false };
+  const under = add(mul(mul(va, va), [1n, A.n - 1n]), mul(mul(vb, vb), [1n, B.n - 1n]));
+  const top = mul(spread, spread);
+  const t = tValue(level, Number((top[0] * under[1]) / (top[1] * under[0])));
+  const half = mul(mul(decimal(t), decimal(t)), spread);
+  return { significant: beyondT(gap, spread, t), wide: (bound) => above(half, mul(bound, bound)) };
+}
+
+function costClaim(a, b, tol) {
+  const [A, B] = [costSide(a), costSide(b)];
+  const out = {
+    state: 'not_worse', reason: null, better: false, notes: [], baseline: A.per, candidate: B.per, tolerance: tol,
+    // usable: the runs the test looks at. For a bound that is every run with a known cost per task.
+    bounds: [A.bound, B.bound], usable: [A.usable.length, (B.bound ? B.known : B.usable).length],
+  };
+  const lacking = { ...out, state: 'unknown', reason: 'cost_unknown' };
+  if (A.per === null || A.bound) return lacking;
+  if (B.per === null) return { ...out, state: 'worse' };
+  const beyond = above(B.per, mul(A.per, add([1n, 1n], tol)));
+  const few = { ...out, state: 'unknown', reason: 'too_few_runs' };
+  if (A.usable.length < RUNS_MIN) return few;
+  // A true cost can only be above its lower bound, so known costs that are worse are enough.
+  if (B.bound) return beyond && B.known.length >= RUNS_MIN && welch(A.usable, B.known, COST_LEVEL).significant ? { ...out, state: 'worse' } : lacking;
+  if (B.usable.length < RUNS_MIN) return few;
+  const test = welch(A.usable, B.usable, COST_LEVEL);
+  if (beyond && test.significant) return { ...out, state: 'worse' };
+  if (above(A.per, B.per) && welch(B.usable, A.usable, COST_LEVEL).significant) return { ...out, better: true };
+  // N-8a. A baseline that cost nothing has no share to measure.
+  if (A.per[0] > 0n && test.wide(mul(A.per, most(COST_DETECTABLE, tol)))) return few;
+  return { ...out, state: beyond ? 'unclear' : 'not_worse' };
+}
+
+// A candidate run whose main export file is also a baseline run's is a copy, not a new run (0.2 G-14).
+const firstFile = (r) => r.cr.source.files[0].sha256;
+const copies = (a, b) => b.flatMap((r) => a.filter((x) => firstFile(x) === firstFile(r)).slice(0, 1).map((x) => ({ seq: r.seq, same_as: x.seq })));
+
+const withoutTolerance = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance')));
+const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
+  && !differs(res.reimport);
+
+// Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, copies, claims}: reason
+// null, or the first thing that keeps the two files from being compared, with claims null.
+export function compareReceipts(base, cand) {
+  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, copies: [], claims: null };
+  const stop = (reason, side = null) => ({ ...out, reason, side });
+  if (!valid(base)) return stop('not_valid', 'baseline');
+  if (!valid(cand)) return stop('not_valid', 'candidate');
+  const [A, B] = [base.evidence, cand.evidence];
+  if (A.lock === null || B.lock === null) return stop('no_lock', A.lock === null ? 'baseline' : 'candidate');
+  if (withoutTolerance(A.lock) !== withoutTolerance(B.lock)) return stop('different_lock');
+  let later = B.runs;
+  if (A.plan_id === B.plan_id) {
+    // N-1: the candidate must continue the baseline's ledger, and only its later runs are new.
+    out.same_plan = true;
+    const M = A.line_hashes.length;
+    if (B.line_hashes[M - 1] !== A.line_hashes[M - 1]) return stop('forked');
+    later = B.runs.filter((r) => r.seq > M);
+  }
+  const L = A.lock;
+  const K = L.set.case_count;
+  const [a, b] = [A.runs.map((r) => r.cr), later.map((r) => r.cr)];
+  out.runs = { baseline: a.length, candidate: b.length };
+  out.cases = K;
+  out.copies = copies(A.runs, later);
+  const few = { state: 'unknown', reason: 'too_few_runs', better: false };
+  // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.
+  const claim = (on, fn) => {
+    if (!on) return null;
+    if (a.length === 0 || b.length === 0) return { ...few };
+    return Math.min(a.length, b.length) < RUNS_MIN ? { ...fn(), ...few } : fn();
+  };
+  const tol = L.tolerance;
+  out.claims = {
+    pass_rate: claim(true, () => countClaim(a, b, K, decimal(tol.pass_rate), PASS)),
+    cost: claim(L.cost !== null, () => costClaim(a, b, decimal(tol.cost_per_finished_task))),
+    interventions: claim(L.interventions !== null, () => countClaim(a, b, K, decimal(tol.intervention_rate), HUMAN)),
+  };
+  const [p, h] = [out.claims.pass_rate, out.claims.interventions];
+  if (p.per_case) {
+    const { x, y } = p.per_case;
+    // Case IDs are in lock order, which is UTF-8 byte order.
+    const ids = (hit) => {
+      const all = L.set.case_ids.filter((_, i) => hit(x[i], y[i]));
+      return { ids: all.slice(0, LIST_MAX), left_out: Math.max(0, all.length - LIST_MAX) };
+    };
+    p.newly_broken = ids((was, now) => was === a.length && now === 0);
+    p.newly_fixed = ids((was, now) => was === 0 && now === b.length);
+    delete p.per_case;
+  }
+  if (h && h.per_case) {
+    // The third claim reads the other way: the share of case runs that needed a human.
+    [h.baseline, h.candidate] = [sub([1n, 1n], h.baseline), sub([1n, 1n], h.candidate)];
+    delete h.per_case;
+  }
+  return out;
+}

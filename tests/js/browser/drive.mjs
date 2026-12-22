@@ -1,0 +1,102 @@
+// Runs inside the page in Mobile Safari, added by server.mjs when the address holds ?drive=NAME, because
+// no driver reaches every simulator. It uses the page the way a reader does (files into the inputs,
+// clicks) and posts what it saw to /report. ios.mjs reads the reports.
+
+const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+async function until(fn, what, ms = 60000) {
+  const end = performance.now() + ms;
+  while (!fn()) {
+    if (performance.now() > end) throw new Error(`waited for ${what}; status: ${$('status').textContent}`);
+    await wait(15);
+  }
+}
+const bytesOf = async (path) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+function give(input, bytes, name) {
+  const list = new DataTransfer();
+  list.items.add(new File([bytes], name, { type: 'application/json' }));
+  $(input).files = list.files;
+  $(input).dispatchEvent(new Event('change'));
+}
+async function check(bytes, name) {
+  $('status').textContent = '';
+  give('file', bytes, name);
+  await until(() => $('status').textContent.startsWith('Checked'), name);
+  return [$('result-title').textContent, document.querySelector('#row-integrity span').textContent];
+}
+
+function layout() {
+  const seen = (e) => e.getClientRects().length > 0;
+  const width = document.documentElement.clientWidth;
+  const box = (e) => e.getBoundingClientRect();
+  return {
+    width, height: window.innerHeight, scale: window.visualViewport.scale, root: getComputedStyle(document.documentElement).fontSize,
+    scroll: document.documentElement.scrollWidth - width,
+    hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id),
+    out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !e.closest('.table-wrap') && box(e).right > width + 0.5).map((e) => e.id || e.tagName),
+    small: [...document.querySelectorAll('button, input:not([type=file])')].filter((e) => seen(e) && (box(e).width < 44 || box(e).height < 44)).map((e) => e.id),
+    text: [...document.querySelectorAll('input:not([type=file])')].map((e) => parseFloat(getComputedStyle(e).fontSize)),
+  };
+}
+
+const SCENES = {
+  // Every shared receipt, checked in the worker.
+  async verdicts() {
+    const files = await (await fetch('/made/receipts.json')).json();
+    const got = [];
+    for (const f of files) got.push(await check(await bytesOf(`/${f}`), f));
+    return { got };
+  },
+  async look() {
+    const out = { start: layout() };
+    $('sample').click();
+    await until(() => $('status').textContent.startsWith('Checked the sample'), 'the sample');
+    out.sample = layout();
+    out.focus = document.activeElement.id;
+    out.verdict = $('result-title').textContent;
+    $('tamper').click();
+    await until(() => $('status').textContent.startsWith('Changed one byte'), 'the changed copy');
+    out.tampered = $('result-title').textContent;
+    give('file-base', await bytesOf('/made/baseline.json'), 'baseline.json');
+    give('file-cand', await bytesOf('/made/worse.json'), 'worse.json');
+    await until(() => !$('comparison').hidden && $('comparison-title').textContent !== 'Comparing…', 'the comparison');
+    out.compared = [$('comparison-title').textContent, [...document.querySelectorAll('#moved li')].map((e) => e.textContent), $('claims').innerText, $('comparison-notes').innerText];
+    out.markup = document.querySelectorAll('#moved img, #moved script, #moved b, #moved a').length;
+    out.comparison = layout();
+    return out;
+  },
+  // A 5 MB receipt, with the longest time the page did not answer.
+  async large() {
+    const bytes = await bytesOf('/made/large.json');
+    let last = performance.now();
+    let longest = 0;
+    const timer = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now(); }, 15);
+    const start = performance.now();
+    const [verdict] = await check(bytes, 'large.json');
+    const took = performance.now() - start;
+    clearInterval(timer);
+    return { verdict, took, longest, size: bytes.length };
+  },
+  async worker() {
+    if (!navigator.serviceWorker) return { ready: false, why: 'no navigator.serviceWorker' };
+    // The page registers it; this only waits and says how far it came.
+    const ready = await Promise.race([navigator.serviceWorker.ready.then(() => true), wait(30000).then(() => false)]);
+    if (!ready) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      return { ready, why: reg ? ['installing', 'waiting', 'active'].map((k) => `${k} ${reg[k] && reg[k].state}`).join(', ') : 'no registration' };
+    }
+    const names = await caches.keys();
+    return { ready: true, names, files: (await (await caches.open(names[0])).keys()).length };
+  },
+};
+
+const name = new URLSearchParams(location.search).get('drive');
+let report;
+try {
+  await until(() => $('status').textContent === '' || location.hash !== '', 'the page to start');
+  report = { name, ok: true, ...(await SCENES[name]()) };
+} catch (e) {
+  report = { name, ok: false, error: String(e && e.message ? e.message : e) };
+}
+report.agent = navigator.userAgent;
+await fetch('/report', { method: 'POST', body: JSON.stringify(report) });

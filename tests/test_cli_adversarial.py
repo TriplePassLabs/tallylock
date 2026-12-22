@@ -8,6 +8,8 @@ import sys
 
 import pytest
 
+from portable import full_stdout
+
 
 def command(cwd, *arguments, code=0):
     result = subprocess.run([sys.executable, "-I", "-m", "tallylock", *map(str, arguments)],
@@ -128,9 +130,9 @@ def test_bind_alias_output_is_rejected_without_invalidating_receipt(tmp_path):
 
 
 def test_stdout_enospc_returns_operational_without_retry_or_traceback(tmp_path):
-    with Path("/dev/full").open("wb") as full:
+    with full_stdout(tmp_path) as full:
         result = subprocess.run([sys.executable, "-I", "-m", "tallylock", "init", "--out", "manifest.json"],
-                                cwd=tmp_path, stdout=full, stderr=subprocess.PIPE, timeout=30, check=False)
+                                cwd=tmp_path, **full, stderr=subprocess.PIPE, timeout=30, check=False)
     assert (tmp_path / "manifest.json").is_file()
     assert result.returncode == 5, result.stderr
     assert not result.stderr

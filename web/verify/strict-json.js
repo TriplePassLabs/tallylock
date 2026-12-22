@@ -64,6 +64,7 @@ export function decodeUtf8Strict(bytes) {
 }
 
 const NUMBER = /-?(?:0|[1-9][0-9]*)/y;
+const ANY_NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 
 // Parse strict JSON from bytes. Objects come back with a null prototype so a
 // key such as "__proto__" stays an ordinary own property.
@@ -71,7 +72,10 @@ export function parseStrict(bytes) {
   return parseStrictText(decodeUtf8Strict(bytes));
 }
 
-export function parseStrictText(s) {
+// other: null for TallyLock's own files. For a tool's export (reimport.js), {depth, number, words}: the
+// deepest level allowed, what a number token becomes (null refuses it) and any bare words with their values.
+export function parseStrictText(s, other = null) {
+  const deepest = other === null ? MAX_DEPTH : other.depth;
   const len = s.length;
   let pos = 0;
 
@@ -173,13 +177,22 @@ export function parseStrictText(s) {
     return v;
   };
 
+  const anyNumber = () => {
+    ANY_NUMBER.lastIndex = pos;
+    const m = ANY_NUMBER.exec(s);
+    const v = m && other.number(m[0]);
+    if (!v) fail('bad_number');
+    pos += m[0].length;
+    return v;
+  };
+
   const literal = (word, value) => {
     if (s.startsWith(word, pos)) { pos += word.length; return value; }
     return fail('bad_token');
   };
 
   const value = (depth) => {
-    if (depth > MAX_DEPTH) fail('too_deep');
+    if (depth > deepest) fail('too_deep');
     ws();
     if (pos >= len) fail('unexpected_end');
     const c = s.charCodeAt(pos);
@@ -189,7 +202,9 @@ export function parseStrictText(s) {
     if (c === 0x74) return literal('true', true);
     if (c === 0x66) return literal('false', false);
     if (c === 0x6e) return literal('null', null);
-    if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return number();
+    const word = other === null ? undefined : Object.keys(other.words).find((w) => s.startsWith(w, pos));
+    if (word !== undefined) return literal(word, other.words[word]);
+    if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return other === null ? number() : anyNumber();
     return fail('bad_token');
   };
 
