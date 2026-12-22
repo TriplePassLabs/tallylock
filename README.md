@@ -5,8 +5,10 @@
 Run the same AI eval twice and you get two scores. So when a score drops, is the new version worse, or was it luck? TallyLock runs your eval, records every attempt, and answers with one of four words: better, worse, no clear change, or not enough runs. When something broke, it names the cases.
 
 ```text
-TallyLock release check: blocked.
-pass rate: worse. 7 cases that always passed now always fail.
+TallyLock release check: blocked, worse.
+The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing
+changed, a drop this large shows up at most 0.01% of the time.
+Broken cases (4). They passed every baseline run and no candidate run: ...
 ```
 
 Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.com/tallylock/). Works with any eval that can print a number or write a file. Runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. On Windows, use WSL.
@@ -40,7 +42,7 @@ If your eval can say which cases passed, write one JSON object per case and Tall
 
 The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment: better, worse, no clear change, or not enough runs, with the cases that broke. The same check can hold back a release. See [Check a release or a pull request](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
-How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 0% to 2%, against 44% to 57% for a rule that blocks on any drop. When there are too few runs or cases to tell, it says that instead of passing. How the test works, and what it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
+How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. When there are too few runs or cases to tell, it says that instead of passing. How the test works, and what it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Share a result people can check
 
