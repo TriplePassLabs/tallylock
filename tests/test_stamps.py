@@ -58,6 +58,12 @@ class Service:
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+    def let_go(self):
+        """End every silent request, and wait until the server is done with it."""
+        self.released.set()
+        until(lambda: not any(self.active.values()))
+        self.released.clear()
+
     def answer(self, handler, behavior, body):
         if behavior == "hang":
             self.released.wait(2 * HANG)
@@ -195,7 +201,8 @@ def test_the_wait_ends_and_a_hanging_service_stays_pending_until_refresh(tmp_pat
         # The silent service is silent for much longer than that.
         assert time.monotonic() - started < limit + HANG / 3
         if len(tokens(project, plan)) == 3:
-            break  # A busy machine may need longer for the service that does answer.
+            break
+        service.let_go()  # A busy machine may need longer for the service that does answer.
     assert report["outcome"] == "completed" and report["instant"]["state"] == "pending"
     assert [(item["tsa"], item["state"], item["reason"]) for item in report["instant"]["tsas"]] == [
         ("127.0.0.1", "stamped", None), ("localhost", "pending", None)]
@@ -207,7 +214,7 @@ def test_the_wait_ends_and_a_hanging_service_stays_pending_until_refresh(tmp_pat
     assert set(ledger.finish_stamps(project.repo, plan.plan_id)) == {1, 2, 3}
     assert len(service.calls) == before
     service.behavior["sometimes"] = "ok"
-    service.released.set()
+    service.let_go()
     assert ledger.finish_stamps(project.repo, plan.plan_id, tsas=urls) == {}
     assert tokens(project, plan) == [(seq, host, "verified") for seq in (1, 2, 3) for host in ("127.0.0.1", "localhost")]
     assert not (plan.directory/stamps.PENDING_FILE).exists()
