@@ -12,6 +12,7 @@ import time
 import pytest
 
 from tallylock import cli, ledger, started, unseen
+from portable import HANG
 from test_cli_tally import call
 
 
@@ -39,6 +40,7 @@ def git(folder, *argv):
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
+    monkeypatch.setattr(unseen, "SECONDS", HANG)  # However busy the machine is. The test of the limit sets its own.
     root = (tmp_path/"repo").resolve()
     root.mkdir()
     (root/"eval.py").write_text(EVAL)
@@ -126,6 +128,22 @@ def test_a_file_of_the_command_that_git_does_not_track_is_named(repo, capfd):
     assert unseen.look(ledger.start_plan(repo, argv))["command"] == []
 
 
+def test_the_names_are_right_for_where_the_person_stands(repo, capfd, monkeypatch):
+    """--config is read from there. The JSON report has the names from the top of the repository."""
+    edit(repo/"evals"/"prompt.yaml")
+    monkeypatch.chdir(repo/"evals")
+    person(capfd, "--", *ON_SCORE)
+    edit(repo/"evals"/"prompt.yaml")
+    _, out, err = person(capfd, "--", *ON_SCORE)
+    assert f"tallylock: warning: {CHANGED}" in err and out[-2] == AFTER
+    edit(repo/"prompt.yaml")
+    _, out, err = person(capfd, "--", *ON_SCORE)
+    above = CHANGED.replace("prompt.yaml", "../prompt.yaml")
+    assert f"tallylock: warning: {above}" in err
+    code = cli.main(["run", "--human", "--no-anchor", "--no-tsa", "--config", "../prompt.yaml", "--", *ON_SCORE])
+    assert code == 0 and len(ledger.list_plans(repo)) == 2
+
+
 def test_a_file_that_changed_is_not_named_twice(repo, capfd):
     shutil.copy(repo/"eval.py", repo/"mine.py")
     argv = (sys.executable, "mine.py", "score.txt")
@@ -187,7 +205,18 @@ def test_what_tallylock_wrote_itself_is_not_named(repo, capsys):
     assert machine(capsys, "--", *ON_SCORE)["changed"] == ["mine.json"]
 
 
-def test_a_fresh_clone_says_nothing_about_files_that_are_all_new(repo, tmp_path, capsys, monkeypatch):
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS has no such names")
+def test_a_name_that_is_no_text_is_readable_in_both_reports(repo, capsys):
+    machine(capsys, "--", *ON_SCORE)
+    time.sleep(.05)
+    with open(os.fsencode(repo) + b"/\xff.txt", "w"):
+        pass
+    found = machine(capsys, "--", *ON_SCORE)
+    assert found["changed"] == [r"\xff.txt"]
+    assert unseen.sentences(found)[0].startswith(r"'\\xff.txt' changed since the last run and is not in git")
+
+
+def test_a_fresh_clone_says_nothing_about_files_that_are_all_new(repo, tmp_path, capsys):
     slow = (sys.executable, "-c", "import time; time.sleep(.4); print('tallylock: score=0.5')")
     assert machine(capsys, "--", *slow) == NOTHING
     (repo/".gitignore").write_text("*.json\n!.tallylock/**\n")
@@ -197,24 +226,18 @@ def test_a_fresh_clone_says_nothing_about_files_that_are_all_new(repo, tmp_path,
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "the record of the second version")
     git(tmp_path, "clone", "-q", str(repo), "clone")
+    for path in (tmp_path/"clone").rglob("*"):
+        os.utime(path, ns=(1, 1))  # One moment for all, as on a quick disk, however long this one took.
     for folder in (repo, tmp_path/"clone"):
         edit(folder/"settings.json", "made by an earlier step")
-    git(repo, "checkout", "-q", "HEAD~1")
-    git(tmp_path/"clone", "checkout", "-q", "HEAD~1")
-    here = unseen.look(next(plan for plan in plans(repo) if plan.argv == slow and seen(plan)))
-    monkeypatch.chdir(tmp_path/"clone")
-    clone = unseen.look(next(plan for plan in plans(tmp_path/"clone") if plan.argv == slow and seen(plan)))
-    assert here["changed"] == ["settings.json"] and clone["changed"] == []
+    assert [unseen.look(plan)["changed"] for plan in plans(repo)] == [["settings.json"]] * 2
+    assert [unseen.look(plan)["changed"] for plan in plans(tmp_path/"clone")] == [[]] * 2
 
 
 def plans(repo):
     for plan_id in ledger.list_plans(repo):
         info = ledger.load_plan(repo, plan_id)["metadata"]["tallylock_plan"]
         yield ledger.Plan(repo, plan_id, info["key"], tuple(info["argv"]), info["max_attempts"], False)
-
-
-def seen(plan):
-    return (plan.directory/"ledger.jsonl").exists()
 
 
 def test_a_line_break_in_a_name_stays_in_its_line(repo, capfd):
@@ -227,7 +250,7 @@ def test_a_line_break_in_a_name_stays_in_its_line(repo, capfd):
     assert out[-2] == AFTER.replace("prompt.yaml", shown)
 
 
-def test_twenty_thousand_ignored_files_are_a_moment_and_three_names(repo, capsys, record_property):
+def test_twenty_thousand_ignored_files_are_a_moment_and_three_names(repo, capsys):
     (repo/"logs").mkdir()
     (repo/"logs"/"readme.txt").write_text("kept")
     git(repo, "add", "logs/readme.txt")
@@ -237,14 +260,14 @@ def test_twenty_thousand_ignored_files_are_a_moment_and_three_names(repo, capsys
     plan = ledger.start_plan(repo, ON_SCORE)
     began = time.monotonic()
     assert unseen.look(plan) == {**NOTHING, "complete": False}
-    print(f"20,000 ignored files, first run: {time.monotonic() - began:.2f} s")
+    took = [time.monotonic() - began]
     machine(capsys, "--", *ON_SCORE)
     time.sleep(.05)
     for n in range(20000):
         os.utime(repo/"logs"/f"{n:05}.json")
     began = time.monotonic()
     found = unseen.look(plan)
-    print(f"20,000 ignored files that all changed: {time.monotonic() - began:.2f} s")
+    print(f"20,000 ignored files: {took[0]:.2f} s, and {time.monotonic() - began:.2f} s when all of them changed")
     assert found["changed_count"] == unseen.FILES and len(found["changed"]) == unseen.LISTED and not found["complete"]
     assert unseen.sentences(found)[0].startswith(
         "logs/00000.json, logs/00001.json, logs/00002.json and at least 4997 more changed since the last run and are not in git")
@@ -289,12 +312,12 @@ def test_a_file_that_only_got_other_rights_did_not_change(repo, capsys):
     assert machine(capsys, "--", *ON_SCORE) == NOTHING
 
 
-def test_changes_that_are_not_committed_are_said_and_the_record_itself_is_none(repo, capfd, capsys):
-    assert machine(capsys, "--", *ON_SCORE) == NOTHING
+def test_changes_that_are_not_committed_are_said_and_the_record_itself_is_none(repo, capfd):
+    assert machine(capfd, "--", *ON_SCORE) == NOTHING
     git(repo, "add", "-f", ".tallylock")
     git(repo, "commit", "-qm", "the record too")
-    machine(capsys, "--", *ON_SCORE)
-    assert machine(capsys, "--", *ON_SCORE) == NOTHING  # The ledger itself has grown now, and git tracks it.
+    machine(capfd, "--", *ON_SCORE)
+    assert machine(capfd, "--", *ON_SCORE) == NOTHING  # The ledger itself has grown now, and git tracks it.
     edit(repo/"score.txt", "0.6")
     code, out, err = person(capfd, "--", *ON_SCORE)
     assert code == 0 and err == [f"tallylock: warning: {NOT_COMMITTED}", "the eval began"] and out[-2] == NOT_COMMITTED
@@ -309,6 +332,52 @@ def test_after_a_run_that_was_killed_nobody_can_say_who_wrote_a_file(repo, capsy
     assert ledger.aborted(repo, plan.plan_id) == 1
 
 
+SECRETS = (".env changed since the last run and is not in git, so TallyLock counts this run for the same version. If your eval reads "
+           "a setting such as the model from it, stop, and keep that setting in a file of its own that you give with --config. Do not "
+           "give .env itself: a receipt holds the SHA-256 of every --config file.")
+
+
+def test_nobody_is_told_to_give_a_file_with_secrets(repo, capfd):
+    """A short secret can be guessed from the SHA-256 of its file, and a receipt is there to be shared."""
+    edit(repo/".env", "KEY=1234")
+    argv = (*ON_SCORE[:2], "score.txt")
+    person(capfd, "--", *argv)
+    edit(repo/".env", "KEY=1234\nMODEL=b")
+    edit(repo/"prompt.yaml")
+    _, out, err = person(capfd, "--", *argv)
+    assert err == [f"tallylock: warning: {CHANGED}", f"tallylock: warning: {SECRETS}", "the eval began"]
+    assert out[-2] == (".env changed before this run and is not in git, so TallyLock counted this run for the same version. If your "
+                       "eval reads a setting such as the model from it, keep that setting in a file of its own and run again with "
+                       "--config for that file. Do not give .env itself: a receipt holds the SHA-256 of every --config file.")
+    several = unseen.sentences({**NOTHING, "changed": [".env", "a/.env.local"], "changed_count": 2})
+    assert len(several) == 1 and several[0].startswith(".env and a/.env.local changed since the last run and are not in git")
+    assert "from one of them, stop" in several[0] and "Do not give these files themselves" in several[0]
+    command, = unseen.sentences({**NOTHING, "command": ["client_secret.json"]})
+    assert command.endswith("Do not give client_secret.json itself: a receipt holds the SHA-256 of every --config file.")
+    assert "commit it" not in command.lower() and "--config client" not in command
+
+
+def test_a_config_file_with_secrets_works_and_is_warned_about(repo, capfd):
+    edit(repo/".env", "KEY=1234")
+    code, _, err = person(capfd, "--config", ".env", "--", *ON_SCORE)
+    assert code == 0 and err == [
+        "tallylock: warning: .env may hold secrets, and a receipt holds the SHA-256 of every --config file. A short secret can be "
+        "guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.", "the eval began"]
+    plan, = plans(repo)
+    assert list(ledger.load_plan(repo, plan.plan_id)["metadata"]["tallylock_plan"]["configs"]) == [".env"]
+
+
+def test_a_date_in_the_future_is_no_change(repo, capsys):
+    edit(repo/"prompt.yaml")
+    later = time.time_ns() + 10 ** 15
+    os.utime(repo/"prompt.yaml", ns=(later, later))
+    for _ in range(3):
+        assert machine(capsys, "--", *ON_SCORE) == NOTHING
+    edit(repo/"prompt.yaml", "0.6")
+    os.utime(repo/"prompt.yaml", ns=(later, later))
+    assert machine(capsys, "--", *ON_SCORE)["changed"] == ["prompt.yaml"]
+
+
 @pytest.mark.parametrize("fake", ["sleep 30", "exit 3", "echo unreadable; exit 0"])
 def test_a_git_that_is_slow_or_fails_stops_nothing(repo, tmp_path, capsys, monkeypatch, fake):
     machine(capsys, "--", *ON_SCORE)
@@ -318,7 +387,7 @@ def test_a_git_that_is_slow_or_fails_stops_nothing(repo, tmp_path, capsys, monke
     (tools/"git").write_text(f'#!/bin/sh\ncase "$*" in *--porcelain*) {fake};; esac\nexec "{real}" "$@"\n')
     (tools/"git").chmod(0o755)
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(unseen, "SECONDS", .3)
+    monkeypatch.setattr(unseen, "SECONDS", .3 if fake.startswith("sleep") else HANG)
     began = time.monotonic()
     found = machine(capsys, "--", *ON_SCORE)
     assert found["changed"] == [] and time.monotonic() - began < 15

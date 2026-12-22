@@ -5,13 +5,16 @@ makes no new version: a file of the command that git does not track, and a file 
 This only looks: one call of git with a time limit, and at most FILES files. Nothing it finds stops a run."""
 from __future__ import annotations
 
+from contextlib import suppress
 import hashlib
 import os
 from pathlib import Path
 import re
+import signal
 import stat
 import subprocess
 import threading
+import time
 
 from . import ledger, started
 from .errors import TallyLockError
@@ -41,26 +44,34 @@ def look(plan: ledger.Plan, given=()) -> dict:
     try:
         names, whole = _outside(plan.repo)
         known = _known(plan.repo, given)
-        names = [name for name in names if not known(name) and _TOOLS.isdisjoint(name.split("/")[:-1])]
+        names = sorted(name for name in names if not known(name) and _TOOLS.isdisjoint(name.split("/")[:-1]))
         texts = [name for name in names if _is_text(name)]
         changed = _changed(plan, texts[:FILES])
         others = set(names) - set(changed)
         command = [name for name in _words(plan)
                    if name in others and (_ending(name) in _CODE or not _made_by_a_run(plan, name))]
-        found.update(command=command, changed=changed[:LISTED], changed_count=len(changed),
-                     complete=whole and len(texts) <= FILES)
+        found.update(command=list(map(_readable, command)), changed=list(map(_readable, changed[:LISTED])),
+                     changed_count=len(changed), complete=whole and len(texts) <= FILES)
     except (OSError, TallyLockError):
         pass  # The run itself says what is wrong, in better words.
     return found
 
 
-def sentences(found: dict, runs: int = 1, done: bool = False) -> list[str]:
-    """What to tell a person before the first run, and once more after the last one."""
-    lines = [_late(found, "this run" if runs == 1 else "these runs", done)] if found["changed"] else []
+def sentences(found: dict, runs: int = 1, done: bool = False, top=None) -> list[str]:
+    """What to tell a person before the first run, and once more after the last one. With top, the top folder of the
+    repository, the names are written as seen from where the person stands, because --config is read from there."""
+    def shown(name):
+        return named(name if top is None else os.path.relpath(os.path.join(top, name)))
+
+    secret = [name for name in found["changed"] if holds_secrets(name)]
+    others = [name for name in found["changed"] if name not in secret]
+    lines = [_late([shown(name) for name in names[:NAMES]], count - len(names[:NAMES]), found["complete"], runs, done, advice)
+             for names, count, advice in ((others, found["changed_count"] - len(secret), _run_again),
+                                          (secret, len(secret), _own_file)) if names]
     for name in found["command"][:NAMES]:
-        advice = "Commit it, or" if _ending(name) in _CODE else "If your eval reads it, commit it, or"
-        lines.append(f"{named(name)} is not in git, so a change in it does not make a new version. {advice} add --config "
-                     f"{named(name)}.")
+        advice = (_own_file(shown(name), "", "that you give with --config") if holds_secrets(name) else
+                  f"{'Commit' if _ending(name) in _CODE else 'If your eval reads it, commit'} it, or add --config {shown(name)}.")
+        lines.append(f"{shown(name)} is not in git, so a change in it does not make a new version. {advice}")
     if (more := len(found["command"]) - NAMES) > 0:
         lines.append(f"{more} more {'file' if more == 1 else 'files'} of your command {'is' if more == 1 else 'are'} not in git "
                      "either.")
@@ -70,14 +81,37 @@ def sentences(found: dict, runs: int = 1, done: bool = False) -> list[str]:
     return lines
 
 
-def _late(found: dict, runs: str, done: bool) -> str:
-    names, one = [named(name) for name in found["changed"][:NAMES]], found["changed_count"] == 1
-    if (more := found["changed_count"] - len(names)) > 0:
-        names.append(f"{'' if found['complete'] else 'at least '}{more} more")
+def _late(names: list[str], more: int, complete: bool, runs: int, done: bool, advice) -> str:
+    """The sentence about files that changed. advice makes its last part from the name, or from None for several files."""
+    if more:
+        names = [*names, f"{'' if complete else 'at least '}{more} more"]
     files = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
-    when, counts, stop = (f"before {runs}", "counted", "") if done else ("since the last run", "counts", "stop, and ")
-    return (f"{files} changed {when} and {'is' if one else 'are'} not in git, so TallyLock {counts} {runs} for the same version. "
-            f"If your eval reads {'it' if one else 'one of them'}, {stop}run again with --config {names[0] if one else 'NAME'}.")
+    these, are = "this run" if runs == 1 else "these runs", "is" if len(names) == 1 else "are"
+    when, counts, stop, again = ((f"before {these}", "counted", "", "and run again with --config for that file") if done else
+                                 ("since the last run", "counts", "stop, and ", "that you give with --config"))
+    return (f"{files} changed {when} and {are} not in git, so TallyLock {counts} {these} for the same version. "
+            f"{advice(files if len(names) == 1 else None, stop, again)}")
+
+
+def _run_again(name: str | None, stop: str, again: str) -> str:
+    return f"If your eval reads {'it' if name else 'one of them'}, {stop}run again with --config {name or 'NAME'}."
+
+
+def _own_file(name: str | None, stop: str, again: str) -> str:
+    """For a file that may hold secrets: the usual advice would put the hash of a secret into a receipt."""
+    it, itself = ("it", f"{name} itself") if name else ("one of them", "these files themselves")
+    return (f"If your eval reads a setting such as the model from {it}, {stop}keep that setting in a file of its own {again}. "
+            f"Do not give {itself}: a receipt holds the SHA-256 of every --config file.")
+
+
+def holds_secrets(name) -> bool:
+    last = os.path.basename(name).lower()
+    return last.startswith(".env") or "secret" in last or "credential" in last
+
+
+def _readable(name: str) -> str:
+    """A name for the report. Bytes that are no UTF-8 are written as \\xff, so that every JSON parser takes it."""
+    return os.fsencode(name).decode("utf-8", "backslashreplace")
 
 
 def _outside(repo: Path) -> tuple[list[str], bool]:
@@ -85,13 +119,17 @@ def _outside(repo: Path) -> tuple[list[str], bool]:
     stays out, because git lists only the folder."""
     with subprocess.Popen(["git", "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all",
                            "--ignored=matching"], cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL) as process:
-        timer = threading.Timer(SECONDS, process.kill)
+                          stderr=subprocess.DEVNULL, process_group=0) as process:
+        def stop():
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)  # With what git started: it may hold the pipe open.
+
+        timer = threading.Timer(SECONDS, stop)
         timer.start()
         try:
             data = process.stdout.read(BYTES)
             if len(data) == BYTES:
-                process.kill()
+                stop()
             whole = process.wait() == 0
         finally:
             timer.cancel()
@@ -133,9 +171,12 @@ def _is_text(name: str) -> bool:
     return _ending(name) in _TEXT or last.startswith(".env") or "prompt" in last
 
 
-def _span(attempt: Path) -> tuple[int, int]:
+def _span(attempt: Path) -> tuple[int, int] | None:
     """When an attempt ran, by the first and the last file of its receipt, in nanoseconds."""
-    return (attempt/"manifest.json").stat().st_mtime_ns, (attempt/"result.json").stat().st_mtime_ns
+    try:
+        return (attempt/"manifest.json").stat().st_mtime_ns, (attempt/"result.json").stat().st_mtime_ns
+    except OSError:
+        return None
 
 
 def _spans(plans: Path, since: int) -> list[tuple[int, int]]:
@@ -143,13 +184,11 @@ def _spans(plans: Path, since: int) -> list[tuple[int, int]]:
     found = []
     for attempts in plans.glob("*/attempts"):
         for attempt in sorted(attempts.glob("run-*"), key=lambda path: (len(path.name), path.name), reverse=True):
-            try:
-                span = _span(attempt)
-            except OSError:
-                continue
-            if span[1] < since:
+            span = _span(attempt)
+            if span is not None and span[1] < since:
                 break
-            found.append(span)
+            if span is not None:
+                found.append(span)
     return found
 
 
@@ -159,7 +198,7 @@ def _changed(plan: ledger.Plan, names: list[str]) -> list[str]:
     entries = ledger._read(plan.repo, plan.plan_id)[0]
     if not entries or started.unrecorded(directory) is not None:
         return []
-    first, last = _span(directory/"attempts"/entries[-1]["attempt_id"])
+    first, last = _span(directory/"attempts"/entries[-1]["attempt_id"]) or (0, 0)
     if last - first < max(entries[-1]["duration_ms"], 20) * 500_000:
         # Less than half of the time that the attempt took: a fresh clone, where all files have the time of the checkout.
         return []
@@ -179,6 +218,8 @@ def _time(path: Path, since: int) -> int:
         if not stat.S_ISREG(found.st_mode):
             return 0
         when = max(found.st_mtime_ns, link.st_mtime_ns)
+        if when > time.time_ns():  # A date in the future says nothing, and would be later than every run.
+            when = max(found.st_ctime_ns, link.st_ctime_ns)
         if when <= since < link.st_ctime_ns and os.stat(path.parent).st_mtime_ns > since:
             return link.st_ctime_ns
         return when

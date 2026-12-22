@@ -935,7 +935,11 @@ def _tally(command, args, phase):
         given = (*args.config, args.lock, args.setup, args.dataset, args.outputs, args.score_file,
                  *(importing.paths if importing is not None else ()))
         found = unseen.look(plan, [path for path in given if path is not None])
-        _warn(''.join(f'tallylock: warning: {line}\n' for line in unseen.sentences(found, args.repeat)))
+        getattr(args, 'render_context', {})['top'] = repo
+        _warn(''.join(f'tallylock: warning: {line}\n' for line in [
+            *(f'{named(os.path.relpath(config))} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
+              'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
+              for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,

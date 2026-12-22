@@ -163,7 +163,8 @@ def _recorded(score, cases):
 
 def _run(report, context):
     from . import unseen
-    notes = unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True) if 'unversioned' in report else []
+    notes = (unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True, top=context.get('top'))
+             if 'unversioned' in report else [])
     how = 'finished' if report['outcome'] == 'completed' else f"failed ({report['reason']})"
     if report['exit_code'] < 0:
         how = f"was stopped by signal {-report['exit_code']}"
