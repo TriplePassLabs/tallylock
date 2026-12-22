@@ -21,6 +21,7 @@ from opentimestamps.calendar import DEFAULT_AGGREGATORS
 
 from . import anchors, canonical, chain, rfc3161, schema, store, timestamping, transport, verify
 from .errors import TallyLockError
+from .filesystem import FINDER_FILE, sync
 
 
 LEDGER_FORMAT = "tallylock.ledger-entry.v1"
@@ -99,7 +100,7 @@ def _write(path: Path, data: bytes, *, replace: bool = True) -> None:
     with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as handle:
         handle.write(data)
         handle.flush()
-        os.fsync(handle.fileno())
+        sync(handle.fileno())
     if replace:
         os.replace(temporary, path)
     else:
@@ -111,7 +112,7 @@ def _write(path: Path, data: bytes, *, replace: bool = True) -> None:
             os.unlink(temporary)
     parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        os.fsync(parent)
+        sync(parent)
     finally:
         os.close(parent)
 
@@ -432,6 +433,11 @@ def _lock(directory: Path):
         yield
 
 
+def _finder_detail(checked) -> str:
+    """Repeat the one cause of a failed receipt that its owner can fix without losing anything."""
+    return next((f": {item['message']}" for item in checked.report["errors"] if FINDER_FILE in item["message"]), "")
+
+
 def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines: list) -> list[int]:
     """Append entries for sealed attempts the ledger lost; the caller holds the run lock."""
     info = manifest["metadata"]["tallylock_plan"]
@@ -441,8 +447,10 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         receipt = directory/"attempts"/f"run-{seq}"
         if not (receipt/"result.json").exists():
             break
-        if verify.full(receipt, policy="integrity-only").code != 0:
-            raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} failed verification and cannot be recovered")
+        checked = verify.full(receipt, policy="integrity-only")
+        if checked.code != 0:
+            raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} failed verification and cannot be recovered"
+                                                 + _finder_detail(checked))
         data = (receipt/"result.json").read_bytes()
         result = canonical.loads(data)
         attempt = result["metadata"].get("tallylock_attempt")
@@ -757,8 +765,10 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
             result = None
         absent = (redaction(receipt, entry["attempt_id"], result)
                   if isinstance(result, dict) and isinstance(result.get("inventory"), dict) else None)
-        if verify.full(receipt, policy="integrity-only", absent=absent).code != 0:
-            raise LedgerError("receipt_invalid", f"attempt {entry['attempt_id']} receipt failed verification")
+        checked = verify.full(receipt, policy="integrity-only", absent=absent)
+        if checked.code != 0:
+            raise LedgerError("receipt_invalid", f"attempt {entry['attempt_id']} receipt failed verification"
+                                                 + _finder_detail(checked))
         data = (receipt/"result.json").read_bytes()
         result = canonical.loads(data)
         attempt = result["metadata"].get("tallylock_attempt")
@@ -1006,7 +1016,9 @@ def run_attempt(plan: Plan, *, outputs: Path | None = None, score_file: Path | N
             if outputs is not None:
                 sealed_outputs = "sealed" if Path(outputs).is_dir() else "missing"
                 if sealed_outputs == "sealed":
-                    shutil.copytree(outputs, staging/"outputs", symlinks=True)
+                    # Contents only: a macOS lock flag on the copy would stop the staging folder from being removed.
+                    shutil.copytree(outputs, staging/"outputs", symlinks=True, copy_function=shutil.copyfile,
+                                    ignore=shutil.ignore_patterns(FINDER_FILE))
             attempt = {"format": ATTEMPT_FORMAT, "argv": list(plan.argv), "executed_argv": executed, "seed": seq,
                        "exit_code": exit_code,
                        "duration_ms": duration_ms, "score": score, "score_source": source,

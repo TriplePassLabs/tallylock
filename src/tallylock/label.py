@@ -19,6 +19,7 @@ import sys
 
 from . import __version__, canonical, gate, ledger, receipt, rfc3161
 from .errors import TallyLockError
+from .filesystem import sync
 
 
 VERIFY_FORMAT = "tallylock.label-verify.v1"
@@ -950,7 +951,7 @@ def _write_new(path: Path, data: bytes) -> None:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
             handle.flush()
-            os.fsync(handle.fileno())
+            sync(handle.fileno())
         os.link(temp, path)
     finally:
         try:

@@ -9,7 +9,7 @@ import stat
 
 from . import anchors, canonical, chain, merkle, records, schema, scoring
 from .errors import TallyLockError
-from .filesystem import Directory, _Descriptors, _directory_names, _problem, _same
+from .filesystem import FINDER_FILE, Directory, _Descriptors, _directory_names, _problem, _same
 from .paths import validate_paths
 
 
@@ -113,6 +113,13 @@ def _require(condition: bool, message: str, *, code: int = 2) -> None:
         raise TallyLockError(message, code=code)
 
 
+def _finder_note(names) -> str:
+    """Say so when the only surprise in a folder is the file the macOS Finder leaves behind."""
+    if not names or any(name.rpartition('/')[2] != FINDER_FILE for name in names):
+        return ''
+    return f', because the macOS Finder left a {FINDER_FILE} file in it. Delete that file and check again'
+
+
 def _receipt_path(value) -> Path:
     _require(isinstance(value, (str, os.PathLike)), 'receipt must be a filesystem path')
     try:
@@ -160,7 +167,7 @@ def _root(directory: Directory, absent: frozenset | None = None) -> set[str]:
     try:
         names = set(_directory_names(directory.fd))
         for name in names:
-            _require(name in files | _ROOT_DIRS, 'unknown receipt-root entry')
+            _require(name in files | _ROOT_DIRS, 'unknown receipt-root entry' + _finder_note([name]))
             info = os.stat(name, dir_fd=directory.fd, follow_symlinks=False)
             predicate = stat.S_ISREG if name in files else stat.S_ISDIR
             _require(predicate(info.st_mode), 'invalid receipt-root entry type')
@@ -306,7 +313,8 @@ def _artifact_check(report: _Report, directory: Directory, result: dict, absent:
         dirs = [path[len('artifacts/'):] for path, is_file in entries.items() if not is_file]
         validate_paths(files, directories=dirs)
         # A redacted store attempt (0.2 step 3, S-7) holds every inventory file except the ones it lists.
-        _require(set(files) == set(result['inventory']) - absent, 'artifact inventory differs from disk')
+        expected = set(result['inventory']) - absent
+        _require(set(files) == expected, 'artifact inventory differs from disk' + _finder_note(set(files) ^ expected))
     except TallyLockError as error:
         failed(error)
     # A read error for one committed file must not hide invalidity of another.

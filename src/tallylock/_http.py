@@ -20,6 +20,7 @@ from .errors import TallyLockError
 
 _MAX_REQUEST_IPC = 2 * 1024 * 1024
 _MAX_REQUEST_BODY = 1024 * 1024
+_SYSTEM_ROOTS = "/etc/ssl/cert.pem"
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,15 @@ class NetworkError(TallyLockError):
         super().__init__("HTTP network request failed or exceeded its deadline", code=5)
 
 
+def _tls():
+    """The default certificate checks. The python.org build for macOS starts with no roots, so use the system's file."""
+    context = ssl.create_default_context()
+    if (sys.platform == "darwin" and not context.cert_store_stats()["x509_ca"]
+            and not os.environ.get("SSL_CERT_FILE") and not os.environ.get("SSL_CERT_DIR")):
+        context.load_verify_locations(_SYSTEM_ROOTS)
+    return context
+
+
 def _perform(method, url, body, headers, limit, timeout):
     connection = None
     try:
@@ -41,7 +51,7 @@ def _perform(method, url, body, headers, limit, timeout):
         cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
         options = {"timeout": timeout}
         if parsed.scheme == "https":
-            options["context"] = ssl.create_default_context()
+            options["context"] = _tls()
         connection = cls(parsed.hostname, parsed.port, **options)
         path = parsed.path or "/"
         if parsed.query:

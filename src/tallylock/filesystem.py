@@ -19,6 +19,8 @@ try:
 except ImportError:  # pragma: no cover - exercised only on platforms without flock.
     fcntl = None
 
+# The macOS Finder writes this file into folders it has shown; it is never part of a run.
+FINDER_FILE = ".DS_Store"
 _CHUNK = 1024 * 1024
 _LOCK_MAX = 64 * 1024
 
@@ -56,6 +58,19 @@ def _regular(info: os.stat_result, path: str) -> None:
 def _parts(path: str) -> list[str]:
     validate_path(path, limit=2048)
     return path.split("/")
+
+
+def sync(fd: int) -> None:
+    """Flush one descriptor to the drive itself. On macOS fsync stops at the drive's cache, so ask for a full flush."""
+    os.fsync(fd)
+    full = getattr(fcntl, "F_FULLFSYNC", None)
+    if full is not None:
+        try:
+            fcntl.fcntl(fd, full)
+        except OSError as error:
+            # Some network and external volumes have no full flush; there the fsync above is all there is.
+            if error.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOTTY):
+                raise
 
 
 def _write_all(fd: int, data: bytes) -> None:
@@ -171,9 +186,12 @@ class Directory:
         if self._fd is not None:
             raise TallyLockError("directory is already open", code=5)
         if not all(hasattr(os, flag) for flag in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK")):
-            raise TallyLockError("TallyLock writes files only on Linux. On Windows, use WSL or a Linux container", code=4)
+            raise TallyLockError("TallyLock writes files only on Linux and macOS. On Windows, use WSL or a Linux container", code=4)
+        # Only the system can put a link directly under /. macOS keeps /tmp, /var and /etc that way, so follow it.
+        follow = self._dir_fd is None and self.root.parent == Path("/")
         try:
-            self._fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._dir_fd)
+            self._fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | (0 if follow else os.O_NOFOLLOW),
+                               dir_fd=self._dir_fd)
         except OSError as error:
             raise _problem(error, f"cannot open directory root {self.root}") from error
         return self
@@ -209,7 +227,7 @@ class Directory:
                         raise _problem(error, f"cannot create directory {part!r}") from error
                     else:
                         try:
-                            os.fsync(current)
+                            sync(current)
                         except OSError as error:
                             raise _problem(error, f"cannot persist new directory {part!r}") from error
                 try:
@@ -294,7 +312,7 @@ class Directory:
                 if not _same_file_state(before, after) or total != before.st_size:
                     raise TallyLockError(f"file changed while reading {path!r}", code=5)
                 if persist:
-                    os.fsync(fd)
+                    sync(fd)
                     if not _same_file_state(after, os.fstat(fd)):
                         raise TallyLockError(f"file changed while persisting {path!r}", code=5)
                 self._verify_dirs(parents, parent_ids, path)
@@ -340,7 +358,7 @@ class Directory:
                         raise TallyLockError(f"directory changed while persisting {path!r}", code=5)
                     chain.append(current)
                 for fd in reversed(chain):
-                    os.fsync(fd)
+                    sync(fd)
         except OSError as error:
             raise _problem(error, f"cannot persist directory chain for {path!r}") from error
 
@@ -433,7 +451,7 @@ class Directory:
                                   f"cannot close new directory {path!r}")
                 if not _same(created, os.fstat(child)):
                     raise TallyLockError(f"new directory changed: {path!r}", code=5)
-                os.fsync(child)
+                sync(child)
                 self._persist_dirs(parents, parent_ids, path)
                 self._verify_dirs(parents, parent_ids, path)
                 if not _same(created, os.stat(name, dir_fd=parent, follow_symlinks=False)):
@@ -461,7 +479,7 @@ class Directory:
             else:
                 os.link(temp, final, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
                 os.unlink(temp, dir_fd=parent)
-            os.fsync(parent)
+            sync(parent)
         except OSError as error:
             raise _problem(error, f"cannot publish destination {final!r}") from error
 
@@ -501,7 +519,7 @@ class Directory:
                 with _Descriptors() as outputs:
                     outputs.add(output, f"cannot close private file for {path!r}")
                     result = write(output)
-                    os.fsync(output)
+                    sync(output)
                 self._verify_dirs(parents, parent_ids, path)
                 self._publish(parent, temp, final, replace)
                 temp = None
@@ -551,7 +569,7 @@ class Directory:
             try:
                 self._verify_dirs(parents, identities, path)
                 os.unlink(name, dir_fd=parent)
-                os.fsync(parent)
+                sync(parent)
                 self._verify_dirs(parents, identities, path)
             except OSError as error:
                 raise _problem(error, f"cannot remove file {path!r}") from error
@@ -630,8 +648,8 @@ class WriterLock:
                 raise TallyLockError("writer lock is held by a live process", code=5) from error
             self._metadata = json.dumps({"token": secrets.token_hex(32), "pid": os.getpid(), "time": time.time()}, sort_keys=True, separators=(",", ":")).encode()
             _write_all(self._fd, self._metadata)
-            os.fsync(self._fd)
-            os.fsync(self._parent)
+            sync(self._fd)
+            sync(self._parent)
             self._identity = os.fstat(self._fd)
             self.directory._verify_dirs([".prove"], self._parent_ids, ".prove/lock")
             if not _reachable_lock(self._parent, self._identity):
@@ -665,7 +683,7 @@ class WriterLock:
                     self.directory._verify_dirs([".prove"], parent_ids, ".prove/lock")
                     if unchanged and _reachable_lock(parent, current) and _lock_bytes(fd) == metadata:
                         os.unlink("lock", dir_fd=parent)
-                        os.fsync(parent)
+                        sync(parent)
                 except OSError as error:
                     failure = _problem(error, "cannot release writer lock")
                 except BaseException as error:
@@ -712,7 +730,7 @@ def recover_lock(directory: Directory, expected_sha256: str) -> None:
                 if hashlib.sha256(_lock_bytes(fd)).hexdigest() != expected_sha256:
                     raise TallyLockError("lock changed during recovery", code=5)
                 os.unlink("lock", dir_fd=parent)
-                os.fsync(parent)
+                sync(parent)
             except BaseException as error:
                 primary = error
                 raise

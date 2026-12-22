@@ -732,6 +732,9 @@ def _repo():
     except OSError:
         raise TallyLockError("git is required for run, score and check", code=2) from None
     if top.returncode:
+        if b'xcrun:' in top.stderr or b'xcode-select:' in top.stderr:
+            # macOS has a /usr/bin/git that only asks for the developer tools until they are installed.
+            raise TallyLockError("git is not installed yet. Run: xcode-select --install", code=2)
         raise TallyLockError("Run this inside a git repository", code=2)
     return Path(top.stdout.decode().strip())
 
@@ -1235,7 +1238,7 @@ def _diagnostic(error, stage):
                       'unsupported tree_algorithm', 'unsupported kind', 'undeclared attempt',
                       'invalid JSON', 'format must be a string', 'JSON floating-point values are not permitted',
                       'JSON integers must be within the safe integer range', 'JSON nesting exceeds 64 levels',
-                      'TallyLock writes files only on Linux. On Windows, use WSL or a Linux container'}:
+                      'TallyLock writes files only on Linux and macOS. On Windows, use WSL or a Linux container'}:
             message = prefix
         else:
             match = re.fullmatch(r'invalid (?:manifest|result|event|inclusion|chain|fixtureDataset|fixtureScores|inventory entry) at (.+)', prefix)

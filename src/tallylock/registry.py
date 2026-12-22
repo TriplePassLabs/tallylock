@@ -11,6 +11,7 @@ import shutil
 
 from . import ledger, tally
 from .errors import TallyLockError
+from .filesystem import FINDER_FILE
 
 
 ENTRY_FORMAT = "tallylock.registry-entry.v1"
@@ -51,6 +52,11 @@ def _check_tree(source: Path) -> None:
     _require(files <= MAX_BUNDLE_FILES and size <= MAX_BUNDLE_BYTES, "this plan is too large to export")
 
 
+def _local(folder, names) -> list[str]:
+    """What a bundle leaves behind: files the macOS Finder put next to the plan's own."""
+    return [FINDER_FILE] if FINDER_FILE in names and "artifacts" not in Path(folder).parts else []
+
+
 def export(repo: Path, plan_id: str, out_dir: Path) -> Path:
     """Copy one plan into a bundle directory whose root verifies like a repo root."""
     source = _plan_directory(repo, plan_id)
@@ -63,7 +69,7 @@ def export(repo: Path, plan_id: str, out_dir: Path) -> Path:
     target = _plan_directory(out_dir, plan_id)
     target.parent.mkdir(parents=True)
     try:
-        shutil.copytree(source, target, symlinks=True)
+        shutil.copytree(source, target, symlinks=True, ignore=_local)
     except BaseException:
         shutil.rmtree(out_dir/".tallylock", ignore_errors=True)
         raise
@@ -249,7 +255,7 @@ def verify_registry(registry: Path) -> dict:
     """Reverify every entry with the ledger and claim checks; entries that fail are reported, never hidden."""
     root = Path(registry)/"entries"
     results = []
-    names = sorted(path.name for path in root.iterdir()) if root.is_dir() else []
+    names = sorted(path.name for path in root.iterdir() if path.name != FINDER_FILE) if root.is_dir() else []
     for name in names:
         if not _HEX.fullmatch(name) or not (root/name).is_dir():
             continue
