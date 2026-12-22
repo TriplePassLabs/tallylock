@@ -1,0 +1,3 @@
+{"case": 12, "pass": true}
+{"case": -0, "pass": false}
+{"case": -7, "pass": true}

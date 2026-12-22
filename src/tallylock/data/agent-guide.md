@@ -18,8 +18,8 @@ TallyLock records every attempt at a score, so a result can be checked later. Us
 - 3: not enough evidence, no matching plan, or a claim that does not match.
 - 4: evidence this version does not support.
 - 5: operational failure, such as a file or network error.
-- 130: interrupted.
-- `tallylock run` is different: after recording the attempt, it exits with your command's own exit code when that command fails, or 128 plus the signal number if a signal stopped it. With `--repeat`, every attempt runs and the exit code is the first failing attempt's. A failed attempt is still recorded.
+- 130: interrupted. `tallylock run` also uses 129 for SIGHUP and 143 for SIGTERM. The signal stops your command too, and its attempt is recorded as `aborted`.
+- `tallylock run` is different: after recording the attempt, it exits with your command's own exit code when that command fails, or 128 plus the signal number if a signal stopped it. With `--repeat`, every attempt runs and the exit code is the first failing attempt's. A failed attempt is still recorded. If your command succeeds but its attempt cannot be stored in full, such as an `--outputs` folder with a link in it, the attempt is recorded as failed, `message` says why and the exit code is 3.
 
 Read the capabilities list (`tallylock.capabilities.capabilities()`) for every command, its arguments, what it reads, writes and sends over the network, and the JSON format it prints. Add `--json` when you parse output.
 

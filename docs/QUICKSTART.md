@@ -120,6 +120,18 @@ A stamp that did not arrive is pending. The JSON report says `pending`, and the 
 
 `--no-anchor` asks nobody. The run stays checkable, but nothing outside your computer shows when it happened.
 
+### Stopping a run
+
+Press Ctrl-C, or send TallyLock SIGTERM or SIGHUP. Your command and everything it started get the same signal and 5 seconds to finish. Then what is left is killed. A second signal skips the wait.
+
+The attempt is recorded as `aborted`, with what it printed so far. It counts like a failed run. An `--outputs` folder is not stored for it. The exit code is 128 plus the signal number: 130 for Ctrl-C, 143 for SIGTERM. If the signal comes while a finished run is being recorded, TallyLock records it first and then stops.
+
+In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. `kill -9` on TallyLock cannot be passed on: your command keeps running, and that attempt is not recorded.
+
+### When something cannot be stored
+
+Once your command has run, its attempt goes on record. If the `--outputs` folder holds something a receipt cannot hold, the attempt is recorded as failed with the reason `outputs refused`, the report says which file and why, and `run` exits with 3. A link, an unreadable file and a name with a backslash or a colon are examples. What the command printed is kept, and nothing from the folder is. If a full disk or a similar failure stops even that, the error says plainly that the attempt could not be recorded.
+
 ### On a Mac
 
 - Install with `pipx install tallylock` or `uv tool install tallylock`. Homebrew's Python refuses a plain `pip install`, and the `python3` that comes with macOS is 3.9, which is too old.
@@ -130,9 +142,36 @@ A stamp that did not arrive is pending. The JSON report says `pending`, and the 
 - Some Mac programs write accented names in a split form (NFD). TallyLock refuses such a name instead of renaming it. Rename the file, or let your eval write plain names.
 - To pass a run to someone else, send the single file from `tallylock export PLAN --format receipt`, not a folder. Mac archives can add hidden `._` files, and a folder with extra files does not verify.
 
+## Gate any eval
+
+Have your eval write one line for each test case:
+
+```python
+import json
+
+with open("results.jsonl", "w") as out:
+    for case in cases:
+        answer = ask_my_model(case["question"])
+        out.write(json.dumps({"case": case["id"], "pass": answer == case["expected"]}) + "\n")
+```
+
+Run it once, lock the case names, commit, then record five runs. Do the same at the next version, and compare the two receipt files:
+
+```sh
+python eval.py
+tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
+git add eval.py lock.json && git commit -m "Lock the cases"          # put results.jsonl in .gitignore
+tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 -- python eval.py
+tallylock score                                                      # shows the plan ID
+tallylock export PLAN --format receipt --with-outputs --out before.tallylock.json
+tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: not worse; exit 3: blocked
+```
+
+The gate says which cases broke, and whether the change is more than run-to-run noise. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+
 ## Import results from your eval tool
 
-Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
+Inspect AI, promptfoo, Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
 
 ```sh
 tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json

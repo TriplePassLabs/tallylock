@@ -1,0 +1,2 @@
+{"case": "c1", "pass": true, "scores": null, "error": null, "cost_usd": null, "human": null, "tags": null, "metadata": null, "run": null}
+{"case": "c2", "pass": null, "scores": {"pass": true}, "cost_usd": 0}

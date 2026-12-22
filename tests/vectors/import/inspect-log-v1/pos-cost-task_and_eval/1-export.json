@@ -1,0 +1,208 @@
+{
+ "version": 2,
+ "status": "success",
+ "eval": {
+  "eval_id": "SKWzJLUguXHT4wh7qSygEz",
+  "task": "arith",
+  "dataset": {
+   "name": "golden"
+  },
+  "config": {
+   "epochs": 1
+  },
+  "packages": {
+   "inspect_ai": "0.3.298"
+  }
+ },
+ "samples": [
+  {
+   "id": "a-two-models",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {
+    "m": {
+     "input_tokens": 7,
+     "total_cost": 2.85e-06
+    },
+    "n": {
+     "total_cost": 0.1
+    }
+   },
+   "error_retries": []
+  },
+  {
+   "id": "b-one-unpriced",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {
+    "m": {
+     "input_tokens": 7,
+     "total_cost": 2.85e-06
+    },
+    "n": {
+     "input_tokens": 1
+    }
+   },
+   "error_retries": []
+  },
+  {
+   "id": "c-null-price",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {
+    "m": {
+     "total_cost": null
+    }
+   },
+   "error_retries": []
+  },
+  {
+   "id": "d-no-call",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "e-call-without-usage",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [
+    {
+     "event": "model"
+    }
+   ],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "f-absent",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": null,
+   "error_retries": []
+  },
+  {
+   "id": "g-retried",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {
+    "m": {
+     "input_tokens": 7,
+     "total_cost": 2.85e-06
+    }
+   },
+   "error_retries": [
+    {
+     "message": "x"
+    }
+   ]
+  },
+  {
+   "id": "h-long-float",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {
+    "m": {
+     "total_cost": 0.00030000000000000003
+    }
+   },
+   "error_retries": []
+  },
+  {
+   "id": "i-errored",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {
+    "m": {
+     "input_tokens": 7,
+     "total_cost": 2.85e-06
+    }
+   },
+   "error_retries": [],
+   "error": {
+    "message": "x"
+   }
+  }
+ ]
+}

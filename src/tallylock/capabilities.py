@@ -157,9 +157,12 @@ _COMMANDS = [
                   "exit code is the first failing attempt's. TallyLock's own errors keep the codes listed above. "
                   "With --lock and --import the attempt is completed exactly when the import succeeds, whatever the "
                   "exit code; a failed import is recorded as a failed attempt and exits 3 when the command exited 0. "
+                  "The command must write the export file: one it left untouched fails. A cases-jsonl-v1 file that names "
+                  "no run is committed after one added line that names it. "
                   "With --check, 0 when the import would succeed and 2 when it would fail."),
-    _command("import", "Record one attempt from an existing export of Phoenix, LangSmith, Braintrust, DeepEval or "
-                       "OpenTelemetry, without running a command.",
+    _command("import", "Record one attempt from an existing export of Phoenix, LangSmith, Braintrust, DeepEval, "
+                       "OpenTelemetry, Inspect AI or promptfoo, or from a cases JSONL file of your own, without running a "
+                       "command.",
              {"stdout": ["tallylock.run.v1", "tallylock.import-check.v1"],
               "files": [".tallylock/plans/<id>/ledger.jsonl", ".tallylock/plans/<id>/attempts/<n>/"]},
              {"reads": "The git repository, the lock and the export files.",
@@ -329,11 +332,13 @@ _COMMANDS = [
                           "intervention rules.", {"stdout": ["tallylock.lock-new.v1"], "files": ["lock JSON at --out"]},
              {"reads": "The cases, pass rule and optional rule files.", "writes": "The file named by --out."},
              options=[_opt("--profile", "Import profile", required=True, choices=["phoenix-experiment-v1",
-                      "langsmith-runs-v1", "braintrust-events-v1", "deepeval-test-run-v1", "otlp-json-v1"]),
+                      "langsmith-runs-v1", "braintrust-events-v1", "deepeval-test-run-v1", "otlp-json-v1", "cases-jsonl-v1",
+                      "inspect-log-v1", "promptfoo-results-v1"]),
                       _opt("--cases", "JSON array of case ID strings"),
                       _opt("--cases-from", "Take the case IDs from a reference export of the profile"),
                       _opt("--name", "Name of the regression set", required=True),
-                      _opt("--pass-rule", "JSON file {conditions: [...]}", required=True),
+                      _opt("--pass-rule", "JSON file {conditions: [...]}. Needed, except for cases-jsonl-v1 (default: pass is "
+                                          "true) and promptfoo-results-v1 (default: success is true)"),
                       _opt("--cost", "JSON file {currency, basis, scope}"),
                       _opt("--interventions", "JSON file {matchers: [...]}"),
                       _opt("--options", "JSON file of profile options (OpenTelemetry: case_id_attribute, cost_attribute)"),

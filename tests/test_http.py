@@ -1,12 +1,14 @@
 """Real bounded HTTP calls run only against local worker-owned servers."""
 import importlib.util
 import errno
+import select
 import socket
 import subprocess
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
@@ -36,7 +38,8 @@ def request_children(monkeypatch):
 
 @pytest.fixture
 def server():
-    seen = {path: threading.Event() for path in ("/hang", "/dribble")}
+    seen = {path: threading.Event() for path in ("/hang", "/dribble", "/silent", "/endless")}
+    released = threading.Event()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -49,6 +52,9 @@ def server():
                 seen[self.path].set()
             if self.path == "/hang":
                 time.sleep(1)
+                return
+            if self.path == "/silent":
+                released.wait(60)
                 return
             status = 429 if self.path == "/large-429" else 503 if self.path in {"/failure", "/large-503"} else 302 if self.path == "/redirect" else 200
             self.send_response(status)
@@ -70,6 +76,10 @@ def server():
                         self.wfile.write(b"a")
                         self.wfile.flush()
                         time.sleep(.05)
+                elif self.path == "/endless":
+                    while not released.wait(.05):
+                        self.wfile.write(b"a")
+                        self.wfile.flush()
                 else:
                     self.wfile.write(b"payload")
             except (BrokenPipeError, ConnectionResetError):
@@ -90,22 +100,31 @@ def server():
     address = Address(f"http://127.0.0.1:{value.server_port}")
     address.seen = seen
     yield address
+    released.set()
     value.shutdown()
     value.server_close()
     thread.join()
 
 
-@pytest.mark.parametrize("path", ["/hang", "/dribble"])
-def test_absolute_deadline_and_no_request_child_after_return(server, path, request_children):
+@pytest.mark.parametrize("path", ["/silent", "/endless"])
+def test_absolute_deadline_and_no_request_child_after_return(server, path, request_children, monkeypatch):
     client = api()
+    waits, wait = [], select.select
+
+    def watched(reads, writes, errors, timeout):
+        waits.append(timeout)
+        return wait(reads, writes, errors, timeout)
+    monkeypatch.setattr(client, "select", SimpleNamespace(select=watched))
     start = time.monotonic()
     with pytest.raises(TallyLockError) as error:
         client.request("GET", server + path, body=None, headers={"Authorization": "synthetic-secret"},
-                       response_limit=100, timeout_seconds=5, deadline=start + .6)
+                       response_limit=10**6, timeout_seconds=60, deadline=start + .6)
     assert error.value.code == 5
     assert "synthetic-secret" not in str(error.value)
     assert server.seen[path].is_set()
-    assert time.monotonic() - start < 1.5
+    # Without the deadline this takes 60 seconds, so a busy machine cannot decide it. No single wait may pass .6 either.
+    assert .6 <= time.monotonic() - start < 30
+    assert waits and max(waits) <= .6
     assert request_children and all(child.returncode is not None for child in request_children)
     assert all(child.args == [sys.executable, "-I", "-m", "tallylock._http"] for child in request_children)
 

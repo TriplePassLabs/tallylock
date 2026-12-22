@@ -1,0 +1,5 @@
+{"case": "c1", "pass": true, "cost_usd": 0.0000000000000000005}
+{"case": "c2", "pass": true, "cost_usd": 0.0000000000000000015}
+{"case": "c3", "pass": true, "cost_usd": 0.00000000000000000050000001}
+{"case": "c4", "pass": true, "cost_usd": -0.0}
+{"case": "c5", "pass": true, "cost_usd": 3e-5}

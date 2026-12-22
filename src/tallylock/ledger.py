@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import fcntl
 import hashlib
 import os
@@ -10,18 +11,18 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
-import threading
 import time
 from urllib.parse import urlsplit
 
 from opentimestamps.calendar import DEFAULT_AGGREGATORS
 
-from . import anchors, canonical, chain, rfc3161, schema, stamps, store, timestamping, transport, verify
+from . import anchors, canonical, chain, command, rfc3161, schema, stamps, store, timestamping, transport, verify
 from .errors import TallyLockError
-from .filesystem import FINDER_FILE, sync_folder, write_file as _write
+from .filesystem import FINDER_FILE, Directory, recover_lock, sync_folder, write_file as _write
 
 
 LEDGER_FORMAT = "tallylock.ledger-entry.v1"
@@ -202,12 +203,12 @@ def plan_problem(manifest: dict) -> str | None:
 
 
 def _score_file(path: Path) -> tuple[dict | None, bytes | None]:
-    if not path.is_file() or path.stat().st_size > _LINE_LIMIT:
-        return None, None
-    data = path.read_bytes()
     try:
+        if not path.is_file() or path.stat().st_size > _LINE_LIMIT:
+            return None, None
+        data = path.read_bytes()
         value = canonical.loads(data)
-    except TallyLockError:
+    except (TallyLockError, OSError):
         return None, None
     valid = (isinstance(value, dict) and set(value) == {"numerator", "denominator"}
              and all(type(value[k]) is int for k in value)
@@ -458,8 +459,11 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
     while len(entries) < len(manifest["attempts"]):
         seq = len(entries) + 1
         receipt = directory/"attempts"/f"run-{seq}"
+        _release(receipt)
         if not (receipt/"result.json").exists():
-            break
+            if not (receipt/".prove"/"seal.json").exists():
+                break
+            store.recover_seal(receipt)  # Killed between the complete seal and its publication.
         checked = verify.full(receipt, policy="integrity-only")
         if checked.code != 0:
             raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} failed verification and cannot be recovered"
@@ -848,23 +852,6 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
             "ledger": entries}
 
 
-def _pump(source, sink, path: Path, scanner: _Scanner | None, stats: dict) -> None:
-    with open(path, "wb") as capture:
-        while chunk := source.read1(65536):
-            sink.write(chunk)
-            sink.flush()
-            room = STREAM_LIMIT - stats["captured"]
-            if room > 0:
-                capture.write(chunk[:room])
-                stats["captured"] += min(room, len(chunk))
-            stats["bytes"] += len(chunk)
-            if scanner is not None:
-                scanner.feed(chunk)
-    if scanner is not None:
-        scanner.finish()
-    stats["truncated"] = stats["bytes"] > stats["captured"]
-
-
 _IMPORT_LIMIT = 64 * 1024 * 1024
 
 
@@ -887,6 +874,20 @@ def _read_export(path: Path) -> tuple[bytes | None, str | None]:
         os.close(fd)
     data = b"".join(chunks)
     return data, "import_too_large" if len(data) > _IMPORT_LIMIT else None
+
+
+def _written(path: Path) -> tuple | None:
+    """What changes when a command writes this path (0.3 import profiles, 1.9), or None when nothing is there."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns
+
+
+def new_run_name() -> str:
+    """A name no other run has: the time now, in UTC, and a random part (0.3 import profiles, 2.4)."""
+    return f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%f}Z-{secrets.token_hex(8)}"
 
 
 def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
@@ -918,22 +919,32 @@ def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     return found
 
 
-def _import(request: ImportRequest, prior: list, staging: Path) -> dict:
-    """Read, check and import the export files into staging; every file that exists is committed (R-9)."""
+def _import(request: ImportRequest, prior: list, staging: Path, before: list, run: str | None) -> dict:
+    """Read, check and import the export files into staging; every file that exists is committed (R-9). before holds
+    each path as it was when the command started, and run names a cases file that names no run itself."""
     from . import imports
     from .imports import engine
     names = engine.paths(request.lock["profile"], len(request.paths))
     files, reason, message = [], None, None
-    for name, path in zip(names, request.paths):
+    for name, path, old in zip(names, request.paths, before):
+        stale = old is not None and _written(path) == old
         data, problem = _read_export(Path(path))
+        if stale:
+            problem = "import_unreadable"
+        elif problem is None and run is not None and not files:
+            data = imports.name_run(request.lock, data, run)
         if data is not None:
             target = staging/name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         if problem is not None and reason is None:
-            reason, message = problem, f"{Path(path).name}: " + (
-                "the export file is missing, unreadable or a link" if problem == "import_unreadable"
-                else "the export file is over 64 MiB")
+            reason = problem
+            if stale:
+                message = f"the command did not write {Path(path).name} during this run"
+            else:
+                message = f"{Path(path).name}: " + (
+                    "the export file is missing, unreadable or a link" if problem == "import_unreadable"
+                    else "the export file is over 64 MiB")
         files.append(data)
     if reason is None:
         outcome = imports.run(request.lock, files, prior)
@@ -968,7 +979,11 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
     at most stamps.FINAL_WAIT seconds; what is missing then stays pending for refresh.
     With importing, the attempt is an import attempt (0.2 step 2): its outcome is completed exactly when the import
-    succeeds (R-8), and in file mode no command runs at all."""
+    succeeds (R-8), and in file mode no command runs at all.
+
+    SIGINT, SIGTERM and SIGHUP stop the command too. Its attempt is recorded as aborted, then Interrupted is raised."""
+    if outputs is not None:
+        _apart(plan.repo, outputs)
     stdout = sys.stdout.buffer if stdout is None else stdout
     stderr = sys.stderr.buffer if stderr is None else stderr
     manifest = load_plan(plan.repo, plan.plan_id)
@@ -980,24 +995,31 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
         except TallyLockError as error:
             refused = error.message
     reports = []
-    with _lock(plan.directory):
-        pending = stamps.Pending(plan.directory)
+    try:
+        with command.Signals() as signals, _lock(plan.directory):
+            pending = stamps.Pending(plan.directory)
 
-        def want(seq):
-            pending.want(seq, bool(anchor), [host for _, host in services])
+            def want(seq):
+                pending.want(seq, bool(anchor), [host for _, host in services])
 
-        try:
-            with stamps.Stamper(plan.directory, submit=calendar_submit, post=tsa_post) as stamper:
-                for _ in range(count):
-                    if dataset is not None:
-                        _same_dataset(manifest, dataset)
-                    report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd, importing)
-                    reports.append(report)
-                    if anchor or services:
-                        stamper.ask(report["seq"], report["ledger_head"],
-                                    origins=DEFAULT_AGGREGATORS if anchor else (), services=services)
-        finally:
-            pending.settle()
+            try:
+                with stamps.Stamper(plan.directory, submit=calendar_submit, post=tsa_post) as stamper:
+                    for _ in range(count):
+                        if dataset is not None:
+                            _same_dataset(manifest, dataset)
+                        with signals.hold():
+                            report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd,
+                                              importing, signals)
+                            reports.append(report)
+                            if anchor or services:
+                                stamper.ask(report["seq"], report["ledger_head"],
+                                            origins=DEFAULT_AGGREGATORS if anchor else (), services=services)
+            finally:
+                pending.settle()
+    except command.Interrupted as error:
+        if reports and reports[-1]["outcome"] == "aborted":
+            error.message += f". It is recorded as attempt {reports[-1]['seq']} of this plan"
+        raise
     for report in reports:
         seq = report["seq"]
         if anchor:
@@ -1020,7 +1042,144 @@ def _why(program: str, error: OSError) -> str:
     return f"there is no program named {program!r}.{hint}"
 
 
-def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stderr, cwd, importing) -> dict:
+@dataclass
+class _Record:
+    """What one attempt's receipt says, next to the files in its staging folder."""
+    outcome: str
+    reason: str | None
+    roles: dict
+    media: dict
+    score: dict | None = None
+    score_path: str | None = None
+    source: str | None = None
+    outputs: str | None = None
+    refused: str | None = None         # For the run report, like import_message; never part of the receipt.
+    import_message: str | None = None
+    normalized: str | None = None
+
+
+def _ended(exit_code: int, stopped: int | None, runs: bool) -> _Record:
+    """How the command ended, before anything it left behind is looked at."""
+    outcome, reason = "completed", None
+    if stopped is not None:
+        outcome, reason = "aborted", f"interrupted by {signal.Signals(stopped).name}"
+    elif exit_code != 0:
+        outcome, reason = "failed", f"exit code {exit_code}"
+    names = {"stdout.log": "stdout", "stderr.log": "stderr"} if runs else {}
+    return _Record(outcome, reason, names, {name: "text/plain" for name in names})
+
+
+def _keep_score(record: _Record, staging: Path, score: dict | None, data: bytes | None, source: str) -> None:
+    if score is not None:
+        (staging/"score.json").write_bytes(data)
+        record.score, record.score_path, record.source = score, "score.json", source
+        record.media["score.json"] = "application/json"
+
+
+def _keep_import(record: _Record, staging: Path, importing: "ImportRequest", prior: list,
+                 before: list, run_name: str | None) -> None:
+    """The import alone decides the outcome, whatever the command's exit code (R-8)."""
+    imported = _import(importing, prior, staging, before, run_name)
+    record.outcome = "completed" if imported["reason"] is None else "failed"
+    record.reason = None if imported["reason"] is None else f"import {imported['reason']}"
+    record.import_message, record.normalized = imported["message"], imported["normalized_sha256"]
+    for name, media in imported["media"].items():
+        record.roles[name], record.media[name] = "import-source", media
+    if imported["score"] is not None:
+        record.score, record.score_path = imported["score"], "case-results.json"
+        record.source = f"import:{importing.lock['profile']}"
+        record.media["case-results.json"] = "application/json"
+
+
+def _copy_outputs(source: Path, target: Path) -> None:
+    """Copy the outputs folder, or name the first thing in it that a receipt cannot hold."""
+    def refuse(path, error):
+        name = Path(path).relative_to(source).as_posix()
+        raise TallyLockError(f"{name!r} could not be copied: {error.strerror}") from error
+
+    def copy(path, copied):
+        # Contents only: a macOS lock flag on the copy would stop the staging folder from being removed.
+        try:
+            shutil.copyfile(path, copied)
+        except OSError as error:
+            refuse(path, error)
+
+    files = []
+    for folder, folders, names in os.walk(source, onerror=lambda error: refuse(error.filename, error)):
+        for path in (Path(folder)/name for name in sorted(folders + names) if name != FINDER_FILE):
+            name, mode = path.relative_to(source).as_posix(), path.lstat().st_mode
+            _require(not stat.S_ISLNK(mode), f"{name!r} is a link")
+            _require(stat.S_ISREG(mode) or stat.S_ISDIR(mode), f"{name!r} is not a regular file")
+            if stat.S_ISREG(mode):
+                files.append(f"outputs/{name}")
+    schema.validate_inventory_paths(files)
+    shutil.copytree(source, target, symlinks=True, copy_function=copy, ignore=shutil.ignore_patterns(FINDER_FILE))
+
+
+def _apart(repo: Path, outputs: Path) -> None:
+    """An outputs folder around .tallylock would copy the record into itself, so refuse it before anything runs."""
+    record, chosen = (repo/".tallylock").resolve(), Path(outputs).resolve()
+    _require(record != chosen and record not in chosen.parents and chosen not in record.parents,
+             "--outputs must name a folder of its own. This one holds .tallylock or is inside it.")
+
+
+def _cause(error: Exception) -> str:
+    if isinstance(error, TallyLockError):
+        return error.message
+    return error.strerror if isinstance(error, OSError) and error.strerror else "an internal error"
+
+
+def _release(receipt: Path) -> None:
+    """The run lock is ours, so a writer lock in this receipt was left by a run that was killed."""
+    lock = receipt/".prove"/"lock"
+    if lock.is_file():
+        with Directory(receipt) as folder:
+            recover_lock(folder, hashlib.sha256(lock.read_bytes()).hexdigest())
+
+
+def _unfinished(error: Exception) -> TallyLockError:
+    return TallyLockError(f"The attempt is sealed, but it is not in the ledger yet: {_cause(error)}. "
+                          "Finish it with: tallylock refresh", code=5)
+
+
+def _salvage(error: Exception, record: _Record, receipt: Path, staging: Path, outputs, seal) -> dict:
+    """The command ran, so its attempt goes on record even when what it left behind cannot: first without the
+    outputs, then without any file."""
+    if (receipt/".prove"/"seal.json").exists():
+        # The seal was complete and only its last step failed. Nothing else may take its place.
+        try:
+            _release(receipt)
+            return store.recover_seal(receipt)
+        except Exception as last:
+            raise _unfinished(last) from last
+    _require((receipt.parent.parent/"manifest.json").exists(),
+             "the command deleted TallyLock's own files in .tallylock, so its attempt could not be recorded", code=5)
+    record.refused, finished = _cause(error), record.outcome == "completed"
+    if finished:
+        record.outcome = "failed"
+        record.reason = "recording failed" if outputs is None else "outputs refused"
+    if record.outputs != "skipped":
+        record.outputs = None if outputs is None else "refused"
+    if record.score_path == "case-results.json":
+        # Case results belong to a completed import only; the export itself stays.
+        (staging/record.score_path).unlink(missing_ok=True)
+        del record.media[record.score_path]
+        record.score = record.score_path = record.source = None
+    shutil.rmtree(staging/"outputs", ignore_errors=True)
+    try:
+        return seal(staging)
+    except Exception as last:
+        error = last
+    record.roles, record.media, record.score, record.score_path, record.source = {}, {}, None, None, None
+    if finished:
+        record.reason = "recording failed"
+    try:
+        return seal(None)
+    except Exception as last:
+        raise TallyLockError(f"The command ran, but its attempt could not be recorded: {_cause(last)}", code=5) from last
+
+
+def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stderr, cwd, importing, signals) -> dict:
     """Run, seal and record one attempt. The caller holds the run lock; want notes the stamps this head needs."""
     directory = plan.directory
     entries, lines = _read(plan.repo, plan.plan_id)
@@ -1041,93 +1200,88 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     _require(not (receipt/"result.json").exists(),
              f"attempt {attempt_id} was sealed but is missing from the ledger", code=5)
     want(seq)
+    _release(receipt)
     store.register(manifest, receipt)
     staging = plan.repo/".tallylock"/"staging"/secrets.token_hex(16)
     staging.mkdir(parents=True)
-    try:
-        scanner = _Scanner()
-        streams = {name: {"bytes": 0, "captured": 0, "truncated": False} for name in ("stdout", "stderr")}
-        started = time.monotonic_ns()
-        command = importing is None or importing.mode == "run"
-        exit_code = 0
-        if command:
-            try:
-                process = subprocess.Popen(executed, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                           cwd=plan.repo if cwd is None else cwd,
-                                           env={**os.environ, "TALLYLOCK_SEED": str(seq),
-                                                "TALLYLOCK_ATTEMPT": str(seq)})
-            except OSError as error:
-                raise TallyLockError(f"cannot start the command: {_why(executed[0], error)}", code=5) from error
-            pumps = [threading.Thread(target=_pump, args=(process.stdout, stdout, staging/"stdout.log", scanner,
-                                                          streams["stdout"])),
-                     threading.Thread(target=_pump, args=(process.stderr, stderr, staging/"stderr.log", None,
-                                                          streams["stderr"]))]
-            for pump in pumps:
-                pump.start()
-            for pump in pumps:
-                pump.join()
-            exit_code = process.wait()
-            duration_ms = (time.monotonic_ns() - started) // 1_000_000
-        media_types = {"stdout.log": "text/plain", "stderr.log": "text/plain"} if command else {}
-        roles = {"stdout.log": "stdout", "stderr.log": "stderr"} if command else {}
-        imported = None
-        if importing is not None:
-            imported = _import(importing, prior, staging)
-            score, score_bytes = imported["score"], imported["case_results"]
-            source = f"import:{importing.lock['profile']}" if score is not None else None
-            for name, media in imported["media"].items():
-                roles[name], media_types[name] = "import-source", media
-        elif score_file is not None:
-            score, score_bytes = _score_file(Path(score_file))
-            source = "score_file" if score is not None else None
-        else:
-            score, source = scanner.score, "stdout" if scanner.score is not None else None
-            score_bytes = canonical.dumps({"format": "tallylock.score.v1", "source": "stdout", **score}) if score else None
-        if not command:
-            duration_ms = (time.monotonic_ns() - started) // 1_000_000
-        score_path = "case-results.json" if imported is not None else "score.json"
-        if score is not None:
-            if imported is None:
-                (staging/"score.json").write_bytes(score_bytes)
-            media_types[score_path] = "application/json"
-        sealed_outputs = None
-        if outputs is not None:
-            sealed_outputs = "sealed" if Path(outputs).is_dir() else "missing"
-            if sealed_outputs == "sealed":
-                # Contents only: a macOS lock flag on the copy would stop the staging folder from being removed.
-                shutil.copytree(outputs, staging/"outputs", symlinks=True, copy_function=shutil.copyfile,
-                                ignore=shutil.ignore_patterns(FINDER_FILE))
+    scanner, runs = _Scanner(), importing is None or importing.mode == "run"
+    streams = {name: {"bytes": 0, "captured": 0, "truncated": False} for name in ("stdout", "stderr")}
+    exit_code, stopped, duration_ms, started = 0, None, None, time.monotonic_ns()
+    before, run_name = [None] * (len(importing.paths) if importing else 0), None
+
+    def seal(artifacts):
         attempt = {"format": ATTEMPT_FORMAT, "argv": list(plan.argv), "executed_argv": executed, "seed": seq,
-                   "exit_code": exit_code,
-                   "duration_ms": duration_ms, "score": score, "score_source": source,
-                   "streams": streams if command else None, "outputs": sealed_outputs}
+                   "exit_code": exit_code, "duration_ms": duration_ms, "score": record.score,
+                   "score_source": record.source, "streams": streams if runs else None, "outputs": record.outputs}
         if importing is not None:
             attempt.update(mode=importing.mode, import_names=[Path(path).name for path in importing.paths])
-            outcome = "completed" if imported["reason"] is None else "failed"
-            reason = None if outcome == "completed" else f"import {imported['reason']}"
-            if outcome == "completed":
+            if record.outcome == "completed":
                 # Read back by import_priors for check 12; never interpreted by a verifier (build note 21).
-                attempt["import_normalized_sha256"] = imported["normalized_sha256"]
-        else:
-            outcome = "completed" if exit_code == 0 else "failed"
-            reason = None if exit_code == 0 else f"exit code {exit_code}"
-        result = store.seal(receipt, staging, attempt_id=attempt_id, outcome=outcome, reason=reason,
-                            roles=roles, media_types=media_types,
-                            score_path=score_path if score is not None else None, aggregate=score,
-                            metadata={"tallylock_attempt": attempt})
+                attempt["import_normalized_sha256"] = record.normalized
+        if record.refused is not None:
+            # A second try: the command may have deleted the receipt, and the first try may have copied half of it.
+            receipt.mkdir(parents=True, exist_ok=True)
+            _release(receipt)
+            shutil.rmtree(receipt/".prove"/"staging", ignore_errors=True)
+            store.register(manifest, receipt)
+        return store.seal(receipt, artifacts, attempt_id=attempt_id, outcome=record.outcome, reason=record.reason,
+                          roles=record.roles, media_types=record.media, score_path=record.score_path,
+                          aggregate=record.score, metadata={"tallylock_attempt": attempt})
+
+    try:
+        if runs:
+            if importing is not None:
+                before, run_name = [_written(path) for path in importing.paths], new_run_name()
+            with (open(staging/"stdout.log", "wb", buffering=0) as out,
+                  open(staging/"stderr.log", "wb", buffering=0) as err):
+                try:
+                    exit_code, stopped = command.run(
+                        executed, cwd=plan.repo if cwd is None else cwd, signals=signals,
+                        env={**os.environ, "TALLYLOCK_SEED": str(seq), "TALLYLOCK_ATTEMPT": str(seq)},
+                        streams=[command.Stream(stdout, out, streams["stdout"], STREAM_LIMIT, scanner.feed),
+                                 command.Stream(stderr, err, streams["stderr"], STREAM_LIMIT)])
+                except OSError as error:
+                    raise TallyLockError(f"cannot start the command: {_why(executed[0], error)}", code=5) from error
+            scanner.finish()
+            duration_ms = (time.monotonic_ns() - started) // 1_000_000
+        record = _ended(exit_code, stopped, runs)
+        try:
+            if importing is not None and stopped is None:
+                _keep_import(record, staging, importing, prior, before, run_name)
+            elif importing is None and score_file is not None and stopped is None:
+                _keep_score(record, staging, *_score_file(Path(score_file)), "score_file")
+            elif importing is None and scanner.score is not None and score_file is None:
+                data = canonical.dumps({"format": "tallylock.score.v1", "source": "stdout", **scanner.score})
+                _keep_score(record, staging, scanner.score, data, "stdout")
+            if not runs:
+                duration_ms = (time.monotonic_ns() - started) // 1_000_000
+            if outputs is not None:
+                # After a signal the time may be short, so the record comes first and the outputs stay out.
+                record.outputs = "skipped" if stopped is not None else "sealed" if Path(outputs).is_dir() else "missing"
+                if record.outputs == "sealed":
+                    _copy_outputs(Path(outputs), staging/"outputs")
+            result = seal(staging)
+        except Exception as error:
+            if not runs:
+                raise
+            result = _salvage(error, record, receipt, staging, outputs, seal)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     entry = {"format": LEDGER_FORMAT, "plan_id": plan.plan_id, "seq": seq, "attempt_id": attempt_id,
-             "receipt_id": canonical.digest(result), "outcome": outcome, "exit_code": exit_code,
-             "duration_ms": duration_ms, "score": score, "argv": list(plan.argv),
+             "receipt_id": canonical.digest(result), "outcome": record.outcome, "exit_code": exit_code,
+             "duration_ms": duration_ms, "score": record.score, "argv": list(plan.argv),
              "prev_sha256": hashlib.sha256(lines[-1]).hexdigest() if lines else None}
     line = canonical.dumps(entry)
-    _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines) + line + b"\n")
-    return {"format": "tallylock.run.v1", "plan_id": plan.plan_id, "seq": seq, "attempt_id": attempt_id,
-            "executed_argv": executed,
-            "receipt": f".tallylock/plans/{plan.plan_id}/attempts/{attempt_id}", "receipt_id": entry["receipt_id"],
-            "outcome": outcome, "reason": reason, "import_message": None if imported is None else imported["message"],
-            "exit_code": exit_code, "duration_ms": duration_ms, "score": score,
-            "ledger_head": hashlib.sha256(line).hexdigest(), "anchor": {"state": "not_requested"},
-            "instant": {"state": "not_requested"},
-            "recovered": recovered}
+    try:
+        _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines) + line + b"\n")
+    except OSError as error:
+        raise _unfinished(error) from error
+    report = {"format": "tallylock.run.v1", "plan_id": plan.plan_id, "seq": seq, "attempt_id": attempt_id,
+              "executed_argv": executed,
+              "receipt": f".tallylock/plans/{plan.plan_id}/attempts/{attempt_id}", "receipt_id": entry["receipt_id"],
+              "outcome": record.outcome, "reason": record.reason, "import_message": record.import_message,
+              "exit_code": exit_code, "duration_ms": duration_ms, "score": record.score,
+              "ledger_head": hashlib.sha256(line).hexdigest(), "anchor": {"state": "not_requested"},
+              "instant": {"state": "not_requested"},
+              "recovered": recovered}
+    return report if record.refused is None else {**report, "message": record.refused}

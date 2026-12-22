@@ -1,0 +1,5 @@
+{"case": "a", "scores": {"acc": 1}}
+{"case": "b", "scores": {"acc": 1.0}}
+{"case": "c", "scores": {"acc": 10e-1}}
+{"case": "d", "scores": {"acc": 0.1E+1}}
+{"case": "e", "scores": {"acc": 0.99999999999999999999}}

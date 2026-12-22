@@ -1,0 +1,6 @@
+{
+  "outcome": "lock_refused",
+  "reason": "lock_invalid",
+  "case_results_sha256": null,
+  "field": "lock.options"
+}
