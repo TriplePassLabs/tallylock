@@ -172,25 +172,7 @@ export function onlinePlan(proofs) {
 
 const first16 = (h) => h.slice(0, 16);
 
-const TOKEN_PHRASE = {
-  malformed: 'not a readable timestamp reply.',
-  rejected: 'the service refused the request.',
-  unsupported: 'uses an algorithm, key or version this page does not accept.',
-  digest: 'the timestamp information was changed after signing.',
-  untrusted: 'does not chain to a pinned root, or its certificates are not allowed to make timestamps.',
-  binding: 'does not name its signing certificate correctly.',
-  signature: 'the signature is not valid.',
-  expired: 'a certificate was not valid at the stamped time.',
-};
-
-// 2.10: one line per token.
-export function tokenLine(t) {
-  if (t.state === 'verified') return `Head ${t.seq}: signed at ${t.time} by ${t.signer}, root ${t.root_name ?? 'from the test roots'} (${first16(t.root_sha256)}).`;
-  return `Head ${t.seq}: ${TOKEN_PHRASE[t.reason] ?? `failed (${t.reason}).`}`;
-}
-
-const SHOWN_TOKENS = 5;
-// The same words as the terminal's: _TOKEN_WORDS in src/tallylock/render.py.
+// Why a token failed, in the same words as the terminal: _TOKEN_WORDS in src/tallylock/render.py.
 const TOKEN_WORDS = {
   malformed: 'is not a readable timestamp reply',
   rejected: 'holds a refusal, not a timestamp',
@@ -201,6 +183,15 @@ const TOKEN_WORDS = {
   signature: 'has a signature that is not valid',
   expired: 'was signed with a certificate that was not valid at that time',
 };
+const why = (t) => `${TOKEN_WORDS[t.reason] ?? 'failed its check'} (${t.reason}).`;
+
+// 2.10: one line per token.
+export function tokenLine(t) {
+  if (t.state === 'verified') return `Head ${t.seq}: signed at ${t.time} by ${t.signer}, root ${t.root_name ?? 'from the test roots'} (${first16(t.root_sha256)}).`;
+  return `Head ${t.seq}: this timestamp ${why(t)}`;
+}
+
+const SHOWN_TOKENS = 5;
 
 // A reader must see every timestamp that failed, also when another one is good and the file is intact.
 export function badTokenLines(proofs) {
@@ -210,7 +201,7 @@ export function badTokenLines(proofs) {
   for (const t of time.tokens ?? []) {
     seen.set(t.seq, (seen.get(t.seq) ?? 0) + 1);
     if (t.state === 'verified') continue;
-    bad.push(`A timestamp in this file does not check out: timestamp ${seen.get(t.seq)} of attempt ${t.seq} ${TOKEN_WORDS[t.reason] ?? 'failed its check'} (${t.reason}).`);
+    bad.push(`A timestamp in this file does not check out: timestamp ${seen.get(t.seq)} of attempt ${t.seq} ${why(t)}`);
   }
   if (bad.length > SHOWN_TOKENS) bad.splice(SHOWN_TOKENS, bad.length, `${bad.length - SHOWN_TOKENS} more ${bad.length === SHOWN_TOKENS + 1 ? 'does' : 'do'} not check out either.`);
   if (bad.length && ['checked', 'older_head'].includes(time.state)) bad.push('The time below comes from another timestamp, and that one checks out.');

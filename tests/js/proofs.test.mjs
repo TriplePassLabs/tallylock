@@ -308,15 +308,15 @@ test('page sentences for every row state (7.3, 7.4, 2.10)', () => {
     ["The page's pinned roots are damaged. Reload the page."]);
   const kinds = ['malformed', 'rejected', 'unsupported', 'digest', 'untrusted', 'binding', 'signature', 'expired'];
   assert.deepEqual(kinds.map((k) => tokenLine(tok(2, k))), [
-    'Head 2: not a readable timestamp reply.', 'Head 2: the service refused the request.',
-    'Head 2: uses an algorithm, key or version this page does not accept.', 'Head 2: the timestamp information was changed after signing.',
-    'Head 2: does not chain to a pinned root, or its certificates are not allowed to make timestamps.',
-    'Head 2: does not name its signing certificate correctly.', 'Head 2: the signature is not valid.',
-    'Head 2: a certificate was not valid at the stamped time.']);
+    'Head 2: this timestamp is not a readable timestamp reply (malformed).', 'Head 2: this timestamp holds a refusal, not a timestamp (rejected).',
+    'Head 2: this timestamp uses an algorithm, a key or a version that this check does not accept (unsupported).', 'Head 2: this timestamp was changed after it was signed (digest).',
+    'Head 2: this timestamp is not signed by a service that this check trusts (untrusted).',
+    'Head 2: this timestamp does not name its signing certificate correctly (binding).', 'Head 2: this timestamp has a signature that is not valid (signature).',
+    'Head 2: this timestamp was signed with a certificate that was not valid at that time (expired).']);
   assert.equal(tokenLine({ seq: 5, state: 'verified', time: '2026-11-07T21:32:18Z', signer: 'www.freetsa.org', root_name: 'FreeTSA Root CA', root_sha256: 'a6379e7cecc05faa3cbf' }),
     'Head 5: signed at 2026-11-07T21:32:18Z by www.freetsa.org, root FreeTSA Root CA (a6379e7cecc05faa).');
   assert.deepEqual(timeLines(T({ state: 'not_verified', text: 'No timestamp token in this file passed its check.', tokens: [tok(1, 'expired')] }), 3),
-    ['No timestamp token in this file passed its check.', 'Head 1: a certificate was not valid at the stamped time.']);
+    ['No timestamp token in this file passed its check.', 'Head 1: this timestamp was signed with a certificate that was not valid at that time (expired).']);
   assert.deepEqual(timeLines(T({ state: 'older_head', text: 'Attempts 1 to 2 signed at T. Attempts 3 to 3 have no proof in this file.', tokens: [] }), 3),
     ['Attempts 1 to 2 signed at T. Attempts 3 to 3 have no proof in this file.', 'Revocation is not checked.']);
   const B = (b) => ({ time: { state: 'no_proof' }, bitcoin: { checked_against: null, ...b } });
