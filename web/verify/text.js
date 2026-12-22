@@ -49,13 +49,18 @@ const BIDI = (cp) =>
   cp === 0x61c || cp === 0x200e || cp === 0x200f ||
   (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069);
 
-// Text for display: bidi controls, other forbidden code points and line
-// breaks are shown escaped as \u{XXXX} so nothing invisible reaches the page.
+// Code points the text rule allows although a reader sees nothing: Unicode's Default_Ignorable_Code_Point
+// (joiners, fillers, variation selectors) and the blank Braille pattern, as a fixed list.
+const INVISIBLE = [[0x34f, 0x34f], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f], [0x2800, 0x2800], [0x3164, 0x3164], [0xfe00, 0xfe0f],
+  [0xffa0, 0xffa0], [0xfff0, 0xfff8], [0x1bca0, 0x1bca3], [0x1d173, 0x1d17a], [0xe0080, 0xe0fff]];
+
+// Text for display: bidi controls, other forbidden code points, line breaks and
+// invisible characters are shown as \u{XXXX}, so nothing unseen reaches the page.
 export function escapeForDisplay(s) {
   let out = '';
   for (const ch of s) {
     const cp = ch.codePointAt(0);
-    if (BIDI(cp) || isForbiddenCodePoint(cp)) {
+    if (BIDI(cp) || isForbiddenCodePoint(cp) || INVISIBLE.some(([from, to]) => cp >= from && cp <= to)) {
       out += '\\u{' + cp.toString(16).toUpperCase().padStart(4, '0') + '}';
     } else {
       out += ch;

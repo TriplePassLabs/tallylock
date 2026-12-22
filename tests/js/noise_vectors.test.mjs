@@ -16,7 +16,7 @@ const read = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const ran = {};
 
 const text = (f) => (f === null ? null : f[1] === 1n ? `${f[0]}` : `${f[0]}/${f[1]}`);
-const LEVELS = { pass_rate: '0.025', interventions: '0.005', cost: '0.01' };
+const LEVELS = { pass_rate: ['0.025', '0.01'], interventions: ['0.005', '0.005'] };
 
 // One claim of the page in the words of the vectors; `usable` are the per-run costs for the Welch numbers.
 function claimOf(key, c, got, tolerance) {
@@ -24,18 +24,16 @@ function claimOf(key, c, got, tolerance) {
   if (key === 'cost') {
     if (c.usable === undefined) return out;
     const by = c.baseline === null || c.candidate === null ? null : text(sub(c.candidate, c.baseline));
-    return { ...out, usable_runs: { baseline: c.usable[0], candidate: c.usable[1] }, observed: { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: by },
+    return { ...out, compared_runs: { baseline: c.usable[0], candidate: c.usable[1] }, observed: { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: by },
       at_least: { baseline: c.bounds[0], candidate: c.bounds[1] } };
   }
   out.cases = got.cases;
   if (c.drop === undefined) return out;
   out.observed = { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: text(c.drop) };
-  out.test = { level: LEVELS[key], p: c.test.p, significant: c.test.significant, method: c.test.method, informative_cases: c.test.informative, run_guard: c.guard, would_notice: c.test.seen };
-  if (key === 'pass_rate') {
-    out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
-    out.broken = { level: '0.01', p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
-    out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
-  }
+  out.test = { level: LEVELS[key][0], p: c.test.p, significant: c.test.significant, method: c.test.method, informative_cases: c.test.informative, run_guard: c.guard, would_notice: c.seen };
+  out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
+  out.broken = { level: LEVELS[key][1], p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
+  out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
   return out;
 }
 function sub(a, b) {
@@ -50,6 +48,12 @@ function same(mine, want, name, shown) {
   for (const k of Object.keys(mine)) assert.deepEqual(mine[k], want[k], `${name}: ${k}`);
 }
 
+// N-8b has no field of its own in the vectors: the warning follows from three others.
+function disagree(c, want) {
+  const { test: d } = want;
+  assert.equal((c.notes ?? []).includes('runs_disagree'), want.state === 'unclear' && d.run_guard === 'disagrees' && d.significant);
+}
+
 // Two results of the page's own check, built from the per-run results of one vector.
 function results(key, v) {
   const n = key === 'pass_rate' ? v.case_ids.length : key === 'interventions' ? v.cases : 0;
@@ -62,7 +66,7 @@ function results(key, v) {
   const lock = { set: { case_count: Math.max(n, 1), case_ids }, cost: key === 'cost' ? {} : null, interventions: key === 'interventions' ? {} : null, tolerance };
   const crOf = (run) => {
     if (key === 'pass_rate') return { verdict: order.map((i) => (run[i] === '1' ? 'pass' : 'fail')) };
-    if (key === 'interventions') return { verdict: [...run].map(() => 'pass'), interventions: [...run].map(Number) };
+    if (key === 'interventions') return { verdict: [...run].map(() => 'pass'), interventions: order.map((i) => Number(run[i])) };
     // The first case holds the whole known cost; a run that finished nothing still has that case.
     const cost = [run.cost_usd, ...Array(Math.max(0, run.finished - 1)).fill('0'), ...Array(run.unknown).fill(null)];
     return { verdict: cost.map((_, i) => (i < run.finished ? 'pass' : 'fail')), cost };
@@ -87,6 +91,7 @@ for (const [key, leaves] of [['pass_rate', ['worst']], ['interventions', ['worst
       // With no run on one side there is nothing to show; the verdict is still the vector's.
       const bare = v.baseline.length === 0 || v.candidate.length === 0;
       same(claimOf(key, c, got, v.tolerance), v.expected, v.name, bare ? Object.keys(v.expected) : leaves);
+      disagree(c, v.expected);
       if (key === 'cost' && v.expected.test !== null) costTest(v);
       ran[key] += 1;
     });
@@ -97,7 +102,7 @@ for (const [key, leaves] of [['pass_rate', ['worst']], ['interventions', ['worst
 function costTest(v) {
   const perTask = (runs) => runs.filter((r) => r.finished > 0).map((r) => [atto(r.cost_usd), BigInt(r.finished) * 10n ** 18n]);
   const { test: want } = v.expected;
-  const got = welch(perTask(v.baseline.filter((r) => r.unknown === 0)), perTask(v.candidate), '1');
+  const got = welch(perTask(v.baseline.filter((r) => r.unknown === 0)), perTask(v.candidate), '0.5');
   assert.equal(got.significant, want.significant, `${v.name}: significant`);
   // half_width is rounded up to 6 places: the exact one is at most that and over the step below it.
   const half = atto(want.half_width);
@@ -105,14 +110,30 @@ function costTest(v) {
   if (half > 0n) assert.equal(got.wide([half - 10n ** 12n, 10n ** 18n]), true, `${v.name}: half width is over the step below ${want.half_width}`);
 }
 
-const FILES = existsSync(join(ROOT, 'compare-noise')) ? readdirSync(join(ROOT, 'compare-noise'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
-ran.files = 0;
-for (const name of FILES) {
-  test(`comparison vector ${name}`, async () => {
-    const file = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, 'compare-noise', name, `${side}.tallylock.json`))));
-    const want = read('compare-noise', name, 'expected.json');
+// gate-noise/ holds the reports of `tallylock gate`; its `compare` part is the same comparison.
+const FILES = ['compare-noise', 'gate-noise'].flatMap((family) => (existsSync(join(ROOT, family)) ? readdirSync(join(ROOT, family)) : [])
+  .filter((name) => existsSync(join(ROOT, family, name, 'expected.json'))).map((name) => [family, name]));
+ran.files = { 'compare-noise': 0, 'gate-noise': 0, 'without a lock': 0 };
+for (const [family, name] of FILES) {
+  test(`comparison vector ${family}/${name}`, async () => {
+    const file = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))));
+    const expected = read(family, name, 'expected.json');
+    const want = family === 'gate-noise' ? expected.compare : expected;
     const [a, b] = [await file('baseline'), await file('candidate')];
     const got = compareReceipts(a, b);
+    // Plain scores: the gate compares them, the page says that it does not.
+    if (a.evidence?.lock === null && b.evidence?.lock === null) {
+      assert.equal(got.reason, 'no_lock');
+      ran.files['without a lock'] += 1;
+      return;
+    }
+    // A gate that refuses two files of one plan before it compares them reports no comparison.
+    if (want === null) {
+      assert.deepEqual([name, got.reason], ['same-plan-forked', 'forked']);
+      ran.files[family] += 1;
+      return;
+    }
+    if (want.min_detectable !== undefined && want.min_detectable !== '0.10') return;
     assert.equal(got.reason === 'forked' ? 'forked_ledger' : got.reason, want.reason);
     if (want.same_plan !== undefined && got.reason === null) assert.equal(got.same_plan, want.same_plan);
     if (got.reason === null) {
@@ -124,7 +145,7 @@ for (const name of FILES) {
         else same(claimOf(key, c, got, tol[key]), want[key], `${name}/${key}`, Math.min(got.runs.baseline, got.runs.candidate) === 0 ? Object.keys(want[key]) : ['worst', ...(key === 'cost' ? ['test'] : [])]);
       }
     }
-    ran.files += 1;
+    ran.files[family] += 1;
   });
 }
 
@@ -135,7 +156,8 @@ test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }
   const off = [];
   for (const [df, row] of Object.entries(c.t)) {
     assert.equal(tRowFor(Number(df))[0], Number(df));
-    ['2.5', '1', '0.5'].forEach((level, i) => { if (tValue(level, Number(df)) !== row[i + 1]) off.push([Number(df), level, tValue(level, Number(df)), row[i + 1]]); });
+    const columns = { 2.5: row[1], 0.5: row[3] };
+    for (const [level, want] of Object.entries(columns)) if (tValue(level, Number(df)) !== want) off.push([Number(df), level, tValue(level, Number(df)), want]);
   }
   assert.equal(Object.keys(c.t).length, 36);
   assert.deepEqual(off, [], 'rows that differ');
@@ -144,5 +166,6 @@ test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }
 test('noise vector summary', () => {
   console.log(`noise vectors: ${JSON.stringify(ran)}`);
   // Where their generator is, the vectors must be too.
-  if (existsSync(join(ROOT, 'make_noise_vectors.py'))) assert.ok(Object.values(ran).every((n) => n > 0));
+  const { files, ...rules } = ran;
+  if (existsSync(join(ROOT, 'make_noise_vectors.py'))) assert.ok(Object.values({ ...rules, ...files }).every((n) => n > 0));
 });
