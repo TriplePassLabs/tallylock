@@ -27,7 +27,7 @@ TOPICS = ("sums", "dates", "units", "spelling")
 _WRITER = """\
 with open("results.jsonl", "w") as file:
     for case, ok in results.items():
-        print(json.dumps({"case": case, "pass": ok, "run": run}), file=file)"""
+        print(json.dumps({"case": case, "pass": ok}), file=file)"""
 _EVAL = '''\
 """A toy eval: a made-up model answers {cases} made-up questions. No network and no API key."""
 import json, os, random
