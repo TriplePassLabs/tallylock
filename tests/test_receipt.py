@@ -394,6 +394,16 @@ def test_every_kind_of_bad_timestamp_has_the_same_words_here_and_on_the_page():
     assert kinds - {"nonce", "imprint"} == set(render._TOKEN_WORDS)
 
 
+def test_a_proof_that_no_block_holds_yet_is_normal_and_the_way_on_is_named(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("tallylock.headers.observe", lambda *a, **k: pytest.fail("nothing to ask for"))
+    path = tmp_path/"young.tallylock.json"
+    path.write_bytes(GENERATOR.materialize(CASES/"claim-null"))
+    code, text = call(capsys, "verify", "--online", "--human", str(path))
+    line = next(item for item in text.splitlines() if item.startswith("Bitcoin: "))
+    assert code == 3 and "(pending). This is normal for some hours after a run. Later, run tallylock refresh" in line
+    assert "export the file again" in line
+
+
 def test_cli_verify_file_reports_broken_and_refuses_folder_options(repo, tmp_path, capsys):
     plan = recorded(capsys)
     out = tmp_path/"one.tallylock.json"

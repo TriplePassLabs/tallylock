@@ -579,7 +579,8 @@ The row has `state`, `checked_against` (`online`, `chain_cache` or null), `provi
 | `anchored`, seq M | head M is anchored | `Attempts 1 to M are in Bitcoin block H.` plus the sentence above when online |
 | `older_head`, seq K | an older head K is anchored only; K is the largest | `Attempts 1 to K are in Bitcoin block H. Attempts K+1 to M have no proof in this file.` plus the sentence when online |
 | head M's state | not checked against anything | `Not checked against Bitcoin. Pass --chain-cache FILE or --online.` |
-| head M's state | checked, head M has a proof | `The proof on head M is not anchored yet (<state>).` |
+| `pending`, head M's state | checked, head M has a proof that no block holds yet | `The proof on head M is not in a Bitcoin block yet (pending). This is normal for some hours after a run. Later, run tallylock refresh in the repository of the runs and export the file again.` |
+| head M's other states | checked, head M has a proof | `The proof on head M is not anchored yet (<state>).` |
 | `not_anchored` | checked, head M has no proof | `Head M has no Bitcoin proof.` |
 
 The page keeps these states and uses its own sentences where the CLI names flags or raw states (spec 7.3 and 7.4). Vectors compare states and fields, never texts.

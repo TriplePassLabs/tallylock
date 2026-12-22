@@ -582,7 +582,10 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     if checked_against is None:
         text = "Not checked against Bitcoin. Pass --chain-cache FILE or --online."
     else:
-        text = f"The proof on head {m} is not anchored yet ({state})." if latest else f"Head {m} has no Bitcoin proof."
+        text = f"Head {m} has no Bitcoin proof." if latest is None else (
+            f"The proof on head {m} is not in a Bitcoin block yet (pending). This is normal for some hours after a run. Later, "
+            "run tallylock refresh in the repository of the runs and export the file again." if state == "pending" else
+            f"The proof on head {m} is not anchored yet ({state}).")
     return {**row, "state": state, "text": text}
 
 
