@@ -425,6 +425,7 @@ port, root, repo = int(sys.argv[1]), base64.b64decode(sys.argv[2]), Path(sys.arg
 rfc3161.trusted_roots = lambda: (root,)
 rfc3161.DEFAULT_TSAS = tuple(f"http://{host}:{port}/{name}" for name, host in (("one", "127.0.0.1"), ("two", "localhost")))
 ledger.transport.submit = lambda origin, commitment, **_: reply(commitment, origin)
+ledger.transport.upgrade = lambda *_, **__: None  # Or refresh would ask the real calendars.
 cli._repo = lambda: repo
 def git(repo, args):
     return {"rev-parse --is-inside-work-tree": b"true\n", "rev-parse --verify HEAD": b"a1" * 20 + b"\n"}.get(" ".join(args), b"")

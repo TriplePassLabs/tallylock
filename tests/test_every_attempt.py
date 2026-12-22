@@ -25,8 +25,11 @@ SECRET = "refused-content-7f3a"
 STUB = '''
 import os, signal, sys, threading
 from pathlib import Path
-from tallylock import cli, command, ledger, store
+from tallylock import _http, cli, command, errors, ledger, store
 cli._repo = Path.cwd
+def offline(*_, **__):
+    raise errors.TallyLockError("tests use no network", code=5)
+_http.request = offline
 ledger._git = lambda repo, args: {"rev-parse --is-inside-work-tree": b"true\\n",
                                   "rev-parse --verify HEAD": b"a1" * 20 + b"\\n"}.get(" ".join(args), b"")
 exec(sys.argv[1])
