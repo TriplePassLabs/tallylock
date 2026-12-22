@@ -287,7 +287,10 @@ function show(res, bytes, line, note, done) {
 }
 
 // The page's address names the file on show: a share link while its file is, else nothing.
-const address = (hash) => history.replaceState(null, '', hash === '' ? location.pathname : hash);
+// Browsers refuse to change the address again after 100 or 200 times in a few seconds, so an equal one is left alone.
+function address(hash) {
+  if (location.hash !== hash) history.replaceState(null, '', hash === '' ? location.pathname : hash);
+}
 
 // Nothing of an earlier file stays on show while the next one loads.
 function clearResult() {

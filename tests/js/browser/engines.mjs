@@ -61,7 +61,7 @@ async function layout(page, name) {
 
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const verdict = async (page) => text(page, '#result-title');
-const checked = (page, words = 'Checked') => page.waitForFunction((w) => document.getElementById('status').textContent.startsWith(w), words, { timeout: 60000 });
+const checked = (page, words = 'Checked') => page.waitForFunction((w) => document.getElementById('status').textContent.startsWith(w), words, { timeout: 20000 });
 const compared = (page) => page.waitForFunction(() => !document.getElementById('comparison').hidden && document.getElementById('comparison-title').textContent !== 'Comparing…', null, { timeout: 60000 });
 
 async function run(engine) {
@@ -97,7 +97,7 @@ async function run(engine) {
   for (const [i, file] of RECEIPTS.entries()) {
     await page.locator('#status').evaluate((e) => { e.textContent = ''; });
     await page.setInputFiles('#file', file);
-    await checked(page);
+    await checked(page).catch(async (e) => { throw new Error(`${file}: ${await text(page, '#status')} | ${await verdict(page)}`, { cause: e }); });
     const got = await page.evaluate(() => [document.getElementById('result-title').textContent, document.querySelector('#row-integrity span').textContent]);
     assert.deepEqual(got, want[i].slice(0, 2), file);
   }

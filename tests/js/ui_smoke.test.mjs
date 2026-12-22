@@ -46,7 +46,8 @@ globalThis.document = doc;
 const winHandlers = {};
 globalThis.window = { addEventListener(type, fn) { winHandlers[type] = fn; } };
 globalThis.location = { hash: '', pathname: '/tallylock/verify/' };
-globalThis.history = { replaceState(_, __, to) { location.hash = to.startsWith('#') ? to : ''; } };
+let replaced = 0;
+globalThis.history = { replaceState(_, __, to) { replaced += 1; location.hash = to.startsWith('#') ? to : ''; } };
 let providerFetch = null;
 const fetches = [];
 globalThis.fetch = async (url, opts) => {
@@ -243,6 +244,15 @@ test('S-3: a slow link never replaces the file a reader chose after it', async (
   assert.equal(nodes['file-name'].textContent, 'File: mine.json (2 bytes)');
   assert.equal(nodes['source-note'].hidden, true);
   assert.equal(location.hash, '');
+});
+
+test('checking many files leaves the address alone, because browsers limit how often it may change', async () => {
+  const before = replaced;
+  for (let i = 0; i < 3; i++) {
+    await nodes.sample.click();
+    await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  }
+  assert.equal(replaced, before);
 });
 
 test('I-3: pasted text is a link, a receipt or neither', async () => {
