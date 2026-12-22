@@ -772,11 +772,15 @@ def test_order_and_settled_cases_change_no_test(seed):
     assert noise.pass_rate([base[k] for k in runs], cand, "0", ids(cases)) == out
     for value in (0, 1):
         more = noise.pass_rate([run + [value] for run in base], [run + [value] for run in cand], "0", ids(cases + 1))
-        assert more["broken"] == out["broken"] and more["fixed"] == out["fixed"]
+        # A case that always passes is one more that could have broken, and changes nothing else.
+        assert more["broken"] == {**out["broken"], "steady": out["broken"]["steady"] + value}
+        assert more["fixed"] == out["fixed"] and more["fell"] == out["fell"]
         assert more["test"] == out["test"] or out["test"]["would_notice"] is None
         human = noise.interventions([run + [value] for run in base], [run + [value] for run in cand], "0",
                                     ids(cases + 1))
-        assert human["broken"] == noise.interventions(base, cand, "0", ids(cases))["broken"]
+        before = noise.interventions(base, cand, "0", ids(cases))
+        assert human["broken"] == {**before["broken"], "steady": before["broken"]["steady"] + 1 - value}
+        assert human["fell"] == before["fell"]
 
 
 @pytest.mark.parametrize("seed", range(20))
