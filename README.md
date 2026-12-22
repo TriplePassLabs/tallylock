@@ -32,7 +32,7 @@ tallylock check "<that line>"                              # anyone can recomput
 
 `run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. `--no-anchor` turns that off.
 
-This claim line says how many tries are behind the number, so a lucky best run cannot pass for the usual one:
+This claim line shows how many tries are behind the number:
 
 ```text
 0.776 best of 5 runs; adjusted 0.735 ± 0.034 (95% CI, 5 completed, 0 failed); plan 2e43b0bd (1 of 1 in repo); ledger bd6a468b; tallylock check
@@ -43,10 +43,10 @@ This claim line says how many tries are behind the number, so a lucky best run c
 Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. Then lock the cases, so that every version answers the same questions:
 
 ```sh
-python eval.py                                             # writes results.jsonl once, to name the cases
+python eval.py                                             # once, to name the cases
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
 tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
-tallylock export PLAN_ID --format receipt --out new.json   # tallylock score shows the plan ID
+tallylock export PLAN_ID --format receipt --out new.json   # one file to check, compare and share; score shows the ID
 tallylock gate new.json --baseline old.json                # old.json comes from the version before
 ```
 
@@ -54,16 +54,15 @@ A line can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads 
 
 ## Check every pull request
 
-The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. It can also hold back a release. See [Check a release or a pull request](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
+The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. It can also hold back a release: [how to set it up](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
 How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. What it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Share a result people can check
 
 ```sh
-tallylock export PLAN_ID --format receipt      # one file with the plan, every attempt and the timestamps
-git add FILE && git commit -m "Receipt"         # first: the link names this commit
-tallylock share FILE --badge badge.svg         # a link and a badge that open it, already checked
+git add new.json && git commit -m "Receipt"     # first: the link names this commit
+tallylock share new.json --badge badge.svg     # a link and a badge that open it, already checked
 ```
 
 The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/).
@@ -82,4 +81,4 @@ It does not show that the eval ran honestly, that it measures the right thing, w
 - For AI assistants: `tallylock capabilities --json` and `tallylock agent-guide`
 - [Changelog](https://github.com/TriplePassLabs/tallylock/blob/main/CHANGELOG.md) and [security](https://github.com/TriplePassLabs/tallylock/blob/main/SECURITY.md)
 
-TallyLock was named Prove until 2026-11-07. Some file formats keep the old `prove.` prefix so that old receipts stay valid. Created and maintained by [Christopher Ayers](https://github.com/BrianBoitano). [License](https://github.com/TriplePassLabs/tallylock/blob/main/LICENSE).
+TallyLock was named Prove until 2026-11-07, so some file formats keep the `prove.` prefix. Created and maintained by [Christopher Ayers](https://github.com/BrianBoitano). [License](https://github.com/TriplePassLabs/tallylock/blob/main/LICENSE).
