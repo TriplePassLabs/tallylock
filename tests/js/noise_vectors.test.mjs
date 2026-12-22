@@ -35,6 +35,7 @@ function claimOf(key, c, got, tolerance) {
   out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
   out.broken = { level: LEVELS[key][1], p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
   out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
+  out.runs_disagree = c.disagree;
   return out;
 }
 function sub(a, b) {
@@ -49,10 +50,11 @@ function same(mine, want, name, shown) {
   for (const k of Object.keys(mine)) assert.deepEqual(mine[k], want[k], `${name}: ${k}`);
 }
 
-// N-8b has no field of its own in the vectors: the warning follows from three others.
+// N-8b follows from three other fields, and N-8c names the baseline; the page's note stands for both.
 function disagree(c, want) {
-  const { test: d } = want;
-  assert.equal((c.notes ?? []).includes('runs_disagree'), want.state === 'unclear' && d.run_guard === 'disagrees' && d.significant);
+  const { test: d, runs_disagree: whose } = want;
+  assert.equal((c.notes ?? []).includes('runs_disagree'), Boolean(whose));
+  if (whose?.side !== 'baseline') assert.equal(Boolean(whose), want.state === 'unclear' && Boolean(d.run_guard === 'disagrees' && d.significant));
 }
 
 // Two results of the page's own check, built from the per-run results of one vector.
@@ -98,6 +100,22 @@ for (const [key, leaves] of [['pass_rate', ['worst']], ['interventions', ['worst
     });
   }
 }
+
+// random.json: tables drawn at random, many with bad baseline runs, and the answers that decide.
+test('the random tables give the same answers', () => {
+  const seen = {};
+  for (const [i, v] of read('noise', 'random.json').entries()) {
+    const { min_detectable: floor, ...given } = v;
+    assert.equal(floor, '0.10');
+    const [a, b] = results(v.claim, { ...given, cases: v.baseline[0].length, case_ids: undefined, ...(v.claim === 'pass_rate' ? { case_ids: [...v.baseline[0]].map((_, k) => `c${String(k).padStart(4, '0')}`) } : {}) });
+    const c = compareReceipts(a, b).claims[v.claim];
+    const got = { state: c.state, better: c.better, p: c.test.p, run_guard: c.guard, would_notice: c.seen, broken: c.broken.broken, runs_disagree: c.disagree };
+    assert.deepEqual(got, v.expected, `random table ${i}`);
+    const key = c.disagree?.side ?? c.state;
+    seen[key] = (seen[key] ?? 0) + 1;
+  }
+  for (const key of ['worse', 'unknown', 'unclear', 'not_worse', 'candidate', 'baseline']) assert.ok(seen[key] >= 5, `${key}: ${seen[key]}`);
+});
 
 // The Welch test of a cost, on the runs the rule uses: every run with a known cost when the candidate's is a bound.
 function costTest(v) {

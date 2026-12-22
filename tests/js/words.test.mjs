@@ -79,7 +79,7 @@ test('worse, better, no clear change, not enough runs', async () => {
   assert.ok(!few.notes.join(' ').includes('Worse'));
   const small = await say(three(P(8)), three(P(8)));
   assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
-  assert.deepEqual(small.rows[0].lines.slice(1), ['This check would usually notice a loss only if 2 of 8 cases that always passed broke. That is too coarse to call it fine.', 'Use more runs or more cases.']);
+  assert.deepEqual(small.rows[0].lines.slice(1), ['This check would usually notice a loss only if 2 of 8 cases that always passed broke. That is too coarse to call it fine.', 'Record at least 5 runs a side: for cases like these that should be enough.']);
 });
 
 test('better overall with broken cases says both, and a drop inside the tolerance is still called real', async () => {
@@ -104,6 +104,27 @@ test('N-8b: runs that disagree are named as that', async () => {
   const odd = await say(three(P(100)), [P(100), P(100), F(30) + P(70)]);
   assert.deepEqual([odd.head, odd.rows[0].word, odd.rows[0].lines], [['The runs disagree with each other', 'state-warn'], 'The runs disagree with each other.', ['It fell from 1.000 to 0.900.',
     'The drop is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.']]);
+});
+
+test('N-8c: a baseline run that hides a drop is named, in the words of the gate', async () => {
+  const low = await say([P(100), F(60) + P(40), P(100), P(100), P(100)], Array(5).fill(F(5) + P(95)));
+  assert.deepEqual([low.head, low.rows[0].word, low.rows[0].cls, low.rows[0].lines], [['The baseline runs disagree with each other', 'state-warn'], 'The baseline runs disagree with each other.', 'state-warn', [
+    'It rose from 0.880 to 0.950.', 'Run 2 of the baseline is far below its other runs. Without it, the pass rate would be worse. Check that run, or record the baseline again.']]);
+  assert.equal(low.got.claims.pass_rate.better, false);
+  // The words of the shared vectors, which the gate wrote.
+  let read = 0;
+  for (const name of readdirSync(join(VECTORS, 'gate-noise'))) {
+    if (!/baseline-runs?-far-/.test(name)) continue;
+    const file = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, 'gate-noise', name, `${side}.tallylock.json`))));
+    const want = JSON.parse(readFileSync(join(VECTORS, 'gate-noise', name, 'expected.json'), 'utf8')).reasons.filter((r) => r.code === 'runs_disagree');
+    const rows = claimRows(compareReceipts(await file('baseline'), await file('candidate')));
+    assert.deepEqual(want.map((r) => r.detail), rows.filter((r) => /^The baseline runs/.test(r.word)).map((r) => r.lines[1]), name);
+    read += want.length;
+  }
+  assert.ok(read >= 4, `${read} sentences`);
+  const many = claimRows({ reason: null, cases: 9, runs: { baseline: 30, candidate: 30 }, claims: { cost: null, interventions: null, pass_rate: {
+    ...low.got.claims.pass_rate, disagree: { side: 'baseline', runs: [...Array(12).keys()].map((i) => i + 1) } } } });
+  assert.match(many[0].lines[1], /^Runs 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more of the baseline are far below its other runs\. Without them, .* Check those runs, or/);
 });
 
 test('plain scores and one missing lock say what to do', async () => {

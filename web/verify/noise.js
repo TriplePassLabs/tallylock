@@ -25,6 +25,8 @@ export const tValue = (level, df) => {
 export const PASS = { limit: 40n, z: atto('1.959963984540054'), broken: 100n, good: (cr) => cr.verdict.map((v) => v === 'pass') };
 export const HUMAN = { limit: 200n, z: atto('2.5758293035489004'), broken: 200n, good: (cr) => cr.interventions.map((n) => n === 0) };
 const GUARD_LEVEL = '2.5';
+const APART = HUMAN; // N-8c: test D at 0.5%, the level of the interventions
+const APART_LEVEL = '0.5';
 const COST_LEVEL = '0.5';
 
 const gcd = (a, b) => {
@@ -148,17 +150,24 @@ function fell(A, B) {
   return beyondT(sub(frac(A.sum, A.n), frac(B.sum, B.n)), spread, tValue(GUARD_LEVEL, Number(df)));
 }
 
+const sums = (list) => list.reduce((s, v) => ({ n: s.n + 1n, sum: s.sum + BigInt(v), squares: s.squares + BigInt(v * v) }), { n: 0n, sum: 0n, squares: 0n });
+const without = (s, v) => ({ n: s.n - 1n, sum: s.sum - BigInt(v), squares: s.squares - BigInt(v * v) });
+
 // N-5: the run totals of the two sides must differ too, with all runs or without up to half of the
 // candidate's, the lowest ones.
+function guardAgrees(a, b) {
+  const A = sums(a);
+  let B = sums(b);
+  if (fell(A, B)) return true;
+  for (const v of [...b].sort((p, q) => p - q).slice(0, Math.floor(b.length / 2))) {
+    B = without(B, v);
+    if (fell(A, B)) return true;
+  }
+  return false;
+}
 export function runGuard(a, b) {
   if (Math.min(a.length, b.length) < RUNS_MIN) return 'not_possible';
-  const [A, B] = [a, b].map((side) => side.reduce((s, v) => ({ n: s.n + 1n, sum: s.sum + BigInt(v), squares: s.squares + BigInt(v * v) }), { n: 0n, sum: 0n, squares: 0n }));
-  if (fell(A, B)) return 'agrees';
-  for (const v of [...b].sort((p, q) => p - q).slice(0, Math.floor(b.length / 2))) {
-    Object.assign(B, { n: B.n - 1n, sum: B.sum - BigInt(v), squares: B.squares - BigInt(v * v) });
-    if (fell(A, B)) return 'agrees';
-  }
-  return 'disagrees';
+  return guardAgrees(a, b) ? 'agrees' : 'disagrees';
 }
 
 // P(at least `broken` of J cases by chance), as [n, d] that are not reduced: chance breaks a case once in `all`.
@@ -184,6 +193,19 @@ function brokenTail(J, broken, all) {
   return [sum, ways];
 }
 
+// Would test B notice c broken cases beside `settled` others?
+function notices(settled, c, all, level) {
+  const [sum, ways] = brokenTail(settled + c, c, all);
+  return sum * level.broken <= ways;
+}
+
+// Build note 23: the smallest equal number of runs a side with which test B would notice `most` broken cases.
+export function runsNeeded(settled, most, level) {
+  let n = RUNS_MIN;
+  while (!notices(settled, most, choose(2 * n, n), level)) n += 1;
+  return n;
+}
+
 // Test B (1.3): of the cases that passed as often as the baseline ran, how many passed only there?
 // With `cases`, also N-6a: the fewest broken cases, of `cases`, it would notice beside the rest, or null.
 export function brokenTest(x, y, nA, nB, level, cases = 0) {
@@ -194,16 +216,16 @@ export function brokenTest(x, y, nA, nB, level, cases = 0) {
   });
   const all = choose(nA + nB, nB);
   const [sum, ways] = brokenTail(J, broken, all);
-  const notices = (c) => { const [s, w] = brokenTail(J - broken + c, c, all); return s * level.broken <= w; };
+  const seenBy = (c) => notices(J - broken, c, all, level);
   // One more broken case can only lower the tail, so halving finds the smallest.
   let [low, high] = [0, 1];
-  while (high < cases && !notices(high)) [low, high] = [high, Math.min(2 * high, cases)];
+  while (high < cases && !seenBy(high)) [low, high] = [high, Math.min(2 * high, cases)];
   while (high - low > 1) {
     const mid = (low + high) >> 1;
-    if (notices(mid)) high = mid;
+    if (seenBy(mid)) high = mid;
     else low = mid;
   }
-  const seen = cases > 0 && notices(high) ? high : null;
+  const seen = cases > 0 && seenBy(high) ? high : null;
   return { eligible: J, broken, p: pText(sum, ways), significant: sum * level.broken <= ways, seen };
 }
 
@@ -211,6 +233,33 @@ const rateOf = (passes, runs, K) => frac(BigInt(passes), BigInt(runs) * BigInt(K
 const perCase = (rows, K) => rows.reduce((sum, row) => sum.map((v, i) => v + (row[i] ? 1 : 0)), Array(K).fill(0));
 const perRun = (rows) => rows.map((row) => row.filter(Boolean).length);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+// N-8c: is one run total below the others by more than their spread explains? Two have no spread worth the name.
+function farBelow(total, rest) {
+  if (rest.n < BigInt(RUNS_MIN)) return true;
+  const variance = mul(frac(rest.n * rest.squares - rest.sum * rest.sum, rest.n), [1n, rest.n - 1n]);
+  return beyondT(sub(frac(rest.sum, rest.n), [BigInt(total), 1n]), mul(variance, frac(rest.n + 1n, rest.n)), tValue(APART_LEVEL, Number(rest.n) - 1));
+}
+
+// N-8c: the places of the lowest baseline runs that stand apart from those above them and without which the
+// candidate would be worse, as few as will do, or none. Equal totals stay in the order of the plan.
+function hidingRuns(ra, rb, K, tol, level) {
+  const [ta, tb, y] = [perRun(ra), perRun(rb), perCase(rb, K)];
+  const order = ta.map((_, i) => i).sort((i, j) => ta[i] - ta[j] || i - j);
+  let left = sums(ta);
+  for (let j = 1; j <= Math.floor(ta.length / 2); j++) {
+    const low = order[j - 1];
+    left = without(left, ta[low]);
+    if (!farBelow(ta[low], left)) continue;
+    const rest = order.slice(j);
+    const x = perCase(rest.map((i) => ra[i]), K);
+    if (!dropTest(x, perCase([ra[low]], K), rest.length, 1, APART).significant) continue;
+    if (!above(sub(rateOf(sum(x), rest.length, K), rateOf(sum(y), rb.length, K)), tol)) continue;
+    if (brokenTest(x, y, rest.length, rb.length, level).significant
+      || (dropTest(x, y, rest.length, rb.length, level).significant && guardAgrees(rest.map((i) => ta[i]), tb))) return order.slice(0, j).sort((p, q) => p - q);
+  }
+  return [];
+}
 
 // One counting claim. baseline and candidate are the shares that went well; drop is how far they fell.
 function countClaim(a, b, K, tol, level) {
@@ -227,7 +276,7 @@ function countClaim(a, b, K, tol, level) {
   const broken = brokenTest(x, y, nA, nB, level, K);
   const { significant: byB, seen } = broken;
   const out = {
-    state: 'not_worse', reason: null, better: false, by: [byD ? 'D' : null, byB ? 'B' : null].filter(Boolean), notes: [],
+    state: 'not_worse', reason: null, better: false, by: [byD ? 'D' : null, byB ? 'B' : null].filter(Boolean), notes: [], disagree: null,
     baseline: base, candidate: cand, drop, tolerance: tol, test: d, guard, broken, seen, per_case: { x, y },
   };
   // A-6: the mean rose, and a test with the sides swapped is significant.
@@ -238,12 +287,18 @@ function countClaim(a, b, K, tol, level) {
   if (byD && !beyond) out.notes.push('drop_within_tolerance');
   if ((byD || byB) && beyond) out.state = 'worse';
   else if (out.better) out.state = 'not_worse';
-  else if (seen === null || BigInt(seen) > wholeCases(K, most(MIN_DETECTABLE, tol))) Object.assign(out, { state: 'unknown', reason: 'too_few_runs' });
-  else if (beyond) {
+  else if (seen === null || BigInt(seen) > wholeCases(K, most(MIN_DETECTABLE, tol))) {
+    return { ...out, state: 'unknown', reason: 'too_few_runs', needed: runsNeeded(broken.eligible - broken.broken, Number(wholeCases(K, most(MIN_DETECTABLE, tol))), level) };
+  } else if (beyond) {
     out.state = 'unclear';
     // N-8b: more than case noise, but not in every run.
-    if (d.significant && guard === 'disagrees') out.notes.push('runs_disagree');
+    if (d.significant && guard === 'disagrees') out.disagree = { side: 'candidate', runs: [] };
   }
+  const hiding = out.state === 'worse' || Math.min(nA, nB) < RUNS_MIN ? [] : hidingRuns(ra, rb, K, tol, level);
+  if (hiding.length) {
+    Object.assign(out, { state: 'unclear', better: false, disagree: { side: 'baseline', runs: hiding }, notes: out.notes.filter((n) => n !== 'drop_within_tolerance') });
+  }
+  if (out.disagree) out.notes.push('runs_disagree');
   return out;
 }
 
@@ -369,6 +424,8 @@ export function compareReceipts(base, cand) {
     c.newly_broken = ids((was, now) => was === a.length && now === 0);
     c.newly_fixed = ids((was, now) => was === 0 && now === b.length);
     delete c.per_case;
+    // N-8c: under the numbers of the attempts, which a failed attempt moves on.
+    if (c.disagree) c.disagree.runs = c.disagree.runs.map((i) => A.runs[i].seq);
     // The third claim reads the other way: the share of case runs that needed a human.
     if (key === 'interventions') [c.baseline, c.candidate] = [sub([1n, 1n], c.baseline), sub([1n, 1n], c.candidate)];
   }
