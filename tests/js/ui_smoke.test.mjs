@@ -456,3 +456,14 @@ test('I-4: a comparison link names the candidate first', async () => {
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
   assert.match(nodes['comparison-notes'].textContent, /^The baseline has no locked case list/);
 });
+
+// Last, because every import wires the page once more.
+test('I-5: any address under saved/ says that this is the saved copy', async () => {
+  for (const tail of ['0123456789ab/', '0123456789ab/index.html', '0123456789ab//']) {
+    nodes.offline.hidden = true;
+    location.pathname = `/tallylock/verify/saved/${tail}`;
+    await import(`../../web/verify/ui.js?saved=${tail}`);
+    assert.equal(nodes.offline.hidden, false, tail);
+    assert.match(nodes.offline.textContent, /^You are offline\. This is the saved copy of this page, version 0123456789ab\./);
+  }
+});

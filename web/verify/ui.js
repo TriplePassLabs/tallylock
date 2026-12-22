@@ -605,7 +605,7 @@ function fileInput(target, button, input, take) {
 
 // I-5: with no network, sw.js serves the saved copy of this page under saved/VERSION/.
 function offline() {
-  const saved = /\/saved\/([0-9a-f]{12})\/$/.exec(location.pathname);
+  const saved = /\/saved\/([0-9a-f]{12})/.exec(location.pathname);
   if (saved === null) {
     if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
     return;

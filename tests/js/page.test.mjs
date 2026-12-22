@@ -49,7 +49,7 @@ test('index.html: no inline script, handlers or style attributes', () => {
   assert.match(html, /Content-Security-Policy/);
   // The policy allows same-origin requests (the sample, the offline copy), the two providers and, since
   // 0.3, GitHub's file server for share links (S-3), the page's own workers (I-5, I-6), manifest and icons.
-  assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; `
+  assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; `
     + `connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; `
     + `worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"`));
 });
