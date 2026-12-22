@@ -83,10 +83,16 @@ test('N-9: a drop the tests cannot tell from chance is unclear', async () => {
 test('N-8a: too little power is not a pass', async () => {
   // 3 runs a side and no flaky case: 2 broken cases are the least the test notices.
   const at = async (K, tol = '0') => (await both(times(3, P(K)), times(3, P(K)), { tol })).claims.pass_rate;
-  assert.deepEqual([(await at(20)).state, (await at(20)).seen], ['not_worse', 2], '2 of 20 is the limit itself');
-  assert.deepEqual([(await at(19)).state, (await at(19)).reason, (await at(19)).seen], ['unknown', 'too_few_runs', 2]);
-  assert.equal((await at(10, '0.2')).state, 'not_worse', 'a wider tolerance is the bound');
-  assert.equal((await at(10, '0.19')).state, 'unknown');
+  // The floor counts whole cases: a loss of 10% of 11 cases is a loss of 2, of 10 cases a loss of 1.
+  assert.deepEqual([(await at(11)).state, (await at(11)).seen], ['not_worse', 2]);
+  assert.deepEqual([(await at(10)).state, (await at(10)).reason, (await at(10)).seen], ['unknown', 'too_few_runs', 2]);
+  assert.equal((await at(10, '0.11')).state, 'not_worse', 'a wider tolerance is the bound');
+  // The tolerance as an exact fraction: just over 1 case of 10 is 2 cases, 1 case exactly is 1.
+  assert.equal((await at(10, '0.100000000000000001')).state, 'not_worse');
+  assert.equal((await at(10, '0.1')).state, 'unknown');
+  // Steady cases: 5 runs a side are enough for a set of any size but one case, 3 runs from 11 cases.
+  const steady = async (n, K) => (await both(times(n, P(K)), times(n, P(K)))).claims.pass_rate.state;
+  for (const K of [2, 3, 5, 8, 10, 11, 15, 21, 40]) assert.deepEqual([await steady(3, K), await steady(5, K)], [K < 11 ? 'unknown' : 'not_worse', 'not_worse'], `${K} cases`);
   assert.deepEqual([(await at(1)).state, (await at(1)).seen], ['unknown', null]);
   // A drop that is worse stays worse, however small the set.
   assert.equal((await both(times(3, P(4)), times(3, F(4)))).claims.pass_rate.state, 'worse');
@@ -110,7 +116,7 @@ test('N-5: one bad run does not make a side worse', async () => {
   const q = (await both(times(3, P(100)), [run(P(100)), run(P(100)), run(F(30) + P(70))], { tol: '0.2' })).claims.pass_rate;
   assert.deepEqual([q.state, q.notes], ['not_worse', []]);
   // A set too small for the check stays too small.
-  const r = (await both(times(3, P(12)), [run(P(12)), run(P(12)), run(F(8) + P(4))])).claims.pass_rate;
+  const r = (await both(times(3, P(10)), [run(P(10)), run(P(10)), run(F(8) + P(2))])).claims.pass_rate;
   assert.deepEqual([r.state, r.reason, r.notes, r.test.significant], ['unknown', 'too_few_runs', [], true]);
 });
 

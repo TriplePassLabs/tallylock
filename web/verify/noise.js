@@ -48,6 +48,9 @@ const decimal = (s) => frac(atto(s), ATTO);
 export const MIN_DETECTABLE = [1n, 10n];
 const COST_DETECTABLE = [1n, 4n];
 
+// A loss of at least this share of K cases is a loss of at least this many cases.
+const wholeCases = (K, [n, d]) => (BigInt(K) * n + d - 1n) / d;
+
 export function choose(n, k) {
   if (k < 0 || k > n) return 0n;
   let c = 1n;
@@ -229,7 +232,7 @@ function countClaim(a, b, K, tol, level) {
   if (byD && !beyond) out.notes.push('drop_within_tolerance');
   if ((byD || byB) && beyond) out.state = 'worse';
   else if (out.better) out.state = 'not_worse';
-  else if (seen === null || above([BigInt(seen), BigInt(K)], most(MIN_DETECTABLE, tol))) Object.assign(out, { state: 'unknown', reason: 'too_few_runs' });
+  else if (seen === null || BigInt(seen) > wholeCases(K, most(MIN_DETECTABLE, tol))) Object.assign(out, { state: 'unknown', reason: 'too_few_runs' });
   else if (beyond) {
     out.state = 'unclear';
     // N-8b: more than case noise, but not in every run.
