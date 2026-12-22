@@ -5,6 +5,7 @@ Each profile's cases live in tests/vectors/import_cases/<module>.py; see tests/v
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import hashlib
 import importlib.util
@@ -21,7 +22,7 @@ for _path in (HERE.parent.parent/"src", HERE, HERE/"import_cases"):
 from tallylock import canonical  # noqa: E402
 from tallylock.adapters import _json  # noqa: E402
 from tallylock.errors import TallyLockError  # noqa: E402
-from tallylock.imports import Prior, lock as locks, run  # noqa: E402
+from tallylock.imports import Prior, engine, lock as locks, run  # noqa: E402
 
 
 sys.modules.setdefault("make_import_vectors", sys.modules[__name__])
@@ -85,6 +86,17 @@ def priors(case_dir: Path) -> list[Prior]:
     return [Prior(index + 1, *(items[index] for items in pad)) for index in range(size)]
 
 
+@contextmanager
+def one_version():
+    """Every result names the TallyLock that wrote it. One fixed name here, so that a release leaves the vectors alone."""
+    real, engine.__version__ = engine.__version__, "0.2.0"
+    try:
+        yield
+    finally:
+        engine.__version__ = real
+
+
+@one_version()
 def verdict(case_dir: Path) -> dict:
     """expected.json for one case, from the Python reference."""
     try:
@@ -98,6 +110,7 @@ def verdict(case_dir: Path) -> dict:
     return {"outcome": "completed", "reason": None, "case_results_sha256": sha(outcome.case_results)}
 
 
+@one_version()
 def case_results(case_dir: Path) -> bytes | None:
     lock = locks.loads((case_dir/"lock.json").read_bytes())
     return run(lock, materialize(case_dir), priors(case_dir)).case_results
