@@ -238,7 +238,7 @@ class Directory:
         adds no safety and costs a full drive flush. Our own changes go through _touched. The size and the change time
         are there for other programs, whose bytes are hashed again on every read anyway."""
         if self._grouped:
-            return self._touched(fd)
+            return
         info = os.fstat(fd)
         key, state = (info.st_dev, info.st_ino), (info.st_size, info.st_ctime_ns)
         if self._synced is not None and self._synced.get(key) == state:
@@ -563,7 +563,6 @@ class Directory:
             else:
                 os.link(temp, final, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
                 os.unlink(temp, dir_fd=parent)
-                self._touched(parent, final)
             self._sync(parent)
         except OSError as error:
             raise _problem(error, f"cannot publish destination {final!r}") from error
@@ -606,7 +605,7 @@ class Directory:
                 with _Descriptors() as outputs:
                     outputs.add(output, f"cannot close private file for {path!r}")
                     result = write(output)
-                    # A new file can reuse the inode of one that was synced and removed.
+                    # A new file can reuse the inode of one that was synced and then removed by another program.
                     self._touched(output)
                     self._sync(output)
                 self._verify_dirs(parents, parent_ids, path)

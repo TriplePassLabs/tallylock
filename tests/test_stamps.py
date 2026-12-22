@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from tallylock import _http, canonical, ledger, ledgerstore, registry, rfc3161, stamps
+from tallylock import _http, canonical, command, ledger, ledgerstore, registry, rfc3161, stamps
 from tallylock.errors import TallyLockError
 from test_ledger import Project
 from test_rfc3161 import Forge
@@ -226,6 +226,7 @@ def test_a_service_that_fails_while_the_run_waits_is_not_asked_for_every_older_h
     stamper = stamps.Stamper(tmp_path, post=post)
     for seq in range(1, 6):
         stamper.ask(seq, f"{seq:064x}", services=[("http://one.test", "one.test")])
+        until(lambda: asked)
     threading.Timer(.3, finishing.set).start()
     started = time.monotonic()
     stamper.__exit__(None, None, None)
@@ -283,6 +284,37 @@ def test_three_calendars_are_enough_when_the_fourth_is_down(tmp_path):
     head = ledger.ledger_head(project.repo, plan.plan_id)
     assert ledger.anchors.inspect((plan.directory/"ledger-head-1.ots").read_bytes(), head)["pending_count"] == 3
     assert pending(plan) == {}
+
+
+def test_a_stop_does_not_wait_for_the_stamps_but_an_error_does(tmp_path):
+    release = threading.Event()
+
+    def submit(origin, commitment, **_):
+        release.wait(60)
+        return reply(commitment, origin)
+    began = time.monotonic()
+    with pytest.raises(command.Interrupted), stamps.Stamper(tmp_path, submit=submit, limit=300) as stamper:
+        stamper.ask(1, "11" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        raise command.Interrupted(signal.SIGINT)
+    assert time.monotonic() - began < 30 and not stamps.proof_path(tmp_path, 1).exists()
+    threading.Timer(.3, release.set).start()
+    with pytest.raises(TallyLockError), stamps.Stamper(tmp_path, submit=submit, limit=300) as stamper:
+        stamper.ask(2, "22" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        raise TallyLockError("another attempt failed")
+    assert stamps.proof_path(tmp_path, 2).exists()
+
+
+def test_a_head_that_never_came_is_dropped_from_the_list(tmp_path):
+    project = Project(tmp_path, [SCORE])
+    project.argv = ["no-such-program"]
+    plan = project.plan()
+    with pytest.raises(TallyLockError, match="cannot start"):
+        attempts(project, plan, 1, anchor=True, tsas=["http://one.test"])
+    assert set(pending(plan)) == {"1"}
+
+    def nobody(*_, **__):
+        raise AssertionError("there is no head to ask for")
+    assert ledger.finish_stamps(project.repo, plan.plan_id, submit=nobody, post=nobody) == {} and pending(plan) == {}
 
 
 def test_a_plan_without_stamps_asks_nobody_and_clears_an_old_note(tmp_path, monkeypatch):

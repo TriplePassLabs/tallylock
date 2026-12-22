@@ -5,14 +5,16 @@ import hashlib
 import itertools
 import os
 import stat
+import subprocess
 from types import SimpleNamespace
 
 import pytest
 
-from tallylock import filesystem, schema, store
+from tallylock import filesystem, schema, started, store
 from tallylock.errors import TallyLockError
 from tallylock.filesystem import Directory, WriterLock
 from test_ledger import Project
+from test_transport import reply
 
 
 @pytest.fixture
@@ -77,10 +79,13 @@ def test_nothing_is_remembered_after_the_lock_or_after_a_failed_sync(tmp_path, s
 
 
 class Disk:
-    """What a power cut could lose: inodes written, and folders whose names changed, since their last sync."""
+    """What a power cut could lose: inodes written, and folders whose names changed, since their last sync.
+
+    torn has every name that was given, by its path, to a file whose bytes were not on the drive yet. After a cut such a
+    name may lead to anything."""
 
     def __init__(self, monkeypatch, commit):
-        self.lost, self.at_commit, self.flushes = set(), {}, 0
+        self.lost, self.at_commit, self.flushes, self.torn = set(), {}, 0, []
         real = {name: getattr(os, name) for name in ("write", "link", "replace", "unlink", "mkdir", "open", "fsync")}
 
         def write(fd, data):
@@ -90,15 +95,21 @@ class Disk:
         def opened(path, flags, *args, **options):
             if flags & os.O_CREAT and options.get("dir_fd") is not None:
                 self.lost.add(os.fstat(options["dir_fd"]).st_ino)
-            return real["open"](path, flags, *args, **options)
+            fd = real["open"](path, flags, *args, **options)
+            if flags & os.O_EXCL and options.get("dir_fd") is None:
+                self.lost |= {os.fstat(fd).st_ino, os.stat(os.path.dirname(path)).st_ino}
+            return fd
 
         def named(name, folder):
             def change(*args, **options):
-                if name == "link" and args[1] in commit:
-                    self.at_commit[args[1]] = set(self.lost)
+                path, by_path = args[1 if name in ("link", "replace") else 0], options.get(folder) is None
+                target = os.path.basename(path)
+                if target in commit and name != "mkdir":
+                    self.at_commit[target] = set(self.lost)
+                if by_path and name in ("link", "replace") and os.stat(args[0]).st_ino in self.lost:
+                    self.torn.append(target)
                 answer = real[name](*args, **options)
-                if options.get(folder) is not None:
-                    self.lost.add(os.fstat(options[folder]).st_ino)
+                self.lost.add(os.stat(os.path.dirname(path)).st_ino if by_path else os.fstat(options[folder]).st_ino)
                 return answer
             return change
 
@@ -155,6 +166,10 @@ class StillClock:
         self._removing(target, dst_dir_fd)
         os.replace(source, target, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
 
+    def rmdir(self, name):
+        self.free.append(self.numbers.pop(os.stat(name).st_ino))
+        os.rmdir(name)
+
 
 @pytest.fixture
 def still(monkeypatch):
@@ -164,9 +179,11 @@ def still(monkeypatch):
     return clock
 
 
-@pytest.mark.parametrize("way", ["link", "replace", "grouped"])
-@pytest.mark.parametrize("change", ["unlink", "replace"])
+@pytest.mark.parametrize("way", ["link", "replace", "grouped", "another program"])
+@pytest.mark.parametrize("change", ["unlink", "replace", "another program"])
 def test_a_new_file_that_looks_like_a_flushed_one_is_flushed(tmp_path, synced, still, change, way):
+    if change == way:
+        return  # Nothing of this went through TallyLock.
     def seen(name):
         info = still.stat(tmp_path/name)
         return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns
@@ -175,19 +192,118 @@ def test_a_new_file_that_looks_like_a_flushed_one_is_flushed(tmp_path, synced, s
         directory.atomic_write("first", b"1111")
         directory.persist_file("first")
         before = seen("first")
+        del synced[:]
         if change == "unlink":
             directory.unlink_file("first")
-        else:
+            assert synced == [tmp_path.stat().st_ino]
+        elif change == "replace":
             directory.atomic_write("first", b"2222", replace=True)
+        else:
+            still.unlink(tmp_path/"first")
         del synced[:]
-        with directory.grouped() if way == "grouped" else nullcontext():
-            directory.atomic_write("second", b"3333", replace=way == "replace")
+        if way == "another program":
+            (tmp_path/"second").write_bytes(b"3333")
+        else:
+            with directory.grouped() if way == "grouped" else nullcontext():
+                directory.atomic_write("second", b"3333", replace=way == "replace")
         assert seen("second") == before
-        if way == "grouped":
+        if way in ("grouped", "another program"):
             assert synced == []
             directory.persist_file("second")
+        if way == "another program":
+            assert synced[0] == (tmp_path/"second").stat().st_ino
+            return
         # Without a group the bytes are on the drive before the name is.
         assert synced[-2:] == [(tmp_path/"second").stat().st_ino, tmp_path.stat().st_ino]
+
+
+def test_the_folder_is_flushed_after_a_write_that_failed_at_its_start(tmp_path, synced, still):
+    (tmp_path/"kept").write_bytes(b"kept")
+
+    def full(fd):
+        raise OSError(errno.ENOSPC, "injected")
+    with Directory(tmp_path) as directory, WriterLock(directory):
+        directory.persist_file("kept")
+        with pytest.raises(TallyLockError):
+            directory._write_private("first", full, False)
+        del synced[:]
+        directory.persist_file("kept")
+        assert synced == [tmp_path.stat().st_ino]
+
+
+def test_what_a_failed_write_left_is_forgotten(tmp_path, synced, still, monkeypatch):
+    (tmp_path/"kept").write_bytes(b"kept")
+    numbers = []
+
+    def full(source, target, *, src_dir_fd, **_):
+        numbers.append(still.stat(source, dir_fd=src_dir_fd).st_ino)
+        raise OSError(errno.ENOSPC, "injected")
+    with Directory(tmp_path) as directory, WriterLock(directory):
+        directory.persist_file("kept")
+        monkeypatch.setattr(still, "link", full, raising=False)
+        with pytest.raises(TallyLockError):
+            directory.atomic_write("first", b"1111")
+        del synced[:]
+        # The name of the temporary file is gone, but only a flush of the folder makes that last.
+        directory.persist_file("kept")
+        assert synced == [tmp_path.stat().st_ino]
+        (tmp_path/"second").write_bytes(b"3333")
+        assert still.stat(tmp_path/"second").st_ino == numbers[0]
+        del synced[:]
+        directory.persist_file("second")
+        assert synced[0] == (tmp_path/"second").stat().st_ino
+
+
+@pytest.mark.parametrize("way", ["mkdirs", "mkdir_exclusive"])
+def test_a_new_folder_and_its_name_are_flushed_even_when_nothing_looks_new(tmp_path, synced, still, way):
+    (tmp_path/"old").mkdir()
+    (tmp_path/"old/file").write_bytes(b"old")
+    with Directory(tmp_path) as directory, WriterLock(directory):
+        directory.persist_file("old/file")
+        number = still.stat(tmp_path/"old").st_ino
+        (tmp_path/"old/file").unlink()
+        still.rmdir(tmp_path/"old")
+        del synced[:]
+        getattr(directory, way)("new")
+        assert still.stat(tmp_path/"new").st_ino == number
+        assert tmp_path.stat().st_ino in synced
+        (tmp_path/"new/file").write_bytes(b"new")
+        directory.persist_file("new/file")
+        assert (tmp_path/"new").stat().st_ino in synced
+
+
+@pytest.mark.parametrize("place", ["git folder", "plan folder"])
+def test_a_power_cut_leaves_a_whole_ledger_and_the_note_of_every_run_that_started(tmp_path, monkeypatch, place):
+    project = Project(tmp_path, [{"stdout": "tallylock: score=0.5\n"}] * 2)
+    if place == "git folder":
+        (project.repo/".git").mkdir()
+    plan = project.plan()
+    note = started._places(plan.directory)[0]
+    assert note.parent == (project.repo/".git/tallylock" if place == "git folder" else plan.directory)
+    disk = Disk(monkeypatch, (note.name,))
+    unsafe, real = [], subprocess.Popen
+
+    def start(argv, *args, **options):
+        if argv == project.argv:
+            # From here on the eval may do anything, so the note and every name that leads to it must last.
+            unsafe.append([path for path in (note, note.parent, note.parent.parent) if path.stat().st_ino in disk.lost])
+        return real(argv, *args, **options)
+    monkeypatch.setattr(subprocess, "Popen", start)
+    recorded, clear = [], started.clear
+
+    def cleared(directory):
+        recorded.append(len((directory/"ledger.jsonl").read_bytes().splitlines()))
+        clear(directory)
+    monkeypatch.setattr(started, "clear", cleared)
+    for number in (1, 2):
+        project.run(plan, anchor=True, calendar_submit=lambda origin, commitment, **_: reply(commitment, origin))
+        # The note went last. By then the line that replaces it was on the drive, with its name.
+        line = {(plan.directory/"ledger.jsonl").stat().st_ino, plan.directory.stat().st_ino}
+        assert not line & disk.at_commit[note.name], number
+        assert not note.exists() and len((plan.directory/"ledger.jsonl").read_bytes().splitlines()) == number
+    assert unsafe == [[], []] and recorded == [1, 2]
+    # The ledger, the notes and the stamps are the old file or the new one at any moment, never a part of one.
+    assert disk.torn == [] and (plan.directory/"ledger-head-2.ots").exists()
 
 
 @pytest.mark.parametrize("clock", ["real", "still"])
