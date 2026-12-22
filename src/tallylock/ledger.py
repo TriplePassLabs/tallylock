@@ -41,7 +41,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 _PROOF = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.ots\Z")
 _TOKEN = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\.tsr\Z")
 _OLD_STAGING = re.compile(r"[0-9a-f]{32}\Z")
-_LEFTOVER = re.compile(r"\.(?:ledger\.jsonl|ledger-head-.*|stamps-pending\.json)\.[0-9a-f]{16}\.tmp\Z")
+_LEFTOVER = re.compile(r"\.(?:manifest\.json|ledger\.jsonl|ledger-head-.*|stamps-pending\.json)\.[0-9a-f]{16}\.tmp\Z")
 _SETUP_LIMIT = 64 * 1024
 _SETUP_OBJECTS = {"dataset": {"name", "version", "sha256"}, "harness": {"name", "version"},
                   "model": {"name", "revision"}}
@@ -400,7 +400,18 @@ def split_plans(repo: Path) -> list[list[str]]:
     return [group for group in groups.values() if len(group) > 1]
 
 
+def _drop_half_made(plans: Path) -> None:
+    """Remove plan folders without a manifest, a ledger or an attempt that ran: whoever made them was killed first. The
+    caller holds the lock for new plans."""
+    for folder in list(plans.iterdir()) if plans.is_dir() else ():
+        if (_HEX.fullmatch(folder.name) and folder.is_dir()
+                and all(path.name == "attempts" or _LEFTOVER.fullmatch(path.name) for path in folder.iterdir())
+                and not any(folder.glob("attempts/*/result.json")) and not any(folder.glob("attempts/*/.prove/seal.json"))):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
 def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:
+    _drop_half_made(repo/".tallylock"/"plans")
     manifest = schema.default_manifest("TallyLock plan")
     manifest["description"] = "Repeated attempts of one fixed command and configuration."
     manifest["attempts"] = [{"id": f"run-{n}", "sample_ids": []} for n in range(1, max_attempts + 1)]
@@ -502,13 +513,14 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         seq = len(entries) + 1
         receipt = directory/"attempts"/f"run-{seq}"
         _release(receipt)
-        if not (receipt/"result.json").exists():
-            if (receipt/".prove"/"seal.json").exists():
-                store.recover_seal(receipt)  # Killed between the complete seal and its publication.
-            elif note is not None and note["seq"] == seq:
-                _seal_unrecorded(manifest, receipt, seq)
-            else:
+        published = (receipt/"result.json").exists()
+        if (receipt/".prove"/"seal.json").exists() and (
+                not published or (receipt/".prove"/"pending-write.json").exists()):
+            store.recover_seal(receipt)  # Killed between the complete seal and the end of its publication.
+        elif not published:
+            if note is None or note["seq"] != seq:
                 break
+            _seal_unrecorded(manifest, receipt, seq)
         checked = verify.full(receipt, policy="integrity-only")
         if checked.code != 0:
             raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} failed verification and cannot be recovered"
@@ -1266,11 +1278,13 @@ def _cause(error: Exception) -> str:
 
 
 def _release(receipt: Path) -> None:
-    """The run lock is ours, so a writer lock in this receipt was left by a run that was killed."""
+    """The run lock is ours, so a writer lock and unfinished files in this receipt were left by a run that was killed."""
     lock = receipt/".prove"/"lock"
     if lock.is_file():
         with Directory(receipt) as folder:
             recover_lock(folder, hashlib.sha256(lock.read_bytes()).hexdigest())
+    for path in list((receipt/".prove").glob(".prove-tmp-*")):
+        path.unlink(missing_ok=True)
 
 
 def _unfinished(error: Exception) -> TallyLockError:

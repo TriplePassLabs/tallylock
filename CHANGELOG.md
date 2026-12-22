@@ -16,6 +16,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - Importing a large export takes less than half of the memory it took.
 - **Stopping TallyLock stops the eval.** SIGINT, SIGTERM and SIGHUP reach the command and everything it started, and the attempt is recorded as `aborted`.
 - **`kill -9` no longer hides a run.** A note is on the drive before the command starts. The next run counts an attempt that was started and never recorded as `aborted`, and `score` names it until then.
+- **A kill in the last moment of saving a run no longer blocks its plan.** In 0.2.0 every later run of that plan was refused. TallyLock is now tested with a kill before each change it makes on the drive, about 200 in one run.
 - Runs that start at the same moment in a new repository share one plan. `score` names plans that were split that way before.
 - A run whose score was not found now says so clearly.
 - The docs were split up and the README rewritten.
