@@ -197,6 +197,12 @@ async function run(engine) {
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('same.json')}&base=${link('baseline.json')}`);
   await compared(page);
   assert.equal(await text(page, '#comparison-title'), 'No clear change');
+  assert.ok(!(await text(page, '#comparison-notes')).includes('new in the candidate'));
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('grown.json')}&base=${link('baseline.json')}`);
+  await page.waitForFunction(() => document.getElementById('comparison-notes').textContent.includes('new in the candidate'));
+  assert.equal(await text(page, '#comparison-title'), 'No clear change');
+  assert.match(await text(page, '#comparison-notes'), /on 24 cases in the locked set\. 2 cases are new in the candidate\. The baseline does not have them, so they were not compared\./);
+  assert.equal(await page.locator('#moved li').count(), 0);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('slow.json')}`);
   await page.click('#stop');
   await checked(page, 'This page could not check the linked file: you stopped the download.');

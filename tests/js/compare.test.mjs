@@ -291,6 +291,63 @@ test('two forks of one plan are not compared', async () => {
   assert.equal(compareReceipts(await check(await make('PPPP')), await check(await make('FPPP'))).reason, 'forked');
 });
 
+// r3.6: a candidate whose lock has more cases than the baseline's. names: the case IDs, in the order of the lock.
+const named = (names, more = () => {}) => (l) => { l.set.case_ids = names; more(l); };
+
+test('r3.6: new cases are left out wherever they sort, and the answer is the one of the old cases alone', async () => {
+  let seed = 7;
+  const draw = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const all = Array.from({ length: 26 }, (_, i) => `case-${String.fromCharCode(97 + i)}`);
+  // One case of one run: right in so many of 10, with a cost and a human now and then. A new case is as bad as it gets.
+  const cell = (right) => {
+    const verdict = draw(10) < right ? 'pass' : ['fail', 'error', 'missing'][draw(3)];
+    return verdict === 'missing' ? { verdict, cost: null, human: null } : { verdict, cost: draw(300) === 0 ? null : `0.0${1 + draw(9)}`, human: draw(5) === 0 ? 1 : 0 };
+  };
+  const side = async (names, runs) => check(await receipt(runs.map((r) => ({ verdict: names.map((id) => r[id].verdict), cost: names.map((id) => r[id].cost), interventions: names.map((id) => r[id].human) })),
+    { cost: 1, human: true, edit: named(names) }));
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    const added = all.filter((id, k) => k === i % 26 || draw(4) === 0);
+    const old = all.filter((id) => !added.includes(id));
+    const runs = (right) => Array.from({ length: 3 + draw(3) }, () => Object.fromEntries(all.map((id) => [id, added.includes(id) ? { verdict: 'fail', cost: '9', human: 5 } : cell(right)])));
+    const [before, after] = [await side(old, runs(9)), runs([10, 9, 6, 3][i % 4])];
+    const [wide, narrow] = [compareReceipts(before, await side(all, after)), compareReceipts(before, await side(old, after))];
+    assert.deepEqual([wide.added_cases, wide.cases, narrow.added_cases, narrow.reason], [added.length, old.length, 0, null]);
+    assert.deepEqual({ ...wide, added_cases: 0 }, narrow, `draw ${i}: ${added}`);
+    for (const c of Object.values(wide.claims)) seen.add(c.state);
+  }
+  assert.ok(seen.size >= 3, [...seen].join());
+});
+
+test('r3.6: a broken case keeps its name when new ones sort before it, and a copy is found by its export', async () => {
+  const before = await check(await receipt(times(5, 'PPPP', { exportText: '{"copied":1}' }).map((r, i) => (i === 1 ? r : run('PPPP'))), { human: true, edit: named(['b', 'd', 'f', 'h']) }));
+  const after = await check(await receipt([...times(4, 'FPFFPPF', { interventions: [3, 0, 3, 1, 0, 0, 3] }), run('FPFFPPF', { interventions: [3, 0, 3, 1, 0, 0, 3], exportText: '{"copied":1}' })],
+    { human: true, edit: named(['a', 'b', 'c', 'd', 'f', 'h', 'z']) }));
+  const got = compareReceipts(before, after);
+  const { pass_rate: p, interventions: h } = got.claims;
+  assert.deepEqual([got.reason, got.cases, got.added_cases, got.copies], [null, 4, 3, [{ seq: 5, same_as: 2 }]]);
+  assert.deepEqual([p.baseline, p.candidate, p.newly_broken.ids], [[1n, 1n], [3n, 4n], ['d']]);
+  // The third claim still reads the other way: the share of case runs that needed a human.
+  assert.deepEqual([h.baseline, h.candidate, h.newly_broken.ids], [[0n, 1n], [1n, 4n], ['d']]);
+});
+
+test('r3.6: only new cases are allowed, nothing else', async () => {
+  const of = async (names, more, opts = {}) => check(await receipt(times(3, P(names.length)), { edit: named(names, more), ...opts }));
+  const base = await of(['b', 'd', 'f']);
+  const reason = async (...given) => compareReceipts(base, await of(...given)).reason;
+  assert.equal(await reason(['a', 'b', 'd', 'f']), null);
+  // The set around the new cases may have another name, version and digest. The baseline's tolerance counts, as before.
+  assert.equal(await reason(['b', 'c', 'd', 'f'], (l) => { Object.assign(l.set, { name: 'grown', tool_ref: null, content_sha256: 'a'.repeat(64) }); l.tolerance.pass_rate = '0.5'; }), null);
+  assert.deepEqual(compareReceipts(base, await of(['b', 'c', 'd', 'f'], (l) => { l.tolerance.pass_rate = '0.5'; })).claims.pass_rate.tolerance, [0n, 1n]);
+  for (const [what, names, more] of [
+    ['a case is gone', ['b', 'd']], ['one gone, two new', ['a', 'b', 'c', 'd']], ['one renamed', ['b', 'd', 'g']],
+    ['the same cases under another name', ['b', 'd', 'f'], (l) => { l.set.name = 'grown'; }],
+    ['a new case and another pass rule', ['a', 'b', 'd', 'f'], (l) => { l.pass_rule.conditions[0].value = '0.5'; }],
+    ['a new case and a claim more', ['a', 'b', 'd', 'f'], (l) => { l.interventions = { matchers: [{ field: 'tag', equals: 'x' }] }; }],
+  ]) assert.equal(await reason(names, more), 'different_lock', what);
+  assert.equal(compareReceipts(await of(['a', 'b', 'd', 'f']), base).reason, 'different_lock', 'the baseline has more cases');
+});
+
 test('files that cannot be compared say why', async () => {
   const good = await receipt(times(2, 'PPPP'));
   const plain = await makeImportReceipt({ lock: null, attempts: [{}] });

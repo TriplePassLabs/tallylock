@@ -70,9 +70,9 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 319,365 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 317,748 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The 0.3 part is about 100 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (21 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (18 KB), the sentences (13 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (5 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The 0.3 part is about 98 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (22 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (18 KB), the sentences (13 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
@@ -108,7 +108,7 @@ Keep the other headers of that block as they are. The page loads no `data:` addr
 
 ## Comparing two receipts
 
-The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). It shows better, worse, no clear change or not enough runs, the cases that broke or were fixed, and how large a loss it could have noticed. The rule and its numbers are those of `tallylock compare --claims`. The page has no options: the smallest loss to notice is the default, 10% of the cases, rounded up to a whole case.
+The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). The candidate's lock may also have new cases. They are counted and left out, and the comparison runs on the baseline's cases. It shows better, worse, no clear change or not enough runs, the cases that broke or were fixed, and how large a loss it could have noticed. The rule and its numbers are those of `tallylock compare --claims`. The page has no options: the smallest loss to notice is the default, 10% of the cases, rounded up to a whole case.
 
 What the page leaves out: plain scores without a lock (Part 2.1; the page says so and names the `tallylock gate` command that compares them), the worst single run, and the p of a cost. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
 

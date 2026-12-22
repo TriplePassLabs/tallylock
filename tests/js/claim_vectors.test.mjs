@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyReceiptBytes, toExpected } from '../../web/verify/verify.js';
+import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { toExpected } from './helpers/expected.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors', 'claims');
 

@@ -373,21 +373,30 @@ const copies = (a, b) => {
   return b.filter((r) => first.has(firstFile(r))).map((r) => ({ seq: r.seq, same_as: first.get(firstFile(r)) }));
 };
 
-const withoutTolerance = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance')));
+// r3.6: where the baseline's cases stand in the candidate's lock, or null when the two locks do not fit.
+// The candidate may have more cases. Any other difference but the tolerance keeps them apart.
+function places(a, b) {
+  const where = new Map(b.set.case_ids.map((id, i) => [id, i]));
+  const at = a.set.case_ids.map((id) => where.get(id));
+  const grown = where.size > at.length && !at.includes(undefined);
+  const rest = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance' && !(grown && k === 'set'))));
+  return rest(a) === rest(b) ? at : null;
+}
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
   && !differs(res.reimport);
 
-// Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, copies, claims}: reason
-// null, or the first thing that keeps the two files from being compared, with claims null.
+// Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, added_cases, copies, claims}:
+// reason null, or the first thing that keeps the two files from being compared, with claims null.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: null, copies: [], claims: null };
   const stop = (reason, side = null) => ({ ...out, reason, side });
   if (!valid(base)) return stop('not_valid', 'baseline');
   if (!valid(cand)) return stop('not_valid', 'candidate');
   const [A, B] = [base.evidence, cand.evidence];
   if (A.lock === null && B.lock === null) return stop('no_lock');
   if (A.lock === null || B.lock === null) return stop('no_lock', A.lock === null ? 'baseline' : 'candidate');
-  if (withoutTolerance(A.lock) !== withoutTolerance(B.lock)) return stop('different_lock');
+  const at = places(A.lock, B.lock);
+  if (at === null) return stop('different_lock');
   let later = B.runs;
   if (A.plan_id === B.plan_id) {
     // N-1: the candidate must continue the baseline's ledger, and only its later runs are new.
@@ -398,9 +407,11 @@ export function compareReceipts(base, cand) {
   }
   const L = A.lock;
   const K = L.set.case_count;
-  const [a, b] = [A.runs.map((r) => r.cr), later.map((r) => r.cr)];
+  const own = (column) => column && at.map((i) => column[i]);
+  const [a, b] = [A.runs.map((r) => r.cr), later.map(({ cr }) => ({ verdict: own(cr.verdict), cost: own(cr.cost), interventions: own(cr.interventions) }))];
   out.runs = { baseline: a.length, candidate: b.length };
   out.cases = K;
+  out.added_cases = B.lock.set.case_count - K;
   out.copies = copies(A.runs, later);
   const few = { state: 'unknown', reason: 'too_few_runs', better: false };
   // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.

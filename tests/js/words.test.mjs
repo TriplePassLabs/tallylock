@@ -170,6 +170,15 @@ test('N-17: what the comparison could have seen', async () => {
   ]);
 });
 
+test('r3.6: new cases of the candidate are named, also when there are too few runs', async () => {
+  const { got } = await say(three(P(30)), three(P(30)));
+  const second = (added_cases, more) => compareNotes({ ...got, added_cases, ...more })[1];
+  const two = '2 cases are new in the candidate. The baseline does not have them, so they were not compared.';
+  assert.deepEqual([second(1), second(2)], ['1 case is new in the candidate. The baseline does not have it, so it was not compared.', two]);
+  assert.equal(second(2, { runs: { baseline: 1, candidate: 1 } }), two);
+  assert.ok(!compareNotes(got).some((text) => text.includes('new in the candidate')));
+});
+
 test('cost and interventions read in their own direction', async () => {
   const dear = await say(three(P(20)), three(P(20)), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.2', '0.2', '0.2'] });
   assert.deepEqual(dear.head, ['Worse', 'state-bad']);

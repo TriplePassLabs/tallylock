@@ -54,6 +54,8 @@ export async function makeFixtures() {
     'worse.json': await side('worse', three(`${'F'.repeat(6)}${'P'.repeat(18)}`), { cost: '0.02' }),
     'same.json': await side('same', three(good)),
     'one-run.json': await side('one', [`FF${'P'.repeat(22)}`]),
+    // Two new cases, case-0019 and case-0020. They sort before the last old one and always fail.
+    'grown.json': await side('grown', three(`${'P'.repeat(23)}FFP`)),
     'bad-token.json': badToken(),
     // About 5 MB: 100 runs of 1,300 cases.
     // A hostile one of about 7 MB: 100,000 fields in the plan, 1,000 attempts and one very long value.

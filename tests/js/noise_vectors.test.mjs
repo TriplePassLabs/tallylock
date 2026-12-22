@@ -59,7 +59,8 @@ function disagree(c, want) {
 
 // Two results of the page's own check, built from the per-run results of one vector.
 function results(key, v) {
-  const n = key === 'pass_rate' ? v.case_ids.length : key === 'interventions' ? v.cases : 0;
+  const n = key === 'pass_rate' ? v.case_ids.length : key === 'interventions' ? v.cases
+    : Math.max(1, ...[...v.baseline, ...v.candidate].map((run) => Math.max(1, run.finished) + run.unknown));
   const tolerance = { pass_rate: '0', cost_per_finished_task: '0', intervention_rate: '0' };
   tolerance[{ pass_rate: 'pass_rate', interventions: 'intervention_rate', cost: 'cost_per_finished_task' }[key]] = v.tolerance;
   // A lock holds its case IDs in UTF-8 byte order; the vectors may not, so the columns move with them.
@@ -70,8 +71,10 @@ function results(key, v) {
   const crOf = (run) => {
     if (key === 'pass_rate') return { verdict: order.map((i) => (run[i] === '1' ? 'pass' : 'fail')) };
     if (key === 'interventions') return { verdict: [...run].map(() => 'pass'), interventions: order.map((i) => Number(run[i])) };
-    // The first case holds the whole known cost; a run that finished nothing still has that case.
+    // The first case holds the whole known cost; a run that finished nothing still has that case. Cases that
+    // fail for free fill the column up to the length of the lock.
     const cost = [run.cost_usd, ...Array(Math.max(0, run.finished - 1)).fill('0'), ...Array(run.unknown).fill(null)];
+    while (cost.length < n) cost.push('0');
     return { verdict: cost.map((_, i) => (i < run.finished ? 'pass' : 'fail')), cost };
   };
   const side = (runs, id) => ({

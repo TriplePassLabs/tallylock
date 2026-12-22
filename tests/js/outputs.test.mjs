@@ -3,7 +3,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyReceiptBytes, toExpected } from '../../web/verify/verify.js';
+import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { toExpected } from './helpers/expected.mjs';
 import { encodeBase64 } from '../../web/verify/base64.js';
 import { makeReceipt, toBytes } from './helpers/make_receipt.mjs';
 

@@ -5,7 +5,8 @@ import { makeReceipt, toBytes } from './make_receipt.mjs';
 import { canonicalize } from '../../../web/verify/canonical.js';
 import { sha256Hex } from '../../../web/verify/sha256.js';
 import { utf8Encode } from '../../../web/verify/strict-json.js';
-import { verifyReceiptBytes, toExpected } from '../../../web/verify/verify.js';
+import { verifyReceiptBytes } from '../../../web/verify/verify.js';
+import { toExpected } from './expected.mjs';
 
 const enc = (s) => utf8Encode(s);
 const digest = async (v) => sha256Hex(enc(canonicalize(v)));
