@@ -39,7 +39,6 @@ _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 _PROOF = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.ots\Z")
 _TOKEN = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\.tsr\Z")
 _LEFTOVER = re.compile(r"\.(?:ledger\.jsonl|ledger-head-.*|stamps-pending\.json)\.[0-9a-f]{16}\.tmp\Z")
-_HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\Z")
 _SETUP_LIMIT = 64 * 1024
 _SETUP_OBJECTS = {"dataset": {"name", "version", "sha256"}, "harness": {"name", "version"},
                   "model": {"name", "revision"}}
@@ -573,7 +572,7 @@ def _services(tsas) -> list[tuple[str, str]]:
         try:
             parsed = urlsplit(url)
             host = parsed.hostname
-            valid = (parsed.scheme in {"http", "https"} and host is not None and _HOST.fullmatch(host)
+            valid = (parsed.scheme in {"http", "https"} and host is not None and stamps.HOST.fullmatch(host)
                      and parsed.username is None and parsed.password is None)
         except (TypeError, ValueError, AttributeError):
             valid = False

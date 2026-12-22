@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import partial
+import os
 from pathlib import Path
 import queue
+import re
 import secrets
 import threading
 import time
@@ -24,6 +26,7 @@ REQUEST_LIMIT = 30  # Seconds for one request, retries included.
 PENDING_FILE = "stamps-pending.json"
 PENDING_FORMAT = "tallylock.stamps-pending.v1"
 _PENDING_LIMIT = 4 * 1024 * 1024
+HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\Z")
 
 
 def proof_path(directory: Path, seq: int) -> Path:
@@ -54,13 +57,13 @@ class Pending:
         except (OSError, TallyLockError, AttributeError, KeyError, TypeError, ValueError):
             return {}
         return heads if value.get("format") == PENDING_FORMAT and all(
-            seq > 0 and all(isinstance(host, str) for host in hosts) for seq, (_, hosts) in heads.items()) else {}
+            seq > 0 and all(isinstance(host, str) and HOST.fullmatch(host) for host in hosts) for seq, (_, hosts) in heads.items()) else {}
 
     def _missing(self) -> dict:
         found = {}
         for seq, (calendars, hosts) in self.heads.items():
-            calendars = calendars and not proof_path(self.path.parent, seq).exists()
-            hosts = tuple(host for host in hosts if not token_path(self.path.parent, seq, host).exists())
+            calendars = calendars and not os.path.exists(proof_path(self.path.parent, seq))
+            hosts = tuple(host for host in hosts if not os.path.exists(token_path(self.path.parent, seq, host)))
             if calendars or hosts:
                 found[seq] = (calendars, hosts)
         return found

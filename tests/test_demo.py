@@ -48,6 +48,7 @@ def user(tmp_path):
     def play(*arguments, cwd=repo):
         return subprocess.run([sys.executable, "-c", OFFLINE, "demo", *arguments], cwd=cwd, env=environment,
                               capture_output=True, text=True, timeout=120)
+    play.environment = environment
     return tmp_path, repo, play
 
 
@@ -101,6 +102,28 @@ def test_a_failed_demo_puts_everything_back(tmp_path, monkeypatch):
         demo.run()
     assert (os.getcwd(), dict(os.environ), sys.stdout, sys.stderr) == before
     assert filesystem.DURABLE and list(tmp_path.iterdir()) == []
+
+
+def test_ctrl_c_in_a_step_stops_the_demo_as_an_interrupt(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(demo.tempfile, "tempdir", None)
+    real = cli._hub
+
+    def hub(command, *rest):
+        if command == "lock.new":
+            raise KeyboardInterrupt
+        return real(command, *rest)
+    monkeypatch.setattr(cli, "_hub", hub)
+    assert cli.main(["demo", "--json"]) == 130
+    assert list(tmp_path.iterdir()) == [] and filesystem.DURABLE
+
+
+def test_a_reader_that_stops_early_gets_no_traceback_and_nothing_is_left(user):
+    root, repo, play = user
+    before = tree(root)
+    done = subprocess.run(["sh", "-c", '"$0" -c "$1" demo --human | head -3', sys.executable, OFFLINE], cwd=repo,
+                          env=play.environment, capture_output=True, text=True, timeout=120)
+    assert "Traceback" not in done.stderr and len(done.stdout.splitlines()) == 3 and tree(root) == before
 
 
 def test_without_git_the_demo_says_what_it_needs(tmp_path, monkeypatch, capsys):

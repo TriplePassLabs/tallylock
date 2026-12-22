@@ -261,10 +261,18 @@ def test_a_plan_without_stamps_asks_nobody_and_clears_an_old_note(tmp_path, monk
 
 @pytest.mark.parametrize("data", [b"", b"[]", b"{}", b'{"format":"tallylock.stamps-pending.v1","heads":{"x":1}}',
                                   b'{"format":"other","heads":{"1":{"calendars":true,"services":[]}}}',
-                                  b'{"format":"tallylock.stamps-pending.v1","heads":{"1":{"calendars":true,"services":[7]}}}'])
+                                  b'{"format":"tallylock.stamps-pending.v1","heads":{"1":{"calendars":true,"services":[7]}}}',
+                                  b'{"format":"tallylock.stamps-pending.v1","heads":{"1":{"calendars":true,"services":["../../x"]}}}',
+                                  b'{"format":"tallylock.stamps-pending.v1","heads":{"1":{"calendars":true,"services":["' + b"x" * 300 + b'"]}}}'])
 def test_a_broken_note_is_ignored(tmp_path, data):
     (tmp_path/stamps.PENDING_FILE).write_bytes(data)
     assert stamps.Pending(tmp_path).heads == {}
+
+
+def test_a_host_name_too_long_for_a_file_name_stays_pending(tmp_path):
+    note = stamps.Pending(tmp_path)
+    note.want(1, False, ["x" * 250])
+    assert stamps.Pending(tmp_path).settle(1) == {1: (False, ("x" * 250,))}
 
 
 def test_a_note_from_someone_else_cannot_choose_where_refresh_connects(tmp_path):
@@ -272,7 +280,7 @@ def test_a_note_from_someone_else_cannot_choose_where_refresh_connects(tmp_path)
     plan = project.plan()
     project.run(plan)
     (plan.directory/stamps.PENDING_FILE).write_bytes(canonical.dumps(
-        {"format": stamps.PENDING_FORMAT, "heads": {"1": {"calendars": False, "services": ["attacker.test", "../../x"]}}}))
+        {"format": stamps.PENDING_FORMAT, "heads": {"1": {"calendars": False, "services": ["attacker.test"]}}}))
     left = ledger.finish_stamps(project.repo, plan.plan_id, post=lambda *a, **k: pytest.fail("no request"))
     assert set(left) == {1}
 
