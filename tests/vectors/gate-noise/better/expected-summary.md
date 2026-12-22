@@ -18,7 +18,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - case-003
 - case-004
 
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000126 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would notice if about 2 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000146 USD, or if about 1 of 30 cases that never needed a human started to need one.
 
 Baseline: receipt file from release v1.3.0, immutable; file SHA-256 5a045e0d275a7c3917b4e91ed96b3dda75737c158818bd77b3ba51fd04634bbe; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

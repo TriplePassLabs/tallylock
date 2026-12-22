@@ -7,7 +7,7 @@ Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`.
 | File | `baseline` and `candidate` | Other inputs |
 |---|---|---|
 | `pass_rate.json` | one string per completed run, one character per case: `1` the case passed, `0` it did not (failed, error or missing) | `case_ids` in the same order, `tolerance`, `min_detectable` |
-| `interventions.json` | the same, with `1` for a case that needed a human or is missing | `cases`, `tolerance`, `min_detectable` |
+| `interventions.json` | the same, with `1` for a case that needed a human or is missing | `cases`, `case_ids`, `tolerance`, `min_detectable` |
 | `cost.json` | one object per completed run: `cost_usd` (decimal string, the known cost), `finished` (tasks), `unknown` (tasks with unknown cost, missing ones included) | `tolerance`, a share of the baseline |
 | `score.json` | one exact fraction per scored run | `direction`, `tolerance`, `min_detectable` |
 | `constants.json` | not cases: the levels, `z` at 2.5% and 0.5%, the t table, the work bound and the other fixed numbers | |
@@ -18,10 +18,13 @@ Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`.
 - `runs` counts completed runs (scored runs for `score`). `observed` is the headline of each side: the mean over the runs, or for a cost the known total over all finished tasks. `worse_by` is how far the candidate moved the wrong way; it is negative when it improved. `worst` is the worst single run; a cost is `unbounded` when a run finished nothing. A value that does not exist is null.
 - `state` is `worse`, `unclear`, `not_worse` or `unknown`. `reason` is null unless the state is `unknown`: then `too_few_runs` (N-2, N-7, N-8a, C-3) or `cost_unknown` (unknown costs leave the claim unknown, N-7).
 - `better` is A-6. It is true only when the state is `not_worse`.
-- `causes` (pass rate, only when `worse`): `drop` when test D and its guard are significant, `broken_cases` when test B is.
-- `broken` holds test B and up to 50 case IDs in UTF-8 byte order, with the rest counted in `left_out`. `fixed` is the other way round and has no p.
+- `causes` (pass rate and interventions, only when `worse`): `drop` when test D is significant and its guard agrees, `broken_cases` when test B is significant.
+- `broken` holds test B and up to 50 case IDs in UTF-8 byte order, with the rest counted in `left_out`. For the interventions a broken case needed a human in no baseline run and in every candidate run. `fixed` is the other way round and has no p.
+- `compared_runs` of a cost counts the runs that the Welch test compares: the usable ones, and for a candidate whose cost is a lower bound every run that finished a task.
 
-`test` of `pass_rate` and `interventions` is test D: `level`, `p`, `significant` (the tail alone, without the guard), `method` (`exact` or `normal`), `informative_cases`, `run_guard` (`agrees`, `disagrees`, or `not_possible` under 3 runs on a side) and `would_notice`, the `c` of N-6a, or null.
+`test` of `pass_rate` and `interventions` is test D: `level`, `p`, `significant` (the tail alone, without the guard), `method` (`exact` or `normal`), `informative_cases`, `run_guard` (`agrees`, also when it does so only without the candidate's lowest run, `disagrees`, or `not_possible` under 3 runs on a side) and `would_notice`, the `c` of N-6a, or null.
+
+The warning `runs_disagree` of N-8b has no field of its own. It holds when the state is `unclear`, `test.significant` is true and `test.run_guard` is `disagrees`.
 
 `test` of `cost` and `score` is the Welch test: `level`, `p`, `significant`, `method` (`welch`), `df` (the table row used) and `half_width` (t times the standard error, 6 decimals, rounded up). With no variance on either side `p` and `df` are null, `half_width` is `0.000000` and any move the wrong way is significant. It is null when a side has fewer than 2 values.
 
@@ -30,15 +33,17 @@ Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`.
 ## Order of the decision
 
 1. Fewer than 3 completed (scored) runs on a side: `unknown`, `too_few_runs`. The tests are still shown when both sides have a run.
-2. Costs only. The baseline finished nothing or has unknown costs: `unknown`, `cost_unknown`. The candidate finished nothing: `worse`. The candidate has unknown costs: every run that finished a task counts with its known cost; `worse` when at least 3 such runs are significantly dearer and the headline is beyond tolerance, else `unknown`, `cost_unknown`. Fewer than 3 usable runs on a side: `unknown`, `too_few_runs`.
-3. A test is significant and the move is beyond tolerance: `worse`.
+2. Costs only. The baseline finished nothing or has unknown costs: `unknown`, `cost_unknown`. The candidate finished nothing: `worse`. Fewer than 3 usable baseline runs: `unknown`, `too_few_runs`. The candidate has unknown costs: every run that finished a task counts with its known cost; `worse` when at least 3 such runs are significantly dearer and the headline is beyond tolerance, else `unknown`, `cost_unknown`. Fewer than 3 usable candidate runs: `unknown`, `too_few_runs`.
+3. A test is significant (test D only when its guard agrees) and the move is beyond tolerance: `worse`.
 4. Better by A-6: `not_worse`, `better`.
 5. The power floor of N-8a and C-3 is not met: `unknown`, `too_few_runs`.
-6. The move is beyond tolerance: `unclear`. Otherwise `not_worse`.
+6. The move is beyond tolerance: `unclear`, with `runs_disagree` when test D is significant. Otherwise `not_worse`.
 
 ## Choices these files pin
 
-- `would_notice` is the smallest `c` from 1 to the number of cases that passes, taken one at a time. The work bound of N-4 is checked again for each `c`, so a search can start with the exact form and end with the normal form.
-- For the interventions the added cases of N-6a are cases that never needed a human in the baseline and always do in the candidate.
-- The power floor of a cost or a score is skipped when the baseline headline is 0, because there is no share to measure.
+- `would_notice` is the smallest `c` from 1 to the number of cases for which test B, at the level of the claim, is significant with `c` broken cases among `J0 + c`. One more broken case never raises p, so the search may halve.
+- For "better" the sides are swapped as a whole, in tests D, B and Welch. The guard may then leave out the baseline's lowest run.
+- The guard is at 2.5% in both claims.
+- The power floor of a cost is skipped when the baseline headline is 0. The power floor of a score is a share of the largest absolute score of either side and is skipped when every score is 0.
+- When the least common denominator of all scores of both sides has more than 8,192 bits, the claim is only `{"state": "not_comparable"}`: the exact mean may be too long to write down.
 - The table holds 2.1098156 for 17 degrees of freedom at 2.5%. The 0.2 table holds 2.1098155, one last digit that was cut and not rounded. The 0.2 table is unchanged.

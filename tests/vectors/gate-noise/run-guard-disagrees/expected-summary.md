@@ -13,9 +13,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The pass rate fell from 1.000 to 0.900, but the runs on each side differ from each other too much to call the drop real. One bad run can do this.
-- Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000750 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
+- Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
-What this check could see: it would notice if about 3 of 40 cases that always passed broke, or if the cost per finished task rose by more than 0.000750 USD, or if about 1 of 40 cases that never needed a human started to need one.
+What this check could see: it would notice if about 1 of 40 cases that always passed broke, or if the cost per finished task rose by more than 0.000921 USD, or if about 1 of 40 cases that never needed a human started to need one.
 
 Baseline: receipt file from release v1.3.0, immutable; file SHA-256 c54df06945518f654caf16122ed76fbc542eb65270271d2582e4dc772cde5e94; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

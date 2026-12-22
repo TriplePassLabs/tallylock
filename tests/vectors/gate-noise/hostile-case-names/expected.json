@@ -79,7 +79,7 @@
     "method": "exact",
     "informative_cases": 10,
     "run_guard": "agrees",
-    "would_notice": 3
+    "would_notice": 2
    },
    "broken": {
     "level": "0.01",
@@ -116,7 +116,7 @@
     "baseline": 4,
     "candidate": 4
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 4,
     "candidate": 0
    },
@@ -144,6 +144,7 @@
     "baseline": 4,
     "candidate": 4
    },
+   "causes": [],
    "cases": 10,
    "observed": {
     "baseline": "0",
@@ -162,6 +163,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 2
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

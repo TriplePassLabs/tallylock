@@ -72,8 +72,9 @@ def test_the_vectors_cover_every_state_reason_and_new_code():
     for kind, items in rule.items():
         found = [item["expected"] for item in items]
         assert len({item["name"] for item in items}) == len(items)
-        assert {item["state"] for item in found} == {"worse", "unclear", "not_worse", "unknown"}, kind
-        assert any(item["better"] for item in found)
+        assert {item["state"] for item in found} - {"not_comparable"} == {"worse", "unclear", "not_worse",
+                                                                          "unknown"}, kind
+        assert any(item.get("better") for item in found)
     assert {item["expected"]["reason"] for item in rule["cost"]} == {None, "too_few_runs", "cost_unknown"}
     tests = [item["expected"]["test"] for item in rule["pass_rate"] if item["expected"]["test"]]
     assert {test["method"] for test in tests} == {"exact", "normal"}

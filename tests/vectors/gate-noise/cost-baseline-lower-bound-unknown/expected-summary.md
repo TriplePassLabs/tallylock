@@ -14,7 +14,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
 
-What this check could see: it would notice if about 1 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000322 USD, or if about 2 of 20 cases that never needed a human started to need one.
+What this check could see: it would notice if about 2 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000414 USD, or if about 2 of 20 cases that never needed a human started to need one.
 Five runs a side can see smaller changes than three.
 
 Baseline: receipt file from release v1.3.0, immutable; file SHA-256 3811d122daaacaf96bc7074d21d60997bf1a5d3c22b2d2b4dcb84dde7dfc8aa5; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.

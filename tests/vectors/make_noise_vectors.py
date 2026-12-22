@@ -52,6 +52,14 @@ def drawn(seed, cases, na, nb, *, hard=0.0, soft=0.0, mix=MIX):
                  for chances, runs in ((rates, na), (after, nb)))
 
 
+def masked(seed, cases, runs, last):
+    """Steady cases of which 30 now pass 70%, and a last candidate run that passes only `last` of everything."""
+    rng = random.Random(seed)
+    after = ["".join(str(int(rng.random() < (.7 if case < 30 else 1))) for case in range(cases))
+             for _ in range(runs - 1)]
+    return ["1" * cases] * runs, [*after, "".join(str(int(rng.random() < last)) for _ in range(cases))]
+
+
 def flags(runs):
     return [[int(char) for char in run] for run in runs]
 
@@ -78,12 +86,24 @@ def pass_rate_cases():
     yield "one-broken-of-fifty-with-three-runs", rows("111/000", *["111/111"] * 49), "0", {}
     yield "one-broken-of-fifty-with-five-runs", rows("11111/00000", *["11111/11111"] * 49), "0", {}
     yield "newly-fixed-cases", rows(*["000/111"] * 5, *SAME3), "0", {}
-    # N-8a: a clear gain widens its own null (c is 4 of 30 and 3 of 20) and is not held back by the floor.
+    # N-8a: a clear gain adds cases that chance can break (c is 5 of 30 and 2 of 19) and is not held back by the floor.
     yield "clear-gain-on-thirty-cases", rows(*["000/111"] * 15, *["111/111"] * 15), "0", {}
-    yield "clear-gain-on-twenty-cases", rows(*["00000/11111"] * 6, *["11111/11111"] * 14), "0", {}
-    yield "small-gain-on-twenty-cases", rows("000/111", "000/001", *["111/111"] * 17, "001/010"), "0", {}
-    yield "run-guard-disagrees", rows(*["11111/11110"] * 20, *SAME5), "0", {}
+    yield "clear-gain-on-nineteen-cases", rows(*["00000/11111"] * 6, *["11111/11111"] * 13), "0", {}
+    yield "small-gain-on-nineteen-cases", rows("000/111", "000/001", *["111/111"] * 16, "001/010"), "0", {}
+    yield "exactly-at-the-level", rows("111/000", "100/000", *SAME3), "0", {}
+    # N-5: the guard may leave out the candidate's lowest run, or for better the baseline's.
     yield "run-guard-agrees-without-spread", rows(*["111/100", "111/010", "111/001"] * 4, *SAME3), "0", {}
+    yield "one-very-bad-run-of-five", masked("five", 100, 5, .3), "0", {}
+    yield "one-very-bad-run-of-three", masked("three", 100, 3, .3), "0", {}
+    yield "one-bad-run-of-five", masked("mild", 100, 5, .6), "0", {}
+    yield "one-very-bad-baseline-run", masked("five", 100, 5, .3)[::-1], "0", {}
+    # N-8b: the runs still disagree. The order is: worse, better, the power floor, runs_disagree, unclear, not worse.
+    yield "runs-disagree-by-one-run", rows(*["11111/11110"] * 20, *SAME5), "0", {}
+    yield "runs-disagree-by-two-runs", rows(*["11111/11100"] * 20, *SAME5), "0", {}
+    yield "runs-disagree-within-the-tolerance", rows(*["11111/11100"] * 20, *SAME5), "0.2", {}
+    yield "runs-disagree-and-broken-cases", rows(*["11111/00000"] * 3, *["11111/11100"] * 20, *SAME5), "0", {}
+    yield "runs-disagree-in-a-check-that-is-too-weak", rows(*["11111/11100"] * 6, *["11111/11111"] * 3), "0", {}
+    yield "runs-disagree-on-an-improvement", rows(*["11110/11111"] * 20, *SAME5), "0", {}
     # N-2: under 3 runs the tests are shown and decide nothing.
     yield "one-run-a-side", rows(*["1/0"] * 9, "0/1", *["1/1"] * 30), "0", {}
     yield "two-runs-a-side", rows(*["11/00"] * 9, *["11/11"] * 30), "0", {}
@@ -113,9 +133,8 @@ def pass_rate_cases():
     for cases in (1447, 1448):
         yield f"work-bound-{cases}-changed-cases", rows(*["1/0"] * (cases // 2 + 30), *["0/1"] * (
             cases - cases // 2 - 30)), "0", {}
-    # The bound may also be passed while N-6a adds cases.
     flaky = (.8, .5, .2)
-    yield "work-bound-passed-by-the-added-cases", drawn("added", 455, 5, 5, mix=flaky), "0", {}
+    yield "many-cases-that-chance-can-break", drawn("added", 455, 5, 5, mix=flaky), "0", {}
     yield "normal-form-no-change", drawn("normal quiet", 700, 5, 5, mix=flaky), "0", {}
     yield "normal-form-soft-drop", drawn("normal soft", 700, 5, 5, mix=flaky, soft=.05), "0", {}
 
@@ -130,7 +149,17 @@ def intervention_cases():
     yield "significant-at-1-percent-only", rows(*["000/010", "000/001", "000/100"] * 2, "000/100", "000/011", *calm), \
         "0", {}
     yield "fewer-needed", rows(*["111/000"] * 5, *calm), "0", {}
+    # Test B at 0.5%: cases that needed a human in no baseline run and in every candidate run.
+    yield "three-cases-that-now-always-need-a-human", rows(*["000/111"] * 3, "111/011", "111/101", "111/110",
+                                                           *["010/000"] * 4, *calm), "0", {}
+    yield "hidden-by-cases-that-no-longer-do", rows(*["000/111"] * 3, *["111/000"] * 3, *calm), "0", {}
+    yield "within-the-tolerance", rows(*["000/111"] * 3, *calm), "0.1", {}
+    yield "enough-at-1-percent-only", rows(*["000/111"] * 2, "010/011", *["010/000"] * 4, *calm), "0", {}
+    yield "fewer-needed-by-test-b-only", rows(*["111/000"] * 3, *["000/010"] * 4, *calm), "0", {}
+    yield "guard-at-2.5-percent", rows(*["000/001"] * 9, *["000/010"] * 4, *["000/100"] * 3, "010/000", *calm), "0", {}
     yield "run-guard-disagrees", rows(*["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
+    yield "run-guard-agrees-without-the-worst-run", rows(*["00000/01111", "00000/11011", "00000/00101"] * 6,
+                                                         *["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
     yield "too-few-cases", rows(*["000/000"] * 19), "0", {}
     yield "two-runs-a-side", rows(*["00/11"] * 9, *["00/00"] * 20), "0", {}
     yield "no-candidate-runs", (["10"], []), "0", {}
@@ -143,7 +172,8 @@ def cost_cases():
         return [{"cost_usd": total, "finished": finished, "unknown": unknown} for total, finished, unknown in items]
     steady = runs(("0.100", 10, 0), ("0.110", 10, 0), ("0.090", 10, 0), ("0.100", 10, 0))
     dear = runs(("0.200", 10, 0), ("0.210", 10, 0), ("0.190", 10, 0), ("0.200", 10, 0))
-    near = runs(("0.100", 10, 0), ("0.115", 10, 0), ("0.090", 10, 0), ("0.100", 10, 0))
+    near = runs(("0.102", 10, 0), ("0.112", 10, 0), ("0.092", 10, 0), ("0.102", 10, 0))
+    middle = runs(("0.130", 10, 0), ("0.140", 10, 0), ("0.120", 10, 0), ("0.130", 10, 0))
     uneven = runs(("0.100", 10, 0), ("0.160", 10, 0), ("0.050", 10, 0), ("0.090", 10, 0))
     part = runs(("0.200", 10, 1))
 
@@ -152,6 +182,10 @@ def cost_cases():
     yield "same", steady, steady, "0"
     yield "clear-rise", steady, dear, "0"
     yield "clear-rise-within-tolerance", steady, dear, "1"
+    yield "clear-rise-over-a-tolerance-of-half", steady, dear, "0.5"
+    yield "significant-at-0.5-percent", steady, middle, "0"
+    yield "significant-at-1-percent-only", steady, runs(("0.119", 10, 0), ("0.129", 10, 0), ("0.109", 10, 0),
+                                                        ("0.119", 10, 0)), "0"
     yield "clear-fall", dear, steady, "0"
     yield "small-rise", steady, near, "0"
     yield "too-uneven-to-judge", steady, uneven, "0"
@@ -161,7 +195,12 @@ def cost_cases():
     yield "two-usable-candidate-runs", steady, [*dear[:2], *runs(("0.1", 0, 0))], "0"
     yield "no-spread", runs(("0.1", 10, 0)) * 3, runs(("0.11", 10, 0)) * 3, "0"
     yield "no-spread-no-change", runs(("0.1", 10, 0)) * 3, runs(("0.1", 10, 0)) * 3, "0"
+    # N-8a: a baseline cost of 0 has no share, so the floor is left out.
     yield "free-baseline", runs(("0", 10, 0)) * 3, runs(("0", 10, 0), ("0", 10, 0), ("0.1", 10, 0)), "0"
+    short = runs(("0.100", 10, 0), ("0.110", 10, 0), ("0", 0, 0), ("0", 0, 0))
+    yield "two-usable-baseline-runs", short, dear, "0"
+    yield "two-usable-baseline-runs-and-a-candidate-lower-bound", short, least(dear), "0"
+    yield "two-usable-baseline-runs-and-nothing-finished", short, runs(("0.1", 0, 0)) * 3, "0"
     yield "baseline-lower-bound", [*steady, *part], dear, "0"
     yield "baseline-finished-nothing", runs(("0.1", 0, 0)) * 3, dear, "0"
     yield "candidate-lower-bound-under-the-bar", steady, [*runs(("0.05", 10, 0)) * 3, *runs(("0.01", 10, 3))], "0"
@@ -194,7 +233,16 @@ def score_cases():
     yield "no-candidate-runs", high, [], "higher", "0", {}
     yield "no-spread", ["1/2", "1/2", "1/2"], ["1/3", "1/3", "1/3"], "higher", "0", {}
     yield "one-side-without-spread", ["1/2", "1/2", "1/2"], ["1/3", "2/5", "3/8"], "higher", "0", {}
+    # C-3: the floor is a share of the largest absolute score of either side.
     yield "baseline-mean-of-zero", ["0", "0", "0"], ["0", "1/2", "0"], "lower", "0", {}
+    yield "around-zero", ["-1/100", "1/100", "0", "1/100"], ["1/100", "-1/100", "0", "0"], "higher", "0", {}
+    yield "around-zero-with-one-large-score", ["-1/100", "1/100", "0", "1/100", "1/2"], \
+        ["1/100", "-1/100", "0", "0", "1/2"], "higher", "0", {"min_detectable": "0.7"}
+    yield "nothing-but-zeros", ["0", "0", "0"], ["0", "0", "0"], "higher", "0", {}
+    yield "negative-scores", ["-9/10", "-91/100", "-89/100"], ["-9/10", "-23/25", "-89/100"], "higher", "0", {}
+    rng = random.Random("long")
+    many = [str(Fraction(rng.randrange(1, 10**15), rng.randrange(10**15, 10**16))) for _ in range(180)]
+    yield "a-mean-too-long-to-write", many[:90], many[90:], "higher", "0", {}
     yield "large-scores", ["1500", "1510", "1495"], ["1490", "1502", "1470"], "higher", "5", {}
     yield "uneven-run-counts", ["1/2", "3/5", "11/20", "1/2", "3/5", "13/25", "14/25"], ["1/2", "9/20", "12/25"], \
         "higher", "0", {}
@@ -208,7 +256,8 @@ def rule_vectors() -> dict:
         "levels": {"pass_rate": noise.PASS_RATE, "broken_cases": noise.BROKEN, "interventions": noise.INTERVENTIONS,
                    "cost": noise.COST, "score": noise.SCORE},
         "z": {"0.025": "1.959963984540054", "0.005": "2.5758293035489004"},
-        "exact_bits": noise.EXACT_BITS, "fewest_runs": noise.FEWEST_RUNS, "shown_cases": noise.SHOWN_CASES,
+        "guard": noise.GUARD, "exact_bits": noise.EXACT_BITS, "score_bits": noise.SCORE_BITS,
+        "fewest_runs": noise.FEWEST_RUNS, "shown_cases": noise.SHOWN_CASES,
         "min_detectable": noise.MIN_DETECTABLE, "cost_half_width_share": str(noise.COST_SHARE),
         "t_levels": list(noise._LEVELS), "t": {str(row): list(values) for row, values in noise._T.items()}}}
     out["pass_rate"] = []
@@ -217,11 +266,13 @@ def rule_vectors() -> dict:
         out["pass_rate"].append({"name": name, "baseline": left, "candidate": right, "tolerance": tolerance,
                                  "min_detectable": floor, "case_ids": names, "expected": noise.pass_rate(
                                      flags(left), flags(right), tolerance, names, floor)})
-    out["interventions"] = [
-        {"name": name, "baseline": left, "candidate": right, "cases": len((left or right)[0]), "tolerance": tolerance,
-         "min_detectable": "0.10", "expected": noise.interventions(flags(left), flags(right), tolerance,
-                                                                   len((left or right)[0]))}
-        for name, (left, right), tolerance, _ in intervention_cases()]
+    out["interventions"] = []
+    for name, (left, right), tolerance, _ in intervention_cases():
+        names = ids(len((left or right)[0]))
+        out["interventions"].append({
+            "name": name, "baseline": left, "candidate": right, "cases": len(names), "tolerance": tolerance,
+            "min_detectable": "0.10", "case_ids": names,
+            "expected": noise.interventions(flags(left), flags(right), tolerance, names)})
 
     def money(side):
         return [(Fraction(item["cost_usd"]), item["finished"], item["unknown"]) for item in side]
@@ -320,7 +371,8 @@ def compare_pairs(files: Files):
                                                                      ("0.002", "0.0021", "0.0019", "0.002")))
     twenty = rows(*["1111/1111"] * 20)
     yield "cost-worse", *pair(twenty, b_costs=cheap, c_costs=dear)
-    yield "cost-unclear", *pair(twenty, b_costs=cheap, c_costs=[["0.001"] * 20, ["0.00115"] * 20, *cheap[2:]])
+    near = [[price] * 20 for price in ("0.00102", "0.00112", "0.00092", "0.00102")]
+    yield "cost-unclear", *pair(twenty, b_costs=cheap, c_costs=near)
     unknown = [*dear[:3], [None, *dear[3][1:]]]
     yield "cost-candidate-lower-bound-worse", *pair(twenty, b_costs=cheap, c_costs=unknown)
     yield "cost-baseline-lower-bound-unknown", *pair(twenty, b_costs=unknown, c_costs=dear)

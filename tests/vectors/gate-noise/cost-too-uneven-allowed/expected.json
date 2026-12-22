@@ -24,7 +24,7 @@
    "code": "too_few_runs",
    "severity": "warn",
    "claim": "cost",
-   "detail": "This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000750 USD would look like noise. Record more runs."
+   "detail": "This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs."
   }
  ],
  "claims": {
@@ -76,7 +76,7 @@
     "method": "exact",
     "informative_cases": 20,
     "run_guard": "disagrees",
-    "would_notice": 3
+    "would_notice": 1
    },
    "broken": {
     "level": "0.01",
@@ -102,7 +102,7 @@
     "baseline": 5,
     "candidate": 5
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 5,
     "candidate": 5
    },
@@ -120,12 +120,12 @@
     "candidate": "1/500"
    },
    "test": {
-    "level": "0.01",
+    "level": "0.005",
     "p": "0.1870",
     "significant": false,
     "method": "welch",
     "df": 4,
-    "half_width": "0.000750"
+    "half_width": "0.000921"
    }
   },
   "interventions": {
@@ -137,6 +137,7 @@
     "baseline": 5,
     "candidate": 5
    },
+   "causes": [],
    "cases": 40,
    "observed": {
     "baseline": "0",
@@ -155,6 +156,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

@@ -70,7 +70,7 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
-    "would_notice": 1
+    "would_notice": 2
    },
    "broken": {
     "level": "0.01",
@@ -96,7 +96,7 @@
     "baseline": 4,
     "candidate": 4
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 3,
     "candidate": 4
    },
@@ -114,12 +114,12 @@
     "candidate": "21/10000"
    },
    "test": {
-    "level": "0.01",
+    "level": "0.005",
     "p": "0.5000",
     "significant": false,
     "method": "welch",
     "df": 3,
-    "half_width": "0.000322"
+    "half_width": "0.000414"
    }
   },
   "interventions": {
@@ -131,6 +131,7 @@
     "baseline": 4,
     "candidate": 4
    },
+   "causes": [],
    "cases": 20,
    "observed": {
     "baseline": "0",
@@ -149,6 +150,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 2
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

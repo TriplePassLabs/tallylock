@@ -12,6 +12,6 @@ The cost per finished task rose from 0.001973 to 0.002022 USD. That is within ru
 
 5 baseline runs and 5 candidate runs of 470 cases.
 
-What this check could see: it would notice if about 12 of 470 cases that always passed broke, or if the cost per finished task rose by more than 0.000165 USD, or if about 1 of 470 cases that never needed a human started to need one.
+What this check could see: it would notice if about 3 of 470 cases that always passed broke, or if the cost per finished task rose by more than 0.000202 USD, or if about 1 of 470 cases that never needed a human started to need one.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 6d7d9511 at commit c0c0c0c0

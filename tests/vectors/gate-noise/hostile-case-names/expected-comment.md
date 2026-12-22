@@ -27,6 +27,6 @@ Broken cases (10). They passed every baseline run and no candidate run:
 - `plain name`
 - `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-What this check could see: it would notice if about 3 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one. Five runs a side can see smaller changes than three.
+What this check could see: it would notice if about 2 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one. Five runs a side can see smaller changes than three.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 4f51cebf at commit c0c0c0c0

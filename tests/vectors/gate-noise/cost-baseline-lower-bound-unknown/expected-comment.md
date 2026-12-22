@@ -8,7 +8,7 @@
 
 4 baseline runs and 4 candidate runs of 20 cases.
 
-What this check could see: it would notice if about 1 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000322 USD, or if about 2 of 20 cases that never needed a human started to need one. Five runs a side can see smaller changes than three.
+What this check could see: it would notice if about 2 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000414 USD, or if about 2 of 20 cases that never needed a human started to need one. Five runs a side can see smaller changes than three.
 
 - Blocked: The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
 

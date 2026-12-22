@@ -23,7 +23,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 - case-005
 - case-006
 
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000147 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would notice if about 2 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000174 USD, or if about 1 of 30 cases that never needed a human started to need one.
 
 Baseline: receipt file from release v1.3.0, immutable; file SHA-256 09f50126057407336d8548e3010a12b271faa59720426c8fc0cd1b4c3c5bb3ea; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

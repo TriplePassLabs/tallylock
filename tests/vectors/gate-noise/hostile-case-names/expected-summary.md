@@ -27,7 +27,7 @@ Broken cases (10). They passed every baseline run and no candidate run:
 - plain name
 - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
-What this check could see: it would notice if about 3 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one.
+What this check could see: it would notice if about 2 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one.
 Five runs a side can see smaller changes than three.
 
 Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e09f97306cfe82b8561f4f1f914ee64c1e1fd942c851c0fb17f983b77f2c8c37; plan c495b642 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.

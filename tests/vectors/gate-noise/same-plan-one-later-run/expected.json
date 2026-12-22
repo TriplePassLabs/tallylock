@@ -122,7 +122,7 @@
     "baseline": 5,
     "candidate": 1
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 5,
     "candidate": 1
    },
@@ -150,6 +150,7 @@
     "baseline": 5,
     "candidate": 1
    },
+   "causes": [],
    "cases": 30,
    "observed": {
     "baseline": "0",
@@ -168,6 +169,20 @@
     "informative_cases": 0,
     "run_guard": "not_possible",
     "would_notice": 3
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

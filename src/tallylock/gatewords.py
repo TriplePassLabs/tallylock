@@ -128,8 +128,8 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
                 f"has {runs['candidate']}, and each side needs at least 3.{again} Record 5 runs a side.")
     way = "Record more runs" + (", or pass --allow-unknown cost when the cost is not something to block on."
                                 if alone else ".")
-    if name == "cost" and min(evidence["usable_runs"].values()) < 3:
-        usable = evidence["usable_runs"]
+    if name == "cost" and min(evidence["compared_runs"].values()) < 3:
+        usable = evidence["compared_runs"]
         return (f"Too few runs to judge the cost per finished task: {usable['baseline']} {side} and "
                 f"{counted(usable['candidate'], 'candidate run')} finished a task with every cost known, and each side "
                 f"needs at least 3. {way}")

@@ -103,7 +103,7 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
         out["interventions"] = noise.interventions(needed(left), needed(right), tolerance["intervention_rate"],
-                                                   lock["set"]["case_count"], min_detectable)
+                                                   lock["set"]["case_ids"], min_detectable)
     return out
 
 
