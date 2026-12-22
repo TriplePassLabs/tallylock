@@ -1313,7 +1313,8 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
                 try:
                     volume_ns = started.mark(directory, seq)
                     if importing is not None:
-                        start = _Start(before, volume_ns, os.stat(directory).st_dev, time.time_ns())
+                        # The device of a file: in a container a folder may report another one than the files in it.
+                        start = _Start(before, volume_ns, os.stat(directory/"run.lock").st_dev, time.time_ns())
                         run_name = new_run_name()
                     exit_code, stopped = command.run(
                         executed, cwd=plan.repo if cwd is None else cwd, signals=signals,
