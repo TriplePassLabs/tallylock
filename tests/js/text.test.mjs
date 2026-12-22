@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { scalarLength, isForbiddenCodePoint, passesTextRule, isTextField, escapeForDisplay } from '../../web/verify/text.js';
 
 test('lengths count scalar values', () => {
@@ -59,11 +60,14 @@ test('display escaping makes bidi and invisible characters visible', () => {
     assert.equal(escapeForDisplay(`a${c}`), `a\\u{${cp.toString(16).toUpperCase().padStart(4, '0')}}`);
     assert.equal(passesTextRule(c), true, 'only the display changes, not what a receipt may hold');
   }
-  // Every character Unicode calls ignorable is covered, and letters, marks and emoji are left alone.
+  // The shared list, over every code point: escaped exactly when it is on it. Unicode's ignorable ones are.
+  const { escape, examples } = JSON.parse(readFileSync(new URL('../vectors/display/invisible.json', import.meta.url), 'utf8'));
+  const ranges = escape.map((r) => r.map((h) => parseInt(h, 16)));
   for (let cp = 0; cp <= 0x10ffff; cp++) {
-    if (cp >= 0xd800 && cp <= 0xdfff) continue;
     const c = String.fromCodePoint(cp);
-    if (/\p{Default_Ignorable_Code_Point}/u.test(c)) assert.notEqual(escapeForDisplay(c), c, cp.toString(16));
+    const listed = ranges.some(([from, to]) => cp >= from && cp <= to);
+    assert.equal(escapeForDisplay(c) !== c, listed, cp.toString(16));
+    if (/\p{Default_Ignorable_Code_Point}/u.test(c)) assert.equal(listed, true, cp.toString(16));
   }
-  assert.equal(escapeForDisplay('é e\u0301 日本 हिन्दी 😀 ß'), 'é e\u0301 日本 हिन्दी 😀 ß');
+  for (const { text, shown } of examples) assert.equal(escapeForDisplay(text), shown);
 });
