@@ -111,13 +111,29 @@ def _entry_side(folder: Path, plan_id: str):
     return info, registry_module.receipt_summary(doc), tally._scores(entries)
 
 
+def _minus(text: str) -> str:
+    return text[1:] if text.startswith("-") else f"-{text}" if text.strip("0.") else text
+
+
+def _blocking_command(old: str, new: str, locked: bool) -> list[str]:
+    from . import receipt
+    way = "" if locked else " --score-direction higher"
+    return [f"compare only informs, and its exit code is 0 either way. To block a release on this, write a receipt file of each "
+            "plan with tallylock export PLAN_ID --format receipt, then run:",
+            f"  tallylock gate {receipt.default_name(new)} --baseline {receipt.default_name(old)}{way}",
+            *([] if locked else ["Use --score-direction lower if a lower score is better."])]
+
+
 def compare(left, right) -> dict:
-    """Compare two (repo_root, plan_id) sides; never ranks across a blocking difference."""
+    """Compare two (repo_root, plan_id) sides; never ranks across a blocking difference.
+
+    The sentences speak of the right side, the newer plan. The numbers of difference stay left minus right."""
     (info_a, _, scores_a), (info_b, _, scores_b) = _side(left), _side(right)
     mismatches, unknown = compare_setups(info_a, info_b)
     blocking = [item for item in mismatches if item["blocks"]]
     plain = []
     difference = None
+    old, new = left[1][:8], right[1][:8]
     if blocking:
         verdict = "not comparable"
         reasons = ", ".join(item["field"] for item in blocking)
@@ -126,25 +142,28 @@ def compare(left, right) -> dict:
     elif len(scores_a) < 2 or len(scores_b) < 2:
         verdict = "not enough runs to tell"
         plain.append("Each side needs at least 2 scored runs to tell a real difference from noise.")
-        plain.append(f"The left side has {len(scores_a)} scored runs and the right side has {len(scores_b)}.")
+        plain.append(f"Plan {old} has {len(scores_a)} scored runs and plan {new} has {len(scores_b)}.")
     else:
         result = welch(scores_a, scores_b)
         difference = result["difference"]
         if result["tied"]:
             verdict = "statistically tied"
-            plain.append("The two averages are within the noise of each other, so the two sides are statistically tied.")
+            plain.append(f"Plan {new} and plan {old} are tied: their averages differ by no more than run-to-run noise.")
         else:
             verdict = "left is higher" if result["positive"] else "right is higher"
-            side = "left" if result["positive"] else "right"
-            plain.append(f"The {side} side scored higher, by more than the run-to-run noise.")
-        plain.append(f"The left average minus the right average is {difference['mean']}, "
-                     f"with a 95% range of {difference['low']} to {difference['high']}.")
+            up, answer = ("lower", "worse") if result["positive"] else ("higher", "better")
+            plain.append(f"Plan {new} scored {up} than plan {old}, by more than run-to-run noise. "
+                         f"If a higher score is better, it got {answer}.")
+        plain.append(f"The average of plan {new} minus that of plan {old} is {_minus(difference['mean'])}, "
+                     f"with a 95% range of {_minus(difference['high'])} to {_minus(difference['low'])}.")
     if unknown:
         names = ", ".join(item["field"] for item in unknown)
         plain.append(f"These settings are not recorded on one or both sides, so they are unknown: {names}.")
     soft = [item["field"] for item in mismatches if not item["blocks"]]
     if soft:
         plain.append(f"These also differ, which is fine if it is what you are comparing: {', '.join(soft)}.")
+    if difference is not None:
+        plain += _blocking_command(left[1], right[1], "lock" in info_a and "lock" in info_b)
     return {"format": FORMAT, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
             "difference": difference, "verdict": verdict, "plain": plain}
 

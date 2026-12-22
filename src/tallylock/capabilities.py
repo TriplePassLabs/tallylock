@@ -244,8 +244,9 @@ _COMMANDS = [
     _command("compare", "Compare two plans: same setup, and is the gap just noise?",
              {"stdout": ["tallylock.compare.v1", "tallylock.claim-compare.v2", "tallylock.claim-compare.v1"]},
              {"reads": "The repository's plans, or two receipt files with --claims."},
-             arguments=[_arg("left", "First plan ID prefix (baseline with --claims), or a receipt file"),
-                        _arg("right", "Second plan ID prefix (candidate with --claims), or a receipt file")],
+             arguments=[_arg("left", "The older plan: its ID or the first characters of it. With --claims also a receipt "
+                                     "file"),
+                        _arg("right", "The newer plan, given the same way")],
              options=[_opt("--claims", "Is each import claim worse than the baseline's by more than run-to-run noise "
                                        "and the baseline's tolerance? worse, unclear, not_worse, unknown or "
                                        "not_comparable", value=False),
@@ -253,7 +254,8 @@ _COMMANDS = [
                                      "exact is the 0.2 rule, where any drop is worse", choices=["noise", "exact"]),
                       _opt("--min-detectable", "With --claims: the largest loss you accept missing, as a share of the "
                                                "cases (default 0.10)")],
-             note="With --claims, exit 3 when a claim is worse, unknown or not comparable and 0 otherwise. unclear "
+             note="Without --claims the exit code is 0 whatever the scores say: compare informs, and tallylock gate "
+                  "blocks. With --claims, exit 3 when a claim is worse, unknown or not comparable and 0 otherwise. unclear "
                   "exits 0: it looks worse, but not by more than noise. Fewer than 3 completed runs a side is "
                   "unknown."),
     _command("gate", "Release check: compare a candidate receipt file with the baseline release's and block when a "
@@ -263,8 +265,9 @@ _COMMANDS = [
              {"reads": "The candidate, baseline and anchor receipt files, the release list, context and earlier-plans "
                        "files, and the ledger store folder.",
               "writes": "Only the --summary-md and --comment-md files."},
-             arguments=[_arg("candidate", "Candidate receipt file")],
-             options=[_opt("--baseline", "Baseline receipt file"),
+             arguments=[_arg("candidate", "The new version's receipt file, not a plan ID. Write it with: tallylock export "
+                                          "PLAN_ID --format receipt")],
+             options=[_opt("--baseline", "The old version's receipt file, written the same way"),
                       _opt("--releases", "No baseline file: JSON list of {tag, draft, prerelease, ancestor, has_asset} "
                                          "to decide first adoption or not found"),
                       _opt("--no-baseline", "Compare nothing, on purpose", choices=["not_requested"]),

@@ -39,6 +39,20 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         raise _Shown(_mistake(self, message, self.prog), code=2)
 
+    def format_help(self):
+        """With the words of the capabilities list, which a test keeps in step with this parser."""
+        from . import capabilities
+        name = self.prog.partition(' ')[2]
+        for command in capabilities.capabilities()['commands']:
+            if command['name'] == name:
+                words = {item['name']: item['summary'] for item in command['arguments']}
+                words.update((flag, item['summary']) for item in command['options'] for flag in item['flags'])
+                for action in self._actions:
+                    text = words.get(action.option_strings[0] if action.option_strings else action.dest)
+                    action.help = action.help or text and text.replace('%', '%%')
+                self.description, self.epilog = command['summary'], command.get('note')
+        return super().format_help()
+
 
 def _mistake(parser, message, prog):
     """What was wrong with the arguments, in this program's own names only.
@@ -243,8 +257,8 @@ def _parser():
     board.add_argument('registry', type=_path)
     board.add_argument('--out', required=True, type=_path)
     compare = commands.add_parser('compare', help='Compare two plans: same setup, and is the gap just noise?')
-    compare.add_argument('left')
-    compare.add_argument('right')
+    compare.add_argument('left', metavar='OLD')
+    compare.add_argument('right', metavar='NEW')
     compare.add_argument('--claims', action='store_true',
                          help='Compare the pass rate, cost and intervention claims of two receipt files or plans')
     compare.add_argument('--rule', choices=['noise', 'exact'])
@@ -671,6 +685,10 @@ def _dispatch(args, report, phase):
         return doctor.report(checks)
     if command == 'compare' and args.claims:
         return _claims_compare(args, phase)
+    if command == 'compare' and any(_regular_file(value) or value.endswith('.json') for value in (args.left, args.right)):
+        raise _Shown('compare reads plan IDs, and this is a file. To compare two receipt files, run: tallylock gate NEW.json '
+                     '--baseline OLD.json (for plain scores add --score-direction higher or lower). If both have a lock, '
+                     'there is also: tallylock compare OLD.json NEW.json --claims', code=2)
     if command == 'compare' and (args.rule is not None or args.min_detectable is not None):
         raise _Shown('--rule and --min-detectable go with --claims', code=2)
     if command == 'gate':
@@ -1072,6 +1090,12 @@ def _gate(args, phase):
     """0.2 step 3, Part 5: the release gate over receipt files; it reads files only."""
     from . import canonical, gate, receipt
     options = gate.Options()
+    for name, words in (('candidate', 'the candidate'), ('baseline', '--baseline'), ('anchor', '--anchor')):
+        value = getattr(args, name)
+        if value is not None and re.fullmatch('[0-9a-f]{4,64}', value.name) and not value.exists():
+            raise _Shown(f'gate reads receipt files, and {words} looks like a plan ID. Write its file with: tallylock export '
+                         'PLAN_ID --format receipt. Then run: tallylock gate NEW.json --baseline OLD.json. To compare two '
+                         'plan IDs without blocking anything: tallylock compare OLD NEW', code=2)
     if not gate.NAME.fullmatch(args.name):
         raise _Shown("--name must be 1 to 32 of a-z, 0-9 and -, starting with a letter or digit", code=2)
     for option in ('candidate_commit', 'baseline_commit', 'anchor_commit'):

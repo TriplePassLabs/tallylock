@@ -47,6 +47,33 @@ def test_clearly_different_means_are_not_tied_and_match_hand_calculation(tmp_pat
     assert all(isinstance(sentence, str) and "—" not in sentence for sentence in result["plain"])
 
 
+def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
+    high = make(tmp_path, "high", ["0.5", "0.6", "0.7"], SETUP)
+    low = make(tmp_path, "low", ["0.1", "0.2", "0.3"], SETUP)
+    one, two = high[1][:8], low[1][:8]
+    down, up = compare.compare(high, low), compare.compare(low, high)
+    assert down["plain"][0] == (f"Plan {two} scored lower than plan {one}, by more than run-to-run noise. "
+                                "If a higher score is better, it got worse.")
+    assert up["plain"][0] == (f"Plan {one} scored higher than plan {two}, by more than run-to-run noise. "
+                              "If a higher score is better, it got better.")
+    # The numbers of the report stay left minus right; the sentence turns them round.
+    assert down["difference"]["mean"] == "0.400000" and down["difference"]["low"].startswith("0.")
+    assert down["plain"][1] == (f"The average of plan {two} minus that of plan {one} is -0.400000, with a 95% range of "
+                                f"-{down['difference']['high']} to -{down['difference']['low']}.")
+    assert up["plain"][1].startswith(f"The average of plan {one} minus that of plan {two} is 0.400000, with a 95% range of 0.")
+    gate = f"  tallylock gate {two}.tallylock.json --baseline {one}.tallylock.json --score-direction higher"
+    assert down["plain"][-2] == gate and "exit code is 0 either way" in down["plain"][-3]
+    tie = compare.compare(high, high)
+    assert tie["plain"][:2] == [f"Plan {one} and plan {one} are tied: their averages differ by no more than run-to-run noise.",
+                               f"The average of plan {one} minus that of plan {one} is 0.000000, with a 95% range of "
+                               f"{tie['difference']['low']} to {tie['difference']['high']}."]
+
+
+def test_plans_that_cannot_be_compared_get_no_gate_command(tmp_path):
+    few = compare.compare(make(tmp_path, "a", ["0.5", "0.6"], SETUP), make(tmp_path, "b", ["0.1"], SETUP))
+    assert "has 2 scored runs and plan" in few["plain"][1] and not any("tallylock gate" in item for item in few["plain"])
+
+
 def test_unequal_runs_use_welch_satterthwaite_df_floored(tmp_path):
     a, b = ["0.50", "0.62", "0.71", "0.55"], ["0.30", "0.20", "0.45"]
     result = compare.compare(make(tmp_path, "l", a, SETUP), make(tmp_path, "r", b, SETUP))

@@ -1,5 +1,6 @@
 """CLI wiring for export, registry, board, adapters, refresh, capabilities and the agent guide."""
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -118,3 +119,52 @@ def test_compare_two_plans(repo, capsys):
     code, compared = call(capsys, "compare", "--json", left[:8], right[:8])
     assert code == 0 and compared["format"] == "tallylock.compare.v1"
     assert compared["verdict"] == "statistically tied" and compared["plain"]
+
+
+def test_compare_ends_with_a_gate_command_that_works(repo, capsys, monkeypatch):
+    monkeypatch.chdir(repo)
+    plans = []
+    for base in (80, 20):
+        (repo/"model.cfg").write_text(str(base))
+        script = "import sys; print(f'tallylock: score=0.{int(open(\"model.cfg\").read()) + int(sys.argv[1])}')"
+        _, report = call(capsys, "run", "--json", "--no-anchor", "--repeat", "5", "--config", "model.cfg", "--",
+                         sys.executable, "-c", script, "{seed}")
+        plans.append(report["plan_id"])
+    assert cli.main(["compare", "--human", *plans]) == 0
+    text = capsys.readouterr().out
+    assert f"Plan {plans[1][:8]} scored lower than plan {plans[0][:8]}" in text
+    for plan in plans:
+        assert call(capsys, "export", "--json", plan, "--format", "receipt")[0] == 0
+    # With the two default names that export just wrote.
+    line = next(item for item in text.splitlines() if item.startswith("  tallylock gate "))
+    code, report = call(capsys, *shlex.split(line)[1:], "--json")
+    assert code == 3 and report["claims"]["score"] == "worse"
+
+
+@pytest.mark.parametrize("command", [["gate", "PLAN", "--baseline", "old.json"], ["gate", "new.json", "--baseline", "PLAN"],
+                                     ["gate", "PLAN"]])
+def test_gate_with_a_plan_id_names_the_command_that_writes_the_file(repo, capsys, monkeypatch, command):
+    monkeypatch.chdir(repo)
+    for name in ("old.json", "new.json"):
+        (repo/name).write_text("{}")
+    code, report = call(capsys, *("0123abcd" if item == "PLAN" else item for item in command), "--json")
+    text = report["errors"][0]["message"]
+    assert code == 2 and "looks like a plan ID" in text and "tallylock export PLAN_ID --format receipt" in text
+    assert "0123abcd" not in text
+    assert ("the candidate" in text) == (command[1] == "PLAN")
+
+
+def test_a_receipt_file_whose_name_looks_like_a_plan_id_is_read(repo, capsys, monkeypatch):
+    monkeypatch.chdir(repo)
+    (repo/"0123abcd").write_text("{}")
+    code, report = call(capsys, "gate", "0123abcd", "--baseline", "0123abcd", "--json")
+    assert code == 3 and report["reasons"][0]["code"] == "candidate_not_valid"
+
+
+def test_compare_with_receipt_files_names_the_commands_for_them(repo, capsys, tmp_path):
+    (tmp_path/"old").write_text("{}")
+    for sides in ((str(tmp_path/"old"), "0123abcd"), ("0123abcd", "new.json")):
+        code, report = call(capsys, "compare", *sides, "--json")
+        text = report["errors"][0]["message"]
+        assert code == 2 and "compare reads plan IDs" in text
+        assert "tallylock gate NEW.json --baseline OLD.json" in text and "--claims" in text

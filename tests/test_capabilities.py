@@ -45,6 +45,23 @@ def test_available_commands_match_the_real_parser():
         assert [p["name"] for p in command["arguments"]] == positionals, name
 
 
+def test_the_help_of_every_command_describes_every_argument():
+    def leaves(parser):
+        subs = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+        return [leaf for child in subs[0].choices.values() for leaf in leaves(child)] if subs else [parser]
+    found = leaves(cli._parser())
+    assert {parser.prog.partition(" ")[2] for parser in found} == {
+        item["name"] for item in capabilities.capabilities()["commands"]}
+    for parser in found:
+        text = " ".join(parser.format_help().split())
+        assert all(action.help for action in parser._actions), parser.prog
+        for item in next(c for c in capabilities.capabilities()["commands"] if parser.prog == f"tallylock {c['name']}")["options"]:
+            assert item["flags"][0] in text
+    text = {parser.prog: " ".join(parser.format_help().split()) for parser in found}
+    assert "compare informs, and tallylock gate blocks" in text["tallylock compare"]
+    assert "not a plan ID" in text["tallylock gate"] and "The old version's receipt file" in text["tallylock gate"]
+
+
 def test_every_command_documents_effects_formats_and_exit_codes():
     data = capabilities.capabilities()
     assert data["format"] == "tallylock.capabilities.v1"
