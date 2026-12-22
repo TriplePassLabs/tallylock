@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 import hashlib
 import io
 from itertools import islice
@@ -20,6 +20,9 @@ MAX_NUMBER_TEXT = 400
 MAX_EXPONENT = 60
 _BOM = b"\xef\xbb\xbf"
 _SURROGATE = re.compile("[\ud800-\udfff]")
+# A string of any bytes: from a quote to the next one that no backslash escapes, or to the end of the file.
+_STRING = re.compile(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+(?:"|\\?\Z)', re.DOTALL)
+_TWENTY_EIGHT = Context(prec=28)
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,17 @@ def _check_tree(value) -> None:
             levels.pop()
 
 
+def separators_over(data: bytes, limit: int) -> bool:
+    """Whether data holds more than limit commas and opening brackets outside strings. It needs no memory, so a file can
+    be refused before it is parsed: every value but the first has a separator of its own."""
+    found = sum(map(data.count, (b",", b"[", b"{")))
+    for string in _STRING.finditer(data) if found > limit else ():
+        found -= sum(map(string[0].count, (b",", b"[", b"{")))
+        if found <= limit:
+            break
+    return found > limit
+
+
 def loads(data: bytes, *, constants: bool = False):
     """Strict JSON: UTF-8 without BOM, no duplicate keys, no lone surrogates, no NaN or Infinity, depth at most 128,
     numbers finite with at most 400 characters and an adjusted exponent of at most 60. Decimals stay exact.
@@ -115,13 +129,15 @@ def loads_lines(data: bytes) -> list:
     return values
 
 
-def decimal_text(value) -> str:
-    """The canonical decimal spelling of an exact number: no exponent, no trailing fractional zeros, 0 for zero."""
+def decimal_text(value, *, exact: bool = False) -> str:
+    """The canonical decimal spelling of a number: no exponent, no trailing fractional zeros, 0 for zero. The profiles of
+    0.3 write a number exactly. Those of 0.2 round a decimal to 28 significant digits first, half to even, and always
+    will: a published profile never changes its results."""
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if value.is_zero():
         return "0"
-    sign, digits, exponent = value.as_tuple()
+    sign, digits, exponent = (value if exact else value.normalize(_TWENTY_EIGHT)).as_tuple()
     text = "".join(map(str, digits))
     kept = text.rstrip("0")
     text, exponent = kept, exponent + len(text) - len(kept)
@@ -134,7 +150,7 @@ def decimal_text(value) -> str:
     return ("-" if sign else "") + text
 
 
-def _start(value, levels: list) -> bytes:
+def _start(value, levels: list, exact: bool) -> bytes:
     """The normalized form of a value that holds no others, or the opening bracket of one that does. The rest of an
     array or object is left on levels: its members, each with the bytes that go before it, and its closing bracket."""
     if value is None:
@@ -146,7 +162,7 @@ def _start(value, levels: list) -> bytes:
     if isinstance(value, Constant):
         return value.name.encode("ascii")
     if isinstance(value, (int, Decimal)):
-        return decimal_text(value).encode("ascii")
+        return decimal_text(value, exact=exact).encode("ascii")
     if isinstance(value, str):
         return rfc8785.dumps(value)
     if isinstance(value, list):
@@ -157,14 +173,14 @@ def _start(value, levels: list) -> bytes:
     return b"{"
 
 
-def _pieces(value):
+def _pieces(value, exact: bool):
     """The normalized form of a value in small pieces, in order, holding only the open levels."""
     levels = []
-    yield _start(value, levels)
+    yield _start(value, levels, exact)
     while levels:
         members, end = level = levels[-1]
         for before, child in members:
-            yield before + _start(child, levels)
+            yield before + _start(child, levels, exact)
             if levels[-1] is not level:
                 break
         else:
@@ -172,27 +188,32 @@ def _pieces(value):
             yield end
 
 
-def _chunks(value):
+def _chunks(value, exact: bool):
     """The same bytes in chunks of up to 4096 pieces, so that hashing them is not one call for each piece."""
-    pieces = _pieces(value)
+    pieces = _pieces(value, exact)
     while chunk := b"".join(islice(pieces, 4096)):
         yield chunk
 
 
-def normalized(value) -> bytes:
-    """RFC 8785 strings, key order and whitespace, but every number written as the canonical decimal of its exact
-    value, so two different decimals never collide and two spellings of one value always do."""
-    return b"".join(_chunks(value))
+def normalized(value, *, exact: bool = False, limit: int | None = None) -> bytes | None:
+    """RFC 8785 strings, key order and whitespace, but every number written as its canonical decimal text, so two
+    spellings of one value are equal. None when a limit is given and the form is longer."""
+    found = []
+    for chunk in _chunks(value, exact):
+        found.append(chunk)
+        if limit is not None and sum(map(len, found)) > limit:
+            return None
+    return b"".join(found)
 
 
-def normalized_sha256(values: list) -> str:
+def normalized_sha256(values: list, *, exact: bool = False) -> str:
     """The SHA-256 of the normalized forms of a file's values, joined by line feeds. The form itself can be many times
     the size of the file (1e60 is 61 digits), so it is hashed as it is written and never held."""
     digest = hashlib.sha256()
     for index, value in enumerate(values):
         if index:
             digest.update(b"\n")
-        for chunk in _chunks(value):
+        for chunk in _chunks(value, exact):
             digest.update(chunk)
     return digest.hexdigest()
 

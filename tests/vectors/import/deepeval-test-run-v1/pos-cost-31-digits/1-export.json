@@ -1,0 +1,27 @@
+{
+ "testCases": [
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "score": 1
+    }
+   ],
+   "order": 0,
+   "tokenCost": 0.1000000000000000000000000000001
+  }
+ ],
+ "metricsScores": [],
+ "prompts": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

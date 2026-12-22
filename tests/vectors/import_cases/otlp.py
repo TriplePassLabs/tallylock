@@ -5,7 +5,8 @@ import base64
 import copy
 import json
 
-from _shared import Case, cost, json_negatives, label, lock, many_keys, matchers, raw_lock, score, text
+from _shared import (Case, LONG, cost, json_negatives, label, lock, long_decimals, many_keys, matchers, raw_lock,
+                     score, text)
 from make_import_vectors import FIXTURES, normalized_sha
 
 
@@ -222,6 +223,11 @@ def cases():
                    "import_bad_cost")
     yield Case("neg-too-large-string", base, {E: text(request(ok + [span(9, 1, "@@LONG@@")]))}, "failed",
                "import_too_large", recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
+    yield from long_decimals(
+        (one, {E: text(request([span(1, 1, case="case-1", attributes={"tl.cost_usd": LONG})]))}),
+        (otlp_lock(["case-1"], [score("exact")], interventions=matchers({"field": "attribute", "key": "rate", "equals": "0.1"})),
+         {E: text(request([span(1, 1, case="case-1", attributes={"rate": LONG})]))}),
+        (base, {E: text(request([dict(ok[0], zz=LONG), *ok[1:]]))}))
     data = text(request(ok))
     import hashlib
     yield Case("replay-same-bytes", base, {E: data}, "failed", "import_duplicate_export",

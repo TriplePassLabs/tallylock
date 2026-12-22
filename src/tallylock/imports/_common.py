@@ -18,16 +18,17 @@ def count(matchers: list, spans) -> int:
     return total
 
 
-def text_equals(value, matcher) -> bool:
-    return value is not None and value_text(value) == matcher["equals"]
+def text_equals(value, matcher, *, exact: bool = False) -> bool:
+    return value is not None and value_text(value, exact=exact) == matcher["equals"]
 
 
 def tag_hit(tags, matcher) -> bool:
     return isinstance(tags, list) and matcher["equals"] in [tag for tag in tags if isinstance(tag, str)]
 
 
-def metadata_hit(metadata, matcher) -> bool:
-    return isinstance(metadata, dict) and matcher["key"] in metadata and text_equals(metadata[matcher["key"]], matcher)
+def metadata_hit(metadata, matcher, *, exact: bool = False) -> bool:
+    return (isinstance(metadata, dict) and matcher["key"] in metadata
+            and text_equals(metadata[matcher["key"]], matcher, exact=exact))
 
 
 def is_integer(value) -> bool:

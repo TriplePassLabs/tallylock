@@ -16,6 +16,7 @@ from . import lock as locks
 CASE_RESULTS_FORMAT = "tallylock.case-results.v1"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_ITEMS = 1_000_000
+MAX_SEPARATORS = 10_000_000
 MAX_STRING_BYTES = 1024 * 1024
 MAX_INTERVENTIONS = 1_000_000
 MAX_IGNORED_KEYS = 64
@@ -67,14 +68,14 @@ def is_number(value) -> bool:
     return isinstance(value, (int, Decimal)) and not isinstance(value, bool)
 
 
-def value_text(value) -> str | None:
+def value_text(value, *, exact: bool = False) -> str | None:
     """Matcher value text (1.5): a string is itself, a number its canonical decimal, a boolean true or false."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str):
         return value
     if is_number(value):
-        return _json.decimal_text(value)
+        return _json.decimal_text(value, exact=exact)
     return None
 
 
@@ -127,8 +128,17 @@ def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[li
         fail("import_malformed_json", f"not strict JSON: {error.message}")
 
 
+def rules_03(profile) -> bool:
+    """Whether a profile is one of 0.3: they write numbers exactly and limit how many values a file holds. The five
+    profiles of 0.2 keep what 0.2.0 did."""
+    return getattr(profile, "RULES_03", False)
+
+
 def read_file(profile, data: bytes) -> tuple[list, bool]:
     """One export file as its profile reads it. A cases file has its own reader (lines and a header)."""
+    if rules_03(profile) and _json.separators_over(data, MAX_SEPARATORS):
+        fail("import_too_large", "the file holds too many values: more than 10,000,000 commas and opening brackets "
+             "outside its strings")
     if hasattr(profile, "read"):
         return profile.read(data)
     return parse_file(data, lines=profile.JSON_LINES, constants=getattr(profile, "CONSTANTS", False))
@@ -189,7 +199,7 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
         if len(data) > MAX_FILE_BYTES:
             fail("import_too_large", "an export file is over 64 MiB")
     parsed = [read_file(profile, data) for data in files]
-    normalized_sha256 = _json.normalized_sha256(parsed[0][0])
+    normalized_sha256 = _json.normalized_sha256(parsed[0][0], exact=rules_03(profile))
     model = profile.parse([values for values, _ in parsed], lock)
     if model.count > MAX_ITEMS:
         fail("import_too_large", "the export holds more than 1,000,000 rows and spans")

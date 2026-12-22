@@ -1,0 +1,42 @@
+{
+ "version": 2,
+ "status": "success",
+ "eval": {
+  "eval_id": "SKWzJLUguXHT4wh7qSygEz",
+  "task": "arith",
+  "dataset": {
+   "name": "golden"
+  },
+  "config": {
+   "epochs": 1
+  },
+  "packages": {
+   "inspect_ai": "0.3.298"
+  }
+ },
+ "samples": [
+  {
+   "id": "c1",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": 1,
+     "history": []
+    }
+   },
+   "metadata": {
+    "rate": 0.1000000000000000000000000000000
+   },
+   "events": [
+    {
+     "event": "info",
+     "rate": 0.1000000000000000000000000000000
+    }
+   ],
+   "model_usage": {},
+   "error_retries": []
+  }
+ ]
+}

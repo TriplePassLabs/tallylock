@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import io
 
-from .. import canonical
 from ..adapters import _json
 from ..errors import TallyLockError
 from . import engine
@@ -14,6 +13,7 @@ from .engine import Model, cost_sum, cost_value
 JSON_LINES = True
 BOOLEANS = True
 RUN_REF = False
+RULES_03 = True
 MAX_LINE_BYTES = 1024 * 1024
 _BLANK = b" \t\r\n"
 _KNOWN = ("case", "pass", "scores", "error", "cost_usd", "human", "tags", "metadata", "run")
@@ -82,15 +82,9 @@ def read(data: bytes) -> tuple[list, bool]:
     return (values, lines) if header is None else ([header, *values], True)
 
 
-def name_run(data: bytes, run: str) -> bytes:
-    """The file after a new header line, or the file as it is when it cannot be read or already names its run (2.4)."""
-    try:
-        values, _ = read(data)
-    except engine.ImportFailure:
-        return data
-    if any(isinstance(value, dict) and value.get("run") not in (None, "") for value in values):
-        return data
-    return canonical.dumps({"run": run}) + b"\n" + data
+def names_run(values: list) -> bool:
+    """Whether the header or a row names the run, with whatever type (2.4)."""
+    return any(isinstance(value, dict) and value.get("run") not in (None, "") for value in values)
 
 
 class _Row:
@@ -118,7 +112,7 @@ class _Row:
     def interventions(self, matchers):
         line = self._line
         total = count(matchers, [({"tag": lambda m: tag_hit(line.get("tags"), m),
-                                   "metadata": lambda m: metadata_hit(line.get("metadata"), m)}, ())])
+                                   "metadata": lambda m: metadata_hit(line.get("metadata"), m, exact=True)}, ())])
         if any(m["field"] == "event_name" and m["equals"] == "human" for m in matchers):
             total += int(line.get("human") or 0)
         return total

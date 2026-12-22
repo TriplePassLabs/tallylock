@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import hashlib
 from importlib import import_module
 
+from .. import canonical
 from ..adapters import _json
 from ..errors import TallyLockError
 from . import lock as locks
@@ -86,15 +87,23 @@ def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
 def name_run(lock: dict, data: bytes, run: str) -> bytes:
     """The bytes `run --import` commits for the first file: a cases file that names no run gets a header line that does
     (0.3 import profiles, 2.4). Every other file is committed as it is."""
+    from .engine import read_file
     module = profile(lock["profile"])
-    return module.name_run(data, run) if hasattr(module, "name_run") else data
+    if not hasattr(module, "names_run"):
+        return data
+    try:
+        values, _ = read_file(module, data)
+    except ImportFailure:
+        return data
+    return data if module.names_run(values) else canonical.dumps({"run": run}) + b"\n" + data
 
 
 def normalized_sha256(lock: dict, data: bytes) -> str | None:
     """The normalized-form digest of an earlier attempt's primary export, read again from its receipt."""
-    from .engine import read_file
+    from .engine import read_file, rules_03
+    module = profile(lock["profile"])
     try:
-        return _json.normalized_sha256(read_file(profile(lock["profile"]), data)[0])
+        return _json.normalized_sha256(read_file(module, data)[0], exact=rules_03(module))
     except ImportFailure:
         return None
 

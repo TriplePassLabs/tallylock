@@ -72,4 +72,6 @@ tool behind it and so no `pos-real-...` case.
 - DeepEval `dataset_ref` is `datasetAlias@datasetVersion`, with an empty side when one is absent.
 - A declared value (`run_ref`, `dataset_ref`) that is not text of 1 to 256 characters fails `import_bad_value`.
 - A cost sum of 10^9 or more for one case fails `import_bad_cost`, like a single value.
+- The five profiles of 0.2 write a decimal rounded to 28 significant digits, half to even (`...-31-digits` and the
+  like; the three of 0.3 write every digit). TallyLock 0.2.0 gives the same result for every case of those five.
 - More than 1,000,000 interventions on one case fails `import_too_large`, after check 11.

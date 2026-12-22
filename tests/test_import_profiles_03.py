@@ -52,16 +52,22 @@ def test_every_profile_is_known_everywhere():
 
 
 def test_numbers_keep_every_digit_whatever_the_decimal_context():
-    """0.2 rounded value text and the normalized form to 28 digits, and let a cost with 30 fractional digits pass."""
+    """The three profiles of 0.3 write every digit. The five of 0.2 keep the 28 digits that 0.2.0 kept."""
     text = "0.1234567890123456789012345678901234567890"
     with localcontext() as context:
         context.prec = 5
-        assert _json.decimal_text(Decimal(text + "00")) == text[:-1]
-        assert _json.normalized([Decimal("12345678901234567890123456789012.50")]) == b"[12345678901234567890123456789012.5]"
+        assert _json.decimal_text(Decimal(text + "00"), exact=True) == text[:-1]
+        assert _json.decimal_text(Decimal(text + "00")) == "0.1234567890123456789012345679"
+        long = [Decimal("12345678901234567890123456789012.50"), 12345678901234567890123456789012]
+        assert _json.normalized(long, exact=True) == b"[12345678901234567890123456789012.5,12345678901234567890123456789012]"
+        assert _json.normalized(long) == b"[12345678901234567890123456790000,12345678901234567890123456789012]"
         assert _json.decimal_text(Decimal("1200E+3")) == "1200000" and _json.decimal_text(Decimal("-0.0")) == "0"
         assert engine.cost_value(Decimal("0.0000000000000000015"), rounded=True) == Decimal("0.000000000000000002")
+        assert engine.value_text(Decimal("0.1000000000000000000000000000001")) == "0.1"
+    # A cost of a 0.2 profile that 0.2.0 took, and one that it refused.
+    assert engine.cost_value(Decimal("1.000000000000000000000000000001")) == Decimal("1.000000000000000000000000000001")
     with pytest.raises(engine.ImportFailure) as caught:
-        engine.cost_value(Decimal("1.000000000000000000000000000001"))
+        engine.cost_value(Decimal("1.0000000000000000001"))
     assert caught.value.reason == "import_bad_cost"
 
 

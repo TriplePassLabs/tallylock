@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 
-from _shared import (Case, cost, json_negatives, label, lock, many_keys, matchers, raw_lock, replay, score, text)
+from _shared import (Case, LONG, cost, json_negatives, label, lock, long_decimals, many_keys, matchers, raw_lock,
+                     replay, score, text)
 from make_import_vectors import FIXTURES
 
 
@@ -183,6 +184,11 @@ def cases():
     yield Case("neg-too-large-string", base, files(ok + [record(9, annotation("@@LONG@@", 1))]), "failed",
                "import_too_large", recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
     yield from replay(base, ok, E, {S: text([span(t[1], 1, "plan")])})
+    yield from long_decimals(
+        (lock(PROFILE, [gid(1)], pass_rule(), cost=cost("tool_docs")), files(one, [llm(t[1], 1, LONG)])),
+        (lock(PROFILE, [gid(1)], pass_rule(), interventions=matchers({"field": "attribute", "key": "rate", "equals": "0.1"})),
+         files(one, [span(t[1], 1, "plan", attributes={"rate": LONG})])),
+        (base, files([dict(ok[0], latency_ms=LONG), *ok[1:]])))
     near = [record(1, annotation("exact", 0.5)), record(2, annotation("exact", 1))]
     near_lock = lock(PROFILE, [gid(1), gid(2)], [score("exact", ">=", "0.5")])
     from make_import_vectors import normalized_sha

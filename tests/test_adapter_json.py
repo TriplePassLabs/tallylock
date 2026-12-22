@@ -69,25 +69,25 @@ def test_normalized_form_writes_exact_decimals_and_sorts_keys():
     assert _json.normalized(_json.loads(nested(128)))[:3] == b"[[["
 
 
-def plain(value) -> str:
+def plain(value, exact: bool) -> str:
     """The normalized form written the obvious way, whole and recursive: the reference for the version in pieces."""
     if isinstance(value, _json.Constant):
         return value.name
     if value is None or isinstance(value, (bool, str)):
         return rfc8785.dumps(value).decode()
     if isinstance(value, (int, Decimal)):
-        return _json.decimal_text(value)
+        return _json.decimal_text(value, exact=exact)
     if isinstance(value, list):
-        return "[" + ",".join(map(plain, value)) + "]"
+        return "[" + ",".join(plain(item, exact) for item in value) + "]"
     keys = sorted(value, key=lambda key: key.encode("utf-16-be"))
-    return "{" + ",".join(f"{plain(key)}:{plain(value[key])}" for key in keys) + "}"
+    return "{" + ",".join(f"{plain(key, exact)}:{plain(value[key], exact)}" for key in keys) + "}"
 
 
 def anything(rng, depth=0):
     """A random JSON value, empty and wide containers and hostile keys included."""
     kind = rng.randrange(10 if depth < 6 else 7)
     if kind < 7:
-        return rng.choice([None, True, False, 0, -7, 10**40, Decimal("-0.0"), Decimal("1e60"), Decimal("0.10"), "", "é\n",
+        return rng.choice([None, True, False, 0, -7, 10**40, Decimal("-0.0"), Decimal("1e60"), Decimal("0.10"), Decimal("0.1" + "0" * 29 + "1"), "", "é\n",
                            "\ufb01", "\U0001F600", '"\\\u0001', _json.Constant("NaN"), _json.Constant("-Infinity")])
     size = rng.choice([0, 1, 2, 3, 40])
     if kind == 7:
@@ -96,16 +96,19 @@ def anything(rng, depth=0):
             for _ in range(size)}
 
 
-def test_normalized_form_in_pieces_equals_the_form_written_whole():
+@pytest.mark.parametrize("exact", [False, True])
+def test_normalized_form_in_pieces_equals_the_form_written_whole(exact):
     rng = random.Random(20261222)
     values = [anything(rng) for _ in range(3000)] + [[[]], {"": {}}, [{}, []], list(range(10000)), "x" * 10000]
     values.append(_json.loads(nested(128)))
-    assert max(len(plain(value)) for value in values) > 30000
-    for value in values:
-        assert _json.normalized(value) == plain(value).encode()
-        assert _json.normalized_sha256([value]) == hashlib.sha256(plain(value).encode()).hexdigest()
-    joined = "\n".join(map(plain, values)).encode()
-    assert _json.normalized_sha256(values) == hashlib.sha256(joined).hexdigest()
+    whole = [plain(value, exact).encode() for value in values]
+    assert max(map(len, whole)) > 30000
+    for value, form in zip(values, whole):
+        assert _json.normalized(value, exact=exact) == form
+        assert _json.normalized_sha256([value], exact=exact) == hashlib.sha256(form).hexdigest()
+        for limit in (0, len(form) - 1, len(form)):
+            assert _json.normalized(value, exact=exact, limit=limit) == (form if limit == len(form) else None)
+    assert _json.normalized_sha256(values, exact=exact) == hashlib.sha256(b"\n".join(whole)).hexdigest()
     assert _json.normalized_sha256([]) == hashlib.sha256(b"").hexdigest()
 
 
@@ -118,3 +121,27 @@ def test_a_file_with_two_faults_still_names_the_last_one():
                         (b'{"a":' + broken + b',"b":[' + deep + b"]}", "nesting")):
         with pytest.raises(TallyLockError, match=words):
             _json.loads(text)
+
+
+def separators(data: bytes) -> int:
+    """The commas and opening brackets outside strings, one byte at a time."""
+    found, inside, escaped = 0, False, False
+    for byte in data:
+        if inside:
+            inside, escaped = escaped or byte != ord('"'), not escaped and byte == ord("\\")
+        elif byte == ord('"'):
+            inside = True
+        else:
+            found += byte in b",[{"
+    return found
+
+
+def test_separators_are_counted_outside_strings_in_any_bytes():
+    rng = random.Random(20261222)
+    samples = [bytes(rng.choices(b'",[{\\a\n\xff', k=rng.randrange(40))) for _ in range(20000)]
+    samples += [b"", b'"', b'"\\', b'"\\"', b"[" * 9, b'"' + b'\\"' * 100000 + b",", b'"' * 100001 + b"," * 9, b'"a,b"' * 9]
+    assert len({separators(data) for data in samples}) > 9
+    for data in samples:
+        found = separators(data)
+        assert not _json.separators_over(data, found)
+        assert found == 0 or _json.separators_over(data, found - 1)

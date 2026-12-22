@@ -1,9 +1,10 @@
 """What an import may hold in memory, for each byte of an export that is accepted.
 
-Each file is one of the recorded exports with one hostile value added where the profile does not look, about 1 MiB of
+Each file is one of the recorded exports with one hostile value added where the profile does not look, about 512 KiB of
 it. The limits are bytes of memory for each byte of the file, a fifth over what Python 3.11 to 3.14 need. A file of
 64 MiB, the largest that is read, needs 64 times as much. Most of it is the parsed value itself; a second copy of the
-normalized form, or a list of everything still to visit, breaks a limit."""
+normalized form, or a list of everything still to visit, breaks a limit. The profiles of 0.3 also refuse a file with
+too many values, and must do that before it is parsed."""
 import importlib.util
 import json
 from pathlib import Path
@@ -11,11 +12,11 @@ import tracemalloc
 
 import pytest
 
-from tallylock.imports import run
+from tallylock.imports import engine, name_run, run
 
 
 VECTORS = Path(__file__).parent/"vectors"
-SIZE = 1024 * 1024
+SIZE = 512 * 1024
 # Fill: its repeated unit and its limit. Nested arrays cost most for their two bytes a level, 1e60 is written as 61
 # digits, and the first character of the last one makes Python hold the text in four bytes a character.
 FILLS = {"nested-arrays": (b"[" * 100 + b"]" * 100, 56), "empty-objects": (b"{}", 32), "long-numbers": (b"1e60", 34),
@@ -72,3 +73,32 @@ def test_otlp_events_without_a_name_are_not_kept():
     lines[0]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["events"] = "FILL"
     text = "\n".join(map(json.dumps, lines)).encode().replace(b'"FILL"', b"[" + b"{}," * (SIZE // 3) + b"{}]")
     assert peak("otlp", [text, *rest]) < FILLS["empty-objects"][1]
+
+
+@pytest.mark.parametrize("name", ["cases", "named", "inspect", "promptfoo", "grid"])
+def test_a_file_with_too_many_values_is_refused_before_it_is_parsed(name, monkeypatch):
+    files = filled(name, b"[" * 100 + b"]" * 100)
+    monkeypatch.setattr(engine, "MAX_SEPARATORS", SIZE // 4)
+    tracemalloc.start()
+    try:
+        assert run(TARGETS[name][0], files).reason == "import_too_large"
+        assert name_run(TARGETS[name][0], files[0], "a run") is files[0]
+        assert tracemalloc.get_traced_memory()[1] < len(files[0])
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("name", ["phoenix", "langsmith", "braintrust", "deepeval", "otlp"])
+def test_the_profiles_of_0_2_have_no_limit_on_values(name, monkeypatch):
+    """0.2.0 had none, and a published profile never changes its results."""
+    monkeypatch.setattr(engine, "MAX_SEPARATORS", 1)
+    assert run(TARGETS[name][0], TARGETS[name][1]).reason is None
+
+
+def test_a_long_variable_of_a_promptfoo_test_is_not_held_as_text():
+    lock, (data,) = TARGETS["promptfoo"]
+    value = json.loads(data)
+    test = value["results"]["results"][0]["testCase"]
+    test["description"], test["vars"] = "", {"q": "FILL"}
+    text = json.dumps(value).encode().replace(b'"FILL"', b"[" + b"1e60," * (SIZE // 5) + b"0]")
+    assert peak("promptfoo", [text]) < FILLS["long-numbers"][1]
