@@ -82,7 +82,7 @@ What TallyLock adds: tamper evidence. A tracker can be edited by whoever runs it
 
 ## What we import
 
-Arrives in 0.2.0b1. TallyLock records the exports of these tools as attempts under a lock fixed before the first run (`tallylock lock new`, then `tallylock import` or `tallylock run --import`). It reads files only and never calls a tool's API. It checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Worked examples: [IMPORTS.md](IMPORTS.md). Full rules: [the step 2 spec](roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md), Part 2.
+Arrives in 0.2.0b1. TallyLock records the exports of these tools as attempts under a lock fixed before the first run (`tallylock lock new`, then `tallylock import` or `tallylock run --import`). It reads files only and never calls a tool's API. It checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Worked examples: [IMPORTS.md](IMPORTS.md). Full rules: [the step 2 spec](roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md), Part 2, and [the three profiles of 0.3](roadmap/V0.3_IMPORT_PROFILES.md) (the last three rows, which arrive in 0.3).
 
 | Tool | Profile | Version pinned | Fixture | What maps to pass | Cost | Interventions |
 |---|---|---|---|---|---|---|
@@ -91,6 +91,9 @@ Arrives in 0.2.0b1. TallyLock records the exports of these tools as attempts und
 | Braintrust | `braintrust-events-v1` | OpenAPI spec commit 2caa006, `braintrust` SDK 0.58.0 | Provisional: built from the published API schema, not yet checked against a real export | The root span's `scores` (numbers only); human when a `review` span holds that score | `metrics.estimated_cost` on LLM spans, documented in USD; scorer spans too with `task_and_eval` | Span names, span types, tags and metadata on non-scorer spans |
 | DeepEval | `deepeval-test-run-v1` | `deepeval` 4.3.7 (PyPI sdist) | Recorded | `metricsData` scores per test case (automated only); a metric `error` is `metric_error`; DeepEval's own `success` is counted as a disagreement when it differs | `tokenCost`, plus `evaluationCost` with `task_and_eval`; unit declared by the lock | Test case tags and metadata |
 | OpenTelemetry | `otlp-json-v1` | opentelemetry-proto 1.12.0; GenAI `gen_ai.evaluation.result` (Development status) | Recorded (Collector contrib 0.167.0 `fileexporter`) | `gen_ai.evaluation.result` log records (or span events when no logs file is given), score or label; root span status code 2 is a task error; source `any` only | The attribute named in the lock, summed over the trace; unit declared by the lock | Span names, span attributes and span events in the trace |
+| Any eval | `cases-jsonl-v1` | A format of TallyLock's own: one JSON object a line, one line a case | Hand-made vectors | `pass`, or named numbers in `scores`; a text in `error` is a task error; source `any` only | `cost_usd`, documented in USD by its name | The `human` field, tags and metadata |
+| Inspect AI | `inspect-log-v1` | Inspect AI 0.3.298, log version 2 | Recorded, scrubbed | Sample scores (numbers, `C`, `I`, `P`, `N`, or labels), and members of an object score as `scorer/key`; edited scores are human; a sample `error` is a task error | The sum of `model_usage` `total_cost`, documented in dollars; `task_and_eval` only, because the log mixes both | Transcript events and sample metadata |
+| promptfoo | `promptfoo-results-v1` | promptfoo 0.128.0, results version 3 | Recorded, scrubbed | `success`, `score` or `namedScores`; a grader error is `metric_error`; a provider error is a task error; a rating by hand is human | `response.cost`, documented in USD (`task` only) | Result metadata |
 
 Every profile names the tool version it was written against. A change in a tool's format gets a new profile ID, and old profiles stay so old receipts can be checked again. UI CSV downloads, Parquet bulk exports and other REST shapes are refused.
 
@@ -98,7 +101,7 @@ Every profile names the tool version it was written against. A change in a tool'
 
 | Direction | Function | What it gives you |
 |---|---|---|
-| In | `import_inspect(log_path)` | Attempts from an Inspect AI `.json` or `.eval` log, labeled "declared". These are unsigned logs, so TallyLock records what they say and nothing more |
+| In | `import_inspect(log_path)` | Attempts from an Inspect AI `.json` or `.eval` log, labeled "declared". These are unsigned logs, so TallyLock records what they say and nothing more. To count an Inspect log under a lock, use `inspect-log-v1` above |
 | In | `verify_proofbundle(path)` | A proofbundle receipt checked for signature and inclusion. Result is "signed", or "anchored" once you confirm an anchor |
 | Out | `to_intoto(repo, plan_id)` | An in-toto Statement for cosign |
 

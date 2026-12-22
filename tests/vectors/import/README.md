@@ -1,7 +1,9 @@
-# Importer conformance vectors (0.2 step 2, spec 7.1)
+# Importer conformance vectors
 
-Python only: the browser page never runs importers. These cases pin the importers of
-`tallylock.imports` (the reference), one folder per profile, one folder per case:
+These cases pin the importers of `tallylock.imports` (the reference). The five profiles of 0.2 (step 2 spec, 7.1) run
+in Python only. The three profiles of 0.3 (`cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1`;
+`docs/roadmap/V0.3_IMPORT_PROFILES.md`) are written so the browser code can run them too, from its own importers. One
+folder per profile, one folder per case:
 `tests/vectors/import/<profile>/<case>/`.
 
 They are written by `tests/vectors/make_import_vectors.py` from the case lists in
@@ -39,7 +41,9 @@ and `import/2-...json` (spec 1.8).
 standing for earlier completed attempt k + 1. `files` are the SHA-256 of each earlier attempt's first input file
 (check 3). `normalized` are the SHA-256 of the normalized form of each earlier first file (check 12): the
 command computes these by reading the earlier exports again from their receipts, so a vector states them
-directly. `run_refs` are the earlier `source.declared.run_ref` values (check 12, LangSmith and Braintrust only).
+directly. `run_refs` are the earlier `source.declared.run_ref` values (check 12, for LangSmith, Braintrust, Inspect AI
+and promptfoo only). A browser build that does not run checks 3 and 12 skips the cases whose expected reason is
+`import_duplicate_export`.
 
 ### recipe.json
 
@@ -51,9 +55,10 @@ directly. `run_refs` are the earlier `source.declared.run_ref` values (check 12,
 
 `pos-...` complete, `neg-...` fail with a reason code, `replay-...` exercise R-11, `paths-...` the fixed paths,
 `lock-refused-...` the lock table. `pos-real-...` cases import the files under `tests/fixtures/imports/`; the
-LangSmith and Braintrust ones are provisional (hand-built to the pinned schemas, not recorded).
+LangSmith and Braintrust ones are provisional (hand-built to the pinned schemas, not recorded). `cases-jsonl-v1` has no
+tool behind it and so no `pos-real-...` case.
 
-## Choices the spec leaves open (Python's reading)
+## Choices the step 2 spec leaves open (Python's reading)
 
 - Check order 5 and 6: the top-level kind is checked first (an array, or an object), then the version markers,
   then every other shape rule, because another version's rows lack this version's required fields.

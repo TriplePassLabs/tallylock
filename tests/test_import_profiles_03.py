@@ -285,3 +285,25 @@ def test_the_line_limit_comes_before_any_line_is_read(monkeypatch):
     assert run(lock, [b"not json\n" * 4]).reason == "import_too_large"
     assert run(lock, [b"not json\n" * 3]).reason == "import_malformed_json"
     assert run(lock, [b"\n \r\n" * 9 + lines(*({"case": name, "pass": True} for name in "abc"))]).reason is None
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_the_gate_needs_a_run_value_that_is_new_at_the_next_commit_too(repo, capsys, monkeypatch, fresh):
+    """Equal results at two commits pass the gate when each run names itself, and are a replay when the run value is
+    only the attempt number (2.3)."""
+    (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
+    receipts = []
+    for head in ("a" * 40, "b" * 40):
+        monkeypatch.setattr(ledger, "_git", FakeGit(head=head))
+        for attempt in (1, 2):
+            export = repo/"results.jsonl"
+            export.write_bytes(lines(*({"case": name, "pass": True, "run": f"{head if fresh else ''}{attempt}"}
+                                       for name in "ab")))
+            code, report = call(capsys, "import", "cases-jsonl-v1", str(export), "--lock", str(repo/"lock.json"),
+                                "--no-anchor", "--no-tsa")
+            assert code == 0
+        receipts.append(repo/f"{head[0]}.tallylock.json")
+        assert call(capsys, "export", report["plan_id"], "--format", "receipt", "--out", str(receipts[-1]))[0] == 0
+    code, report = call(capsys, "gate", str(receipts[1]), "--baseline", str(receipts[0]), "--no-require-timestamp")
+    blocks = {item["code"] for item in report["reasons"] if item["severity"] == "block"}
+    assert (code, blocks) == ((0, set()) if fresh else (3, {"replayed_baseline_export"}))
