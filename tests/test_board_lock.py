@@ -13,7 +13,7 @@ import pytest
 from test_board import store
 from test_claims import GENERATOR, _load
 from test_terminal import EVIL, shown
-from tallylock import board, boardlock, claims, cli, gatewords, importrow, ledger, noise, receipt, registry, tally
+from tallylock import board, boardlock, claims, cli, gatewords, importrow, ledger, noise, receipt, registry, rfc3161, tally
 from tallylock.errors import TallyLockError
 
 unpack, LOCKS = _load("make_gate_vectors").unpack, GENERATOR.locks
@@ -690,6 +690,47 @@ def test_a_plan_that_the_board_cannot_read_is_named_with_the_reason_and_the_rest
     assert html.escape(words) in left_out and doc["plan_id"][:12] in left_out
     assert cli.main(["registry", "verify", str(reg), "--human"]) == 3
     assert f"- {doc['plan_id'][:8]}: " in capsys.readouterr().out
+
+
+VECTORS = GENERATOR.OUT.parent/"receipt-file"
+DAMAGED = "a timestamp of this plan is damaged or not genuine"
+
+
+@pytest.mark.parametrize("name, good", [
+    ("proofs-time-broken-signature-only", False), ("proofs-time-digest-beside-a-good-token", False),
+    ("proofs-time-malformed-beside-a-good-token", False), ("proofs-time-verified-and-rejected-on-head-m", False),
+    ("proofs-time-untrusted-beside-a-good-token", True), ("proofs-ots-pending-on-head-m", True), ("valid-twenty-attempts", True),
+    ("valid-one-attempt", True), ("proofs-sample-real", True)])
+def test_a_file_with_a_damaged_timestamp_is_not_shown(tmp_path, monkeypatch, name, good):
+    """tallylock verify fails such a file, and the board gives that command to a visitor. No timestamp, or one of a service
+    that TallyLock does not know, is no reason to refuse."""
+    data = (VECTORS/name/"receipt.tallylock.json").read_bytes()
+    if (VECTORS/name/"roots").is_dir():
+        roots = (*rfc3161.trusted_roots(), *GENERATOR.base.roots_of(VECTORS/name))
+        monkeypatch.setattr(rfc3161, "trusted_roots", lambda: roots)
+    assert (receipt.verify_data(data, check_proofs=True)["code"] == 0) == good
+    store(tmp_path/"reg", data)
+    put(tmp_path/"reg", plan(lock_of(), runs(12, 14), title="Good"))
+    result, page, _ = built(tmp_path/"reg", tmp_path/"site")
+    assert (result["rows"], result["excluded"]) == ((2, 0) if good else (1, 1))
+    assert (DAMAGED in page) != good and "good" in cards(page)
+
+
+@pytest.mark.parametrize("kind", ["plain", "lock"])
+@pytest.mark.parametrize("folder", [False, True])
+def test_registry_add_refuses_a_plan_with_a_damaged_timestamp(tmp_path, kind, folder):
+    doc, reg = odd(kind, lambda info: None), tmp_path/"reg"
+    repo = repo_of(tmp_path/"repo", doc)
+    token = repo/".tallylock"/"plans"/doc["plan_id"]/"ledger-head-1.example.org.tsr"
+    token.write_bytes(b"not a token")
+    with pytest.raises(TallyLockError, match=DAMAGED):
+        registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+    assert not (reg/"entries").exists()
+    token.unlink()
+    registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+    if folder:
+        (reg/"entries"/doc["plan_id"]/token.relative_to(repo)).write_bytes(b"not a token")
+        assert reasons(reg) == [DAMAGED]
 
 
 ODD = [None, 5, -1, 2**53 - 1, True, "", "\u202e\n\0", "a" * 5000, [], [None], {}, {"a": 1}, {"name": 5}]

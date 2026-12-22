@@ -130,6 +130,12 @@ def _check_facts(info: dict) -> None:
         ledger.validate_setup(info["setup"])
 
 
+def _check_timestamps(tokens: list[dict]) -> None:
+    """tallylock verify fails a file with a damaged or forged timestamp, so no such entry goes on the board."""
+    from . import receipt
+    _require(not receipt.damaged({"tokens": tokens}), "a timestamp of this plan is damaged or not genuine", code=3)
+
+
 def _claim_set(plan_id: str, manifest: dict, row: dict, data: claims.Attempts | None, plans: int) -> str:
     """The whole claim set of a plan with a lock at its latest ledger head, as export writes it."""
     _require(data is not None, f"the case results do not match the lock: {row['reason']}")
@@ -166,6 +172,7 @@ def _check_entry(root: Path, plan_id: str, claim: str) -> dict:
                                        "claim the latest ledger head"}
     if verdict["verdict"] == "match":
         _check_facts(info)
+        _check_timestamps(checked["instant_timestamps"])
         if locked:
             _check_whole(plan_id, claim, *claims.repo_attempts(root, plan_id, checked["ledger"]))
         return {"ok": True, "other_plans_not_in_bundle": place_in_repo(claim)[1] > 1}
@@ -289,6 +296,7 @@ def _check_receipt_entry(folder: Path, plan_id: str, entry: dict) -> dict:
         return {"ok": False, "reason": "the receipt file's label differs from entry.json"}
     info = state["manifest"]["metadata"]["tallylock_plan"]
     _check_facts(info)
+    _check_timestamps(report["time"].get("tokens", []))
     if "lock" in info:
         _check_whole(plan_id, entry["claim"], *receipt.claim_inputs(state))
     return {"ok": True, "other_plans_not_in_bundle": place_in_repo(entry["claim"])[1] > 1,
