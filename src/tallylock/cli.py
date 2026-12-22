@@ -796,6 +796,9 @@ def _tally(command, args, phase):
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
                                       importing=importing)
         _note_pending(args, [plan.directory])
+        if importing is None:
+            from . import scorehint
+            _warn(scorehint.warning(results, repo, args.score_file))
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
@@ -912,6 +915,17 @@ def _tally(command, args, phase):
     if args.online and verdict['verdict'] == 'match':
         _online(report, repo, verdict['plan_id'])
     return report
+
+
+def _warn(text):
+    """A warning goes to stderr in every output mode; a closed stderr never changes the result."""
+    if text is None or sys.stderr is None:
+        return
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
 
 
 def _note_pending(args, directories):

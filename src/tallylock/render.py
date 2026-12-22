@@ -197,7 +197,11 @@ def _score(report):
         lines.append(f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.")
     if report['plans_in_repo'] > 1:
         lines.append(f"This repository has {report['plans_in_repo']} plans. Each config change starts a new one.")
-    if report['claim']:
+    if plan['best'] is None and not report.get('import'):
+        from .scorehint import EXAMPLE
+        lines += ['No finished run of this plan has a score, so there is no claim line to paste yet.',
+                  f'Make your eval print a line like this one, then run it again:  {EXAMPLE}']
+    elif report['claim']:
         lines += ['Claim line to paste:', report['claim']]
     if report.get('trust'):
         lines += report['trust']
