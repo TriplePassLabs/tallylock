@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 
-from . import ledger, tally
+from . import ledger, started, tally
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
 from .stamps import PENDING_FILE
@@ -55,7 +55,13 @@ def _check_tree(source: Path) -> None:
 
 def _local(folder, names) -> list[str]:
     """What a bundle leaves behind: the list of stamps still to come, and files the macOS Finder added."""
-    return [name for name in names if name in (PENDING_FILE, FINDER_FILE)] if "artifacts" not in Path(folder).parts else []
+    return [name for name in names if name in (PENDING_FILE, started.FILE, FINDER_FILE)] if "artifacts" not in Path(folder).parts else []
+
+
+def whole(repo: Path, plan_id: str) -> None:
+    """Refuse to pass on a plan with an attempt that is not in its ledger yet."""
+    notice = started.notice(_plan_directory(repo, plan_id))
+    _require(notice is None, notice, code=3)
 
 
 def export(repo: Path, plan_id: str, out_dir: Path) -> Path:
@@ -158,6 +164,7 @@ def add_entry(registry: Path, bundle_or_repo: Path, plan_id: str, meta: dict, *,
     clean = _meta(meta)
     source = Path(bundle_or_repo)
     ledger.load_plan(source, plan_id)
+    whole(source, plan_id)
     claim = clean.get("claim")
     if claim is None:
         claim = tally.format_claim(tally.plan_summary(source, plan_id), tally.repo_summary(source))

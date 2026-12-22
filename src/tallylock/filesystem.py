@@ -216,9 +216,14 @@ class Directory:
         self._grouped = False
 
     def _touched(self, fd: int, name: str | None = None) -> None:
-        """Forget the sync of an open file or folder, or of one name in it."""
+        """Forget the sync of an open file or folder, or of one name in it. Every write, new name and removal must
+        come through here: the times of a file do not change when it is written twice within one tick of the clock, and
+        a new file may get the number of one that was just removed."""
         if self._synced is not None:
-            info = os.fstat(fd) if name is None else os.stat(name, dir_fd=fd, follow_symlinks=False)
+            try:
+                info = os.fstat(fd) if name is None else os.stat(name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                return
             self._synced.pop((info.st_dev, info.st_ino), None)
 
     def _renamed(self, fd: int, name: str) -> None:
@@ -230,7 +235,8 @@ class Directory:
 
     def _sync(self, fd: int) -> None:
         """Sync a file or folder, once per change. Under the writer lock a second sync of the same unchanged bytes
-        adds no safety and costs a full drive flush. The change time also catches a foreign writer."""
+        adds no safety and costs a full drive flush. Our own changes go through _touched. The size and the change time
+        are there for other programs, whose bytes are hashed again on every read anyway."""
         if self._grouped:
             return self._touched(fd)
         info = os.fstat(fd)
@@ -240,7 +246,6 @@ class Directory:
         sync(fd)
         if self._synced is not None:
             self._synced[key] = state
-
 
     @contextmanager
     def grouped(self):
@@ -552,6 +557,7 @@ class Directory:
         try:
             self._touched(parent)
             if replace:
+                self._touched(parent, final)
                 os.replace(temp, final, src_dir_fd=parent, dst_dir_fd=parent)
                 self._renamed(parent, final)
             else:
@@ -567,6 +573,7 @@ class Directory:
             return None
         try:
             self._touched(parent)
+            self._touched(parent, temp)
             os.unlink(temp, dir_fd=parent)
         except FileNotFoundError:
             return None
@@ -651,6 +658,7 @@ class Directory:
             try:
                 self._verify_dirs(parents, identities, path)
                 self._touched(parent)
+                self._touched(parent, name)
                 os.unlink(name, dir_fd=parent)
                 self._sync(parent)
                 self._verify_dirs(parents, identities, path)

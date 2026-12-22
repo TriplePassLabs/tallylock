@@ -1,7 +1,11 @@
 """Every byte and every name is synced before it counts, and nothing is synced twice for no reason."""
+from contextlib import nullcontext
 import errno
 import hashlib
+import itertools
 import os
+import stat
+from types import SimpleNamespace
 
 import pytest
 
@@ -76,7 +80,7 @@ class Disk:
     """What a power cut could lose: inodes written, and folders whose names changed, since their last sync."""
 
     def __init__(self, monkeypatch, commit):
-        self.lost, self.at_commit = set(), {}
+        self.lost, self.at_commit, self.flushes = set(), {}, 0
         real = {name: getattr(os, name) for name in ("write", "link", "replace", "unlink", "mkdir", "open", "fsync")}
 
         def write(fd, data):
@@ -101,6 +105,7 @@ class Disk:
         def synced(fd):
             real["fsync"](fd)
             self.lost.discard(os.fstat(fd).st_ino)
+            self.flushes += 1
 
         for name, value in (("write", write), ("open", opened), ("fsync", synced), ("link", named("link", "dst_dir_fd")),
                             ("replace", named("replace", "dst_dir_fd")), ("unlink", named("unlink", "dir_fd")),
@@ -108,7 +113,87 @@ class Disk:
             monkeypatch.setattr(os, name, value)
 
 
-def test_a_power_cut_after_a_seal_loses_nothing_the_result_names(tmp_path, monkeypatch):
+class StillClock:
+    """`os` on a file system whose clock stands still and that gives a removed file's number to the next new file.
+
+    Linux has a clock tick of a few milliseconds and some of its file systems reuse numbers at once, so two files of one
+    length can look the same in every field."""
+
+    def __init__(self):
+        self.numbers, self.free, self.new = {}, [], itertools.count(1)
+
+    def __getattr__(self, name):
+        return getattr(os, name)
+
+    def _view(self, info):
+        if info.st_ino not in self.numbers:
+            self.numbers[info.st_ino] = self.free.pop() if self.free else next(self.new)
+        fields = {name: getattr(info, name) for name in dir(info) if name.startswith("st_")}
+        if stat.S_ISDIR(info.st_mode):
+            fields["st_size"] = 4096  # macOS counts the names in a folder; most Linux file systems do not.
+        return SimpleNamespace(**{**fields, "st_ino": self.numbers[info.st_ino], "st_ctime_ns": 0, "st_mtime_ns": 0})
+
+    def fstat(self, fd):
+        return self._view(os.fstat(fd))
+
+    def stat(self, path, **options):
+        return self._view(os.stat(path, **options))
+
+    def _removing(self, name, folder):
+        try:
+            info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        if info.st_nlink == 1:
+            self.free.append(self.numbers.pop(info.st_ino, next(self.new)))
+
+    def unlink(self, name, *, dir_fd=None):
+        self._removing(name, dir_fd)
+        os.unlink(name, dir_fd=dir_fd)
+
+    def replace(self, source, target, *, src_dir_fd=None, dst_dir_fd=None):
+        self._removing(target, dst_dir_fd)
+        os.replace(source, target, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
+
+
+@pytest.fixture
+def still(monkeypatch):
+    clock = StillClock()
+    for module in (filesystem, store):
+        monkeypatch.setattr(module, "os", clock)
+    return clock
+
+
+@pytest.mark.parametrize("way", ["link", "replace", "grouped"])
+@pytest.mark.parametrize("change", ["unlink", "replace"])
+def test_a_new_file_that_looks_like_a_flushed_one_is_flushed(tmp_path, synced, still, change, way):
+    def seen(name):
+        info = still.stat(tmp_path/name)
+        return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns
+
+    with Directory(tmp_path) as directory, WriterLock(directory):
+        directory.atomic_write("first", b"1111")
+        directory.persist_file("first")
+        before = seen("first")
+        if change == "unlink":
+            directory.unlink_file("first")
+        else:
+            directory.atomic_write("first", b"2222", replace=True)
+        del synced[:]
+        with directory.grouped() if way == "grouped" else nullcontext():
+            directory.atomic_write("second", b"3333", replace=way == "replace")
+        assert seen("second") == before
+        if way == "grouped":
+            assert synced == []
+            directory.persist_file("second")
+        # Without a group the bytes are on the drive before the name is.
+        assert synced[-2:] == [(tmp_path/"second").stat().st_ino, tmp_path.stat().st_ino]
+
+
+@pytest.mark.parametrize("clock", ["real", "still"])
+def test_a_power_cut_after_a_seal_loses_nothing_the_result_names(tmp_path, monkeypatch, request, clock):
+    if clock == "still":
+        request.getfixturevalue("still")
     receipt, source = tmp_path/"receipt", tmp_path/"source"
     receipt.mkdir()
     (source/"nested/deeper").mkdir(parents=True)
@@ -117,6 +202,7 @@ def test_a_power_cut_after_a_seal_loses_nothing_the_result_names(tmp_path, monke
     disk = Disk(monkeypatch, ("seal.json", "result.json"))
     store.register(schema.default_manifest(), receipt)
     store.seal(receipt, source)
+    assert disk.flushes < 80
     tree = [receipt, *receipt.rglob("*")]
     assert not {path: path.stat().st_ino for path in tree if path.stat().st_ino in disk.lost}
     named = [receipt/"manifest.json", receipt/"records.jsonl", receipt/"artifacts", *(receipt/"artifacts").rglob("*")]
@@ -144,5 +230,5 @@ def test_one_attempt_needs_few_flushes(tmp_path, synced):
     project.run(plan)
     del synced[:]
     project.run(plan)
-    # 0.2.0 needed 168 for the same attempt.
-    assert len(synced) <= 60
+    # 0.2.0 needed 168 for the same attempt. Two of these are for the note that it has started.
+    assert len(synced) <= 61

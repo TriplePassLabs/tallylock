@@ -126,11 +126,11 @@ Press Ctrl-C, or send TallyLock SIGTERM or SIGHUP. Your command and everything i
 
 The attempt is recorded as `aborted`, with what it printed so far. It counts like a failed run. An `--outputs` folder is not stored for it. The exit code is 128 plus the signal number: 130 for Ctrl-C, 143 for SIGTERM. If the signal comes while a finished run is being recorded, TallyLock records it first and then stops.
 
-In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. `kill -9` on TallyLock cannot be passed on: your command keeps running, and that attempt is not recorded.
+In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. `kill -9` on TallyLock cannot be passed on, so your command keeps running. The attempt still counts: the next `tallylock run` of the plan, or `tallylock refresh`, records it as `aborted`. Until then `tallylock score` says that it is missing, and `tallylock export` refuses to write the plan out.
 
 ### When something cannot be stored
 
-Once your command has run, its attempt goes on record. If the `--outputs` folder holds something a receipt cannot hold, the attempt is recorded as failed with the reason `outputs refused`, the report says which file and why, and `run` exits with 3. A link, an unreadable file and a name with a backslash or a colon are examples. What the command printed is kept, and nothing from the folder is. If a full disk or a similar failure stops even that, the error says plainly that the attempt could not be recorded.
+Once your command has run, its attempt goes on record. If the `--outputs` folder holds something a receipt cannot hold, the attempt is recorded as failed with the reason `outputs refused`, the report says which file and why, and `run` exits with 3. A link, an unreadable file and a name with a backslash or a colon are examples. What the command printed is kept, and nothing from the folder is. If a full disk or a similar failure stops even that, the error says so, and the next run records the attempt as `aborted`.
 
 ### On a Mac
 

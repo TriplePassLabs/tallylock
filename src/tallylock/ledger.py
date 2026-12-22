@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from opentimestamps.calendar import DEFAULT_AGGREGATORS
 
-from . import anchors, canonical, chain, command, rfc3161, schema, stamps, store, timestamping, transport, verify
+from . import anchors, canonical, chain, command, rfc3161, schema, stamps, started, store, timestamping, transport, verify
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE, Directory, recover_lock, sync_folder, write_file as _write
 
@@ -40,7 +40,8 @@ _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 _PROOF = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.ots\Z")
 _TOKEN = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\.tsr\Z")
-_LEFTOVER = re.compile(r"\.(?:ledger\.jsonl|ledger-head-.*|stamps-pending\.json)\.[0-9a-f]{16}\.tmp\Z")
+_OLD_STAGING = re.compile(r"[0-9a-f]{32}\Z")
+_LEFTOVER = re.compile(r"\.(?:ledger\.jsonl|ledger-head-.*|stamps-pending\.json|run-started\.json)\.[0-9a-f]{16}\.tmp\Z")
 _SETUP_LIMIT = 64 * 1024
 _SETUP_OBJECTS = {"dataset": {"name", "version", "sha256"}, "harness": {"name", "version"},
                   "model": {"name", "revision"}}
@@ -423,10 +424,15 @@ def ledger_head(repo: Path, plan_id: str) -> str | None:
 @contextmanager
 def _lock(directory: Path):
     with open(directory/"run.lock", "a+b") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise TallyLockError("another tallylock run is using this plan", code=5) from None
+        for patience in (.05, .05, .1, .1, None):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                # started.locked() holds it for an instant when someone only looks.
+                if patience is None:
+                    raise TallyLockError("another tallylock run is using this plan", code=5) from None
+                time.sleep(patience)
         # The holder is the only writer, so an unfinished file here was left by a crash.
         for path in directory.iterdir():
             if _LEFTOVER.fullmatch(path.name):
@@ -443,14 +449,19 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
     """Append entries for sealed attempts the ledger lost; the caller holds the run lock."""
     info = manifest["metadata"]["tallylock_plan"]
     recovered = []
+    _sweep(directory)
+    note = started.read(directory)
     while len(entries) < len(manifest["attempts"]):
         seq = len(entries) + 1
         receipt = directory/"attempts"/f"run-{seq}"
         _release(receipt)
         if not (receipt/"result.json").exists():
-            if not (receipt/".prove"/"seal.json").exists():
+            if (receipt/".prove"/"seal.json").exists():
+                store.recover_seal(receipt)  # Killed between the complete seal and its publication.
+            elif note is not None and note["seq"] == seq:
+                _seal_unrecorded(manifest, receipt, seq)
+            else:
                 break
-            store.recover_seal(receipt)  # Killed between the complete seal and its publication.
         checked = verify.full(receipt, policy="integrity-only")
         if checked.code != 0:
             raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} failed verification and cannot be recovered"
@@ -472,7 +483,51 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         recovered.append(seq)
     if recovered:
         _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines))
+    if note is not None and note["seq"] <= len(entries):
+        started.clear(directory)
     return recovered
+
+
+def _seal_unrecorded(manifest: dict, receipt: Path, seq: int) -> None:
+    """Seal an attempt that started under a run that was killed. Nothing it left can be told apart, so it holds no file."""
+    argv = manifest["metadata"]["tallylock_plan"]["argv"]
+    attempt = {"format": ATTEMPT_FORMAT, "argv": argv, "executed_argv": _executed(argv, seq), "seed": seq,
+               "exit_code": started.EXIT_CODE, "duration_ms": 0, "score": None, "score_source": None, "streams": None,
+               "outputs": None}
+    _again(manifest, receipt)
+    store.seal(receipt, attempt_id=f"run-{seq}", outcome="aborted", reason=started.REASON,
+               metadata={"tallylock_attempt": attempt})
+
+
+def _executed(argv: list, seq: int) -> list:
+    """{seed} in the command becomes the attempt number; the plan keeps the template."""
+    return [arg.replace("{seed}", str(seq)) for arg in argv]
+
+
+def _again(manifest: dict, receipt: Path) -> None:
+    """Make a receipt ready for a new seal after one that failed or never came."""
+    receipt.mkdir(parents=True, exist_ok=True)
+    _release(receipt)
+    shutil.rmtree(receipt/".prove"/"staging", ignore_errors=True)
+    store.register(manifest, receipt)
+
+
+def _staging(directory: Path) -> str:
+    """The start of the names of a plan's staging folders. Only the holder of the plan's run lock has one."""
+    return f"{directory.name[:16]}-"
+
+
+def _sweep(directory: Path) -> None:
+    """Remove the staging folders of runs that were killed. The caller holds the run lock and has none itself yet."""
+    root = directory.parent.parent/"staging"
+    if not root.is_dir():
+        return
+    # 0.2 did not put the plan in the name, so those wait until no plan has a live run.
+    others = [path for path in directory.parent.iterdir() if path != directory]
+    quiet = not any(started.locked(path) for path in others)
+    for path in list(root.iterdir()):
+        if path.name.startswith(_staging(directory)) or (quiet and _OLD_STAGING.fullmatch(path.name)):
+            shutil.rmtree(path, ignore_errors=True)
 
 
 def recover(repo: Path, plan_id: str) -> dict:
@@ -1187,7 +1242,8 @@ def _salvage(error: Exception, record: _Record, receipt: Path, staging: Path, ou
     try:
         return seal(None)
     except Exception as last:
-        raise TallyLockError(f"The command ran, but its attempt could not be recorded: {_cause(last)}", code=5) from last
+        raise TallyLockError(f"The command ran, but its attempt could not be recorded: {_cause(last)}. The next run of this "
+                             "plan counts it as aborted", code=5) from last
 
 
 def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stderr, cwd, importing, signals) -> dict:
@@ -1203,8 +1259,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     # The replay priors are read before anything runs, so a refusal (replay_prior_unavailable) records nothing.
     prior = None if importing is None else import_priors(plan.repo, plan.plan_id, importing.lock, entries)
     attempt_id = f"run-{seq}"
-    # {seed} in the command becomes the attempt number; the plan keeps the template.
-    executed = [arg.replace("{seed}", str(seq)) for arg in plan.argv]
+    executed = _executed(plan.argv, seq)
     receipt = directory/"attempts"/attempt_id
     receipt.mkdir(parents=True, exist_ok=True)
     sync_folder(receipt.parent)
@@ -1213,11 +1268,11 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     want(seq)
     _release(receipt)
     store.register(manifest, receipt)
-    staging = plan.repo/".tallylock"/"staging"/secrets.token_hex(16)
+    staging = plan.repo/".tallylock"/"staging"/f"{_staging(directory)}{secrets.token_hex(16)}"
     staging.mkdir(parents=True)
     scanner, runs = _Scanner(), importing is None or importing.mode == "run"
     streams = {name: {"bytes": 0, "captured": 0, "truncated": False} for name in ("stdout", "stderr")}
-    exit_code, stopped, duration_ms, started = 0, None, None, time.monotonic_ns()
+    exit_code, stopped, duration_ms, clock = 0, None, None, time.monotonic_ns()
     start, run_name = None, None
 
     def seal(artifacts):
@@ -1231,10 +1286,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
                 attempt["import_normalized_sha256"] = record.normalized
         if record.refused is not None:
             # A second try: the command may have deleted the receipt, and the first try may have copied half of it.
-            receipt.mkdir(parents=True, exist_ok=True)
-            _release(receipt)
-            shutil.rmtree(receipt/".prove"/"staging", ignore_errors=True)
-            store.register(manifest, receipt)
+            _again(manifest, receipt)
         return store.seal(receipt, artifacts, attempt_id=attempt_id, outcome=record.outcome, reason=record.reason,
                           roles=record.roles, media_types=record.media, score_path=record.score_path,
                           aggregate=record.score, metadata={"tallylock_attempt": attempt})
@@ -1248,15 +1300,20 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
             with (open(staging/"stdout.log", "wb", buffering=0) as out,
                   open(staging/"stderr.log", "wb", buffering=0) as err):
                 try:
+                    started.mark(directory, seq)
                     exit_code, stopped = command.run(
                         executed, cwd=plan.repo if cwd is None else cwd, signals=signals,
                         env={**os.environ, "TALLYLOCK_SEED": str(seq), "TALLYLOCK_ATTEMPT": str(seq)},
                         streams=[command.Stream(stdout, out, streams["stdout"], STREAM_LIMIT, scanner.feed),
                                  command.Stream(stderr, err, streams["stderr"], STREAM_LIMIT)])
+                except command.Interrupted:
+                    started.clear(directory)  # The signal came before the command started.
+                    raise
                 except OSError as error:
+                    started.clear(directory)
                     raise TallyLockError(f"cannot start the command: {_why(executed[0], error)}", code=5) from error
             scanner.finish()
-            duration_ms = (time.monotonic_ns() - started) // 1_000_000
+            duration_ms = (time.monotonic_ns() - clock) // 1_000_000
         record = _ended(exit_code, stopped, runs)
         try:
             if importing is not None and stopped is None:
@@ -1267,7 +1324,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
                 data = canonical.dumps({"format": "tallylock.score.v1", "source": "stdout", **scanner.score})
                 _keep_score(record, staging, scanner.score, data, "stdout")
             if not runs:
-                duration_ms = (time.monotonic_ns() - started) // 1_000_000
+                duration_ms = (time.monotonic_ns() - clock) // 1_000_000
             if outputs is not None:
                 # After a signal the time may be short, so the record comes first and the outputs stay out.
                 record.outputs = "skipped" if stopped is not None else "sealed" if Path(outputs).is_dir() else "missing"
@@ -1289,6 +1346,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
         _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines) + line + b"\n")
     except OSError as error:
         raise _unfinished(error) from error
+    started.clear(directory)
     report = {"format": "tallylock.run.v1", "plan_id": plan.plan_id, "seq": seq, "attempt_id": attempt_id,
               "executed_argv": executed,
               "receipt": f".tallylock/plans/{plan.plan_id}/attempts/{attempt_id}", "receipt_id": entry["receipt_id"],
