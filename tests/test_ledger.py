@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 from bitcoin.core import CBlockHeader
 from opentimestamps.core.notary import BitcoinBlockHeaderAttestation
 
-from tallylock import canonical, rfc3161, store, transport, verify
+from tallylock import canonical, cli, rfc3161, store, transport, verify
 from tallylock.errors import TallyLockError
 from test_chain import cache_for
 from test_rfc3161 import Forge, recorded
@@ -618,6 +619,34 @@ def test_a_new_plan_removes_only_what_a_killed_one_left(tmp_path, files, stays):
         (folder/name).write_bytes(b"x")
     project.plan()
     assert folder.exists() == stays
+
+
+@pytest.mark.parametrize("change, named", [
+    (lambda f: (f/"stdout.log").write_bytes(b"changed"), ["size differs from inventory, 'stdout.log' was changed after"]),
+    (lambda f: (f/"stdout.log").write_bytes((f/"stdout.log").read_bytes()[::-1]), ["'stdout.log' was changed after"]),
+    (lambda f: (f/"stdout.log").unlink(), ["missing 'stdout.log'"]),
+    (lambda f: (f/"new\x1b[31m.txt").write_bytes(b"x"), ["control character in artifact path"]),
+    (lambda f: (f/"new\u202egpj.txt").write_bytes(b"x"), ["not recorded 'new\\u202egpj.txt'"]),
+    (lambda f: [(f/f"extra-{n}").write_bytes(b"x") for n in range(5)],
+     ["not recorded 'extra-0', 'extra-1', 'extra-2' and 2 more"])])
+def test_a_record_that_fails_its_check_names_the_attempt_and_the_file(tmp_path, capsys, monkeypatch, change, named):
+    project, plan, _ = three_runs(tmp_path)
+    subprocess.run(["git", "init", "-q", project.repo], check=True)
+    monkeypatch.chdir(project.repo)
+    assert cli.main(["score", "--plan", plan.plan_id, "--human"]) == 0
+    line = next(text for text in capsys.readouterr().out.splitlines() if text.endswith("; tallylock check"))
+    change(plan.directory/"attempts/run-2/artifacts")
+    assert cli.main(["check", line, "--human"]) == 3
+    shown = capsys.readouterr().out
+    assert "the record itself fails its check" in shown and "attempt run-2 receipt failed verification" in shown
+    assert all(text in shown for text in named) and not {"\x1b", "\u202e"} & set(shown)
+    assert cli.main(["check", line, "--json"]) == 3
+    reason, = json.loads(capsys.readouterr().out)["reasons"]
+    assert (reason["field"], reason["claimed"], reason["actual"]) == ("ledger", "valid", "receipt_invalid")
+    assert all(text in reason["detail"] for text in named)
+    assert cli.main(["score", "--plan", plan.plan_id, "--human"]) == 2
+    streams = capsys.readouterr()
+    assert all(text in streams.out + streams.err for text in named)
 
 
 def crash_after_seal(project, plan):

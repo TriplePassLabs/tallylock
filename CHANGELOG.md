@@ -20,6 +20,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - Runs that start at the same moment in a new repository share one plan. `score` names plans that were split that way before.
 - A run whose score was not found now says so clearly.
 - The docs were split up and the README rewritten.
+- **Clearer messages.** When a recorded file was changed, `check` and `score` name the run and the file. After a typing mistake, TallyLock suggests the command or option you probably meant. It never repeats what you typed, because that can be a secret.
 
 Pre-release: 0.3.0b1 (2026-12-22).
 

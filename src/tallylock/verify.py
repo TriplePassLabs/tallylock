@@ -120,6 +120,21 @@ def _finder_note(names) -> str:
     return f', because the macOS Finder left a {FINDER_FILE} file in it. Delete that file and check again'
 
 
+def _difference(found, expected) -> str:
+    """Name the files that are missing from a receipt or were never part of it, three of each at most."""
+    text = ""
+    for label, names in ("missing", sorted(expected - found)), ("not recorded", sorted(found - expected)):
+        if names:
+            more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+            text += f", {label} {', '.join(map(_name, names[:3]))}{more}"
+    return text
+
+
+def _name(path: str) -> str:
+    """A file name for a diagnostic: escaped, and without the colon that ends what the report keeps."""
+    return repr(path).replace(":", "\\x3a")
+
+
 def _receipt_path(value) -> Path:
     _require(isinstance(value, (str, os.PathLike)), 'receipt must be a filesystem path')
     try:
@@ -314,7 +329,8 @@ def _artifact_check(report: _Report, directory: Directory, result: dict, absent:
         validate_paths(files, directories=dirs)
         # A redacted store attempt (0.2 step 3, S-7) holds every inventory file except the ones it lists.
         expected = set(result['inventory']) - absent
-        _require(set(files) == expected, 'artifact inventory differs from disk' + _finder_note(set(files) ^ expected))
+        _require(set(files) == expected, 'artifact inventory differs from disk' + _difference(set(files), expected)
+                 + _finder_note(set(files) ^ expected))
     except TallyLockError as error:
         failed(error)
     # A read error for one committed file must not hide invalidity of another.
@@ -323,10 +339,13 @@ def _artifact_check(report: _Report, directory: Directory, result: dict, absent:
             continue  # The exact initial namespace comparison already reported absence.
         try:
             digest, size = directory.digest(f'artifacts/{path}', expected_bytes=entry['bytes'])
-            _require(digest == entry['sha256'], 'artifact SHA256 differs from inventory')
+            _require(digest == entry['sha256'], f'artifact SHA256 differs from inventory, {_name(path)} was changed after it was recorded')
             total += size
             _require(total <= canonical.MAX_SAFE_INTEGER, 'aggregate artifact bytes exceed safe integer range')
         except TallyLockError as error:
+            if error.message.startswith('file byte length differs'):
+                error = TallyLockError(f'artifact size differs from inventory, {_name(path)} was changed after it was '
+                                       'recorded', code=error.code)
             failed(error)
     try:
         current = directory._list_entries('artifacts', missing_ok=True)

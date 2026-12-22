@@ -198,7 +198,8 @@ def check_claim(repo: Path, line: str, *, bundle: bool = False) -> dict:
     try:
         checked = ledger.verify_ledger(repo, plan_id)
     except ledger.LedgerError as error:
-        return _verdict("mismatch", [{"field": "ledger", "claimed": "valid", "actual": error.kind}], plan_id)
+        return _verdict("mismatch", [{"field": "ledger", "claimed": "valid", "actual": error.kind,
+                                          "detail": error.message}], plan_id)
     heads = [seq for seq, entry in enumerate(checked["ledger"], 1)
              if hashlib.sha256(canonical.dumps(entry)).hexdigest().startswith(claim["ledger"])]
     if len(heads) != 1:

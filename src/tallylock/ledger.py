@@ -506,9 +506,10 @@ def _lock(directory: Path):
         yield
 
 
-def _finder_detail(checked) -> str:
-    """Repeat the one cause of a failed receipt that its owner can fix without losing anything."""
-    return next((f": {item['message']}" for item in checked.report["errors"] if FINDER_FILE in item["message"]), "")
+def _receipt_problem(checked) -> str:
+    """Why a receipt failed. First the one cause that its owner can fix without losing anything."""
+    messages = [item["message"] for item in checked.report["errors"]]
+    return "".join(f": {message}" for message in ([m for m in messages if FINDER_FILE in m] or messages)[:1])
 
 
 def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines: list) -> list[int]:
@@ -532,7 +533,7 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         checked = verify.full(receipt, policy="integrity-only")
         if checked.code != 0:
             raise LedgerError("receipt_invalid", f"sealed attempt run-{seq} failed verification and cannot be recovered"
-                                                 + _finder_detail(checked))
+                                                 + _receipt_problem(checked))
         data = (receipt/"result.json").read_bytes()
         result = canonical.loads(data)
         attempt = result["metadata"].get("tallylock_attempt")
@@ -914,7 +915,7 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
         checked = verify.full(receipt, policy="integrity-only", absent=absent)
         if checked.code != 0:
             raise LedgerError("receipt_invalid", f"attempt {entry['attempt_id']} receipt failed verification"
-                                                 + _finder_detail(checked))
+                                                 + _receipt_problem(checked))
         data = (receipt/"result.json").read_bytes()
         result = canonical.loads(data)
         attempt = result["metadata"].get("tallylock_attempt")

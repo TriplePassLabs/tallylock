@@ -37,12 +37,54 @@ class _Parser(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
 
     def error(self, message):
-        # argparse includes arbitrary option values in its diagnostics.
-        raise TallyLockError("Invalid command arguments", code=2)
+        raise _Shown(_mistake(self, message, self.prog), code=2)
+
+
+def _mistake(parser, message, prog):
+    """What was wrong with the arguments, in this program's own names only.
+
+    argparse repeats what was typed, and that can be a secret. The words here come from the parser."""
+    import difflib
+    options = parser._option_string_actions
+    commands = next((action.choices for action in parser._actions if isinstance(action.choices, dict)), {})
+    own = {name for action in parser._actions for name in (*action.option_strings, action.dest, action.metavar)}
+    kind, _, rest = message.partition(": ")
+    text = "Invalid command arguments"
+    if kind == "the following arguments are required":
+        text = f"Missing: {rest}" if set(rest.split(", ")) <= own else text
+    elif match := re.fullmatch(r"one of the arguments (.+) is required", message):
+        text = f"Missing: {' or '.join(match[1].split())}" if set(match[1].split()) <= own else text
+    elif kind == "unrecognized arguments":
+        flags = [word.partition("=")[0].lstrip("-") for word in rest.split() if word.startswith("-")]
+        names = [name[2:] for name in options if name.startswith("--")]
+        near = [f"--{name}" for flag in flags for name in difflib.get_close_matches(flag, names, 1)]
+        text = ("There is an argument too many" if not flags else
+                f"Unknown option. Did you mean {near[0]}?" if near else "Unknown option")
+    elif rest.startswith("invalid choice: ") and commands:
+        near = difflib.get_close_matches(rest.split("'")[1] if "'" in rest else "", commands, 1)
+        text = f"Unknown command. Did you mean {prog} {near[0]}?" if near else "Unknown command"
+    elif kind.startswith("argument ") and set(kind[len("argument "):].split("/")) <= own:
+        text = f"The value of {kind[len('argument '):]} is missing or cannot be used"
+    return f"{text}{'' if text.endswith('?') else '.'} See: {prog} --help"
 
 
 class _TopParser(_Parser):
     commands = None
+    given = ()
+
+    def parse_args(self, args=None, namespace=None):
+        self.given = args
+        return super().parse_args(args, namespace)
+
+    def error(self, message):
+        # argparse reports what no command wanted here, at the top; the options to compare it with are the command's.
+        parser, prog = self, self.prog
+        for word in self.given if message.startswith("unrecognized arguments: ") else ():
+            inner = next((a.choices for a in parser._actions if isinstance(a.choices, dict)), {}).get(word)
+            if inner is None:
+                break
+            parser, prog = inner, inner.prog
+        raise _Shown(_mistake(parser, message, prog), code=2)
 
     def format_help(self):
         from . import start
@@ -1429,7 +1471,7 @@ def main(argv=None) -> int:
         except SystemExit as error:
             return int(error.code)
         if args.json and args.human:
-            raise TallyLockError("Invalid command arguments", code=2)
+            raise _Shown("Choose one of --json and --human.", code=2)
         human = args.human or (not args.json and human)
         args.human_mode = human
         selected = getattr(args, 'receipt', None)

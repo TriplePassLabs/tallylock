@@ -223,6 +223,9 @@ def _check(report):
         return ['Claim checked: every number matches the recorded runs.'] + _timestamps(report)
     if report['verdict'] == 'not_found':
         return ['Claim not found in this repository. It cannot be checked here.']
+    broken = next((item['detail'] for item in report['reasons'] if 'detail' in item), None)
+    if broken is not None:
+        return ['Claim not checked: the record itself fails its check, so its numbers cannot be trusted.', f'- {broken}']
     lines = ['Claim does not match the recorded runs:']
     lines += [f"- {'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']}: "
               f"claimed {item['claimed']}, recorded {item['actual']}" for item in report['reasons']]

@@ -87,6 +87,26 @@ def test_argument_reports_scrub_unknown_values(args, command):
     assert value['errors'][0]['stage'] == 'arguments'
 
 
+@pytest.mark.parametrize('args,message', [
+    (('scor',), 'Unknown command. Did you mean tallylock score? See: tallylock --help'),
+    (('zzzzzz',), 'Unknown command. See: tallylock --help'),
+    (('label', 'sing', 'x'), 'Unknown command. Did you mean tallylock label sign? See: tallylock label --help'),
+    (('score', 'secret'), 'There is an argument too many. See: tallylock score --help'),
+    (('score', '--onlin'), 'Unknown option. Did you mean --online? See: tallylock score --help'),
+    (('score', '--token=secret'), 'Unknown option. See: tallylock score --help'),
+    (('gate', 'x', '--basline=secret'), 'Unknown option. Did you mean --baseline? See: tallylock gate --help'),
+    (('verify',), 'Missing: receipt or --inclusion. See: tallylock verify --help'),
+    (('run', '--repeat', 'secret', '--', 'true'),
+     'The value of --repeat is missing or cannot be used. See: tallylock run --help'),
+    (('run', '--repeat'), 'The value of --repeat is missing or cannot be used. See: tallylock run --help'),
+    (('score', '--json', '--human'), 'Choose one of --json and --human.'),
+])
+def test_a_typing_mistake_gets_a_hint_in_our_own_words(args, message):
+    value = report(*args, code=2)
+    assert value['errors'] == [{'stage': 'arguments', 'code': 2, 'message': message}]
+    assert 'secret' not in json.dumps(value)
+
+
 def test_generic_source_free_workflow_inclusion_and_no_clobber(tmp_path):
     manifest, receipt, outputs, registered, sealed = generic(tmp_path)
     assert registered['local_state'] == 'registered'

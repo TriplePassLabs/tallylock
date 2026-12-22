@@ -333,7 +333,8 @@ def _check_segment(repo, kind, claimed, plans, numbers):
     try:
         checked = ledger.verify_ledger(repo, plan_id)
     except ledger.LedgerError as error:
-        return "mismatch", [{"field": "ledger", "claimed": "valid", "actual": error.kind}], (plan_id, None)
+        return "mismatch", [{"field": "ledger", "claimed": "valid", "actual": error.kind,
+                                     "detail": error.message}], (plan_id, None)
     lines = [canonical.dumps(entry) for entry in checked["ledger"]]
     heads = [seq for seq, line in enumerate(lines, 1) if ledger_head(line).startswith(claimed["ledger"])]
     if len(heads) != 1:
