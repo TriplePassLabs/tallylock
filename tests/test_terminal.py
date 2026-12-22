@@ -60,9 +60,10 @@ def test_a_hostile_folder_name_in_a_record_is_shown_and_does_nothing(repo, capfd
     (folder/"attempts"/name).mkdir()
     shutil.copy(folder/"attempts"/"run-1"/"result.json", folder/"attempts"/name/"result.json")
     for argv in (["check", claim], ["score"], ["export", plan, "--format", "receipt", "--out", "new.json"],
-                 ["export", plan, "--out", "bundle"], ["compare", plan, plan], ["compare", plan, "good.json", "--claims"]):
+                 ["compare", plan, plan], ["compare", plan, "good.json", "--claims"]):
         code, text = shown(capfd, *argv)
         assert code != 0 and SHOWN[name] in text, argv
+    shown(capfd, "export", plan, "--out", "bundle")  # A bundle is a copy; whoever gets it runs the check.
     # The error itself holds no raw name either, so no other way out can show one.
     with pytest.raises(ledger.LedgerError) as error:
         ledger.verify_ledger(repo, plan)
@@ -73,8 +74,11 @@ def test_a_hostile_folder_name_in_a_record_is_shown_and_does_nothing(repo, capfd
 def test_a_hostile_path_or_value_does_nothing_in_any_command(repo, capfd, name, monkeypatch):
     plan, _ = recorded(capfd, name)  # The command of the plan holds the text, and so does every receipt file of it.
     file = f"{name}.json"
+    # A file name with a control character is refused, and any other is shown.
     code, text = shown(capfd, "export", plan, "--format", "receipt", "--out", file)
-    assert code == 0 and "Wrote the plan" in text
+    assert code == (0 if name.isprintable() else 2) and ("pwned" in text or "control character" in text)
+    assert shown(capfd, "export", plan, "--format", "receipt", "--out", "good.json")[0] == 0
+    shutil.copy("good.json", file)
     code, text = shown(capfd, "verify", file)
     assert code == 0 and "Committed in the plan" in text and terminal.printable(name) in text
     here = ["--github", "a/b", "--commit", "0" * 40, "--path", "a.json"]
