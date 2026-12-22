@@ -176,7 +176,7 @@ def groups_for_board(registry: Path, *, report: dict | None = None) -> list[dict
     A warning is raised only for a pair that agrees on at least one ranking field but differs on
     another, because entries with nothing in common are simply different projects.
 
-    Plans with a lock are left out: the board compares them case by case, and only under one lock (boardlock.py).
+    Plans with a lock are left out: boardlock.compare does those, and only under one lock.
     """
     registry = Path(registry)
     report = registry_module.verify_registry(registry) if report is None else report
