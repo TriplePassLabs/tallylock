@@ -213,17 +213,24 @@ def _timestamps(report):
     return lines
 
 
-def _score(report):
-    plan = report['plan']
-    aborted = report['aborted']
+def _runs(plan, aborted):
     # The claim line counts an aborted run as failed, so the number of failed runs stays the same here.
     which = ('' if not aborted else f' ({aborted} of them aborted)' if aborted < plan['failed'] else
              ' (aborted)' if aborted == 1 else ' (all aborted)')
-    lines = [f"Plan {plan['plan_id'][:8]}: {plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}, "
-             f"{plan['completed']} completed, {plan['failed']} failed{which}."]
+    return (f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}, {plan['completed']} completed, "
+            f"{plan['failed']} failed{which}.")
+
+
+def _best(plan, half):
+    spread = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)'
+    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}."
+
+
+def _score(report):
+    plan = report['plan']
+    lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
-        spread = f" ± {report['half_display']}" if plan['interval'] else ' (one scored run, no range yet)'
-        lines.append(f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.")
+        lines.append(_best(plan, report['half_display']))
     if report['plans_in_repo'] > 1:
         lines.append(f"This repository has {report['plans_in_repo']} plans. "
                      'Each change of the code, the command or the config starts a new one.')
@@ -304,23 +311,111 @@ def _bad_tokens(row):
     return bad
 
 
-def _receipt_file(report):
+# The first line for a receipt file, one sentence for the whole answer. The page says the same: a test on each side
+# reads tests/vectors/display/verdict.json.
+_VERDICTS = {
+    'good': 'The file is intact and its claim matches its data.',
+    'no_claim': 'The file is intact. It makes no claim.',
+    'claim': 'The recorded runs are intact, but the claim in this file does not match them.',
+    'not_a_claim': 'The recorded runs are intact, but the claim in this file is not a TallyLock claim line.',
+    'timestamp': 'The recorded runs are intact, but a timestamp in this file is damaged or not genuine.',
+    'import': 'The recorded runs are intact, but the import check of this file failed.',
+    'export': 'The recorded runs are intact, but the case results do not follow from the export in this file.',
+    'unchecked': 'The recorded runs are intact, but some of the proofs in this file could not be checked.',
+}
+_BROKEN = {
+    'malformed': 'it is not in the form of a receipt file',
+    'plan_invalid': 'its plan was changed or is not valid',
+    'duplicated': 'a recorded run is in it twice',
+    'removed': 'a recorded run is missing',
+    'reordered': 'its recorded runs are out of order',
+    'edited': 'a recorded result or entry was changed or is missing',
+    'too_many': 'it holds more runs than its plan allows',
+    'receipt_invalid': 'the record of a run was changed or is not valid',
+    'artifact_mismatch': 'a score file or an output file was changed or is missing',
+    'head_invalid': 'a timestamp entry is not in the right form',
+    'label_invalid': 'its label is not in the right form',
+}
+_UNSUPPORTED = {
+    'too_large': 'it is larger than the limit of 16 MiB',
+    'unsupported': 'its plan is of a kind that this version does not know',
+}
+
+
+def _place(row):
+    where = ', '.join(part for part in (f"attempt {row['seq']}" if row['seq'] is not None else None, row['field']) if part)
+    return f"{row['reason']} at {where}" if where else row['reason']
+
+
+def _verdict(report):
+    """The key of the first sentence that is true, in the order of docs/PROTOCOL.md: the worst comes first."""
+    from .receipt import damaged
+    claim = report['claim']['state']
+    if (report.get('import') or {}).get('state') == 'inconsistent':
+        return 'import'
+    if any(item['state'] == 'differs' for item in report.get('reimport', [])):
+        return 'export'
+    if report.get('proof_mismatch_kind') is not None:
+        return 'timestamp'
+    if claim in ('mismatch', 'not_a_claim'):
+        return 'claim' if claim == 'mismatch' else claim
+    if damaged(report['time']):
+        return 'timestamp'
+    if 'unsupported' in (report['time']['state'], report['bitcoin']['state']):
+        return 'unchecked'
+    return 'no_claim' if claim == 'no_claim' else 'good'
+
+
+def _figures(report, found, verdict):
+    """What the runs in the file add up to, in the words of tallylock score. Case results that failed their check give
+    no numbers."""
+    if found is None:
+        return []
+    plan = found['plan']
+    lines = [_runs(plan, found['aborted'])]
+    if verdict not in ('import', 'export'):
+        if found['claims'] is not None:
+            rate, *others = found['claims']
+            lines += [f"{text[0].upper()}{text[1:]}." for text in
+                      (f"{rate}; {report['committed']['lock']['case_count']} cases", *others)]
+        else:
+            lines[0] += ' ' + ('No finished run has a score.' if plan['best'] is None else _best(plan, found['half_display']))
+    if report['claim']['state'] == 'mismatch':
+        lines[0] = f'The runs in this file give: {lines[0]}'
+    return lines
+
+
+def _instead(claim):
+    """What the claim says where it does not match, one line for each part of it."""
+    about = {'pass_rate': ' about the pass rate', 'cost': ' about the cost', 'intervention': ' about human interventions'}
+    words = {'mean': 'real score', 'half': 'range', 'plan_number': 'plan number'}
+    lines = []
+    for part in claim['segments']:
+        if part['reasons']:
+            plain = part['type'] == 'classic'
+            said = '; '.join(f"{words.get(item['field'], item['field']) if plain else item['field']} {item['claimed']}, "
+                             f"not {item['actual']}" for item in part['reasons'])
+            lines.append(f"The claim says instead{about.get(part['type'], '')}: {said}.")
+    return lines
+
+
+def _receipt_file(report, context):
+    from .receipt import CONSISTENT
     if report['integrity'] != 'intact':
-        where = ', '.join(part for part in (f"seq {report['seq']}" if report['seq'] is not None else None,
-                                            report['field']) if part)
-        word = 'unsupported' if report['integrity'] == 'unsupported' else 'broken'
-        return [f"Integrity: {word}: {report['reason']}" + (f" at {where}." if where else "."),
-                f"Detail: {report['message']}"]
-    claim = report['claim']
-    lines = [f"Integrity: intact. Plan {report['plan_id']}.", *_bad_tokens(report['time']), report['completeness'],
-             report['consistency']]
+        opening, why = (('This version of TallyLock cannot check this file', _UNSUPPORTED)
+                        if report['integrity'] == 'unsupported' else ('This receipt is broken', _BROKEN))
+        return [f"{opening}: {why[report['reason']]} ({_place(report)}).", f"Detail: {report['message']}"]
+    claim, verdict = report['claim'], _verdict(report)
+    lines = [_VERDICTS[verdict], *_figures(report, context.get('figures'), verdict), *_instead(claim),
+             *_bad_tokens(report['time']), f"Plan {report['plan_id']}.", report['completeness']]
+    if report['consistency'] == CONSISTENT:
+        # Else a timestamp was checked, and its own row below says the same.
+        lines.append(CONSISTENT)
     if report['recovered']:
-        lines.append('Recovered after a crash: ' + ', '.join(f"seq {seq}" for seq in report['recovered']) + '.')
+        lines.append('Recovered after a crash: ' + ', '.join(f"attempt {seq}" for seq in report['recovered']) + '.')
     row = report.get('import') or {}
     if row.get('state') == 'inconsistent':
-        where = ', '.join(part for part in (f"seq {row['seq']}" if row['seq'] is not None else None, row['field'])
-                          if part)
-        lines.append(f"Import: inconsistent: {row['reason']} at {where}.")
+        lines.append(f"Import: inconsistent: {_place(row)}.")
     elif row.get('state') == 'consistent':
         lines.append('Import: consistent.')
     if report.get('trust'):
@@ -339,16 +434,16 @@ def _receipt_file(report):
                      f"{'an earlier attempt' if one else 'earlier attempts'} ({same}). This can mean a fully "
                      "repeatable system or the same results imported twice; this check cannot tell which.")
     words = {'match': 'receipt fields match.', 'no_claim': 'no claim.', 'not_a_claim': 'not a TallyLock claim line.',
-             'not_checked': 'not checked, because the import row is inconsistent.',
-             'mismatch': 'does not match: ' + ', '.join(
-                 f"{'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']} says "
-                 f"{item['claimed']}, file says {item['actual']}" for item in claim['reasons']) + '.'}
-    lines += [f"Claim: {words[claim['state']]}", claim['note']]
+             'not_checked': 'not checked, because the import row is inconsistent.'}
+    if claim['state'] in words and verdict not in ('good', 'no_claim', 'not_a_claim'):
+        lines.append(f"Claim: {words[claim['state']]}")
+    lines.append(claim['note'])
     for item in report.get('reimport', []):
         lines.append(f"Attempt {item['seq']}: {item['text']}.")
-    for name, title in (('time', 'Time (RFC 3161)'), ('bitcoin', 'Bitcoin')):
-        row = report[name]
-        lines.append(f"{title}: {row.get('text') or row['state'].replace('_', ' ')}")
+    if report.get('proof_mismatch'):
+        lines.append(f"Timestamps: {report['proof_mismatch']}.")
+    else:
+        lines += [f"Time (RFC 3161): {report['time']['text']}", f"Bitcoin: {report['bitcoin']['text']}"]
     lines.append(f"Other output files: {report['artifacts']['other']}.")
     lines.append('Committed in the plan, not proof it is true: ' + ' '.join(report['committed']['argv']))
     lines.append(f"Label supplied by the file, not checked: {report['label']['title']!r} "
@@ -359,7 +454,7 @@ def _receipt_file(report):
     elif report.get('signed_label_file'):
         lines.append("A signed label sits next to this file and was not checked. Run: `tallylock label verify "
                      "RECEIPT LABEL --identity ... --issuer ...`")
-    if report['code'] == 3 and report.get('signed_label') is not None:
+    if report['code'] == 3 and (report.get('signed_label') is not None or verdict in ('good', 'no_claim')):
         lines.append('Exit 3 because: ' + _exit_three(report))
     return lines
 
@@ -372,7 +467,7 @@ def _exit_three(report):
     if damaged(report['time']):
         return 'a timestamp in this file is damaged or not genuine.'
     if report['bitcoin'].get('checked_against') is not None and report['bitcoin']['state'] != 'anchored':
-        return 'the Bitcoin check you asked for did not find head M anchored.'
+        return f"the Bitcoin check you asked for did not confirm attempt {report['attempts_in_file']}."
     return "the signed label's signer is not the one you named."
 
 
@@ -527,7 +622,6 @@ def _capabilities(report):
 
 
 _HUB = {'tallylock.demo.v1': _demo, 'tallylock.export.v1': _export,
-        'tallylock.receipt-verification.v1': _receipt_file,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.registry-migration.v1': _registry_migration,
         'tallylock.board.v1': _board, 'tallylock.lock-new.v1': _lock_new,
@@ -555,6 +649,8 @@ def human(report, context=None):
         lines = _score(report)
     elif kind == 'tallylock.claim-check.v1':
         lines = _check(report)
+    elif kind == 'tallylock.receipt-verification.v1':
+        lines = _receipt_file(report, context)
     elif kind in ('tallylock.release-gate.v1', 'tallylock.release-gate.v2'):
         lines = _gate(report, context)
     elif kind == 'tallylock.refresh.v1':

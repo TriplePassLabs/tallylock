@@ -334,7 +334,7 @@ def test_cli_export_receipt_and_verify_file(repo, tmp_path, capsys, monkeypatch)
     assert code == 0 and report["format"] == receipt.REPORT_FORMAT and report["integrity"] == "intact"
     assert report["time"]["state"] == "no_proof" and report["bitcoin"]["state"] == "no_proof"
     code, text = call(capsys, "verify", "--human", str(out))
-    assert code == 0 and "Integrity: intact." in text and "Claim: receipt fields match." in text
+    assert code == 0 and text.startswith("The file is intact and its claim matches its data.\n")
     assert receipt.PLANS_NOTE in text and "Label supplied by the file, not checked" in text
     monkeypatch.chdir(tmp_path)
     code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt")
@@ -365,9 +365,9 @@ def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys)
     def shown(*which):
         code, text = call(capsys, "verify", "--human", str(damaged(tmp_path, *which)))
         lines = text.splitlines()
-        assert code == (3 if which else 0) and lines[0].startswith("Integrity: intact.")
-        end = next(index for index, item in enumerate(lines) if item.startswith("This file holds"))
-        return lines[1:end], next(item for item in lines if item.startswith("Time (RFC 3161): "))
+        assert code == (3 if which else 0) and lines[0] == render._VERDICTS["timestamp" if which else "good"]
+        end = next(index for index, item in enumerate(lines) if item.startswith("Plan "))
+        return lines[2:end], next(item for item in lines if item.startswith("Time (RFC 3161): "))
     assert shown() == ([], shown((3, 1))[1])
     assert shown((3, 1))[0] == [line(3, 1), other]
     lines, time = shown((5, 1))
@@ -462,6 +462,7 @@ def test_a_proof_that_no_block_holds_yet_is_normal_and_the_way_on_is_named(tmp_p
     code, text = call(capsys, "verify", "--online", "--human", str(path))
     line = next(item for item in text.splitlines() if item.startswith("Bitcoin: "))
     assert code == 3 and "(pending). This is normal for some hours after a run. Later, run tallylock refresh" in line
+    assert text.splitlines()[-1].startswith("Exit 3 because: the Bitcoin check you asked for did not confirm attempt ")
     assert "export the file again" in line
 
 
@@ -478,7 +479,8 @@ def test_cli_verify_file_reports_broken_and_refuses_folder_options(repo, tmp_pat
     doc["label"]["links"] = ["javascript:alert(1)"]
     tampered.write_bytes(GENERATOR.encode(doc))
     code, text = call(capsys, "verify", "--human", str(tampered))
-    assert code == 2 and "Integrity: broken: label_invalid at label.links." in text
+    assert code == 2 and text.startswith(
+        "This receipt is broken: its label is not in the right form (label_invalid at label.links).\n")
     code, text = call(capsys, "verify", "--json", "--policy", "anchored", str(out))
     assert code == 2 and "receipt folders" in json.loads(text)["errors"][0]["message"]
 

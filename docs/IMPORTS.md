@@ -113,9 +113,11 @@ pass rate 0.917 mean ± 0.000 (95% CI), worst 0.917; 55 of 60 case runs passed, 
 $ tallylock export f1f472f2 --format receipt --with-outputs
 $ tallylock verify f1f472f2.tallylock.json --reimport
 (trimmed)
-Integrity: intact. Plan f1f472f2fe878362525e770c9c7e1731123e70f87bd26542cac20c26e5fdb1da.
+The file is intact and its claim matches its data.
+5 runs, 5 completed, 0 failed.
+Pass rate 0.917 mean ± 0.000 (95% CI), worst 0.917; 55 of 60 case runs passed, 0 errors, 0 missing; 12 cases.
+Cost per finished task 0.000327 USD, worst 0.000327 USD; total 0.018000 USD, 55 finished of 60 case runs, 0 with unknown cost; scope task.
 Import: consistent.
-Claim: receipt fields match.
 Attempt 1: re-derived: matches.
 Attempt 2: re-derived: matches.
 Attempt 3: re-derived: matches.
@@ -242,7 +244,12 @@ Write the receipt file and check it. `--with-outputs` puts the export bytes in t
 ```text
 $ tallylock export a61efe8c --format receipt --with-outputs
 $ tallylock verify a61efe8c.tallylock.json --reimport
-Integrity: intact. Plan a61efe8c83769906ddbca816d051d263de75de92bd68dddfb8c02b3a9e56110d.
+The file is intact and its claim matches its data.
+1 run, 1 completed, 0 failed.
+Pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 7 cases.
+Cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task.
+Human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803.
+Plan a61efe8c83769906ddbca816d051d263de75de92bd68dddfb8c02b3a9e56110d.
 This file holds 1 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.
 Every hash in this file agrees. That is consistent with this file's hashes only: it does not show when the file was made, or that it was not rebuilt from scratch.
 Import: consistent.
@@ -250,7 +257,6 @@ These numbers come from exports in the format of DeepEval. TallyLock checked tha
 It did not check that the tool's scores, costs or human-intervention records are true.
 Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
 Committed in the plan (consistent with this file's hashes; not proof they are true). Set 'arith regression set', 7 cases, lock 9c38f5b6, deepeval-test-run-v1.
-Claim: receipt fields match.
 Number of plans in the repository: not checkable from one file.
 Attempt 1: re-derived: matches.
 Time (RFC 3161): No RFC 3161 timestamp in this file.

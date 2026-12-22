@@ -796,8 +796,10 @@ def _verify_receipt_file(args, phase):
     phase[0] = 'local'
     path = _path(args.receipt)
     data = receipt._read(path)
-    report = receipt.verify_data(data, check_proofs=True, chain_cache=cache, online=args.online,
-                                 minimum_confirmations=args.min_confirmations, reimport_exports=args.reimport)
+    report, state = receipt.verify_state(data, check_proofs=True, chain_cache=cache, online=args.online,
+                                         minimum_confirmations=args.min_confirmations, reimport_exports=args.reimport)
+    if state is not None and args.human_mode:
+        getattr(args, 'render_context', {})['figures'] = receipt.figures(state)
     if policy is None:
         # V-7: a label next to the file is named, never checked, and never changes the exit code.
         name = label.label_name(path.name)

@@ -330,14 +330,36 @@ An intact receipt file shows that every hash in it agrees: the plan, attempts 1 
 
 The registry's rule that a claim must cover the latest head stays with the registry, because the registry holds the full directory.
 
+### The first line
+
+`tallylock verify FILE` and the page open with one sentence for the whole file (from 0.3). The first condition that holds chooses it, so a sentence never hides a worse one:
+
+| When, in this order | The first line |
+|---|---|
+| The integrity is `broken` | `This receipt is broken: ` and the reason in words, with its code, attempt and field |
+| It is `unsupported` | `This version of TallyLock cannot check this file: ` and the same |
+| The import row is `inconsistent` | `The recorded runs are intact, but the import check of this file failed.` |
+| `--reimport` gives other case results | `The recorded runs are intact, but the case results do not follow from the export in this file.` |
+| A token or an OTS proof does not match its ledger head, or an OTS proof cannot be read | `The recorded runs are intact, but a timestamp in this file is damaged or not genuine.` |
+| The claim row is `mismatch` | `The recorded runs are intact, but the claim in this file does not match them.` |
+| The claim is not a claim line | `The recorded runs are intact, but the claim in this file is not a TallyLock claim line.` |
+| A token is damaged (see "Token kinds") | the timestamp sentence above |
+| A proof row is `unsupported` | `The recorded runs are intact, but some of the proofs in this file could not be checked.` |
+| There is no claim | `The file is intact. It makes no claim.` |
+| Otherwise | `The file is intact and its claim matches its data.` |
+
+`tests/vectors/display/verdict.json` holds these sentences, the words for each reason, and the sentence of every intact receipt file in the vectors. The page says "This receipt is broken." or "This page cannot check this file." and gives the reason in its own row. A Bitcoin check that was asked for and found no block does not change the first line. `tallylock verify FILE` then ends with a line that says why the exit code is 3.
+
+The numbers of the runs in the file come next, in the words of `tallylock score`. When the claim does not match them, a line says what it says instead.
+
 ### Result levels
 
 Each level gets its own row. There is no single "verified" badge.
 
 | Level | Result words |
 |---|---|
-| Integrity | intact / broken: `<reason>` at `<seq, field>` / unsupported |
-| Claim | receipt fields match / do not match (naming the field) / not a TallyLock claim line / no claim. A second line always reads "Number of plans in the repository: not checkable from one file." The claim row never changes the integrity result |
+| Integrity | intact / broken, with the reason code and its attempt and field / unsupported |
+| Claim | receipt fields match / do not match (naming each field) / not a TallyLock claim line / no claim. The command leaves this row out where the first line says it. A line always reads "Number of plans in the repository: not checkable from one file." The claim row never changes the integrity result |
 | Time (RFC 3161) | checked by `tallylock verify FILE` and, from 1B, by the page, offline in both. States in "Proof checks after 1B" |
 | Bitcoin | `tallylock verify FILE` and the page check the proofs offline and name the blocks. The blocks are checked with `--chain-cache` or `--online`; the page checks them online only when the reader presses "Check Bitcoin online". States in "Proof checks after 1B" |
 
@@ -579,7 +601,7 @@ The row has `state`, `checked_against` (`online`, `chain_cache` or null), `provi
 | `failed` | the online check failed | `The online check failed: <message>` |
 | `anchored`, seq M | head M is anchored | `Attempts 1 to M are in Bitcoin block H.` plus the sentence above when online |
 | `older_head`, seq K | an older head K is anchored only; K is the largest | `Attempts 1 to K are in Bitcoin block H. Attempts K+1 to M have no proof in this file.` plus the sentence when online |
-| head M's state | not checked against anything | `Not checked against Bitcoin. Pass --chain-cache FILE or --online.` |
+| head M's state | not checked against anything | `The OpenTimestamps proof in this file was not checked, and a change in it would not show here.` and then what checks it. The rules above find a proof that belongs to another ledger head or cannot be read. Any other changed byte needs the Bitcoin blocks, or the calendars while the proof is `pending` |
 | `pending`, head M's state | checked, head M has a proof that no block holds yet | `The proof on head M is not in a Bitcoin block yet (pending). This is normal for some hours after a run. Later, run tallylock refresh in the repository of the runs and export the file again.` |
 | head M's other states | checked, head M has a proof | `The proof on head M is not anchored yet (<state>).` |
 | `not_anchored` | checked, head M has no proof | `Head M has no Bitcoin proof.` |

@@ -190,23 +190,26 @@ def intervention(data: Attempts) -> tuple[dict, dict]:
     return shown, {"rate": rate, "worst": worst, "completed": len(data.completed)}
 
 
-def format_segment(kind: str, groups: dict) -> str:
-    g = {key: value for key, value in groups.items()}
-    tail = (f"{g['runs']} runs, {g['completed']} completed, {g['failed']} failed; via {g['profile']}; "
-            f"lock {g['lock']} ({g['cases']} cases); plan {g['plan']} ({g['plan_number']} of {g['plans']} in repo); "
-            f"ledger {g['ledger']}; tallylock check")
+def _numbers(kind: str, g: dict) -> str:
+    """The first part of a segment: its numbers, without the runs, the lock and the plan they belong to."""
     if kind == "pass_rate":
         interval = f"± {g['half']} (95% CI)" if g["half"] is not None else "(no interval)"
         return (f"pass rate {g['mean']} mean {interval}, worst {g['worst']}; {g['passed']} of {g['slots']} case runs "
-                f"passed, {g['errors']} errors, {g['missing']} missing; " + tail)
+                f"passed, {g['errors']} errors, {g['missing']} missing")
     if kind == "cost":
         per = g["pernone"] or f"{g['pbound'] or ''}{g['per']}"
         worst = g["wnone"] or f"{g['wbound'] or ''}{g['worst']}"
         return (f"cost per finished task {per} {g['currency']}, worst {worst} {g['currency3']}; total "
                 f"{g['tbound'] or ''}{g['total']} {g['currency2']}, {g['finished']} finished of {g['slots']} case runs, "
-                f"{g['unknown']} with unknown cost; scope {g['scope']}; " + tail)
+                f"{g['unknown']} with unknown cost; scope {g['scope']}")
     return (f"human intervention rate {g['rate']} ({g['needed']} of {g['slots']} case runs, {g['missing']} of them "
-            f"missing, {g['events']} interventions), worst {g['worst']}; rule {g['rule']}; " + tail)
+            f"missing, {g['events']} interventions), worst {g['worst']}; rule {g['rule']}")
+
+
+def format_segment(kind: str, g: dict) -> str:
+    return (f"{_numbers(kind, g)}; {g['runs']} runs, {g['completed']} completed, {g['failed']} failed; via {g['profile']}; "
+            f"lock {g['lock']} ({g['cases']} cases); plan {g['plan']} ({g['plan_number']} of {g['plans']} in repo); "
+            f"ledger {g['ledger']}; tallylock check")
 
 
 def actual(kind: str, data: Attempts, tail: dict) -> dict:
@@ -214,11 +217,19 @@ def actual(kind: str, data: Attempts, tail: dict) -> dict:
     return {**compute(data)[0], **tail}
 
 
+def _kinds(lock: dict) -> list[str]:
+    return ["pass_rate"] + (["cost"] if lock["cost"] is not None else []) + (
+        ["intervention"] if lock["interventions"] is not None else [])
+
+
 def claim_set(data: Attempts, tail: dict) -> str:
     """The set export writes for a plan with a lock: pass rate, then cost, then intervention when enabled (3.4)."""
-    kinds = ["pass_rate"] + (["cost"] if data.lock["cost"] is not None else []) + (
-        ["intervention"] if data.lock["interventions"] is not None else [])
-    return SEPARATOR.join(format_segment(kind, actual(kind, data, tail)) for kind in kinds)
+    return SEPARATOR.join(format_segment(kind, actual(kind, data, tail)) for kind in _kinds(data.lock))
+
+
+def numbers(data: Attempts) -> list[str]:
+    """The numbers of that set, one text for each claim."""
+    return [_numbers(kind, actual(kind, data, {})) for kind in _kinds(data.lock)]
 
 
 def parse_set(text) -> list[tuple[str, dict]] | None:

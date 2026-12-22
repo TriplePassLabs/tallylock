@@ -5,3 +5,13 @@
 The list is the text rule of `docs/PROTOCOL.md` (controls, format characters, spaces other than U+0020, surrogates), every `Default_Ignorable_Code_Point` of Unicode, and the blank Braille pattern U+2800. It is fixed and does not depend on a Unicode version. It says how text is shown. It does not change which text a file may hold.
 
 Each character is shown as `\u{` + its code point in upper case hex, at least 4 digits + `}`. `examples` has pairs. A place that needs other escapes too, such as Markdown, applies them after this one, and may write the escape in its own form, but the set of characters is this one.
+
+## The first line of a receipt check
+
+`verdict.json` holds the words that open the check of a receipt file, in `tallylock verify FILE` and on the page. It is written by `tests/vectors/make_verdict_vectors.py`.
+
+- `sentences`: the eight sentences for a file whose recorded runs are intact.
+- `receipts`: which of them each intact receipt file of `tests/vectors/receipt-file` and `tests/vectors/claims` gets, when it is checked offline, with the test roots in its folder if there are any. `export` is missing here, because it needs `--reimport`: `claims/reimport-cases-jsonl-differs` gets it then.
+- `broken` and `unsupported`: the reason in words, for each reason code of a file that is not intact.
+
+The order in which the sentences are chosen is in `docs/PROTOCOL.md`, "The first line".

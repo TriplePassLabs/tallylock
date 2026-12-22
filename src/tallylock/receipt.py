@@ -542,6 +542,15 @@ def observe_online(heights, **options):
     return headers.check(headers.observe(heights, **options))
 
 
+def _unchecked(count: int, m: int, state: str) -> str:
+    """The Bitcoin row with no chain to check against. It must not read as a success: a changed byte can stay unseen."""
+    what, was, it = ("proof", "was", "it") if count == 1 else ("proofs", "were", "them")
+    way = (f"No Bitcoin block holds the proof of attempt {m} yet. Later, run tallylock refresh in the repository of the runs, "
+           "export the file again, and verify it with --online." if state == "pending" else
+           f"--online or --chain-cache FILE checks {it}.")
+    return f"The OpenTimestamps {what} in this file {was} not checked, and a change in {it} would not show here. {way}"
+
+
 def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_confirmations: int,
                  observe_options: dict | None = None) -> dict:
     """OpenTimestamps proofs checked as directory verification does; positive only for head M."""
@@ -593,7 +602,7 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     latest = results.get(m)
     state = latest["state"] if latest is not None else "not_anchored"
     if checked_against is None:
-        text = "Not checked against Bitcoin. Pass --chain-cache FILE or --online."
+        text = _unchecked(len(proofs), m, state)
     else:
         text = f"Head {m} has no Bitcoin proof." if latest is None else (
             f"The proof on head {m} is not in a Bitcoin block yet (pending). This is normal for some hours after a run. Later, "
@@ -687,6 +696,17 @@ def verify_state(data: bytes, *, check_proofs: bool = False, chain_cache: dict |
         # Precedence (5.3): an inconsistent import row or a re-derivation difference stays exit 2.
         report["code"] = 2
     return report, state
+
+
+def figures(state: dict) -> dict:
+    """What tallylock score says about these runs, computed from the data of an intact file. claims is None unless
+    the import check holds."""
+    info, row = state["manifest"]["metadata"]["tallylock_plan"], state["import"]
+    plan = tally._summary(state["doc"]["plan_id"], info["plan_number"], state["entries"])
+    return {"plan": plan, "half_display": tally._fields(plan, 1)["half"],
+            "aborted": sum(entry["outcome"] == "aborted" for entry in state["entries"]),
+            "claims": claims.numbers(claims.Attempts(info["lock"], state["entries"], row["case_results"]))
+            if row["state"] == "consistent" else None}
 
 
 def make_label(title: str | None, submitted_by: str | None, links=()) -> dict:
