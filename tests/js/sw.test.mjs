@@ -32,16 +32,19 @@ function site(edit = {}) {
 // One browser: a cache store that outlives workers, a server, and a switch for the network.
 function browser(files = site()) {
   // stuck: 'server', 'cache' or a server path that takes a request and never answers.
-  const state = { files, online: true, stores: new Map(), asked: [], worker: null, stuck: null, open: 0, clock: 0, timers: new Map() };
+  const state = { files, online: true, stores: new Map(), asked: [], worker: null, stuck: null, open: 0, busy: 0, clock: 0, timers: new Map() };
   const never = new Promise(() => {});
   const setTimeout = (fn, ms) => { state.timers.set(fn, state.clock + ms); return fn; };
   const clearTimeout = (fn) => state.timers.delete(fn);
+  // Digests are made on another thread, so they take real time that this clock does not know.
+  const subtle = { async digest(...args) { state.busy += 1; try { return await crypto.subtle.digest(...args); } finally { state.busy -= 1; } } };
+  const quiet = async () => { for (let i = 0; i < 20; i = state.busy ? 0 : i + 1) await new Promise((r) => { setImmediate(r); }); };
   // Let `ms` pass, after everything that can run without the clock has run.
   state.pass = async (ms) => {
-    for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); });
+    await quiet();
     state.clock += ms;
     for (const [fn, at] of [...state.timers]) if (at <= state.clock) { state.timers.delete(fn); fn(); }
-    for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); });
+    await quiet();
   };
   const caches = {
     async open(name) {
@@ -71,7 +74,7 @@ function browser(files = site()) {
     const waits = [];
     const event = { waitUntil: (p) => waits.push(p) };
     const self = { location: new URL(`${ORIGIN}${HOME}sw.js`), addEventListener: (t, fn) => { on[t] = fn; }, skipWaiting() {} };
-    vm.runInNewContext(source, { self, caches, fetch: serve, URL, Response, crypto, Uint8Array, Object, Promise, Error, AbortController, setTimeout, clearTimeout });
+    vm.runInNewContext(source, { self, caches, fetch: serve, URL, Response, crypto: { subtle }, Uint8Array, Object, Promise, Error, AbortController, setTimeout, clearTimeout });
     on.install(event);
     await Promise.all(waits);
     on.activate(event);
