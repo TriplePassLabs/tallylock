@@ -14,6 +14,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
 
+No case broke. All 20 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 

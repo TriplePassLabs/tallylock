@@ -20,6 +20,14 @@ Broken cases (4). They passed every baseline run and no candidate run:
 - `case-003`
 - `case-004`
 
+Other cases that passed less often (6). The largest moves come first, and one case alone can also move by chance:
+- `case-005`: 5 of 5 runs before, 2 of 5 now
+- `case-007`: 5 of 5 runs before, 2 of 5 now
+- `case-009`: 5 of 5 runs before, 2 of 5 now
+- `case-006`: 5 of 5 runs before, 3 of 5 now
+- `case-008`: 5 of 5 runs before, 3 of 5 now
+- `case-010`: 5 of 5 runs before, 3 of 5 now
+
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 5b263c6a8d6c747e21f5badfdb28d77652dc24158fbbc3f02e06c16cf4a4e88a; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

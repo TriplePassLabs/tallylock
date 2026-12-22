@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+import shlex
 
 from .terminal import located, named, printable
 
@@ -257,14 +258,45 @@ def _few(plan):
     return f" The range comes from only {plan['scored']} scored runs; {ENOUGH} or more make it useful."
 
 
+def _one_line(command, limit=100):
+    text = shlex.join(command).replace("'{seed}'", '{seed}')
+    return text if len(text) <= limit else text[:limit - 3] + '...'
+
+
+def _plan_list(report):
+    """One line for each plan: its ID, its runs, its score and what was run."""
+    plans = report['plans']
+    if not plans:
+        return ['No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND']
+    rows = []
+    for plan in plans:
+        if plan['state'] != 'valid':
+            runs, score = 'its record fails its check', plan['error']
+        else:
+            runs = f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}" + (f", {plan['failed']} failed" if plan['failed'] else '')
+            half = f" ± {plan['half_display']}" if plan['half_display'] is not None else ''
+            score = 'no score' if plan['mean'] is None else f"score {plan['mean_display']}{half}"
+        rows.append((plan['plan_id'][:8], runs, score,
+                     f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"))
+    wide = [max(len(row[place]) for row in rows) for place in range(4)]
+    one = len(plans) == 1
+    lines = [f"{len(plans)} {'plan' if one else 'plans, the one that ran last first'}:"]
+    lines += ['  '.join([*(cell.ljust(width) for cell, width in zip(row, wide)), _one_line(plan['command'])])
+              for row, plan in zip(rows, plans)]
+    if not one:
+        lines.append(f"To compare two of them, the older one first: tallylock compare {rows[1][0]} {rows[0][0]}")
+    return lines
+
+
 def _score(report):
     plan = report['plan']
     lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
         lines.append(_best(plan, report['half_display']))
     if report['plans_in_repo'] > 1:
-        lines.append(f"This repository has {report['plans_in_repo']} plans. "
-                     'Each change of the code, the command or the config starts a new one.')
+        lines += [f"Command: {_one_line(report['command'], 1000)}",
+                  f"This repository has {report['plans_in_repo']} plans. Each change of the code, the command or the config "
+                  'starts a new one. To list them: tallylock score --all']
     if plan['best'] is None and not report.get('import'):
         from .scorehint import EXAMPLE
         lines += ['No finished run of this plan has a score, so there is no claim line to paste yet.',
@@ -289,7 +321,11 @@ def _check(report):
                          'date. tallylock score prints the new one.')
         return lines + _timestamps(report)
     if report['verdict'] == 'not_found':
-        return ['Claim not found in this repository. It cannot be checked here.']
+        if any(item['field'] == 'ledger' for item in report['reasons']):
+            return ['Claim not found: the plan is here, but not the run list that this line names. The line may come from a newer copy of '
+                    'this record. Get the newest one, or ask for the receipt file and check that: tallylock verify FILE']
+        return ['Claim not found: this repository has no record of that plan. The record is the folder .tallylock of the repository where '
+                'the runs were made, if its owner committed it. Or ask for the receipt file and check that: tallylock verify FILE']
     broken = next((item['detail'] for item in report['reasons'] if 'detail' in item), None)
     if broken is not None:
         return ['Claim not checked: the record itself fails its check, so its numbers cannot be trusted.', f'- {broken}']
@@ -308,10 +344,11 @@ def _refresh(report, context):
 
 def _export(report):
     kind = {'bundle': 'bundle', 'intoto': 'in-toto statement', 'receipt': 'receipt file'}[report['kind']]
-    lines = [f"Wrote the plan {report['plan_id'][:8]} {kind} to {report['out']}."]
+    lines = [f"Wrote the plan {report['plan_id'][:8]} {kind} to {located(report['out'])}."]
     if report['kind'] == 'receipt':
-        lines.append(f"It holds {report['attempts_in_file']} of {report['max_attempts']} attempts. "
-                     f"Check it with: tallylock verify {report['out']}")
+        held, most = report['attempts_in_file'], report['max_attempts']
+        lines.append(f"It holds {'the 1 run' if held == 1 else f'all {held} runs'} recorded so far"
+                     f"{f' (this plan allows {most})' if held < most else ''}. Check it with: tallylock verify {located(report['out'])}")
     if report.get('note'):
         lines.append(report['note'])
     return lines
@@ -684,6 +721,8 @@ def human(report, context=None):
         lines = _run(report, context)
     elif kind == 'tallylock.score.v1':
         lines = _score(report)
+    elif kind == 'tallylock.plan-list.v1':
+        lines = _plan_list(report)
     elif kind == 'tallylock.claim-check.v1':
         lines = _check(report)
     elif kind == 'tallylock.receipt-verification.v1':

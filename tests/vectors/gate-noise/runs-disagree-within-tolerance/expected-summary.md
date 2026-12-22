@@ -14,6 +14,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
+No case broke. All 40 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001128 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 e53fd2a2e6e46b537f602e29beba9c45080f94f3b9f11a3e4315ad798e83ea2e; plan 6fb49581 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

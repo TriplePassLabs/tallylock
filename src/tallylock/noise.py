@@ -277,6 +277,19 @@ def _broken(base: list, cand: list, level: str) -> tuple[dict, list[int]]:
     return broken_test(sum(a + b == na for a, b in pairs), len(found), comb(na + nb, nb), level), found
 
 
+def _fell(base: list, cand: list, names: list[str], shown) -> dict:
+    """The cases that were good in a smaller share of the runs, the largest fall first, without the broken ones. The
+    counts are those of the claim: runs that passed, or runs that needed a human. For one case alone a fall can be
+    chance, so this says where to look and decides nothing."""
+    na, nb = len(base), len(cand)
+    pairs = [(sum(a), sum(b)) for a, b in zip(zip(*base), zip(*cand))]
+    found = sorted((index for index, (was, now) in enumerate(pairs) if was * nb > now * na and (was, now) != (na, 0)),
+                   key=lambda index: (pairs[index][1] * na - pairs[index][0] * nb, names[index].encode("utf-8")))
+    return {"count": len(found), "left_out": max(0, len(found) - SHOWN_CASES),
+            "cases": [{"case": names[index], "baseline": int(na * shown(Fraction(pairs[index][0], na))),
+                       "candidate": int(nb * shown(Fraction(pairs[index][1], nb)))} for index in found[:SHOWN_CASES]]}
+
+
 # N-8c: one very bad run of the baseline pulls its mean down and hides a real drop.
 
 def _far_below(total: int, rest: tuple[int, int, int]) -> bool:
@@ -366,7 +379,7 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
     out = {**_head(base, cand, tolerance), "causes": [], "cases": cases,
            "observed": _pair(shown(_mean(before)), shown(_mean(after)), worse_by=drop),
            "worst": _pair(shown(min(before, default=None)), shown(min(after, default=None))),
-           "test": None, "broken": None, "fixed": None, "runs_disagree": None}
+           "test": None, "broken": None, "fell": None, "fixed": None, "runs_disagree": None}
     if drop is None:
         return out
     test, (broken, lost), (fixed, gained) = (drop_test(base, cand, levels[0]), _broken(base, cand, levels[1]),
@@ -386,7 +399,9 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
     elif verdict["state"] == "unclear" and test["significant"]:  # N-8b
         disagree = {"side": "candidate", "runs": []}
     return {**out, **verdict, "causes": causes, "test": {**test, "would_notice": notice},
-            "broken": {**broken, **_named(lost, names)}, "fixed": {"count": len(gained), **_named(gained, names)},
+            "broken": {**broken, "steady": sum(map(all, zip(*base))), **_named(lost, names)},
+            "fell": _fell(base, cand, names, shown),
+            "fixed": {"count": len(gained), **_named(gained, names)},
             "runs_disagree": disagree}
 
 

@@ -226,6 +226,7 @@ def _parser():
     importer.add_argument('--tsa', action='append', default=[])
     score = commands.add_parser('score', help='Show the real score and claim line for a plan')
     score.add_argument('--plan')
+    score.add_argument('--all', action='store_true', help='List every plan of this repository with its command and its score')
     score.add_argument('--online', action='store_true', help='Check Bitcoin proofs of ledger heads against two public providers')
     check = commands.add_parser('check', help='Check a pasted claim line against this repository')
     check.add_argument('claim')
@@ -887,6 +888,24 @@ def _from_top(repo, argv, results=()):
     _warn(text + '\n')
 
 
+def _typed(args, ours):
+    """Options of ours as a person types them, whether it is one, and their names in a sentence."""
+    example = {'--repeat': '5', '--max-attempts': '100', '--outputs': 'FOLDER', '--import': 'PROFILE:RESULTS', '--tsa': 'URL'}
+    first = ' '.join(name if args.options[name].nargs == 0 else f"{name} {example.get(name, 'FILE')}" for name in ours)
+    return first, len(ours) == 1, f"{', '.join(ours[:-1])} and {ours[-1]}" if len(ours) > 1 else ours[0]
+
+
+def _went_along(args, argv):
+    """A failed command that got an option which few evals have and TallyLock does. The command may well know it."""
+    ours = [name for name in ('--repeat', '--max-attempts', '--score-file', '--no-anchor', '--no-tsa')
+            if any(word.partition('=')[0] == name for word in argv)]
+    if not ours:
+        return None
+    first, one, names = _typed(args, ours)
+    return (f"tallylock: note: {names} went to your command, because {'it stands' if one else 'they stand'} behind the --. If you meant "
+            f"{'the option' if one else 'the options'} of TallyLock: tallylock run {first} -- COMMAND\n")
+
+
 def _behind(args):
     """An option of TallyLock behind the command would go to the command, which mostly fails then, and that run would stay on
     record. The message has our own names only: any other word can be a secret."""
@@ -896,9 +915,7 @@ def _behind(args):
             if name in args.options and name not in ('-h', '--help')]
     if not ours:
         return
-    example = {'--repeat': '5', '--max-attempts': '100', '--outputs': 'FOLDER', '--import': 'PROFILE:RESULTS', '--tsa': 'URL'}
-    first = ' '.join(name if args.options[name].nargs == 0 else f"{name} {example.get(name, 'FILE')}" for name in ours)
-    one, names = len(ours) == 1, f"{', '.join(ours[:-1])} and {ours[-1]}" if len(ours) > 1 else ours[0]
+    first, one, names = _typed(args, ours)
     raise TallyLockError(
         f"{names} {'stands' if one else 'stand'} after the command, so {'it' if one else 'they'} would go to your command. Put "
         f"TallyLock's options first and -- in front of the command: tallylock run {first} -- COMMAND. If {names} "
@@ -910,6 +927,27 @@ def _not_locked(rows):
         _warn(f"tallylock: warning: {rows} {'case' if rows == 1 else 'cases'} in the results {'is' if rows == 1 else 'are'} not "
               f"in the lock, so {'it does' if rows == 1 else 'they do'} not count. To count {'it' if rows == 1 else 'them'}, "
               "write a new lock with tallylock lock new. A gate still compares the old cases then.\n")
+
+
+def _last_run(repo, plan_id):
+    path = repo/'.tallylock'/'plans'/plan_id/'ledger.jsonl'
+    return path.stat().st_mtime_ns if path.exists() else 0
+
+
+def _plans(repo):
+    """Every plan with what tells it from the others, the one that ran last first."""
+    import hashlib
+    from . import ledger, tally
+    rows = []
+    for plan in tally.repo_summary(repo)['plans']:
+        info = ledger.load_plan(repo, plan['plan_id'])['metadata']['tallylock_plan']
+        half = tally._fields(plan, 0)['half'] if plan.get('attempts') else None
+        rows.append({**plan, 'command': info['argv'], 'commit': info['head'],
+                     'uncommitted_changes': info['diff_sha256'] != hashlib.sha256(b'').hexdigest(),
+                     'lock': info['lock']['set']['name'] if 'lock' in info else None, 'half_display': half})
+    rows.sort(key=lambda item: _last_run(repo, item['plan_id']), reverse=True)
+    return {'format': 'tallylock.plan-list.v1', 'code': 2 if any(item['state'] != 'valid' for item in rows) else 0,
+            'plans': rows}
 
 
 def _tally(command, args, phase):
@@ -966,9 +1004,18 @@ def _tally(command, args, phase):
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
+
+        def early(report):
+            if report['outcome'] != 'completed' or report['score'] is not None or importing is not None:
+                return
+            from . import scorehint
+            left = args.repeat - 1
+            _warn(scorehint.warning([report], repo, args.score_file)
+                  + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. Ctrl-C stops {'them' if left > 1 else 'it'}; "
+                    "what ran stays on record.\n")
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
-                                      importing=importing, dataset=args.dataset)
+                                      importing=importing, dataset=args.dataset, first=early if args.repeat > 1 else None)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
@@ -978,6 +1025,8 @@ def _tally(command, args, phase):
         if any(item.get('outputs') == 'missing' for item in results):
             _warn(f"tallylock: warning: there was no folder {named(args.outputs.name)} after the run, so no output files were "
                   "stored.\n")
+        if any(item['exit_code'] for item in results):
+            _warn(_went_along(args, argv))
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
@@ -1002,6 +1051,10 @@ def _tally(command, args, phase):
         _note_pending(args, [plan.directory])
         _not_locked(result['extra_rows'])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
+    if command == 'score' and args.all:
+        if args.plan or args.online:
+            raise TallyLockError("--all lists every plan, so it goes without --plan and --online", code=2)
+        return _plans(repo)
     if command == 'score':
         plans = ledger.list_plans(repo)
         if args.plan:
@@ -1010,8 +1063,7 @@ def _tally(command, args, phase):
                 raise TallyLockError("No single plan matches that ID", code=3)
         if not plans:
             raise TallyLockError("No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND", code=3)
-        plan_id = max(plans, key=lambda item: (repo/'.tallylock'/'plans'/item/'ledger.jsonl').stat().st_mtime_ns
-                      if (repo/'.tallylock'/'plans'/item/'ledger.jsonl').exists() else 0)
+        plan_id = max(plans, key=lambda item: _last_run(repo, item))
         summary = tally.plan_summary(repo, plan_id)
         overview = tally.repo_summary(repo)
         _note_open_runs(repo)
@@ -1020,6 +1072,7 @@ def _tally(command, args, phase):
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
                   'plans_in_repo': overview['count'], 'claim': claim, 'aborted': ledger.aborted(repo, plan_id)}
         manifest = ledger.load_plan(repo, plan_id)
+        report['command'] = manifest['metadata']['tallylock_plan']['argv']
         if 'lock' in manifest['metadata']['tallylock_plan']:
             from . import claims, importrow, receipt
             entries = ledger.verify_ledger(repo, plan_id)['ledger']

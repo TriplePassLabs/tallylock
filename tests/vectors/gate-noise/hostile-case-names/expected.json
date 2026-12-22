@@ -88,6 +88,7 @@
     "significant": true,
     "eligible": 10,
     "count": 10,
+    "steady": 10,
     "cases": [
      "#1",
      "<img src=x>",
@@ -101,6 +102,11 @@
      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -172,8 +178,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 10,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,

@@ -13,6 +13,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `claim_unclear`. The human intervention rate fell from 0.170 to 0.150, but run 2 of the baseline pulls its average up.
 - Warning: `runs_disagree`. Run 2 of the baseline is far above its other runs. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record the baseline again.
 
+No case broke. All 40 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 0bc56320ca6441a54b395621e7bebe1792b579812a1c2406c885f993ce19be4a; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

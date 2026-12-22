@@ -61,8 +61,10 @@ def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
     assert down["plain"][1] == (f"The average of plan {two} minus that of plan {one} is -0.400000, with a 95% range of "
                                 f"-{down['difference']['high']} to -{down['difference']['low']}.")
     assert up["plain"][1].startswith(f"The average of plan {one} minus that of plan {two} is 0.400000, with a 95% range of 0.")
-    gate = f"  tallylock gate {two}.tallylock.json --baseline {one}.tallylock.json --score-direction higher"
-    assert down["plain"][-2] == gate and "exit code is 0 either way" in down["plain"][-3]
+    gate = (f"  tallylock gate {two}.tallylock.json --baseline {one}.tallylock.json --score-direction higher "
+            "--on-command-change accept")
+    assert down["plain"][-3] == gate and "exit code is 0 either way" in down["plain"][-4]
+    assert "command may differ" in down["plain"][-1] and "command" in [item["field"] for item in down["mismatches"]]
     tie = compare.compare(high, high)
     assert tie["plain"][:2] == [f"Plan {one} and plan {one} are tied: their averages differ by no more than run-to-run noise.",
                                f"The average of plan {one} minus that of plan {one} is 0.000000, with a 95% range of "

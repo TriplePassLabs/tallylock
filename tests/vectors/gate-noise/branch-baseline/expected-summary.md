@@ -15,6 +15,12 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 - Warning: `claim_unclear`. The pass rate fell from 0.860 to 0.847. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 42% of the time.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
 
+No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
+
+Cases that passed less often (2). The largest moves come first, and one case alone can also move by chance:
+- `case-001`: 5 of 5 runs before, 4 of 5 now
+- `case-002`: 5 of 5 runs before, 4 of 5 now
+
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
 Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 539c1d0a162bfa6fa1c5dc41951d4117639d1942e7b7c24961fc8ffa51387ea6; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

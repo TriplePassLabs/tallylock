@@ -12,6 +12,8 @@ Compared with the anchor: The cost per finished task rose from 0.001103 to 0.001
 
 5 baseline runs and 5 candidate runs of 30 cases.
 
+No case broke. 14 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000264 USD would look like noise.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit a0a0a0a0 · candidate plan d291afba at commit c0c0c0c0 · anchor plan e8d26778

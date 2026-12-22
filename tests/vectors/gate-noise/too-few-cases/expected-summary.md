@@ -15,6 +15,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record at least 5 runs a side: for cases like these that should be enough.
 - Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record at least 5 runs a side: for cases like these that should be enough.
 
+No case broke. All 10 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 

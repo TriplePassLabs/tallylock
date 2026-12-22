@@ -13,6 +13,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
+No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 4c05c7d25bc904ab1a15ffe2e8703d3c0b04c7d7b831590b2a3bc6be9d3e4a56; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

@@ -115,13 +115,27 @@ def _minus(text: str) -> str:
     return text[1:] if text.startswith("-") else f"-{text}" if text.strip("0.") else text
 
 
-def _blocking_command(old: str, new: str, locked: bool) -> list[str]:
+def _blocking_command(old: str, new: str, info_a: dict, info_b: dict, other_command: bool) -> list[str]:
+    """The gate for these two plans, as it has to be typed; or why a gate would not compare them."""
     from . import receipt
-    way = "" if locked else " --score-direction higher"
-    return [f"compare only informs, and its exit code is 0 either way. To block a release on this, write a receipt file of each "
+    from .imports import lock as locks
+    held, way, more = [info.get("lock") for info in (info_a, info_b)], "", []
+    if (held[0] is None) != (held[1] is None):
+        return ["Only one of the two plans has a lock, so tallylock gate would not compare them. Record both with the lock, or both "
+                "without one."]
+    if held[0] is None:
+        way = " --score-direction higher" + (" --on-command-change accept" if other_command else "")
+        more = ["Use --score-direction lower if a lower score is better."]
+        if other_command:
+            more.append("--on-command-change accept says that the command may differ, because it names what you compare, such as the "
+                        "model.")
+    elif locks.added_cases(*held) is None:
+        return ["The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases."]
+    else:
+        more = [f"To see which cases moved: tallylock compare {old[:8]} {new[:8]} --claims"]
+    return ["compare only informs, and its exit code is 0 either way. To block a release on this, write a receipt file of each "
             "plan with tallylock export PLAN_ID --format receipt, then run:",
-            f"  tallylock gate {receipt.default_name(new)} --baseline {receipt.default_name(old)}{way}",
-            *([] if locked else ["Use --score-direction lower if a lower score is better."])]
+            f"  tallylock gate {receipt.default_name(new)} --baseline {receipt.default_name(old)}{way}", *more]
 
 
 def compare(left, right) -> dict:
@@ -163,7 +177,7 @@ def compare(left, right) -> dict:
     if soft:
         plain.append(f"These also differ, which is fine if it is what you are comparing: {', '.join(soft)}.")
     if difference is not None:
-        plain += _blocking_command(left[1], right[1], "lock" in info_a and "lock" in info_b)
+        plain += _blocking_command(left[1], right[1], info_a, info_b, "command" in soft)
     return {"format": FORMAT, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
             "difference": difference, "verdict": verdict, "plain": plain}
 

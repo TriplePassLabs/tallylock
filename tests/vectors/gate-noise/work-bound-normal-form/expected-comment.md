@@ -12,7 +12,7 @@ The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot
 
 5 baseline runs and 5 candidate runs of 470 cases.
 
-No case went from passing every run to passing none.
+No case broke. 66 of 470 cases passed every baseline run, and each of them passed at least one candidate run.
 
 What this check could see: it would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000202 USD would look like noise.
 

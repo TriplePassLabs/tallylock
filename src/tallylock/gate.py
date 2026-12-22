@@ -324,7 +324,8 @@ def _detail(code: str, values: dict) -> str:
         "drop_within_tolerance": "{text}",
         "unscored_runs": "{text}",
         "command_changed": "The candidate ran a different command than the {side}, so the two scores may not measure "
-                           "the same thing.",
+                           "the same thing. If the command names what you compare, such as the model, pass "
+                           "--on-command-change accept.",
         "setup_changed": "The two plans record a different {fields}, so their scores cannot be compared.",
         "scores_too_long": "The scores are fractions with so many different long denominators that their exact average "
                            "is too long to write down, so they were not compared. Print scores with a few decimals.",
@@ -352,6 +353,8 @@ def _detail(code: str, values: dict) -> str:
                 "was compared with it.")
     if base == "baseline_mutable" and not values.get("stated"):
         text = "The baseline release was not shown to be immutable, so its receipt could have been replaced."
+    if base == "command_changed" and values.get("accepted"):
+        text = "The candidate ran a different command than the {side}, and --on-command-change accept allows that."
     if base == "identical_to_baseline" and values.get("count") == 1:
         text = "1 candidate attempt has the same verdict, cost and intervention columns as a {side} attempt."
     if base == "identical_case_results" and values.get("count") == 1:
@@ -359,7 +362,7 @@ def _detail(code: str, values: dict) -> str:
     if base == "earlier_plans_blocked" and values.get("count") == 1:
         text = "{blocked} of 1 earlier plan since the baseline was blocked."
     return text.format(side=side, title=title, **{key: value for key, value in values.items()
-                                                  if key not in ("claim", "forked", "stated")})
+                                                  if key not in ("claim", "forked", "stated", "accepted")})
 
 
 def _lock_changed(old: dict, new: dict, side: str) -> str:
@@ -629,7 +632,8 @@ def _against_scores(compare: dict, options: Options, add, side: str) -> None:
         add("setup_changed", "block", "score", dropped=", ".join(setup["baseline_only"]))
     if setup is not None:
         if setup["command_changed"]:
-            add("command_changed", "warn" if options.on_command_change == "accept" else "block", "score")
+            accepted = options.on_command_change == "accept"
+            add("command_changed", "warn" if accepted else "block", "score", accepted=accepted)
         if not setup["dataset_known"]:
             add("dataset_unknown", options.on_dataset_unknown, "score")
         if setup["changed"]:
@@ -839,7 +843,10 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("candidate_wrong_commit", soft, head8=_short(cand.head), commit8=options.candidate_commit[:8])
     # G-3
     if cand.info.get("diff_sha256") != EMPTY_SHA256:
-        reasons.add("candidate_dirty", "warn" if options.allow_dirty or options.record_only else "block")
+        blocks = not (options.allow_dirty or options.record_only)
+        reasons.add("candidate_dirty", "block" if blocks else "warn", text=(
+            "The candidate plan was recorded with uncommitted changes to tracked files. Commit them and record the runs again, or "
+            "pass --allow-dirty.") if noisy and blocks else None)
     # G-4
     if options.require_timestamp and cand.report["time"]["state"] != "checked":
         state = cand.report["time"]["state"]

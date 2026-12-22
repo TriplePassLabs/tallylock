@@ -104,6 +104,18 @@ def reference_broken(base, cand, level):
             "count": len(broken)}, broken, notice
 
 
+def reference_fell(base, cand, names, needed):
+    """Every case that was good in a smaller share of the runs and did not break, the largest fall first."""
+    rows = []
+    for index, name in enumerate(names):
+        was, now = ([run[index] for run in side] for side in (base, cand))
+        if sum(was) / len(was) > sum(now) / len(now) + 1e-12 and not (all(was) and not any(now)):
+            rows.append((round(sum(now) / len(now) - sum(was) / len(was), 9), name.encode("utf-8"),
+                         {"case": name, "baseline": (was if not needed else [1 - v for v in was]).count(1),
+                          "candidate": (now if not needed else [1 - v for v in now]).count(1)}))
+    return [row[2] for row in sorted(rows, key=lambda row: row[:2])]
+
+
 def reference_left_out(base, cand, tolerance, level_d, level_b):
     """N-8c: the places of the lowest baseline runs, counted from 1, without which the candidate would be worse."""
     order = sorted(range(len(base)), key=lambda place: (sum(base[place]), place))
@@ -170,11 +182,14 @@ def test_every_field_equals_the_brute_force_reference_on_small_tables(seed):
     def real_drop(test):
         return test["significant"] and test["run_guard"] == "agrees"
 
-    def check(out, level_d, level_b):
+    def check(out, level_d, level_b, needed=False):
+        fell = reference_fell(base, cand, names, needed)
+        assert out["fell"] == {"count": len(fell), "cases": fell, "left_out": 0}
         test, (lost, lost_cases, notice) = reference_drop(base, cand, level_d), reference_broken(base, cand, level_b)
         won, won_cases, _ = reference_broken(cand, base, level_b)
         assert out["test"] == {**test, "would_notice": notice}
-        assert out["broken"] == {**lost, "cases": [names[index] for index in lost_cases], "left_out": 0}
+        steady = [name for index, name in enumerate(names) if min(run[index] for run in base) == 1]
+        assert out["broken"] == {**lost, "steady": len(steady), "cases": [names[index] for index in lost_cases], "left_out": 0}
         assert out["fixed"] == {"count": len(won_cases), "cases": [names[index] for index in won_cases],
                                 "left_out": 0}
         real = [real_drop(test), lost["significant"]]
@@ -189,7 +204,7 @@ def test_every_field_equals_the_brute_force_reference_on_small_tables(seed):
     check(out, "0.025", "0.01")
     human = noise.interventions([[1 - v for v in run] for run in base], [[1 - v for v in run] for run in cand],
                                 tolerance, names, share)
-    check(human, "0.005", "0.005")
+    check(human, "0.005", "0.005", True)
     assert human["observed"]["worse_by"] == str(drop)
     assert human["worst"] == {"baseline": str(1 - min(before)), "candidate": str(1 - min(after))}
 
@@ -575,6 +590,11 @@ def test_only_fifty_case_ids_are_named_in_utf8_order():
     out = noise.pass_rate([[1] * 70] * 3, [[0] * 70] * 3, "0", names)
     wanted = sorted(names, key=lambda name: name.encode("utf-8"))
     assert out["broken"]["count"] == 70 and out["broken"]["cases"] == wanted[:50] and out["broken"]["left_out"] == 20
+    assert out["fell"] == {"count": 0, "cases": [], "left_out": 0}
+    out = noise.pass_rate([[1] * 70] * 3, [[0] * 70] * 2 + [[1] * 70], "0", names)["fell"]
+    assert (out["count"], out["left_out"]) == (70, 20)
+    assert out["cases"] == [{"case": name, "baseline": 3, "candidate": 1} for name in wanted[:50]]
+    assert noise.pass_rate([], [[1] * 70], "0", names)["fell"] is None
 
 
 # 1.5: cost per finished task.

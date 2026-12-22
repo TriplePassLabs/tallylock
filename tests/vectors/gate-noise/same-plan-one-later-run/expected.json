@@ -97,6 +97,7 @@
     "significant": true,
     "eligible": 9,
     "count": 7,
+    "steady": 24,
     "cases": [
      "case-001",
      "case-002",
@@ -107,6 +108,32 @@
      "case-010"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 4,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "case-012",
+      "baseline": 3,
+      "candidate": 0
+     },
+     {
+      "case": "case-016",
+      "baseline": 3,
+      "candidate": 0
+     },
+     {
+      "case": "case-014",
+      "baseline": 1,
+      "candidate": 0
+     },
+     {
+      "case": "case-018",
+      "baseline": 1,
+      "candidate": 0
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -178,8 +205,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 30,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,

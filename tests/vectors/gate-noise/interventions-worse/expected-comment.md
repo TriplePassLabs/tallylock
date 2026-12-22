@@ -10,6 +10,8 @@ The human intervention rate rose from 0.000 to 0.478. That is more than run-to-r
 
 3 baseline runs and 3 candidate runs of 30 cases.
 
+No case broke. All 30 cases passed every baseline run, and each of them passed at least one candidate run.
+
 Cases that now always need a human (9). They needed one in no baseline run and in every candidate run:
 
 - `case-001`

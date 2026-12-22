@@ -1147,8 +1147,9 @@ def run_attempt(plan: Plan, **options) -> dict:
 def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_file: Path | None = None,
                  stdout=None, stderr=None, cwd: Path | None = None, anchor: bool = True,
                  calendar_submit=None, tsa: bool | None = None, tsas=None, tsa_post=None,
-                 importing: ImportRequest | None = None, dataset=None) -> list[dict]:
+                 importing: ImportRequest | None = None, dataset=None, first=None) -> list[dict]:
     """Run the caller's command count times; seal each receipt and append its ledger entry before the next one starts.
+    first gets the report of the first attempt before the second one starts.
 
     The dataset file, when given, is hashed again before every attempt and after the last one.
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
@@ -1189,6 +1190,8 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                             if anchor or services:
                                 stamper.ask(report["seq"], report["ledger_head"],
                                             origins=DEFAULT_AGGREGATORS if anchor else (), services=services)
+                        if first is not None and len(reports) == 1:
+                            first(report)
             finally:
                 pending.settle()
     except command.Interrupted as error:

@@ -53,7 +53,7 @@ tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "m
 tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
 tallylock export PLAN_ID --format receipt --out old.json   # tallylock score shows the ID
 
-# After a change: record the new version the same way, and compare.
+# After a change: commit it, record the new version the same way, and compare.
 tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
 tallylock export PLAN_ID --format receipt --out new.json
 tallylock gate new.json --baseline old.json

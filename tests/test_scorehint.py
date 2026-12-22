@@ -18,6 +18,8 @@ from test_cli_tally import call, repo  # noqa: F401 - repo is a fixture
     ("passed 1e1 of 20", None), ("accuracy: -0.5", None), ("accuracy: nan", None), ("accuracy@1: 0.5", "0.5"),
     ("passed 9 of 0", None), ("passed 9 of 3", None), ("epoch 3 loss 0.2", None), ("version 0.8", None),
     ("inaccuracy: 0.8", None), ("accuracy: 0.8.1", None), ("Accuracy (%): 80", "80"), ("", None),
+    ("tallylock: score=0.815.", "0.815"), ("Accuracy: 0.815. Done.", "0.815"), ("37/50 passed.", "37/50"), ("passed 37 of 50.", "37/50"),
+    ("score 1.2.3", None),
 ])
 def test_score_like_lines(text, line):
     assert scorehint.score_line(text) == (None if line is None else f"tallylock: score={line}")
@@ -41,8 +43,33 @@ def test_the_warning_is_on_stderr_in_both_modes_and_names_the_line(repo, capsys,
         assert json.loads(out)["score"] is None
 
 
+def test_the_first_run_without_a_score_warns_before_the_second_one_starts(repo, capsys, monkeypatch):
+    """Five runs of an expensive eval that all lack the score line are a bad way to learn about it."""
+    seen = []
+    monkeypatch.setattr(cli, "_warn", lambda text: seen.append((len(list(repo.glob(".tallylock/plans/*/attempts/*"))), text)))
+    command = ["--", sys.executable, "-c", "print('Accuracy: 0.8.')"]
+    assert call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", *command)[0] == 0
+    said = [(runs, text) for runs, text in seen if text and "printed no score" in text]
+    assert [runs for runs, _ in said] == [1, 3]
+    assert said[0][1].endswith("The other 2 runs start now. Ctrl-C stops them; what ran stays on record.\n")
+    assert all("Make it print this line:  tallylock: score=0.8\n" in text for _, text in said)
+    assert "3 of 3 finished runs" in said[1][1] and "Ctrl-C" not in said[1][1]
+    seen.clear()
+    assert call(capsys, "run", "--json", "--no-anchor", "--repeat", "2", *command)[0] == 0
+    assert "The other run starts now. Ctrl-C stops it;" in "".join(text for _, text in seen if text)
+    seen.clear()
+    assert call(capsys, "run", "--json", "--no-anchor", *command)[0] == 0
+    assert "Ctrl-C" not in "".join(text for _, text in seen if text)
+
+
+def test_no_early_warning_when_the_first_run_has_a_score_or_failed(repo, capsys):
+    for script in ("import sys; print('tallylock: score=0.5' if sys.argv[1] in '14' else 'x')", "raise SystemExit(1)"):
+        err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c", script, "{seed}")[2]
+        assert "Ctrl-C" not in err
+
+
 def test_repeats_get_one_warning_with_the_count(repo, capsys):
-    script = "import sys; print('nothing here' if sys.argv[1] != '2' else 'tallylock: score=0.5')"
+    script = "import sys; print('nothing here' if sys.argv[1] != '1' else 'tallylock: score=0.5')"
     code, _, err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c", script, "{seed}")
     assert code == 0 and err.count("warning") == 1 and "2 of 3 finished runs printed no score" in err
     assert f"Make your eval print a line like this one:  {scorehint.EXAMPLE}" in err

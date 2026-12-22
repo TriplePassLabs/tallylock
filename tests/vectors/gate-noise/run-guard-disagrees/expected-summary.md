@@ -16,6 +16,19 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `runs_disagree`. The runs disagree with each other about the pass rate, even without the candidate's worst runs. Something such as an outage may have hit some of them. Run it again.
 - Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
+Cases that passed less often (20). The largest moves come first, and one case alone can also move by chance:
+- `case-001`: 5 of 5 runs before, 4 of 5 now
+- `case-002`: 5 of 5 runs before, 4 of 5 now
+- `case-003`: 5 of 5 runs before, 4 of 5 now
+- `case-004`: 5 of 5 runs before, 4 of 5 now
+- `case-005`: 5 of 5 runs before, 4 of 5 now
+- `case-006`: 5 of 5 runs before, 4 of 5 now
+- `case-007`: 5 of 5 runs before, 4 of 5 now
+- `case-008`: 5 of 5 runs before, 4 of 5 now
+- `case-009`: 5 of 5 runs before, 4 of 5 now
+- `case-010`: 5 of 5 runs before, 4 of 5 now
+- and 10 more
+
 What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000921 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 53162e12921b58cdfc4f05b1636d6addf5c7916ec4cfc13e826155c9c09c280e; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

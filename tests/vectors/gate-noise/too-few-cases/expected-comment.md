@@ -12,6 +12,8 @@ This check is too weak to say that the human intervention rate held. That is not
 
 3 baseline runs and 3 candidate runs of 10 cases.
 
+No case broke. All 10 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one. Five runs a side can see smaller changes than three.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan b97e5bc8 at commit c0c0c0c0

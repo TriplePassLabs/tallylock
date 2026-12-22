@@ -93,8 +93,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 40,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -198,8 +204,20 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 41,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 1,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -315,8 +333,75 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 52,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 12,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0001",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0007",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0008",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0009",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0010",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0011",
+      "baseline": 0,
+      "candidate": 2
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -430,8 +515,75 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 52,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 12,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0001",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0007",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0008",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0009",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0010",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0011",
+      "baseline": 0,
+      "candidate": 2
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -543,8 +695,55 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 48,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 8,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0007",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0001",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -651,8 +850,14 @@
     "significant": false,
     "eligible": 5,
     "count": 0,
+    "steady": 40,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 5,
@@ -772,12 +977,18 @@
     "significant": true,
     "eligible": 3,
     "count": 3,
+    "steady": 43,
     "cases": [
      "c0000",
      "c0001",
      "c0002"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -885,12 +1096,18 @@
     "significant": true,
     "eligible": 6,
     "count": 3,
+    "steady": 43,
     "cases": [
      "c0000",
      "c0001",
      "c0002"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 3,
@@ -999,12 +1216,18 @@
     "significant": true,
     "eligible": 3,
     "count": 3,
+    "steady": 43,
     "cases": [
      "c0000",
      "c0001",
      "c0002"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -1113,11 +1336,23 @@
     "significant": false,
     "eligible": 3,
     "count": 2,
+    "steady": 42,
     "cases": [
      "c0000",
      "c0001"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 1,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0002",
+      "baseline": 1,
+      "candidate": 2
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -1231,8 +1466,35 @@
     "significant": false,
     "eligible": 3,
     "count": 0,
+    "steady": 44,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 4,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 3,
@@ -1357,8 +1619,95 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 56,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 16,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0001",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0007",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0008",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0009",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0010",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0011",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0012",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0013",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0014",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0015",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -1464,8 +1813,115 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 40,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 20,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0001",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0007",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0008",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0009",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0010",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0011",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0012",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0013",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0014",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0015",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0016",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0017",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0018",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0019",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -1594,8 +2050,205 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 58,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 38,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0000",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0001",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0004",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0007",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0009",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0010",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0012",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0013",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0015",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0016",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0005",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0008",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0011",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0014",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0017",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0018",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0019",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0020",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0021",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0022",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0023",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0024",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0025",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0026",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0027",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0028",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0029",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0030",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0031",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0032",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0033",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0034",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0035",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0036",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0037",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -1708,8 +2361,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 20,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -1825,8 +2484,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 20,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -2007,8 +2672,125 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 16,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 22,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0029",
+      "baseline": 0,
+      "candidate": 5
+     },
+     {
+      "case": "c0000",
+      "baseline": 2,
+      "candidate": 6
+     },
+     {
+      "case": "c0016",
+      "baseline": 1,
+      "candidate": 5
+     },
+     {
+      "case": "c0021",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0011",
+      "baseline": 1,
+      "candidate": 4
+     },
+     {
+      "case": "c0013",
+      "baseline": 1,
+      "candidate": 4
+     },
+     {
+      "case": "c0015",
+      "baseline": 1,
+      "candidate": 4
+     },
+     {
+      "case": "c0023",
+      "baseline": 1,
+      "candidate": 4
+     },
+     {
+      "case": "c0002",
+      "baseline": 2,
+      "candidate": 4
+     },
+     {
+      "case": "c0004",
+      "baseline": 2,
+      "candidate": 4
+     },
+     {
+      "case": "c0018",
+      "baseline": 1,
+      "candidate": 3
+     },
+     {
+      "case": "c0020",
+      "baseline": 1,
+      "candidate": 3
+     },
+     {
+      "case": "c0024",
+      "baseline": 2,
+      "candidate": 4
+     },
+     {
+      "case": "c0025",
+      "baseline": 2,
+      "candidate": 4
+     },
+     {
+      "case": "c0026",
+      "baseline": 1,
+      "candidate": 3
+     },
+     {
+      "case": "c0027",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0028",
+      "baseline": 2,
+      "candidate": 4
+     },
+     {
+      "case": "c0001",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "c0003",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "c0008",
+      "baseline": 1,
+      "candidate": 2
+     },
+     {
+      "case": "c0012",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "c0019",
+      "baseline": 1,
+      "candidate": 2
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -2086,8 +2868,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 10,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -2160,8 +2948,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 11,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -2235,8 +3029,14 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 8,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -2325,6 +3125,7 @@
     "significant": true,
     "eligible": 9,
     "count": 9,
+    "steady": 29,
     "cases": [
      "c0000",
      "c0001",
@@ -2337,6 +3138,11 @@
      "c0008"
     ],
     "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -2381,6 +3187,7 @@
    },
    "test": null,
    "broken": null,
+   "fell": null,
    "fixed": null,
    "runs_disagree": null
   }
@@ -2491,8 +3298,40 @@
     "significant": false,
     "eligible": 1,
     "count": 0,
+    "steady": 34,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 5,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0002",
+      "baseline": 0,
+      "candidate": 4
+     },
+     {
+      "case": "c0005",
+      "baseline": 1,
+      "candidate": 2
+     },
+     {
+      "case": "c0010",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "c0039",
+      "baseline": 1,
+      "candidate": 2
+     },
+     {
+      "case": "c0045",
+      "baseline": 1,
+      "candidate": 2
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -2610,8 +3449,120 @@
     "significant": false,
     "eligible": 1,
     "count": 0,
+    "steady": 34,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 21,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0026",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0049",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0003",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0005",
+      "baseline": 1,
+      "candidate": 2
+     },
+     {
+      "case": "c0008",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0009",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0012",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0013",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0017",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0023",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0025",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0027",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0028",
+      "baseline": 1,
+      "candidate": 2
+     },
+     {
+      "case": "c0029",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0036",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0038",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "c0039",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0041",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0043",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0047",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0048",
+      "baseline": 0,
+      "candidate": 1
+     }
+    ]
    },
    "fixed": {
     "count": 0,
@@ -2724,8 +3675,45 @@
     "significant": false,
     "eligible": 0,
     "count": 0,
+    "steady": 38,
     "cases": [],
     "left_out": 0
+   },
+   "fell": {
+    "count": 6,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "c0014",
+      "baseline": 0,
+      "candidate": 2
+     },
+     {
+      "case": "c0006",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0015",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0039",
+      "baseline": 0,
+      "candidate": 1
+     },
+     {
+      "case": "c0002",
+      "baseline": 1,
+      "candidate": 2
+     },
+     {
+      "case": "c0022",
+      "baseline": 1,
+      "candidate": 2
+     }
+    ]
    },
    "fixed": {
     "count": 0,

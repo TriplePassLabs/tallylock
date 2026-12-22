@@ -1,5 +1,6 @@
 """What people do on their first day with TallyLock: each of these once failed without saying why, or did nothing silently."""
 import json
+from pathlib import Path
 import subprocess
 import sys
 
@@ -341,6 +342,158 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
     assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are gone), so nothing was compared.")
     assert "set on-lock-change to accept for this change, or record the baseline again with the new lock" in detail
     assert detail in (locked/"comment3.md").read_text().replace("\\", "")
+
+
+MODELS = """
+import json, sys
+model, seed = sys.argv[1], int(sys.argv[2])
+passes = {"small": 7, "large": 9, "broken": 2}[model]
+with open("results.jsonl", "w") as out:
+    for n in range(12):
+        out.write(json.dumps({"case": n, "pass": (n * 5 + seed) % 12 < passes}) + chr(10))
+print(f"tallylock: score={passes / 12 + seed / 1000}")
+"""
+
+
+def record(capsys, *command, options=()):
+    """Three runs of one command; the plan's ID."""
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--repeat", "3", *options, "--", sys.executable, *command)
+    assert code == 0, report
+    return report["plan_id"]
+
+
+def typed(capsys, old, new):
+    """The text of compare for a person, and the gate it suggests, run as it is printed on the files that export writes."""
+    assert cli.main(["compare", old[:12], new[:12], "--human"]) == 0
+    text = capsys.readouterr().out
+    line = next((line for line in text.splitlines() if line.startswith("  tallylock gate ")), None)
+    if line is None:
+        return text, None
+    for plan in (old, new):
+        if not Path(f"{plan[:8]}.tallylock.json").exists():
+            assert call(capsys, "export", plan, "--json", "--format", "receipt")[0] == 0
+    return text, call(capsys, *line.split()[1:], "--no-require-timestamp", "--json")
+
+
+def test_the_gate_command_of_compare_runs_as_it_is_printed(locked, capsys):
+    (locked/"models.py").write_text(MODELS)
+    small, large = (record(capsys, "models.py", model, "{seed}") for model in ("small", "large"))
+    text, (code, report, _) = typed(capsys, small, large)
+    assert code == 0 and report["compare"]["reason"] is None and report["claims"]["score"] == "not_worse"
+    assert "--on-command-change accept says that the command may differ, because it names what you compare" in text
+    assert ("The candidate ran a different command than the baseline, and --on-command-change accept allows that."
+            in [item["detail"] for item in report["reasons"]])
+    # Without the option the gate says which one it is.
+    code, report, _ = call(capsys, "gate", f"{large[:8]}.tallylock.json", "--baseline", f"{small[:8]}.tallylock.json", "--json",
+                           "--no-require-timestamp", "--score-direction", "higher")
+    assert code == 3 and "such as the model, pass --on-command-change accept." in str(report["reasons"])
+    # The same command, another version of the code.
+    (locked/"models.py").write_text(MODELS.replace('"small": 7', '"small": 8'))
+    for argv in (["add", "models.py"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "better"]):
+        subprocess.run(["git", *argv], check=True)
+    text, (code, report, _) = typed(capsys, small, record(capsys, "models.py", "small", "{seed}"))
+    assert code == 0 and report["compare"]["reason"] is None and "--on-command-change" not in text
+
+
+def test_the_gate_command_for_plans_with_a_lock(locked, capsys):
+    (locked/"models.py").write_text(MODELS)
+    with_lock = ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl"]
+    small, broken = (record(capsys, "models.py", model, "{seed}", options=with_lock) for model in ("small", "broken"))
+    text, (code, report, _) = typed(capsys, small, broken)
+    assert code == 3 and report["claims"]["pass_rate"] == "worse" and "--score-direction" not in text
+    assert f"To see which cases moved: tallylock compare {small[:8]} {broken[:8]} --claims" in text
+    assert cli.main(["compare", small[:8], broken[:8], "--claims", "--human"]) == 3
+    out = capsys.readouterr().out
+    fell = report["compare"]["pass_rate"]["fell"]["cases"]
+    assert fell and f"- {fell[0]['case']}: {fell[0]['baseline']} of 3 runs before, {fell[0]['candidate']} of 3 now" in out
+    # A gate would refuse these pairs, so compare says so and prints no command that cannot work.
+    plain = record(capsys, "models.py", "small", "{seed}")
+    text, ran = typed(capsys, small, plain)
+    assert ran is None and "Only one of the two plans has a lock, so tallylock gate would not compare them." in text
+    subprocess.run([sys.executable, "cases.py", "results.jsonl", "5"], check=True)
+    assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
+                "--out", "fewer.json")[0] == 0
+    fewer = record(capsys, "models.py", "small", "{seed}", options=["--lock", "fewer.json", *with_lock[2:]])
+    text, ran = typed(capsys, small, fewer)
+    assert ran is None and "The two plans have different locks, so tallylock gate would not compare them." in text
+    # More cases than before are fine.
+    text, (code, report, _) = typed(capsys, fewer, small)
+    assert report["compare"]["reason"] is None and report["compare"]["added_cases"] == 7
+
+
+def test_score_lists_every_plan_with_what_tells_it_from_the_others(repo, capsys):
+    assert call(capsys, "score", "--all", "--json")[:2] == (0, {"format": "tallylock.plan-list.v1", "code": 0, "plans": []})
+    (repo/"models.py").write_text(MODELS)
+    small, large = (record(capsys, "models.py", model, "{seed}") for model in ("small", "large"))
+    assert cli.main(["score", "--human"]) == 0
+    out = capsys.readouterr().out
+    command = f"{sys.executable} models.py large {{seed}}"
+    assert f"Command: {command}\n" in out
+    command = command if len(command) <= 100 else command[:97] + "..."
+    assert "starts a new one. To list them: tallylock score --all\n" in out
+    assert cli.main(["score", "--all", "--human"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout[:8]
+    assert lines[0] == "2 plans, the one that ran last first:"
+    assert lines[1] == f"{large[:8]}  3 runs  score 0.752 ± 0.003  commit {head}  {command}"
+    assert lines[2].startswith(f"{small[:8]}  3 runs  score 0.585 ± 0.003  commit {head}  ")
+    assert lines[3] == f"To compare two of them, the older one first: tallylock compare {small[:8]} {large[:8]}"
+    # The one that runs again comes first; a failed run and uncommitted changes show.
+    (repo/"cases.py").write_text("raise SystemExit(1)")
+    call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--", sys.executable, "cases.py")
+    code, report, _ = call(capsys, "score", "--all", "--json")
+    assert code == 0 and [row["uncommitted_changes"] for row in report["plans"]] == [True, False, False]
+    assert report["plans"][0]["command"] == [sys.executable, "cases.py"] and report["plans"][0]["mean"] is None
+    assert cli.main(["score", "--all", "--human"]) == 0
+    assert f"1 run, 1 failed  no score             commit {head} and changes  " in capsys.readouterr().out
+    # One damaged record does not hide the others.
+    ledger = repo/".tallylock"/"plans"/small/"ledger.jsonl"
+    ledger.write_text(ledger.read_text().replace('"exit_code":0', '"exit_code":7', 1))
+    assert cli.main(["score", "--all", "--human"]) == 2
+    out = capsys.readouterr().out
+    assert f"{small[:8]}  its record fails its check" in out and large[:8] in out
+    assert call(capsys, "score", "--all", "--plan", large, "--json")[0] == 2
+
+
+def test_an_option_behind_the_dashes_is_named_when_the_command_fails(repo, capsys):
+    (repo/"strict.py").write_text("import sys\nsys.exit(len(sys.argv) > 1)")
+    code, _, err = run(capsys, "--", sys.executable, "strict.py", "--repeat", "5")
+    assert code == 1 and ("tallylock: note: --repeat went to your command, because it stands behind the --. If you meant the option of "
+                          "TallyLock: tallylock run --repeat 5 -- COMMAND\n") in err
+    code, _, err = run(capsys, "--", sys.executable, "strict.py", "--repeat=5", "--no-anchor")
+    assert "--repeat and --no-anchor went to your command, because they stand" in err
+    assert "tallylock run --repeat 5 --no-anchor -- COMMAND" in err
+    (repo/"knows.py").write_text("print('tallylock: score=0.5')")
+    assert "went to your command" not in run(capsys, "--", sys.executable, "knows.py", "--repeat", "5")[2]
+    assert "went to your command" not in run(capsys, "--", sys.executable, "strict.py", "--other")[2]
+
+
+def test_a_line_that_cannot_be_checked_here_says_where_it_can(repo, locked, capsys, tmp_path, monkeypatch):
+    (repo/"models.py").write_text(MODELS)
+    record(capsys, "models.py", "small", "{seed}")
+    line = call(capsys, "score", "--json")[1]["claim"]
+    assert cli.main(["check", line[:-24].rpartition("ledger ")[0] + "ledger 00000000; tallylock check", "--human"]) == 3
+    out = capsys.readouterr().out
+    assert out.startswith("Claim not found: the plan is here, but not the run list that this line names.") and "tallylock verify FILE" in out
+    other = tmp_path/"other"
+    other.mkdir()
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    monkeypatch.chdir(other)
+    assert cli.main(["check", line, "--human"]) == 3
+    out = capsys.readouterr().out
+    assert out.startswith("Claim not found: this repository has no record of that plan. The record is the folder .tallylock")
+    assert "tallylock verify FILE" in out
+
+
+def test_export_says_how_many_runs_the_file_holds(repo, capsys):
+    (repo/"models.py").write_text(MODELS)
+    plan = record(capsys, "models.py", "small", "{seed}")
+    assert cli.main(["export", plan, "--format", "receipt", "--human"]) == 0
+    assert (f"Wrote the plan {plan[:8]} receipt file to {plan[:8]}.tallylock.json.\nIt holds all 3 runs recorded so far (this plan "
+            f"allows 100). Check it with: tallylock verify {plan[:8]}.tallylock.json\n") in capsys.readouterr().out
+    run(capsys, "--max-attempts", "1", "--", sys.executable, "models.py", "small", "1")
+    assert cli.main(["export", call(capsys, "score", "--json")[1]["plan"]["plan_id"], "--format", "receipt", "--human"]) == 0
+    assert "It holds the 1 run recorded so far. Check" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("change, said", [

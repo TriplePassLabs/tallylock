@@ -6,7 +6,7 @@
    "code": "command_changed",
    "severity": "warn",
    "claim": "score",
-   "detail": "The candidate ran a different command than the baseline, so the two scores may not measure the same thing."
+   "detail": "The candidate ran a different command than the baseline, and --on-command-change accept allows that."
   },
   {
    "code": "setup_differs",

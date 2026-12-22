@@ -13,7 +13,20 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `claim_unclear`. The pass rate fell from 0.507 to 0.494. This check cannot tell it from noise: with nothing changed, a drop this large shows up more than 2.5% of the time.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
 
-No case went from passing every run to passing none.
+No case broke. 66 of 470 cases passed every baseline run, and each of them passed at least one candidate run.
+
+Cases that passed less often (163). The largest moves come first, and one case alone can also move by chance:
+- `case-402`: 5 of 5 runs before, 1 of 5 now
+- `case-026`: 5 of 5 runs before, 2 of 5 now
+- `case-029`: 4 of 5 runs before, 1 of 5 now
+- `case-032`: 5 of 5 runs before, 2 of 5 now
+- `case-074`: 3 of 5 runs before, 0 of 5 now
+- `case-113`: 4 of 5 runs before, 1 of 5 now
+- `case-304`: 3 of 5 runs before, 0 of 5 now
+- `case-316`: 4 of 5 runs before, 1 of 5 now
+- `case-322`: 5 of 5 runs before, 2 of 5 now
+- `case-329`: 4 of 5 runs before, 1 of 5 now
+- and 153 more
 
 What this check could see: it would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000202 USD would look like noise.
 

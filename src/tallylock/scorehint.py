@@ -11,8 +11,8 @@ _TAIL = 1024 * 1024
 _COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _NAMES = (r"accuracy|acc|score|pass[ _-]?rate|success[ _-]?rate|win[ _-]?rate|f1|exact[ _-]?match|em|bleu|rouge[-\w]*|auc|"
           r"precision|recall|correct|passed|solved|resolved|average|avg|mean|total|result|reward")
-_NUMBER = r"(?P<value>[0-9]{1,15}(?:\.[0-9]{1,38})?(?:[eE][+-]?[0-9]{1,2})?)(?![0-9.eE])"
-_OF = r"(?:\s*(?P<percent>%)|\s*(?:/|of|out of)\s*(?P<whole>[0-9]{1,15})(?![0-9.]))?"
+_NUMBER = r"(?P<value>[0-9]{1,15}(?:\.[0-9]{1,38})?(?:[eE][+-]?[0-9]{1,2})?)(?![0-9eE]|\.[0-9])"
+_OF = r"(?:\s*(?P<percent>%)|\s*(?:/|of|out of)\s*(?P<whole>[0-9]{1,15})(?![0-9]|\.[0-9]))?"
 # "accuracy: 0.8", "F1 = 81.5%", "passed 37 of 50", then "37/50 passed".
 _PATTERNS = (re.compile(rf"(?<![\w-])(?:{_NAMES})(?:@\w+)?[\"'`*]*\s*(?:\([^()]*\)\s*)?(?::|=|\bis\b|\s)\s*[\"'`*]*{_NUMBER}{_OF}",
                         re.IGNORECASE),

@@ -179,9 +179,12 @@ _COMMANDS = [
              note="Imported scores, costs and human-intervention records are declared by the export, never checked. "
                   "Exit 0 when the import succeeded, 3 when it was recorded as a failed attempt; with --check, "
                   "0 when the import would succeed and 2 when it would fail."),
-    _command("score", "Show the real score and claim line for a plan.", {"stdout": ["tallylock.score.v1"]},
+    _command("score", "Show the real score and claim line for a plan.",
+             {"stdout": ["tallylock.score.v1", "tallylock.plan-list.v1"]},
              {"reads": "The git repository's plans.", "network": _HEAD_NETWORK},
-             options=[_opt("--plan", "Plan ID prefix"), _HEAD_ONLINE],
+             options=[_opt("--plan", "Plan ID prefix"),
+                      _opt("--all", "List every plan of the repository with its command, commit, runs and score, the one that ran "
+                                    "last first", value=False), _HEAD_ONLINE],
              note="With --online, exit code 3 means a completed timestamp proof failed its check."),
     _command("check", "Check a pasted claim line against this repository.", {"stdout": ["tallylock.claim-check.v1"]},
              {"reads": "The git repository's plans.", "network": _HEAD_NETWORK},

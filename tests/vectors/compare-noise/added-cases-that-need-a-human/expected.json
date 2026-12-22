@@ -50,8 +50,14 @@
    "significant": false,
    "eligible": 0,
    "count": 0,
+   "steady": 30,
    "cases": [],
    "left_out": 0
+  },
+  "fell": {
+   "count": 0,
+   "left_out": 0,
+   "cases": []
   },
   "fixed": {
    "count": 0,
@@ -130,8 +136,14 @@
    "significant": false,
    "eligible": 0,
    "count": 0,
+   "steady": 30,
    "cases": [],
    "left_out": 0
+  },
+  "fell": {
+   "count": 0,
+   "left_out": 0,
+   "cases": []
   },
   "fixed": {
    "count": 0,

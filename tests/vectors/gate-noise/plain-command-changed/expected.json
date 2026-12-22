@@ -6,7 +6,7 @@
    "code": "command_changed",
    "severity": "block",
    "claim": "score",
-   "detail": "The candidate ran a different command than the baseline, so the two scores may not measure the same thing."
+   "detail": "The candidate ran a different command than the baseline, so the two scores may not measure the same thing. If the command names what you compare, such as the model, pass --on-command-change accept."
   },
   {
    "code": "setup_differs",

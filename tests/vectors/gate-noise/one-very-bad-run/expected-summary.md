@@ -13,6 +13,21 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Blocked: `claim_worse`. The pass rate fell from 1.000 to 0.802. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time.
 - Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001411 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
+No case broke. All 100 cases passed every baseline run, and each of them passed at least one candidate run.
+
+Cases that passed less often (70). The largest moves come first, and one case alone can also move by chance:
+- `case-002`: 5 of 5 runs before, 2 of 5 now
+- `case-006`: 5 of 5 runs before, 2 of 5 now
+- `case-008`: 5 of 5 runs before, 2 of 5 now
+- `case-012`: 5 of 5 runs before, 2 of 5 now
+- `case-013`: 5 of 5 runs before, 2 of 5 now
+- `case-019`: 5 of 5 runs before, 2 of 5 now
+- `case-025`: 5 of 5 runs before, 2 of 5 now
+- `case-027`: 5 of 5 runs before, 2 of 5 now
+- `case-029`: 5 of 5 runs before, 2 of 5 now
+- `case-030`: 5 of 5 runs before, 2 of 5 now
+- and 60 more
+
 What this check could see: it would usually notice if 1 of 100 cases that always passed broke, or if 1 of 100 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001411 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 be6efc1bb9e7d9a48a07142aa7d2805ac0cb51b066d707fa4bff3dc3cc904681; plan 4907ad8d at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.

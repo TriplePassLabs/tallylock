@@ -14,6 +14,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
 
+No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
+
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 d67da60c3eb6a7af27da5716c9344456207cdd3c45fec6c8fce4888bca6e79dc; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
