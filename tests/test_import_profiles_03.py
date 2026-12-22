@@ -4,19 +4,22 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
-from tallylock import canonical, claims, cli, importrow, ledger
+from tallylock import canonical, claims, cli, importrow, ledger, started
 from tallylock.adapters import _json, import_inspect
 from tallylock.errors import TallyLockError
-from tallylock.imports import case_ids_from, engine, lock as locks, name_run, profile, run
+from tallylock.imports import case_ids_from, engine, lock as locks, name_run, normalized_sha256, profile, run
 from test_ledger import FakeGit
 
 
 FIXTURES = Path(__file__).parent/"fixtures"/"imports"
+VECTORS = Path(__file__).parent/"vectors"
 NEW = ("cases-jsonl-v1", "inspect-log-v1", "promptfoo-results-v1")
 EXACT = {"conditions": [{"name": "exact", "source": "any", "test": ">=", "value": "1"}]}
 PASS = {"conditions": [{"name": "pass", "source": "any", "test": "==", "value": "1"}]}
@@ -70,6 +73,16 @@ def test_numbers_keep_every_digit_whatever_the_decimal_context():
     with pytest.raises(engine.ImportFailure) as caught:
         engine.cost_value(Decimal("1.0000000000000000001"))
     assert caught.value.reason == "import_bad_cost"
+
+
+@pytest.mark.parametrize("name", cli.PROFILES)
+def test_an_import_and_the_reading_of_an_earlier_receipt_give_one_digest(name):
+    """And only the three new profiles tell two numbers apart that are equal in their first 28 digits."""
+    long = [normalized_sha256({"profile": name}, b"[0.1%s%d]" % (b"0" * 29, last)) for last in (1, 2)]
+    assert (long[0] != long[1]) is (name in cli.PROFILES[-3:])
+    case = VECTORS/"import"/name/"pos-cost-31-digits"
+    lock, data = locks.loads((case/"lock.json").read_bytes()), [path.read_bytes() for path in sorted(case.glob("[12]-*"))]
+    assert run(lock, data).normalized_sha256 == normalized_sha256(lock, data[0])
 
 
 def test_the_three_constants_are_read_for_inspect_only():
@@ -474,20 +487,66 @@ OLDER = ("the command did not write results.jsonl during this run: its modificat
     ("os.chmod(OUT, 0o600)", "the command did not write results.jsonl during this run"),
     ("os.link(OUT, OUT + '.link')", "the command did not write results.jsonl during this run"),
     ("os.replace(SPARE, OUT)", OLDER), ("shutil.copy2(SPARE, OUT)", OLDER),
+    # The first moment of the run counts, and the one before it does not.
+    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(NOTE, NOTE))", None),
+    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(NOTE, NOTE - 1))", OLDER),
     ("open(OUT, 'ab').write(b' '); os.utime(OUT, (1, 1))", OLDER),
     ("shutil.copyfile(SPARE, SPARE + '.new'); os.replace(SPARE + '.new', OUT)", None),
     ("shutil.copyfile(SPARE, OUT)", None), ("open(OUT, 'ab').write(b' ')", None), ("os.utime(OUT)", None)])
 def test_only_a_file_written_during_the_run_counts(repo, capsys, code, message):
     """A changed mode or link count, an older file moved in place and a copy that keeps its old time are not new."""
+    check_written(repo, capsys, repo, code, message)
+
+
+def check_written(repo, capsys, folder, code, message):
+    """Run code as the command. OUT and SPARE in folder are older than the run, NOTE is when the run started."""
     (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
-    out, spare = repo/"results.jsonl", repo/"spare.jsonl"
-    out.write_bytes(lines(*ROWS))
-    spare.write_bytes(lines(*ROWS[::-1]))
-    status, report = run_import(capsys, repo, "cases-jsonl-v1", out, "-c",
-                                f"import os, shutil; OUT, SPARE = {str(out)!r}, {str(spare)!r}; {code}")
+    out, spare = folder/"results.jsonl", folder/"spare.jsonl"
+    for path, rows, old in ((out, ROWS, 10**18), (spare, ROWS[::-1], 11 * 10**17)):
+        path.write_bytes(lines(*rows))
+        os.utime(path, ns=(old, old))
+    head = (f"import os, pathlib, shutil, subprocess; OUT, SPARE = {str(out)!r}, {str(spare)!r}; "
+            f"NOTE = next(pathlib.Path({str(repo)!r}).rglob('run-started.json')).stat().st_mtime_ns; ")
+    status, report = run_import(capsys, repo, "cases-jsonl-v1", out, "-c", head + code)
+    assert report["exit_code"] == 0
     assert report["import_message"] == message
     assert (status, report["outcome"]) == ((0, "completed") if message is None else (3, "failed"))
     assert report["reason"] == (None if message is None else "import import_unreadable")
+
+
+def test_an_extended_attribute_does_not_make_a_file_new(repo, capsys):
+    probe = repo/"probe"
+    probe.write_bytes(b"")
+    write = {"darwin": "subprocess.run(['xattr', '-w', 'user.note', 'x', {}], check=True)"}.get(
+        sys.platform, "os.setxattr({}, 'user.note', b'x')")
+    before = probe.stat()
+    if subprocess.run([sys.executable, "-c", "import os, subprocess; " + write.format(repr(str(probe)))]).returncode:
+        pytest.skip("this file system keeps no extended attributes")
+    assert (probe.stat().st_ctime_ns, probe.stat().st_mtime_ns) != (before.st_ctime_ns, before.st_mtime_ns)
+    check_written(repo, capsys, repo, write.format("OUT"), "the command did not write results.jsonl during this run")
+
+
+@pytest.mark.parametrize("code, message", [
+    ("open(OUT, 'ab').write(b' ')", None), ("shutil.copyfile(SPARE, OUT)", None), ("os.replace(SPARE, OUT)", OLDER),
+    ("os.chmod(OUT, 0o600)", "the command did not write results.jsonl during this run")])
+@pytest.mark.parametrize("volume", ["pretended", "memory"])
+def test_the_same_holds_for_an_export_on_another_volume(repo, capsys, monkeypatch, tmp_path, volume, code, message):
+    folder = tmp_path
+    if volume == "pretended":
+        monkeypatch.setattr(started, "device", lambda directory: -1)
+        # The time of the note must not matter here, so it says that every file is too old.
+        mark = started.mark
+        monkeypatch.setattr(started, "mark", lambda directory, seq: mark(directory, seq) + 10**15)
+    else:
+        memory = Path("/dev/shm")
+        if not memory.is_dir() or memory.stat().st_dev == repo.stat().st_dev:
+            pytest.skip("no second volume here")
+        folder = Path(tempfile.mkdtemp(dir=memory))
+    try:
+        check_written(repo, capsys, folder, code, message)
+    finally:
+        if folder != tmp_path:
+            shutil.rmtree(folder)
 
 
 def test_a_file_on_another_volume_is_compared_with_the_system_clock(tmp_path):
