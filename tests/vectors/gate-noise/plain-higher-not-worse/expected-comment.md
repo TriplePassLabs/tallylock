@@ -1,0 +1,13 @@
+### TallyLock (release): better, check passed
+
+The score rose from 0.700 to 0.900, more than run-to-run noise explains.
+
+| | Baseline | Candidate | Change | Result |
+|---|---|---|---|---|
+| score | 0.700 | 0.900 | +0.200 | better |
+
+4 baseline runs and 4 candidate runs.
+
+What this check could see: it would notice if the score fell by more than 0.012. Five runs a side can see smaller changes than three.
+
+[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan afb5e1c6 at commit c0c0c0c0

@@ -1,0 +1,17 @@
+[
+  "./candidate.tallylock.json",
+  "--baseline",
+  "./baseline.tallylock.json",
+  "--candidate-commit",
+  "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+  "--baseline-commit",
+  "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+  "--context",
+  "./context.json",
+  "--summary-md",
+  "./summary.md",
+  "--comment-md",
+  "./comment.md",
+  "--earlier-verdicts",
+  "./earlier-verdicts.json"
+]

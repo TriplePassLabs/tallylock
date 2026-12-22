@@ -1,0 +1,156 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "cases_broken",
+   "severity": "warn",
+   "claim": "pass_rate",
+   "detail": "4 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.25, so this is a warning and not a block. Look at these cases."
+  },
+  {
+   "code": "drop_within_tolerance",
+   "severity": "note",
+   "claim": "pass_rate",
+   "detail": "The pass rate fell from 0.907 to 0.673. The drop is more than run-to-run noise, but inside the tolerance of 0.25."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_worse",
+  "cost": "not_worse",
+  "interventions": "not_worse",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 5
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0.25",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "68/75",
+    "candidate": "101/150",
+    "worse_by": "7/30"
+   },
+   "worst": {
+    "baseline": "13/15",
+    "candidate": "19/30"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.0001",
+    "significant": true,
+    "method": "exact",
+    "informative_cases": 16,
+    "run_guard": "agrees",
+    "would_notice": 3
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "eligible": 4,
+    "count": 4,
+    "cases": [
+     "case-001",
+     "case-002",
+     "case-003",
+     "case-004"
+    ],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  },
+  "cost": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0.5",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "usable_runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "observed": {
+    "baseline": "3/2720",
+    "candidate": "3/2020",
+    "worse_by": "21/54944"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "3/2600",
+    "candidate": "3/1900"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0007",
+    "significant": true,
+    "method": "welch",
+    "df": 5,
+    "half_width": "0.000200"
+   }
+  },
+  "interventions": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "cases": 30,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
+   }
+  },
+  "score": null,
+  "setup": null
+ }
+}

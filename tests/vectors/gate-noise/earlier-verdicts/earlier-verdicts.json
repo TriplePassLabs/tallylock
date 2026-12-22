@@ -1,0 +1,12 @@
+[
+  {
+    "run_id": 99,
+    "run_attempt": 1,
+    "verdict": "blocked"
+  },
+  {
+    "run_id": 99,
+    "run_attempt": 2,
+    "verdict": "pass"
+  }
+]

@@ -1,0 +1,52 @@
+## TallyLock release check: blocked, worse.
+
+This check compared the claims in two receipt files under the locked rules: at least one was worse than the baseline by more than run-to-run noise, could not be compared, or the check did not complete.
+It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
+The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
+
+| Claim | State | Candidate | Baseline | Baseline tolerance |
+|---|---|---|---|---|
+| pass rate | worse | 0.000, worst 0.000 | 1.000, worst 1.000 | 0 |
+| cost per finished task | worse | none, worst unbounded | 0.001000, worst 0.001000 | 0% |
+| human intervention rate | unknown | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+
+- Warning: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
+- Blocked: `claim_worse`. The pass rate fell from 1.000 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 10 cases passed every baseline run and no candidate run.
+- Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 10 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
+
+Broken cases (10), passed every baseline run and no candidate run:
+- \#1
+- \<img src=x\>
+- @org/team
+- \[x\]\(http://e\)
+- \`\`
+- \`tick\`
+- a\|b
+- https://example.com/x
+- plain name
+- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+What this check could see: it would notice if about 3 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one.
+Five runs a side can see smaller changes than three.
+
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e09f97306cfe82b8561f4f1f914ee64c1e1fd942c851c0fb17f983b77f2c8c37; plan c495b642 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+
+Candidate: plan 4f51cebf at commit c0c0c0c0, set golden set, lock 3313002c; 4 runs, 4 completed, 0 failed; file SHA-256 bb21332112acd4fd9b5862dd92c693755d6f3c4a2f325025c20a1f466810ef97.
+
+0 earlier plans since the baseline, 0 blocked.
+
+Ledger store (declared): branch, redacted.
+
+Run 101, attempt 1 (declared).
+
+These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
+It did not check that the tool's scores, costs or human-intervention records are true.
+Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
+This file holds all 4 attempts this plan allows. Runs made outside TallyLock can never be ruled out.
+
+Candidate claim set:
+
+```text
+pass rate 0.000 mean ± 0.000 (95% CI), worst 0.000; 0 of 40 case runs passed, 0 errors, 0 missing; 4 runs, 4 completed, 0 failed; via deepeval-test-run-v1; lock 3313002c (10 cases); plan 4f51cebf (1 of 1 in repo); ledger e05b3df0; tallylock check | cost per finished task none USD as declared, worst unbounded USD as declared; total 0.040000 USD as declared, 0 finished of 40 case runs, 0 with unknown cost; scope task; 4 runs, 4 completed, 0 failed; via deepeval-test-run-v1; lock 3313002c (10 cases); plan 4f51cebf (1 of 1 in repo); ledger e05b3df0; tallylock check | human intervention rate 0.000 (0 of 40 case runs, 0 of them missing, 0 interventions), worst 0.000; rule f021c164; 4 runs, 4 completed, 0 failed; via deepeval-test-run-v1; lock 3313002c (10 cases); plan 4f51cebf (1 of 1 in repo); ledger e05b3df0; tallylock check
+```

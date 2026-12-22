@@ -1,0 +1,16 @@
+# Comparison vectors for the noise rule (0.3, spec Part 1)
+
+`tallylock compare BASELINE CANDIDATE --claims` with the default `--rule noise`. Written by `tests/vectors/make_noise_vectors.py`; `tests/test_gate_noise.py` checks every case and byte-identical regeneration. The 0.2 rule keeps its own vectors in `tests/vectors/compare/`.
+
+Each case folder holds `baseline.tallylock.json`, `candidate.tallylock.json` and `expected.json`, the whole `tallylock.claim-compare.v2` result:
+
+| Field | Meaning |
+|---|---|
+| `reason` | null, or the first failing precondition: `not_valid`, `no_lock`, `different_lock`, `forked_ledger` (both files hold the same plan and the baseline's ledger is not the start of the candidate's). The gate adds `different_command`, `different_setup` and `setup_unreadable` for plain scores |
+| `same_plan` | both files hold the same plan, so the candidate's runs are only those after the baseline's last ledger line (N-1) |
+| `baseline`, `candidate` | runs, completed and failed in the whole file; `compared` is the number of completed candidate runs that count |
+| `min_detectable` | the power floor that was used (N-8a) |
+| `pass_rate`, `cost`, `interventions` | the claim objects of `tests/vectors/noise/README.md`; null when the lock does not enable the claim; `{state: not_comparable}` when a precondition failed |
+| `score`, `setup` | null here; the gate fills them for plans without a lock |
+
+The command exits 3 when a claim is `worse`, `unknown` or `not_comparable`, else 0.

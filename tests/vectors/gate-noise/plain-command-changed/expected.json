@@ -1,0 +1,56 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "command_changed",
+   "severity": "block",
+   "claim": "score",
+   "detail": "The candidate ran a different command than the baseline, so the two scores may not measure the same thing."
+  },
+  {
+   "code": "setup_differs",
+   "severity": "note",
+   "claim": "score",
+   "detail": "Also different, and taken as the change under test: code version."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_comparable"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": "different_command",
+  "same_plan": false,
+  "baseline": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0,
+   "compared": 4
+  },
+  "min_detectable": "0.10",
+  "pass_rate": null,
+  "cost": null,
+  "interventions": null,
+  "score": {
+   "state": "not_comparable"
+  },
+  "setup": {
+   "command_changed": true,
+   "blocking": [],
+   "changed": [
+    "code version"
+   ],
+   "one_side_only": [],
+   "dataset_known": true
+  }
+ }
+}
