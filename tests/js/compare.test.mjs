@@ -165,21 +165,21 @@ test('N-7: cost', async () => {
   assert.deepEqual([fewer.state, fewer.reason, fewer.usable], ['unknown', 'too_few_runs', [3, 2]]);
   // 0.2's rules for unknown costs and for a side that finished nothing.
   const part = [...pay(['0.1', '0.1']), run('PPPP', { cost: ['0.1', '0.1', '0.1', null] })];
-  assert.deepEqual(await state(part, three('0.1')), ['unknown', null]);
-  assert.deepEqual(await state(three('0.1'), part), ['unknown', null]);
+  assert.deepEqual(await state(part, three('0.1')), ['unknown', 'cost_unknown']);
+  assert.deepEqual(await state(three('0.1'), part), ['unknown', 'cost_unknown']);
   // The candidate's known costs are 0.1, 0.1 and 0.075 a task: worse than 0.01 by the test, however high the rest.
   assert.deepEqual(await state(three('0.01'), part), ['worse', null]);
-  assert.deepEqual(await state(three('0.01'), part, '9'), ['unknown', null]);
+  assert.deepEqual(await state(three('0.01'), part, '9'), ['unknown', 'cost_unknown']);
   // Past the tolerance, but not past the test: noise alone does not block.
   const wild = [...pay(['0.1', '0.5']), run('PPPP', { cost: ['0.1', '0.1', '0.1', null] })];
-  assert.deepEqual(await state(three('0.1'), wild), ['unknown', null]);
+  assert.deepEqual(await state(three('0.1'), wild), ['unknown', 'cost_unknown']);
   // Three completed runs, but only two finished a task.
-  assert.deepEqual(await state(three('0.01'), [pay(['0.1'])[0], part[2], idle]), ['unknown', null]);
+  assert.deepEqual(await state(three('0.01'), [pay(['0.1'])[0], part[2], idle]), ['unknown', 'cost_unknown']);
   // Clearly cheaper, though the runs vary by more than the floor allows.
   const varied = await cost(pay(['1.2', '1.6', '1.4']), three('0.01'));
   assert.deepEqual([varied.state, varied.better], ['not_worse', true]);
   assert.deepEqual(await state(three('0.1'), [idle, idle, idle]), ['worse', null]);
-  assert.deepEqual(await state([idle, idle, idle], three('0.1')), ['unknown', null]);
+  assert.deepEqual(await state([idle, idle, idle], three('0.1')), ['unknown', 'cost_unknown']);
 });
 
 test('N-16: at most 50 case IDs are listed, in UTF-8 byte order', async () => {
