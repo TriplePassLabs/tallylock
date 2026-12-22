@@ -11,6 +11,7 @@ from . import anchors, canonical, chain, merkle, records, schema, scoring
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE, Directory, _Descriptors, _directory_names, _problem, _same
 from .paths import validate_paths
+from .terminal import quoted as _name
 
 
 _ROOT_FILES = {'manifest.json', 'result.json', 'records.jsonl'}
@@ -128,11 +129,6 @@ def _difference(found, expected) -> str:
             more = f" and {len(names) - 3} more" if len(names) > 3 else ""
             text += f", {label} {', '.join(map(_name, names[:3]))}{more}"
     return text
-
-
-def _name(path: str) -> str:
-    """A file name for a diagnostic: escaped, and without the colon that ends what the report keeps."""
-    return repr(path).replace(":", "\\x3a")
 
 
 def _receipt_path(value) -> Path:

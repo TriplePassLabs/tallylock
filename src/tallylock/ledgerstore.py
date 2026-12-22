@@ -13,6 +13,7 @@ from . import canonical, ledger, started
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
 from .stamps import PENDING_FILE
+from .terminal import named
 
 
 FORMAT = "tallylock.merge-ledger.v1"
@@ -221,7 +222,7 @@ def _plan(plan_id: str, source: dict[str, Path], target: dict[str, Path] | None,
         for key in sorted(names):
             if key in source and key in target:
                 if _read(source[key]) != _read(target[key]):
-                    raise Conflict("file_changed", plan_id, key, f"plan {plan_id[:8]}: {key} differs")
+                    raise Conflict("file_changed", plan_id, key, f"plan {plan_id[:8]}: {named(key)} differs")
             elif key in source:
                 if key in listed_into:
                     continue
@@ -229,23 +230,23 @@ def _plan(plan_id: str, source: dict[str, Path], target: dict[str, Path] | None,
                     writes[key] = source[key]
                     continue
                 raise Conflict("redacted_into_full" if key == prefix + "redacted.json" else "file_unexpected",
-                               plan_id, key, f"plan {plan_id[:8]}: {key} is new in a stored attempt")
+                               plan_id, key, f"plan {plan_id[:8]}: {named(key)} is new in a stored attempt")
             elif key == prefix + "redacted.json" and not check:
                 continue  # A full attempt merged into a redacted store attempt: the store stays redacted.
             else:
-                raise Conflict("file_missing", plan_id, key, f"plan {plan_id[:8]}: {key} is missing from FROM")
+                raise Conflict("file_missing", plan_id, key, f"plan {plan_id[:8]}: {named(key)} is missing from FROM")
     for key, path in source.items():
         if key.startswith("attempts/") or key in ("manifest.json", "ledger.jsonl"):
             continue
         if key in target:
             if _read(path) != _read(target[key]):
-                raise Conflict("file_changed", plan_id, key, f"plan {plan_id[:8]}: {key} differs")
+                raise Conflict("file_changed", plan_id, key, f"plan {plan_id[:8]}: {named(key)} differs")
         else:
             writes[key] = path
     if check:
         for key in sorted(target):
             if key not in source and (not key.startswith("attempts/") or key.split("/")[1] not in attempts):
-                raise Conflict("file_missing", plan_id, key, f"plan {plan_id[:8]}: {key} is missing from FROM")
+                raise Conflict("file_missing", plan_id, key, f"plan {plan_id[:8]}: {named(key)} is missing from FROM")
     if new_ledger != old_ledger:
         writes["ledger.jsonl"] = new_ledger
     state = "appended" if writes else "unchanged"
@@ -287,7 +288,7 @@ def _write_plan(into: Path, change: dict) -> None:
             path = target/key
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists():
-                raise TallyLockError(f"{key} appeared during the merge", code=5)
+                raise TallyLockError(f"{named(key)} appeared during the merge", code=5)
             value = writes[key]
             ledger._write(path, value if isinstance(value, bytes) else value.read_bytes(), replace=False)
         if "ledger.jsonl" in writes:

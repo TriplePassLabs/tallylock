@@ -20,6 +20,7 @@ import sys
 from . import __version__, canonical, gate, ledger, receipt, rfc3161
 from .errors import TallyLockError
 from .filesystem import sync
+from .terminal import named
 
 
 VERIFY_FORMAT = "tallylock.label-verify.v1"
@@ -136,7 +137,7 @@ def bundled_root() -> Root:
 def file_root(path: Path) -> Root:
     with open(path, "rb") as handle:
         data = handle.read(MAX_ROOT_BYTES + 1)
-    return Root(data, "file", f"from {path.name}")
+    return Root(data, "file", f"from {named(path.name)}")
 
 
 def root_date(data: bytes) -> str | None:
@@ -1052,7 +1053,7 @@ def _sign(report: dict, path: Path, options: SignOptions, services: Services) ->
                                                                             path.name + SUFFIX)
     report["label_path"] = str(out)
     if os.path.lexists(out):
-        raise SignStop(2, "label_exists", f"{out.name} already exists. Nothing was signed.")
+        raise SignStop(2, "label_exists", f"{named(out.name)} already exists. Nothing was signed.")
     git_tag = None
     if options.git_tag is not None:
         git_tag = git_tag_statement(options.git_tag, facts["plan_head"])
@@ -1095,9 +1096,9 @@ def _sign(report: dict, path: Path, options: SignOptions, services: Services) ->
     try:
         _write_new(out, bundle)
     except FileExistsError:
-        raise SignStop(2, "label_exists", f"{out.name} already exists.") from None
+        raise SignStop(2, "label_exists", f"{named(out.name)} already exists.") from None
     except OSError:
-        raise SignStop(5, "write_failed", f"{out.name} could not be written.") from None
+        raise SignStop(5, "write_failed", f"{named(out.name)} could not be written.") from None
 
     # S-6 part 1: the hard self-check against the signing root, with the certificate's own identity.
     identity_policy = _own_identity(bundle)

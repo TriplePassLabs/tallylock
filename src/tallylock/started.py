@@ -17,6 +17,7 @@ import subprocess
 from . import canonical
 from .errors import TallyLockError
 from .filesystem import sync_folder, write_file
+from .terminal import named
 
 
 FILE = "run-started.json"
@@ -43,7 +44,7 @@ def mark(directory: Path, seq: int) -> int:
             break
         except OSError as error:
             if path == places[-1]:
-                raise TallyLockError(f"Nothing was run, because {path} cannot be written: {error.strerror}", code=5) from error
+                raise TallyLockError(f"Nothing was run, because {named(path)} cannot be written: {error.strerror}", code=5) from error
     clock = directory/"run.lock"
     clock.touch()
     return clock.stat().st_mtime_ns
@@ -108,7 +109,7 @@ def notice(directory: Path) -> str | None:
 
 def ahead(directory: Path, seq: int, entries: int) -> TallyLockError:
     """The error for a note that the ledger is too short for."""
-    paths = " and ".join(str(path) for path in _places(directory) if os.path.lexists(path))
+    paths = " and ".join(named(path) for path in _places(directory) if os.path.lexists(path))
     return TallyLockError(
         f"Attempt {seq} of plan {directory.name[:8]} was started, but the ledger here ends with attempt {entries}. An older "
         f".tallylock folder seems to be checked out. Bring back the one with attempt {seq - 1}. If it is gone for good, "
@@ -143,7 +144,7 @@ def _load(path: Path, directory: Path) -> dict | None:
             and note["attempt_id"] == f"run-{note['seq']}" and isinstance(note["started_at"], str)):
         return note
     raise TallyLockError(
-        f"{path} cannot be used: {why}. It stands for a run of plan {directory.name[:8]} that was started, so an attempt may "
+        f"{named(path)} cannot be used: {why}. It stands for a run of plan {directory.name[:8]} that was started, so an attempt may "
         "be missing from the ledger. Make the file readable if you can. If not, compare the ledger with the runs you "
         "started, then delete the file.", code=5)
 

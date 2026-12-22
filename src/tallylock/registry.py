@@ -13,6 +13,7 @@ from . import ledger, started, tally
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
 from .stamps import PENDING_FILE
+from .terminal import named
 
 
 ENTRY_FORMAT = "tallylock.registry-entry.v1"
@@ -302,7 +303,7 @@ def migrate(registry: Path, *, dry_run: bool = False) -> dict:
     root = Path(registry)/"entries"
     leftovers = _leftovers(root)
     _require(not leftovers, "registry migrate will not run while a migration that did not finish left folders in "
-                            f"entries/: {', '.join(leftovers)}. Compare each with its entry, remove it, then run again.")
+                            f"entries/: {', '.join(map(named, leftovers))}. Compare each with its entry, remove it, then run again.")
     report = verify_registry(registry)
     migrated, kept = [], []
     for item in report["entries"]:

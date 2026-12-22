@@ -13,6 +13,7 @@ from typing import Callable
 from .errors import TallyLockError
 from .canonical import MAX_SAFE_INTEGER
 from .paths import validate_path, validate_paths
+from .terminal import named
 
 try:
     import fcntl
@@ -97,7 +98,7 @@ def write_file(path: Path, data: bytes, *, replace: bool = True) -> None:
         try:
             os.link(temporary, path)
         except FileExistsError:
-            raise TallyLockError(f"{path.name} already exists", code=5) from None
+            raise TallyLockError(f"{named(path.name)} already exists", code=5) from None
         finally:
             os.unlink(temporary)
     sync_folder(path.parent)

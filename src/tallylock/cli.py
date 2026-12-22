@@ -11,6 +11,7 @@ import sys
 
 from . import __version__
 from .errors import TallyLockError
+from .terminal import named
 
 
 LIMITATIONS = [
@@ -861,7 +862,7 @@ def _tally(command, args, phase):
             try:
                 configs.append(config.resolve().relative_to(repo.resolve()))
             except ValueError:
-                raise TallyLockError(f"Config file must be inside the repository: {config}", code=2) from None
+                raise TallyLockError(f"Config file must be inside the repository: {named(config)}", code=2) from None
         importing = None
         if args.lock is not None or args.import_spec is not None:
             # R-2 and R-4: both or neither, and the profiles must agree, before any command runs.
@@ -1150,7 +1151,7 @@ def _gate(args, phase):
         try:
             return canonical.loads(_read(path))
         except TallyLockError as error:
-            raise _Shown(f"{path.name} is not valid JSON: {error.message}", code=2) from None
+            raise _Shown(f"{named(path.name)} is not valid JSON: {error.message}", code=2) from None
 
     try:
         releases = gate.parse_releases(data(args.releases)) if args.releases is not None else None

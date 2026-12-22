@@ -1,6 +1,8 @@
 """Plain-language rendering of command reports. Exit codes never depend on this module."""
 from __future__ import annotations
 
+from .terminal import named
+
 _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
           4: 'The evidence uses an unsupported form.', 5: 'The command could not finish.',
           130: 'The command was interrupted.'}
@@ -57,7 +59,7 @@ def _inspect(report, context):
     receipt = context.get('receipt') or 'RECEIPT'
     lines = [f"Receipt {report['name']!r} is {report['local_state']}. Registration ID {report['registration_id']}."]
     if report['receipt_id'] is not None:
-        names = ', '.join(item['path'] for item in report['inventory_preview'][:5])
+        names = ', '.join(named(item['path']) for item in report['inventory_preview'][:5])
         more = ' and more' if report['inventory_count'] > 5 else ''
         lines.append(f"Attempt {report['attempt_id']} ended {report['outcome']} with "
                      f"{report['inventory_count']} files: {names}{more}.")
@@ -371,7 +373,7 @@ def _registry_migration(report):
 def _registry_check(report):
     lines = [f"Registry: {report['verified']} entries checked, {report['failed']} failed."]
     lines += [f"- {item['plan_id'][:8]}: {item.get('reason', 'failed')}" for item in report['entries'] if not item['ok']]
-    lines += [f"- {item['name']}: {item['reason']}" for item in report.get('leftovers', [])]
+    lines += [f"- {named(item['name'])}: {item['reason']}" for item in report.get('leftovers', [])]
     return lines
 
 
@@ -467,7 +469,7 @@ def _gate(report, context):
 
 def _merge_ledger(report):
     if report['code'] != 0:
-        where = f" at {report['path']}" if report['path'] else ''
+        where = f" at {named(report['path'])}" if report['path'] else ''
         plan = f"plan {report['plan_id'][:8]}" if report['plan_id'] else 'the store'
         return [f"Refused (ledger_conflict, {report['kind']}): {plan}{where}. {report['message']}.",
                 ('The later store is not an append-only extension of the earlier one.' if report['check'] else

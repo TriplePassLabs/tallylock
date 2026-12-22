@@ -14,6 +14,7 @@ import rfc8785
 
 from . import anchors, canonical, chain, claims, importrow, ledger, records, rfc3161, schema, tally
 from .errors import TallyLockError
+from .terminal import named
 
 
 FORMAT = "tallylock.receipt-file.v1"
@@ -239,12 +240,12 @@ def _integrity(data: bytes) -> dict:
         for path in expected:
             entry = result["inventory"][path]
             decoded = _base64(outputs[path])
-            _check(decoded is not None, 18, "artifact_mismatch", f"attempt {seq} output {path} is not canonical base64",
+            _check(decoded is not None, 18, "artifact_mismatch", f"attempt {seq} output {named(path)} is not canonical base64",
                    seq=seq, field="outputs")
             _check(len(decoded) == entry["bytes"], 18, "artifact_mismatch",
-                   f"attempt {seq} output {path} differs from its inventory length", seq=seq, field="outputs")
+                   f"attempt {seq} output {named(path)} differs from its inventory length", seq=seq, field="outputs")
             _check(hashlib.sha256(decoded).hexdigest() == entry["sha256"], 18, "artifact_mismatch",
-                   f"attempt {seq} output {path} differs from its inventory digest", seq=seq, field="outputs")
+                   f"attempt {seq} output {named(path)} differs from its inventory digest", seq=seq, field="outputs")
 
     seen = set()
     heads = []
@@ -752,7 +753,7 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
             total += sum(4 * -(-result["inventory"][path]["bytes"] // 3) for path in paths)
             _require(total <= MAX_FILE_BYTES, f"too_large: the records and outputs are over {total} bytes, over the "
                                               f"16 MiB file limit. {too_large}", code=4)
-            outputs = {path: base64.b64encode(_read_artifact(receipt, path, MAX_FILE_BYTES, f"output {path}"))
+            outputs = {path: base64.b64encode(_read_artifact(receipt, path, MAX_FILE_BYTES, f"output {named(path)}"))
                        .decode("ascii") for path in paths}
         attempts.append({"attempt_id": entry["attempt_id"], "result": result_bytes.decode("utf-8"),
                          "records": _read_limited(receipt/"records.jsonl", MAX_FILE_BYTES, "records").decode("utf-8"),

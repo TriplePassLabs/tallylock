@@ -24,6 +24,7 @@ from opentimestamps.calendar import DEFAULT_AGGREGATORS
 from . import anchors, canonical, chain, command, rfc3161, schema, stamps, started, store, timestamping, transport, unicode15, verify
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE, Directory, recover_lock, sync_folder, write_file as _write
+from .terminal import named
 
 
 LEDGER_FORMAT = "tallylock.ledger-entry.v1"
@@ -739,7 +740,7 @@ def _services(tsas) -> list[tuple[str, str]]:
         except (TypeError, ValueError, AttributeError):
             valid = False
         _require(valid, f"timestamp service {url!r} is not an http or https URL")
-        _require(host not in {known for _, known in found}, f"timestamp service host {host} is listed twice")
+        _require(host not in {known for _, known in found}, f"timestamp service host {named(host)} is listed twice")
         found.append((url, host))
     return found
 
@@ -937,7 +938,7 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
     for path in sorted(attempts.iterdir()) if attempts.is_dir() else ():
         if path.name not in listed and (path/"result.json").exists():
             left = path.name == f"run-{len(entries) + 1}"
-            raise LedgerError("removed", f"sealed attempt {path.name} is missing from the ledger" + (
+            raise LedgerError("removed", f"sealed attempt {named(path.name)} is missing from the ledger" + (
                 ". If TallyLock was stopped while it saved this run, the next tallylock run records it, and so does "
                 "tallylock refresh" if left else ""))
     view = _view(chain_cache)
@@ -1037,9 +1038,9 @@ class _Start:
             return None
         device, _, _, modified = found
         if found == self.paths[index]:
-            return f"the command did not write {Path(path).name} during this run"
+            return f"the command did not write {named(Path(path).name)} during this run"
         if modified < (self.volume_ns if device == self.device else self.system_ns - _CLOCK_SLACK_NS):
-            return (f"the command did not write {Path(path).name} during this run: its modification time is older than "
+            return (f"the command did not write {named(Path(path).name)} during this run: its modification time is older than "
                     "the run. A copy that keeps the old time (cp -p, rsync -t) counts as old too")
         return None
 
@@ -1098,7 +1099,7 @@ def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | 
             target.write_bytes(data)
         if problem is not None and reason is None:
             reason = problem
-            message = missed if missed is not None else f"{Path(path).name}: " + (
+            message = missed if missed is not None else f"{named(Path(path).name)}: " + (
                 "the export file is missing, unreadable or a link" if problem == "import_unreadable"
                 else "the export file is over 64 MiB")
         files.append(data)

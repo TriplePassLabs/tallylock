@@ -1,0 +1,33 @@
+"""Text on its way to a person. File names and values may come from a stranger, so none of them may move the cursor, hide
+text, make a line of its own or give a command to a CI runner."""
+from __future__ import annotations
+
+import re
+
+
+_ORDINARY = re.compile(r"[A-Za-z0-9._/-]+")
+
+
+def quoted(path) -> str:
+    """A file name for a diagnostic: escaped, and without the colon that ends what the report keeps."""
+    return repr(str(path)).replace(":", "\\x3a")
+
+
+def named(path) -> str:
+    """A name or path inside a message: as it is when all its characters are ordinary, else quoted and escaped."""
+    return str(path) if _ORDINARY.fullmatch(str(path)) else quoted(path)
+
+
+def _escape(char: str) -> str:
+    code = ord(char)
+    return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}" if code < 0x10000 else f"\\U{code:08x}"
+
+
+def no_command(text: str) -> str:
+    """The GitHub runner obeys ##[name] wherever it stands in a line of a log."""
+    return text.replace("##[", "##\\x5b")
+
+
+def printable(line: str) -> str:
+    """One line for the terminal. A line break in it came from a value, so it is escaped like all that is not printable."""
+    return no_command("".join(char if char.isprintable() else _escape(char) for char in line))
