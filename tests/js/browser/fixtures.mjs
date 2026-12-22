@@ -1,13 +1,37 @@
 // Receipts for the browser tests, made the same way every time: a baseline and candidates for the
-// comparison, hostile case names, and one large receipt. Written to .worker/made/.
+// comparison, hostile case names, one large receipt, and one with a forged timestamp. Written to .worker/made/.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeImportReceipt, baseLock } from '../helpers/make_import.mjs';
 import { toBytes } from '../helpers/make_receipt.mjs';
+import { badTokenLines, timeLines } from '../../../web/verify/proofs.js';
+import { headline } from '../../../web/verify/words.js';
 import { ROOT } from './server.mjs';
 
 export const MADE = join(ROOT, '.worker', 'made');
 export const HOSTILE = ['<img src=x onerror=alert(1)>', '"><script>alert(1)</script>', '[a](javascript:alert(1))', '</li><b>bold</b>', `long-${'x'.repeat(120)}`];
+
+// The start of the time row for bad-token.json.
+export const BAD_TOKEN = ['A timestamp in this file does not check out: timestamp 1 of attempt 5 was changed after it was signed (digest).',
+  'The time below comes from another timestamp, and that one checks out.',
+  'Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by DigiCert SHA256 RSA4096 Timestamp Responder 2026 1.'];
+
+// The sample with only the two timestamps of its newest attempt, and another year written into the first.
+function badToken() {
+  const sample = JSON.parse(readFileSync(join(ROOT, 'web', 'verify', 'sample.tallylock.json'), 'utf8'));
+  const head = sample.heads.at(-1);
+  const token = Buffer.from(head.tsr[0], 'base64');
+  token.write('2025', token.indexOf('20261108041621Z'));
+  head.tsr[0] = token.toString('base64');
+  return Buffer.from(JSON.stringify({ ...sample, heads: [head] }));
+}
+
+// What the page shows for a checked receipt: its heading, its integrity and its time row.
+export function onShow(res) {
+  const lines = timeLines(res.proofs, res.attempts_in_file);
+  const more = lines.length - 200;
+  return [headline(res)[0], res.integrity_text, [...badTokenLines(res.proofs), ...lines.slice(0, 200), ...(more > 0 ? [`And ${more} more lines, not shown here.`] : [])]];
+}
 
 // runs: strings of P (pass) and F (fail) per run; the first cases carry the hostile names.
 async function side(tag, runs, more = {}) {
@@ -29,6 +53,7 @@ export async function makeFixtures() {
     'worse.json': await side('worse', three(`${'F'.repeat(6)}${'P'.repeat(18)}`), { cost: '0.02' }),
     'same.json': await side('same', three(good)),
     'one-run.json': await side('one', [`FF${'P'.repeat(22)}`]),
+    'bad-token.json': badToken(),
     // About 5 MB: 100 runs of 1,300 cases.
     // A hostile one of about 7 MB: 100,000 fields in the plan, 1,000 attempts and one very long value.
     'crowd.json': await side('crowd', Array(1000).fill(good), { plain: true, plan: (tp) => {

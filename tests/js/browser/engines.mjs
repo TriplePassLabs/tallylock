@@ -8,13 +8,13 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, MADE, HOSTILE } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
-import { headline } from '../../../web/verify/words.js';
 
 const OUT = resolve(process.argv[2] || 'engine-screenshots');
 const ENGINES = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', 'firefox', 'webkit'];
-const SAMPLE = readFileSync(join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
+const SAMPLE_FILE = join(ROOT, 'web', 'verify', 'sample.tallylock.json');
+const SAMPLE = readFileSync(SAMPLE_FILE);
 const COMMIT = 'c'.repeat(40);
 const RAW = 'https://raw.githubusercontent.com';
 // The two block servers of the vector whose recorded header contradicts its proof.
@@ -26,10 +26,7 @@ mkdirSync(OUT, { recursive: true });
 const RECEIPTS = ['receipt-file', 'claims'].flatMap((family) => readdirSync(join(ROOT, 'tests', 'vectors', family))
   .map((name) => join(ROOT, 'tests', 'vectors', family, name, 'receipt.tallylock.json')).filter(existsSync));
 const want = [];
-for (const file of RECEIPTS) {
-  const res = await verifyReceiptBytes(new Uint8Array(readFileSync(file)));
-  want.push([headline(res)[0], res.integrity_text, res.claim]);
-}
+for (const file of RECEIPTS) want.push(onShow(await verifyReceiptBytes(new Uint8Array(readFileSync(file)))));
 
 const devices = playwright.devices;
 const VIEWS = {
@@ -115,8 +112,9 @@ async function run(engine) {
     await page.locator('#status').evaluate((e) => { e.textContent = ''; });
     await page.setInputFiles('#file', file);
     await checked(page).catch(async (e) => { throw new Error(`${file}: ${await text(page, '#status')} | ${await verdict(page)}`, { cause: e }); });
-    const got = await page.evaluate(() => [document.getElementById('result-title').textContent, document.querySelector('#row-integrity span').textContent]);
-    assert.deepEqual(got, want[i].slice(0, 2), file);
+    const got = await page.evaluate(() => [document.getElementById('result-title').textContent, document.querySelector('#row-integrity span').textContent,
+      [...document.querySelectorAll('#row-time p')].map((e) => e.textContent)]);
+    assert.deepEqual(got, want[i], file);
   }
   console.log(`${engine}: ${RECEIPTS.length} receipts give Node's verdict`);
   await page.context().close();
@@ -135,6 +133,18 @@ async function run(engine) {
     await checked(page, 'Changed one byte');
     assert.equal(await verdict(page), 'This receipt is broken.');
     await layout(page, `${name} tampered`);
+    // One timestamp that does not check out beside a good one: it is named first, and the heading stays.
+    await page.setInputFiles('#file', join(MADE, 'bad-token.json'));
+    await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('bad-token'));
+    assert.deepEqual((await page.locator('#row-time p').allInnerTexts()).slice(0, 3), BAD_TOKEN);
+    assert.equal(await page.locator('#row-time p').first().getAttribute('class'), 'state-warn');
+    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], ['The file is intact and its claim matches its data.', 'state-ok']);
+    await page.setInputFiles('#file-base', join(MADE, 'bad-token.json'));
+    await page.setInputFiles('#file-cand', SAMPLE_FILE);
+    await compared(page);
+    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `The file is intact and its claim matches its data. File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
+    await layout(page, `${name} bad timestamp`);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}-bad-timestamp.png`), fullPage: true });
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
     await page.setInputFiles('#file-cand', join(MADE, 'worse.json'));
     await compared(page);
@@ -295,7 +305,7 @@ async function run(engine) {
       await page.goto(`${copy}index.html`);
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.deepEqual([page.url(), await page.isVisible('#offline')], [copy, true]);
-      await page.setInputFiles('#file', join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
+      await page.setInputFiles('#file', SAMPLE_FILE);
       await checked(page);
       assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
       await page.screenshot({ path: join(OUT, `${engine}-offline.png`) });
@@ -315,9 +325,8 @@ async function run(engine) {
 
   // Steps that hang: a save that gets no answer, a checking worker that starts and then says nothing, one
   // that never arrives, and a server that takes a visit and never answers it. The page must go on.
-  const sample = join(ROOT, 'web', 'verify', 'sample.tallylock.json');
   const works = async (p) => {
-    await p.setInputFiles('#file', sample);
+    await p.setInputFiles('#file', SAMPLE_FILE);
     await checked(p);
     assert.equal(await verdict(p), 'The file is intact and its claim matches its data.');
   };

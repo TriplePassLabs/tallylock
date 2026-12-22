@@ -456,6 +456,18 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   assert.match(nodes['comparison-notes'].textContent, /^The baseline did not pass its own check/);
 });
 
+test('I-4: a timestamp that does not check out changes nothing in the comparison', async () => {
+  // This page does not trust the test service that signed the one timestamp in each file.
+  const file = (name) => readFileSync(join(WEB, '..', '..', 'tests', 'vectors', 'compare-noise', 'worse', `${name}.tallylock.json`));
+  await pickFile('file', file('baseline'), 'alone.json');
+  await until(() => nodes['file-name'].textContent.includes('alone.json'));
+  assert.match(nodes['row-time'].textContent, /^A timestamp in this file does not check out: timestamp 1 of attempt 5 is not signed by a service that this check trusts \(untrusted\)\. No timestamp token in this file passed its check\./);
+  await pickFile('file-base', file('baseline'), 'base.json');
+  await pickFile('file-cand', file('candidate'), 'cand.json');
+  await until(() => !nodes.comparison.hidden);
+  assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
+});
+
 test('I-4: a comparison link names the candidate first', async () => {
   put('base.json', await side('PPPPP', 'base'));
   put('cand.json', await side('PPPPP', 'cand'));

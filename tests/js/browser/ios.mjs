@@ -8,9 +8,8 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, MADE, HOSTILE } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
-import { headline } from '../../../web/verify/words.js';
 
 const [OUT, ...UDIDS] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const QUICK = process.env.QUICK === '1';
@@ -35,10 +34,7 @@ const files = ['receipt-file', 'claims'].flatMap((family) => readdirSync(join(RO
   .map((name) => `tests/vectors/${family}/${name}/receipt.tallylock.json`)).filter((f) => existsSync(join(ROOT, f)));
 writeFileSync(join(MADE, 'receipts.json'), JSON.stringify(files));
 const want = [];
-for (const f of files) {
-  const res = await verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, f))));
-  want.push([headline(res)[0], res.integrity_text]);
-}
+for (const f of files) want.push(onShow(await verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, f))))));
 // A public file at a fixed commit of the public repository: the 0.2.0 sample.
 const LIVE = '#gh=TriplePassLabs/tallylock/5aa511eb28ee13809c588365de2fedf5aeb33369/web/verify/sample.tallylock.json';
 
@@ -65,6 +61,14 @@ async function device(udid) {
     assert.ok(got.ok, `${name}: ${what}: ${got.error}`);
     return got;
   };
+  // One timestamp that does not check out beside a good one: it is named first, and the heading stays.
+  const badTimestamp = async (what) => {
+    const got = await scene('token');
+    assert.deepEqual([got.verdict, got.time.slice(0, 3), got.mark], ['The file is intact and its claim matches its data.', BAD_TOKEN, 'state-warn'], `${name} ${what}`);
+    assert.deepEqual(got.compared, ['Not compared', `The file is intact and its claim matches its data. File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
+    fits(`${name} ${what}`, got.page);
+    await shot(what);
+  };
   try {
     await simctl('ui', udid, 'appearance', 'light');
     await simctl('ui', udid, 'content_size', 'large');
@@ -77,6 +81,7 @@ async function device(udid) {
     assert.equal(first.markup, 0);
     await shot('compare-light');
     console.log(name, `layout at ${first.start.width} px, root ${first.start.root}`);
+    await badTimestamp('bad-timestamp-light');
     // Larger text, up to the largest accessibility size, in the dark theme.
     await simctl('ui', udid, 'appearance', 'dark');
     for (const size of ['extra-extra-extra-large', 'accessibility-extra-extra-extra-large']) {
@@ -86,6 +91,8 @@ async function device(udid) {
       console.log(name, `layout with text size ${size}, root ${got.start.root}`);
       await shot(`compare-dark-${size}`);
     }
+    await badTimestamp('bad-timestamp-dark-largest-text');
+    console.log(name, 'a timestamp that does not check out is named first');
     await simctl('ui', udid, 'content_size', 'large');
     const all = QUICK ? { got: want } : await scene('verdicts');
     assert.deepEqual(all.got, want);

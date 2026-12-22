@@ -22,7 +22,7 @@ async function check(bytes, name) {
   $('status').textContent = '';
   give('file', bytes, name);
   await until(() => $('status').textContent.startsWith('Checked'), name);
-  return [$('result-title').textContent, document.querySelector('#row-integrity span').textContent];
+  return [$('result-title').textContent, document.querySelector('#row-integrity span').textContent, [...document.querySelectorAll('#row-time p')].map((e) => e.textContent)];
 }
 
 function layout() {
@@ -86,6 +86,18 @@ const SCENES = {
     out.markup = document.querySelectorAll('#moved img, #moved script, #moved b, #moved a').length;
     out.comparison = layout();
     return out;
+  },
+  // One timestamp that does not check out beside a good one: as a side of a comparison, and then alone.
+  async token() {
+    const bytes = await bytesOf('/made/bad-token.json');
+    give('file-base', bytes, 'bad-token.json');
+    give('file-cand', await bytesOf('sample.tallylock.json'), 'sample.json');
+    await until(() => !$('comparison').hidden, 'the comparison');
+    const compared = [$('comparison-title').textContent, $('state-base').textContent];
+    const [verdict, , time] = await check(bytes, 'bad-token.json');
+    const got = { compared, verdict, time, mark: document.querySelector('#row-time p').className, page: layout() };
+    $('row-time').scrollIntoView({ block: 'center' });
+    return got;
   },
   large: () => heavy('large.json'),
   // The same with lists of 100,000 fields and 1,000 attempts.
