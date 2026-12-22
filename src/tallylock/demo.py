@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 from . import filesystem, ledger, tally
+from .command import Interrupted
 from .errors import TallyLockError
 
 
@@ -112,8 +113,8 @@ class _Demo:
         if len(rows) > lines:
             self.show(f"  ({len(rows) - lines} more lines)\n")
         self.steps.append({"command": shown, "code": code, "output": text})
-        if code == 130:
-            raise KeyboardInterrupt
+        if code > 128:
+            raise Interrupted(code - 128)
         if code != expect:
             raise TallyLockError(f"The demo stopped: this step ended with exit code {code}, not {expect}: {shown}", code=5)
 

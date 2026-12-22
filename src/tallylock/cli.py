@@ -835,7 +835,7 @@ def _tally(command, args, phase):
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
-        if code == 0 and any(item['outcome'] != 'completed' for item in results) and importing is not None:
+        if code == 0 and any(item['outcome'] != 'completed' for item in results):
             code = 3
         report = {**results[-1], 'code': code}
         if args.repeat > 1:
@@ -1407,11 +1407,13 @@ def main(argv=None) -> int:
         args.render_context = context
         phase[0] = 'input'
         return _emit(_dispatch(args, report, phase), human, context)
-    except KeyboardInterrupt:
-        report['code'] = 130
+    except KeyboardInterrupt as error:
+        # A signal that TallyLock handles itself keeps the exit code a shell gives it.
+        report['code'] = 128 + getattr(error, 'signum', 2)
         if phase[0] == 'anchor':
             report['anchor_action'] = {'state': 'interrupted', 'report': None}
-        report['errors'] = [{'stage': 'interrupt', 'code': 130, 'message': 'Command interrupted'}]
+        report['errors'] = [{'stage': 'interrupt', 'code': report['code'],
+                             'message': getattr(error, 'message', 'Command interrupted')}]
     except (TallyLockError, OSError) as error:
         report['code'] = error.code if isinstance(error, TallyLockError) else 5
         report['errors'] = [{'stage': phase[0], 'code': report['code'],
