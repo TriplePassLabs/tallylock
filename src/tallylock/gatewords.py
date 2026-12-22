@@ -16,6 +16,7 @@ TITLES = {"pass_rate": "pass rate", "cost": "cost per finished task", "intervent
           "score": "score"}
 COMMENT_CASES = 10
 COMMENT_REASONS = 5
+NAMED_RUNS = 10
 _URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&-]{0,900}(#[A-Za-z0-9._-]{0,100})?\Z")
 
 
@@ -115,17 +116,47 @@ def worse(name: str, evidence: dict, side: str) -> str:
     return text
 
 
-def disagree(name: str, evidence: dict) -> bool:
-    """N-8b: test D is significant, the drop is over the tolerance and the runs do not agree on it."""
-    return name in _BROKE and evidence["state"] == "unclear" and evidence["test"]["significant"]
+def disagree(evidence: dict) -> str | None:
+    """N-8b and N-8c: the side whose runs do not agree with each other. Costs and scores have no such answer."""
+    return (evidence.get("runs_disagree") or {}).get("side")
 
 
-def unclear(name: str, evidence: dict) -> str:
-    """claim_unclear: it looks worse, and why that is not enough."""
-    test, noun = evidence["test"], _move(name, evidence)[1]
+def _named_runs(runs: list[int]) -> str:
+    """'run 3', 'runs 2 and 4' or, when there are many, the first ten and how many more."""
+    shown = [str(number) for number in runs[:NAMED_RUNS]]
+    more = [f"{len(runs) - NAMED_RUNS} more"] if len(runs) > NAMED_RUNS else []
+    listed = [", ".join(shown), *more] if more else [", ".join(shown[:-1]), shown[-1]] if shown[1:] else shown
+    return f"{'run' if len(runs) == 1 else 'runs'} {' and '.join(listed)}"
+
+
+def _pulled(name: str, evidence: dict, side: str) -> str:
+    """claim_unclear by N-8c: the average of the baseline is not one to compare with."""
+    left, right = between(name, evidence)
+    before, after = (Fraction(evidence["observed"][part]) for part in ("baseline", "candidate"))
+    went = (f"stayed at {left}" if before == after else
+            f"{'fell' if after < before else 'rose'} from {left} to {right}")
+    runs, falls = evidence["runs_disagree"]["runs"], _move(name, evidence)[0] == "fell"
+    return (f"The {TITLES[name]} {went}, but {_named_runs(runs)} of the {side} {'pulls' if len(runs) == 1 else 'pull'} "
+            f"its average {'down' if falls else 'up'}.")
+
+
+def _look_at(name: str, evidence: dict, side: str) -> str:
+    """runs_disagree by N-8c: which runs, what they hide and what to do."""
+    runs, falls = evidence["runs_disagree"]["runs"], _move(name, evidence)[0] == "fell"
+    (are, them, those) = ("is", "it", "that run") if len(runs) == 1 else ("are", "them", "those runs")
+    found = _named_runs(runs)
+    return (f"{found[0].upper()}{found[1:]} of the {side} {are} far {'below' if falls else 'above'} its other runs. "
+            f"Without {them}, the {TITLES[name]} would be worse. Check {those}, or record the {side} again.")
+
+
+def unclear(name: str, evidence: dict, side: str) -> str:
+    """claim_unclear: it looks worse, and why that is not enough; or a baseline run hides that it would be."""
+    test, noun, whose = evidence["test"], _move(name, evidence)[1], disagree(evidence)
     if test["method"] == "welch" and test["p"] is None:
         return f"{_lead(name, evidence)}, but the average over the runs did not get worse."
-    if disagree(name, evidence):
+    if whose == "baseline":
+        return _pulled(name, evidence, side)
+    if whose == "candidate":
         return (f"{_lead(name, evidence)}. The {noun} is more than case noise explains, but only some of the runs show "
                 "it.")
     return (f"{_lead(name, evidence)}. This check cannot tell it from noise: with nothing changed, a {noun} this large "
@@ -202,11 +233,13 @@ def within_tolerance(name: str, evidence: dict) -> str:
 
 
 def notes(name: str, evidence: dict, side: str) -> list[tuple[str, str]]:
-    """N-8 and N-8b: the warnings and the note a claim that is not worse may carry, as (code, sentence)."""
+    """N-8 to N-8c: the warnings and the note a claim that is not worse may carry, as (code, sentence)."""
     if evidence["state"] == "worse" or evidence["test"] is None or min(evidence["runs"].values()) < 3:
         return []
     out = []
-    if disagree(name, evidence):
+    if disagree(evidence) == "baseline":
+        out.append(("runs_disagree", _look_at(name, evidence, side)))
+    if disagree(evidence) == "candidate":
         out.append(("runs_disagree", f"The runs disagree with each other about the {TITLES[name]}, even without the "
                     "candidate's worst runs. Something such as an outage may have hit some of them. Run it again."))
     if name in _BROKE and evidence["broken"]["significant"]:
@@ -307,6 +340,18 @@ def _but(tested: list[tuple[str, dict]]) -> str:
     return ""
 
 
+def _whose_runs(report: dict) -> str | None:
+    """N-8b and N-8c for the headline: whose runs do not agree with each other. An average of such runs is no answer,
+    whatever it says."""
+    compared = (("baseline", report["compare"]), ("anchor", (report.get("anchor") or {}).get("compare")))
+    found = [side if whose == "baseline" else "the candidate" for side, compare in compared
+             for whose in (disagree(item) for _, item in _tested(compare)) if whose]
+    if not found:
+        return None
+    return ("the runs disagree with each other" if "the candidate" in found else
+            f"the {found[0]} runs disagree with each other")
+
+
 def headline(report: dict) -> str:
     """A-5: better, worse, no clear change or not enough runs; or what is more important than that."""
     compare, states = report["compare"], report["claims"].values()
@@ -325,8 +370,8 @@ def headline(report: dict) -> str:
         return "not enough runs"
     if "claim_unknown" in codes:
         return "the cost is not known"
-    if any(disagree(name, item) for name, item in tested):
-        return "the runs disagree with each other"
+    if _whose_runs(report):
+        return _whose_runs(report)
     for name, item in tested:
         if _held(name, item):
             return f"a real {_move(name, item)[1]}, inside your tolerance"
@@ -437,8 +482,8 @@ def own_run(branch: str, head: str | None, show) -> str:
     return f"the receipt recorded by this repository's own run on {show(branch)}{where}"
 
 
-_LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "too_few_runs", "claim_unknown",
-         "cases_broken", "drop_within_tolerance")
+_LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
+         "claim_unknown", "cases_broken", "drop_within_tolerance")
 _VERDICTS = {"pass": "passed", "blocked": "**blocked**", "recorded": "recorded, not compared",
              "no_answer": "no answer"}
 
@@ -458,7 +503,7 @@ def compare_lines(report: dict, plain) -> list[str]:
     for name, item in _tested(report):
         word = "better" if item["better"] else item["state"].replace("_", " ")
         text = (worse(name, item, "baseline") if item["state"] == "worse" else
-                unclear(name, item) if item["state"] == "unclear" else
+                unclear(name, item, "baseline") if item["state"] == "unclear" else
                 unknown(item, "baseline") if item["reason"] == "cost_unknown" else
                 too_few(name, item, "baseline", report["min_detectable"], report["same_plan"])
                 if item["state"] == "unknown" else
@@ -472,6 +517,8 @@ def compare_lines(report: dict, plain) -> list[str]:
         counts = report[side]
         lines.append(f"{side.capitalize()}: {counted(counts['runs'], 'run')}, {counts['completed']} completed, "
                      f"{counts['failed']} failed.")
-    lines.append("Exit code 0: no claim type is worse beyond the noise." if report["code"] == 0 else
+    whose = _whose_runs({"compare": report})
+    lines.append(f"Exit code 0: no claim type is worse beyond the noise{f', but {whose}' if whose else ''}."
+                 if report["code"] == 0 else
                  f"Exit code {report['code']}: at least one claim type is worse or unknown.")
     return lines

@@ -25,6 +25,7 @@ SCORE_BITS = 2**13  # scores whose common denominator is longer have no mean tha
 # of a locked comparison add up to 5%.
 PASS_RATE, BROKEN, INTERVENTIONS, COST = "0.025", "0.01", "0.005", "0.005"
 GUARD = "0.025"  # N-5
+APART = "0.005"  # N-8c
 SCORE = "0.05"
 _Z = {"0.025": Fraction("1.959963984540054"), "0.005": Fraction("2.5758293035489004")}
 _LEVELS = ("0.05", "0.025", "0.01", "0.005")
@@ -196,18 +197,26 @@ def _totals_agree(base: tuple[int, int, int], cand: tuple[int, int, int]) -> boo
     return gap > 0 and gap * gap >= t_quantile(GUARD, na + nb - 2)[1]**2 * pooled
 
 
-def run_guard(base: list[int], cand: list[int]) -> str:
+def _without(sums: tuple[int, int, int], total: int) -> tuple[int, int, int]:
+    return sums[0] - 1, sums[1] - total, sums[2] - total * total
+
+
+def _guard_agrees(base: list[int], cand: list[int]) -> bool:
     """N-5: do the run totals, taken as single numbers, also say the candidate is lower? Up to half of the candidate's
     runs may be left out, the lowest first, so that a few very bad runs cannot hide a real drop by widening the
     spread."""
+    left, right = _sums(base), _sums(cand)
+    for lowest in sorted(cand)[:len(cand) // 2 + 1]:
+        if _totals_agree(left, right):
+            return True
+        right = _without(right, lowest)
+    return False
+
+
+def run_guard(base: list[int], cand: list[int]) -> str:
     if min(len(base), len(cand)) < FEWEST_RUNS:
         return "not_possible"
-    left, (runs, total, squares) = _sums(base), _sums(cand)
-    for lowest in sorted(cand)[:len(cand) // 2 + 1]:
-        if _totals_agree(left, (runs, total, squares)):
-            return "agrees"
-        runs, total, squares = runs - 1, total - lowest, squares - lowest * lowest
-    return "disagrees"
+    return "agrees" if _guard_agrees(base, cand) else "disagrees"
 
 
 def drop_test(base: list, cand: list, level: str) -> dict:
@@ -268,6 +277,42 @@ def _broken(base: list, cand: list, level: str) -> tuple[dict, list[int]]:
     return broken_test(sum(a + b == na for a, b in pairs), len(found), comb(na + nb, nb), level), found
 
 
+# N-8c: one very bad run of the baseline pulls its mean down and hides a real drop.
+
+def _far_below(total: int, rest: tuple[int, int, int]) -> bool:
+    """Is one run total below the others by more than their spread explains? Two runs have no spread worth the name."""
+    runs, together, squares = rest
+    if runs < FEWEST_RUNS:
+        return True
+    gap = Fraction(together, runs) - total
+    variance = (squares - Fraction(together**2, runs)) / (runs - 1)
+    return gap > 0 and gap * gap >= t_quantile(APART, runs - 1)[1]**2 * variance * (1 + Fraction(1, runs))
+
+
+def _worse_than(rest: list, cand: list, tolerance: str, levels: tuple[str, str]) -> bool:
+    """Would the candidate be worse next to these baseline runs? Two of them are enough here."""
+    before, after = [sum(run) for run in rest], [sum(run) for run in cand]
+    if Fraction(sum(before), len(rest)) - Fraction(sum(after), len(cand)) <= Fraction(tolerance) * len(cand[0]):
+        return False
+    return (_broken(rest, cand, levels[1])[0]["significant"]
+            or _Table(rest, cand, levels[0]).test()[2] and _guard_agrees(before, after))
+
+
+def _hiding_runs(base: list, cand: list, tolerance: str, levels: tuple[str, str]) -> list[int]:
+    """The places, counted from 1, of the lowest baseline runs that stand apart from those above them and without which
+    the candidate would be worse: as few as will do, or none. Equal totals stay in the order of the plan."""
+    totals = [sum(run) for run in base]
+    order, rest = sorted(range(len(base)), key=totals.__getitem__), _sums(totals)
+    for count, place in enumerate(order[:len(base) // 2], 1):
+        rest = _without(rest, totals[place])
+        if not _far_below(totals[place], rest):
+            continue
+        others = [base[other] for other in order[count:]]
+        if _Table(others, [base[place]], APART).test()[2] and _worse_than(others, cand, tolerance, levels):
+            return sorted(other + 1 for other in order[:count])
+    return []
+
+
 def _named(found: list[int], names: list[str]) -> dict:
     """N-16: up to 50 case IDs in UTF-8 byte order and how many were left out."""
     cases = sorted((names[index] for index in found), key=lambda name: name.encode("utf-8"))
@@ -321,7 +366,7 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
     out = {**_head(base, cand, tolerance), "causes": [], "cases": cases,
            "observed": _pair(shown(_mean(before)), shown(_mean(after)), worse_by=drop),
            "worst": _pair(shown(min(before, default=None)), shown(min(after, default=None))),
-           "test": None, "broken": None, "fixed": None}
+           "test": None, "broken": None, "fixed": None, "runs_disagree": None}
     if drop is None:
         return out
     test, (broken, lost), (fixed, gained) = (drop_test(base, cand, levels[0]), _broken(base, cand, levels[1]),
@@ -333,9 +378,16 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
               if real and beyond and not few]
     better = not few and drop < 0 and (fixed["significant"] or _agrees(drop_test(cand, base, levels[0])))
     weak = notice is None or notice > fewest_lost(cases, tolerance, min_detectable)
-    return {**out, **_verdict(few, bool(causes), better, weak, beyond), "causes": causes,
-            "test": {**test, "would_notice": notice}, "broken": {**broken, **_named(lost, names)},
-            "fixed": {"count": len(gained), **_named(gained, names)}}
+    verdict = _verdict(few, bool(causes), better, weak, beyond)
+    hiding = _hiding_runs(base, cand, tolerance, levels) if verdict["state"] in ("unclear", "not_worse") else []
+    disagree = None
+    if hiding:  # N-8c
+        verdict, disagree = {"state": "unclear", "reason": None, "better": False}, {"side": "baseline", "runs": hiding}
+    elif verdict["state"] == "unclear" and test["significant"]:  # N-8b
+        disagree = {"side": "candidate", "runs": []}
+    return {**out, **verdict, "causes": causes, "test": {**test, "would_notice": notice},
+            "broken": {**broken, **_named(lost, names)}, "fixed": {"count": len(gained), **_named(gained, names)},
+            "runs_disagree": disagree}
 
 
 def pass_rate(base: list, cand: list, tolerance: str, names: list[str], min_detectable: str = MIN_DETECTABLE) -> dict:

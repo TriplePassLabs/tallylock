@@ -72,6 +72,13 @@ def compare(baseline: bytes, candidate: bytes, min_detectable: str = noise.MIN_D
     return compare_states(base, cand, min_detectable)
 
 
+def _by_attempt(claim: dict, completed: list[int]) -> dict:
+    """N-8c: the runs to look at under the numbers of their attempts, which a failed attempt moves on."""
+    found = claim["runs_disagree"]
+    return claim if found is None else {**claim, "runs_disagree": {
+        **found, "runs": [completed[place - 1] for place in found["runs"]]}}
+
+
 def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     """The locked claims of two states that passed their checks. Tolerances are the baseline's."""
     lock, other = _info(base)["lock"], _info(cand)["lock"]
@@ -97,13 +104,14 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
         return [(Fraction(total, claims.UNIT), finished, unknown) for total, unknown, finished in claims.spent(data)]
 
     out["min_detectable"] = min_detectable
-    out["pass_rate"] = noise.pass_rate(passes(left), passes(right), tolerance["pass_rate"], lock["set"]["case_ids"],
-                                       min_detectable)
+    out["pass_rate"] = _by_attempt(noise.pass_rate(passes(left), passes(right), tolerance["pass_rate"],
+                                                   lock["set"]["case_ids"], min_detectable), left.completed)
     if lock["cost"] is not None:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
-        out["interventions"] = noise.interventions(needed(left), needed(right), tolerance["intervention_rate"],
-                                                   lock["set"]["case_ids"], min_detectable)
+        out["interventions"] = _by_attempt(noise.interventions(
+            needed(left), needed(right), tolerance["intervention_rate"], lock["set"]["case_ids"], min_detectable),
+            left.completed)
     return out
 
 

@@ -36,7 +36,8 @@
   },
   "test": null,
   "broken": null,
-  "fixed": null
+  "fixed": null,
+  "runs_disagree": null
  },
  "cost": {
   "state": "unknown",
@@ -88,7 +89,8 @@
   },
   "test": null,
   "broken": null,
-  "fixed": null
+  "fixed": null,
+  "runs_disagree": null
  },
  "score": null,
  "setup": null

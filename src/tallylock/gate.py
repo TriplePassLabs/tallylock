@@ -562,7 +562,7 @@ def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
         if item["state"] == "worse":
             say("claim_worse", "block", name, gatewords.worse(name, item, side))
         elif item["state"] == "unclear":
-            say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item))
+            say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item, side))
         elif item["state"] == "unknown":
             text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone)
                     if name in few else gatewords.unknown(item, side))

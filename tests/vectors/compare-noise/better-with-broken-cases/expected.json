@@ -71,7 +71,8 @@
     "case-013"
    ],
    "left_out": 0
-  }
+  },
+  "runs_disagree": null
  },
  "cost": {
   "state": "not_worse",
@@ -150,7 +151,8 @@
    "count": 0,
    "cases": [],
    "left_out": 0
-  }
+  },
+  "runs_disagree": null
  },
  "score": null,
  "setup": null

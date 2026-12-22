@@ -56,8 +56,8 @@ def mixed(spread, runs, nb):
     return out
 
 
-def reference_guard(base, cand):
-    if len(base) < 3 or len(cand) < 3:
+def reference_guard(base, cand, fewest=3):
+    if len(base) < fewest or len(cand) < fewest:
         return "not_possible"
     a, b = [sum(run) for run in base], [sum(run) for run in cand]
 
@@ -102,6 +102,34 @@ def reference_broken(base, cand, level):
     notice = next((c for c in range(1, len(columns) + 1) if tail(settled + c, c) <= Fraction(level)), None)
     return {"level": level, "p": round_up(p), "significant": p <= Fraction(level), "eligible": eligible,
             "count": len(broken)}, broken, notice
+
+
+def reference_left_out(base, cand, tolerance, level_d, level_b):
+    """N-8c: the places of the lowest baseline runs, counted from 1, without which the candidate would be worse."""
+    order = sorted(range(len(base)), key=lambda place: (sum(base[place]), place))
+    for count in range(1, len(base) // 2 + 1):
+        run, rest = base[order[count - 1]], [base[place] for place in order[count:]]
+        totals, m = [sum(other) for other in rest], len(rest)
+        gap = sum(totals) / m - sum(run)
+        spread = sum((total - sum(totals) / m) ** 2 for total in totals)
+        far = gap > 1e-9 and (spread < 1e-12 or upper_tail(gap / math.sqrt(spread / (m - 1) * (1 + 1 / m)), m - 1)
+                              <= .005)
+        if m >= 3 and not far or not reference_drop(rest, [run], "0.005")["significant"]:
+            continue
+        drop = Fraction(sum(totals), m) - Fraction(sum(sum(other) for other in cand), len(cand))
+        shown = (reference_broken(rest, cand, level_b)[0]["significant"]
+                 or reference_drop(rest, cand, level_d)["significant"] and reference_guard(rest, cand, 2) == "agrees")
+        if shown and drop / len(run) > tolerance:
+            return sorted(place + 1 for place in order[:count])
+    return []
+
+
+def reference_disagree(state, test, left_out):
+    if state not in ("worse", "unknown") and left_out:
+        return "unclear", {"side": "baseline", "runs": left_out}
+    if state == "unclear" and test["significant"]:
+        return state, {"side": "candidate", "runs": []}
+    return state, None
 
 
 def reference_state(runs, tests, gains, drop, tolerance, notice, cases, share):
@@ -151,9 +179,10 @@ def test_every_field_equals_the_brute_force_reference_on_small_tables(seed):
                                 "left_out": 0}
         real = [real_drop(test), lost["significant"]]
         gains = [real_drop(reference_drop(cand, base, level_d)), won["significant"]]
-        assert out["state"] == reference_state((na, nb), real, gains, drop, Fraction(tolerance), notice, cases,
-                                               Fraction(share))
-        assert out["better"] == (min(na, nb) >= 3 and drop < 0 and any(gains))
+        state = reference_state((na, nb), real, gains, drop, Fraction(tolerance), notice, cases, Fraction(share))
+        left_out = reference_left_out(base, cand, Fraction(tolerance), level_d, level_b)
+        assert (out["state"], out["runs_disagree"]) == reference_disagree(state, test, left_out)
+        assert out["better"] == (min(na, nb) >= 3 and drop < 0 and any(gains) and out["state"] != "unclear")
         assert out["reason"] == ("too_few_runs" if out["state"] == "unknown" else None)
         assert out["causes"] == [name for name, real in zip(("drop", "broken_cases"), real) if real and
                                  out["state"] == "worse"]
@@ -315,6 +344,137 @@ def test_a_guard_over_thousands_of_runs_is_quick():
     assert noise.run_guard([100] * 10**4, [100, 50] * (10**4 // 2)) == "agrees"
     assert noise.run_guard([100] * 10**4, [100] * 5000 + [101] * 5000) == "disagrees"
     assert time.process_time() - started < 10
+
+
+# N-8c: a very bad run of the baseline.
+
+def with_bad_baseline_runs(rng, runs, bad, *, keep=.3, cases=100, loss=.3):
+    """Steady cases of which 30% now pass 70%, and `bad` baseline runs, the first ones, that keep only `keep`."""
+    base = [[int(rng.random() < (keep if run < bad else 1)) for _ in range(cases)] for run in range(runs)]
+    rates = [1 - loss if case < cases * 3 // 10 else 1 for case in range(cases)]
+    return base, random_runs(rng, cases, runs, rates)
+
+
+@pytest.mark.parametrize("runs, bad, keep", [(3, 1, .5), (5, 1, .3), (10, 2, .3)])
+def test_a_very_bad_baseline_run_does_not_hide_a_real_drop_without_a_warning(runs, bad, keep):
+    rng, found = random.Random(f"{bad} bad of {runs} in the baseline"), 0
+    for _ in range(40):
+        base, cand = with_bad_baseline_runs(rng, runs, bad, keep=keep)
+        out = noise.pass_rate(base, cand, "0", ids(100))
+        assert out["state"] in ("unclear", "not_worse") and not out["better"]
+        found += out["runs_disagree"] == {"side": "baseline", "runs": list(range(1, bad + 1))}
+        # The same for the interventions, where the bad run needed a human in most cases.
+        human = noise.interventions(*([[1 - flag for flag in run] for run in side] for side in (base, cand)), "0",
+                                    ids(100))
+        assert (human["runs_disagree"] is None) == (human["state"] == "not_worse")
+        # Without the bad runs, or with nothing changed, there is nothing to warn about.
+        assert noise.pass_rate(base[bad:] + base[bad:bad + 1] * bad, cand, "0", ids(100))["state"] == "worse"
+        assert noise.pass_rate(base, base[bad:] + base[bad:bad + 1] * bad, "0", ids(100))["runs_disagree"] is None
+    # In the simulation behind r3.5: 96%, 100% and 100%.
+    assert found >= 36
+
+
+def test_the_place_of_a_run_and_ties_follow_the_order_of_the_plan():
+    def run(total, cases=100, shift=0):
+        return [int((case + shift) % cases < total) for case in range(cases)]
+    base, cand = [run(100) for _ in range(5)], [run(90) for _ in range(5)]
+    base[3] = run(30)
+    assert noise.pass_rate(base, cand, "0", ids(100))["runs_disagree"] == {"side": "baseline", "runs": [4]}
+    # Both runs of a tie are needed here.
+    base[1] = run(30, shift=50)
+    assert noise.pass_rate(base, cand, "0", ids(100))["runs_disagree"] == {"side": "baseline", "runs": [2, 4]}
+    # With 14 runs one of the two is enough: the first in the plan, whatever its cases are.
+    base, cand = [run(100) for _ in range(14)], [[0] * 10 + [1] * 90 for _ in range(14)]
+    other = [int(case < 10 or 50 <= case < 70) for case in range(100)]
+    for base[4], base[8] in ((run(30), other), (other, run(30))):
+        assert noise.pass_rate(base, cand, "0", ids(100))["runs_disagree"] == {"side": "baseline", "runs": [5]}
+
+
+def test_a_low_baseline_run_changes_only_better_unclear_and_not_worse():
+    low, full = "0" * 100, "1" * 100
+
+    def flags(*runs):
+        return [[int(char) for char in run] for run in runs]
+    base, cand = flags(low, *[full] * 4), flags(*["1" * 90 + "0" * 10] * 5)
+    assert noise.pass_rate(base, cand, "0", ids(100))["state"] == "unclear"
+    # Worse stays worse, and a drop within the tolerance is none next to the other runs either.
+    out = noise.pass_rate(flags("1" * 50 + "0" * 50, *[full] * 4), flags(*["0" * 10 + "1" * 40 + "0" * 50] * 5), "0",
+                          ids(100))
+    assert (out["state"], out["runs_disagree"]) == ("worse", None)
+    out = noise.pass_rate(base, cand, "0.1", ids(100))
+    assert (out["state"], out["runs_disagree"]) == ("not_worse", None)
+    assert noise.pass_rate(base, cand, "0.0999", ids(100))["state"] == "unclear"
+    # Too few runs and a check that is too weak stay unknown.
+    for runs, cases in ((2, 100), (3, 10)):
+        out = noise.pass_rate(flags("0" * cases, *["1" * cases] * (runs - 1)),
+                              flags(*["1" * (cases - 3) + "0" * 3] * runs), "0", ids(cases))
+        assert (out["state"], out["runs_disagree"]) == ("unknown", None)
+    # Three cases are fixed, which would be better, and thirty others pass less often.
+    fixed = flags(low, *["000" + "1" * 97] * 4)
+    rng = random.Random("fixed and fallen")
+    fallen = [[1] * 3 + [int(rng.random() < .6) for _ in range(30)] + [1] * 67 for _ in range(5)]
+    out = noise.pass_rate(fixed, fallen, "0", ids(100))
+    assert out["fixed"]["count"] == 3 and Fraction(out["observed"]["worse_by"]) < 0
+    assert (out["state"], out["better"], out["runs_disagree"]["side"]) == ("unclear", False, "baseline")
+    # Next to the other runs one of the two cases that chance can break did: 1.6%, and test B asks for 1%.
+    two = flags("1" * 60 + "0" * 40, *["1" * 98 + "01"] * 4), flags(*["1" * 98 + "10"] * 4, "1" * 98 + "00")
+    assert noise.pass_rate(*two, "0", ids(100))["runs_disagree"] is None
+    # Both sides have a bad run: the baseline's is named, because without it the candidate is worse.
+    base, cand = flags("0" * 40 + "1" * 60, *[full] * 4), flags(*["0" * 5 + "1" * 95] * 4, "0" * 60 + "1" * 40)
+    out = noise.pass_rate(base, cand, "0", ids(100))
+    assert out["test"]["significant"] and out["test"]["run_guard"] == "disagrees"
+    assert out["runs_disagree"] == {"side": "baseline", "runs": [1]}
+
+
+@pytest.mark.parametrize("totals, now, left_out", [
+    # Run totals of 100 cases. A run stands apart when it is far below the spread of the runs above it.
+    ((60, 100, 100, 100, 100), 90, [1]), ((60, 95, 100, 98, 100), 90, [1]), ((60, 80, 90, 100, 100), 90, []),
+    # One low run stretches the spread that hides the other; without both of them there is none.
+    ((60, 80, 100, 100, 100), 90, [1, 2]),
+    # Two of 4 and one of 3 runs leave 2, which have no spread worth the name. Two of 3 are never left out.
+    ((50, 60, 100, 100), 90, [1, 2]), ((60, 97, 100), 90, [1]), ((50, 60, 100), 90, []),
+    # Three of 6 may be left out, three of 5 may not.
+    ((50, 55, 60, 100, 100, 100), 90, [1, 2, 3]), ((50, 55, 60, 100, 100), 90, []),
+    # Four cases that only this run failed are more than chance at 0.5% (1 in 625), three are not (1 in 125).
+    ((96, 100, 100, 100, 100), 99, [1]), ((97, 100, 100, 100, 100), 99, [])])
+def test_which_baseline_runs_stand_apart(totals, now, left_out):
+    base = [[int(case < total) for case in range(100)] for total in totals]
+    out = noise.pass_rate(base, [[int(case < now) for case in range(100)]] * 5, "0", ids(100))
+    assert out["state"] in ("unclear", "not_worse")
+    assert (out["runs_disagree"] or {"runs": []})["runs"] == left_out
+
+
+def test_bad_baseline_runs_equal_the_brute_force_reference():
+    warned = {1: 0, 2: 0, 3: 0}
+    for seed in range(150):
+        rng = random.Random(f"apart {seed}")
+        cases, na, nb = rng.randint(11, 30), rng.randint(3, 6), rng.randint(3, 5)
+        rates = [rng.choice((1, 1, 1, .95, .5, 0)) for _ in range(cases)]
+        after = [rate * rng.choice((1, 1, .7, .5)) for rate in rates]
+        low, part = rng.sample(range(na), rng.randint(0, na // 2)), rng.choice((.4, .1))
+        keep = [part if run in low else 1 for run in range(na)]
+        base = [[int(rng.random() < rate * part) for rate in rates] for part in keep]
+        cand, tolerance = random_runs(rng, cases, nb, after), rng.choice(("0", "0.05"))
+        for levels, claim, sides in ((("0.025", "0.01"), noise.pass_rate, (base, cand)),
+                                     (("0.005", "0.005"), noise.interventions,
+                                      tuple([[1 - flag for flag in run] for run in side] for side in (base, cand)))):
+            out = claim(*sides, tolerance, ids(cases))
+            left_out = reference_left_out(base, cand, Fraction(tolerance), *levels)
+            if out["state"] in ("worse", "unknown"):
+                assert out["runs_disagree"] is None
+            elif left_out:
+                assert (out["state"], out["runs_disagree"]) == ("unclear", {"side": "baseline", "runs": left_out})
+                warned[len(left_out)] += 1
+            else:
+                assert out["runs_disagree"] in (None, {"side": "candidate", "runs": []})
+    assert warned[1] >= 10 and warned[2] >= 10 and warned[3] >= 2, warned
+
+
+def test_many_baseline_runs_are_quick():
+    base = [[1, 1, 1, 0]] * 5000 + [[1, 1, 0, 1]] * 5000
+    started = time.monotonic()
+    assert noise.pass_rate(base, base[:3000], "0", ids(4))["runs_disagree"] is None
+    assert time.monotonic() - started < 60
 
 
 def test_exactly_the_level_is_significant():
