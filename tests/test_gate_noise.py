@@ -108,6 +108,14 @@ def test_the_report_is_closed_and_names_the_new_policy(tmp_path):
     assert "earlier_verdicts" not in exact and "score" not in exact["claims"]
 
 
+def test_the_number_of_runs_counts_every_case_that_can_change_next_time():
+    """Build note 23: five cases passed once on each side, so test B does not count them now, but may the next time."""
+    side = [[1] * 10, [1] * 5 + [0] * 5, [1] * 5 + [0] * 5]
+    claim = noise.pass_rate(side, side, "0", [f"case-{number}" for number in range(10)])
+    assert (claim["reason"], claim["broken"]["eligible"], claim["test"]["informative_cases"]) == ("too_few_runs", 0, 5)
+    assert "Record at least 6 runs a side:" in gatewords.too_few("pass_rate", claim, "baseline", "0.10", False, True)
+
+
 @pytest.mark.parametrize("name, code, words", [
     ("worse", "claim_worse", "with nothing changed, a drop this large shows up at most 0.01% of the time"),
     ("broken-cases-only", "claim_worse", "passed every baseline run and no candidate run, more than chance explains"),

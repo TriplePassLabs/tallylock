@@ -80,6 +80,9 @@ test('worse, better, no clear change, not enough runs', async () => {
   const small = await say(three(P(8)), three(P(8)));
   assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
   assert.deepEqual(small.rows[0].lines.slice(1), ['This check would usually notice a loss only if 2 of 8 cases that always passed broke. That is too coarse to call it fine.', 'Record at least 5 runs a side: for cases like these that should be enough.']);
+  // Five cases that passed once on each side do not count for test B now, but each of them can the next time.
+  const flaky = [P(10), P(5) + F(5), P(5) + F(5)];
+  assert.match((await say(flaky, flaky)).rows[0].lines.at(-1), /^Record at least 6 runs a side/);
 });
 
 test('better overall with broken cases says both, and a drop inside the tolerance is still called real', async () => {

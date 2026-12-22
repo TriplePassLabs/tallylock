@@ -288,7 +288,9 @@ function countClaim(a, b, K, tol, level) {
   if ((byD || byB) && beyond) out.state = 'worse';
   else if (out.better) out.state = 'not_worse';
   else if (seen === null || BigInt(seen) > wholeCases(K, most(MIN_DETECTABLE, tol))) {
-    return { ...out, state: 'unknown', reason: 'too_few_runs', needed: runsNeeded(broken.eligible - broken.broken, Number(wholeCases(K, most(MIN_DETECTABLE, tol))), level) };
+    // Build note 23: any other case that was not the same in every run can be one that counts next time.
+    const loss = Number(wholeCases(K, most(MIN_DETECTABLE, tol)));
+    return { ...out, state: 'unknown', reason: 'too_few_runs', needed: runsNeeded(Math.min(d.informative - broken.broken, K - loss), loss, level) };
   } else if (beyond) {
     out.state = 'unclear';
     // N-8b: more than case noise, but not in every run.
