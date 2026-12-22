@@ -20,7 +20,7 @@ LIMITATIONS = [
 PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
-            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger'}
+            'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger', 'share'}
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -256,6 +256,12 @@ def _parser():
     label_verify.add_argument('receipt', type=_path)
     label_verify.add_argument('signed_label', metavar='label', type=_path)
     _label_policy(label_verify)
+    share = commands.add_parser('share', help='Print a link and badge that open a receipt file in the browser verifier')
+    share.add_argument('receipt', type=_path)
+    share.add_argument('--github')
+    share.add_argument('--commit')
+    share.add_argument('--path')
+    share.add_argument('--badge')
     commands.add_parser('capabilities', help='Print every command as machine-readable JSON')
     commands.add_parser('agent-guide', help='Print the guide for AI assistants')
     return parser
@@ -605,7 +611,7 @@ def _dispatch(args, report, phase):
     if command in ('run', 'score', 'check', 'refresh', 'export', 'compare', 'import'):
         return _tally_command(command, args, phase)
     if command in ('registry.add', 'registry.verify', 'registry.migrate', 'board', 'adapters.import', 'capabilities',
-                   'agent-guide', 'lock.new'):
+                   'agent-guide', 'lock.new', 'share'):
         return _hub_command(command, args, phase)
     if command == 'evidence.export':
         from . import evidence
@@ -1112,6 +1118,14 @@ def _hub(command, args, phase):
         from . import registry
         result = registry.migrate(args.registry, dry_run=args.dry_run)
         return {**result, 'code': 3 if result['kept_as_folders'] else 0}
+    if command == 'share':
+        from . import share
+        report, picture = share.share(args.receipt, share.Source(args.github, args.commit, args.path),
+                                      badge_path=args.badge)
+        if picture is not None:
+            phase[0] = 'output'
+            _write(args.badge, picture)
+        return report
     if command == 'board':
         from . import board
         return {**board.build(args.registry, args.out), 'code': 0}

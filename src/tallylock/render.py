@@ -425,6 +425,11 @@ def _label(report):
     return label.human_lines(report)
 
 
+def _share(report):
+    from . import share
+    return share.human_lines(report)
+
+
 def _capabilities(report):
     names = [item['name'] for item in report['commands'] if item['status'] == 'available']
     return [f"{len(names)} commands: " + ', '.join(names) + '.', 'Use --json for the full machine-readable list.']
@@ -438,6 +443,7 @@ _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
         'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
         'tallylock.label-verify.v1': lambda report: _label(report),
         'tallylock.label-sign.v1': lambda report: _label(report),
+        'tallylock.share.v1': _share,
         'tallylock.capabilities.v1': _capabilities, 'tallylock.merge-ledger.v1': _merge_ledger, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
 
 
