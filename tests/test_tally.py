@@ -201,7 +201,9 @@ def test_claim_on_earlier_head_still_checks_and_tamper_is_mismatch(tmp_path):
     rewrite(plan, [lines[0], lines[2]])
     verdict = tally.check_claim(project.repo, line)
     assert verdict["verdict"] == "mismatch"
+    detail = verdict["reasons"][0].pop("detail")
     assert verdict["reasons"] == [{"field": "ledger", "claimed": "valid", "actual": "removed"}]
+    assert detail == "the ledger is missing an attempt"
 
 
 def test_claim_disclosure_of_plan_count(tmp_path):
