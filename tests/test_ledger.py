@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -282,7 +283,25 @@ def test_argv_runs_without_shell(tmp_path):
     ("", None),
     ("tallylock: score=1/0\n", None),
     ("tallylock: score=-0.5\n", None),
-    ("tallylock: score=1e3\n", None),
+    ("tallylock: score=1e3\n", {"numerator": 1000, "denominator": 1}),
+    ("tallylock: score=1e-05\n", {"numerator": 1, "denominator": 100000}),
+    ("tallylock: score=1.25E-7\n", {"numerator": 125, "denominator": 10**9}),
+    ("tallylock: score=0.8333333333333334\n", {"numerator": 833333333333333, "denominator": 10**15}),
+    ("tallylock: score=95.83333333333333\n", {"numerator": 958333333333333, "denominator": 10**13}),
+    ("tallylock: score=0.30000000000000004\n", {"numerator": 3 * 10**14, "denominator": 10**15}),
+    ("tallylock: score=0.0000000000000025\n", {"numerator": 2, "denominator": 10**15}),
+    ("tallylock: score=0.0000000000000035\n", {"numerator": 4, "denominator": 10**15}),
+    ("tallylock: score=0.99999999999999999\n", {"numerator": 10**15, "denominator": 10**15}),
+    ("tallylock: score=0.742000000000000\n", {"numerator": 742 * 10**12, "denominator": 10**15}),
+    ("tallylock: score=1e-99\n", {"numerator": 0, "denominator": 10**15}),
+    ("tallylock: score=1e99\n", None),
+    ("tallylock: score=1e\n", None),
+    ("tallylock: score= 0.5\n", {"numerator": 5, "denominator": 10}),
+    ("tallylock: score = 37/50\n", {"numerator": 37, "denominator": 50}),
+    ("tallylock: score=\n0.5\n", None),
+    ("tallylock: score=0. 5\n", None),
+    ("tallylock: score=nan\n", None),
+    ("tallylock: score=2/3e1\n", None),
     ("tallylock: score=0.5 extra\n", None),
     ("  tallylock: score=0.5\n", None),
     ("tallylock: score=0.5\ntallylock: score=bad\n", {"numerator": 5, "denominator": 10}),
@@ -290,6 +309,18 @@ def test_argv_runs_without_shell(tmp_path):
 ])
 def test_score_parsing(text, expected):
     assert api().parse_score(text.encode()) == expected
+
+
+def test_a_score_is_read_as_python_prints_it():
+    """print(f"tallylock: score={passed / total}") is what most evals do, and Python prints 5/6 with 16 decimals."""
+    for total in range(1, 41):
+        for passed in range(total + 1):
+            for value, exact in ((passed / total, Fraction(passed, total)), (100 * passed / total, Fraction(100 * passed, total)),
+                                 (passed / total / 1e6, Fraction(passed, total * 10**6))):
+                score = api().parse_score(f"tallylock: score={value}\n".encode())
+                assert score is not None, value
+                assert abs(Fraction(score["numerator"], score["denominator"]) - exact) <= Fraction(1, 10**13)
+                assert max(score.values()) <= 2**53 - 1
 
 
 def test_score_file_and_absent_score(tmp_path):

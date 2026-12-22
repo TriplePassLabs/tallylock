@@ -14,7 +14,8 @@ from test_cli_tally import call, repo  # noqa: F401 - repo is a fixture
     ("37/50 passed", "37/50"), ("37 out of 50 correct", "37/50"), ("0.91 accuracy", "0.91"),
     ("Final result: accuracy: 0.71, f1: 0.66", "0.66"), ("| **Accuracy** | x", None), ("exact_match: 0.4", "0.4"),
     ("TallyLock: score=0.8", "0.8"), ("tallylock: score = 0.8", "0.8"), ("INFO tallylock: score=0.8", "0.8"),
-    ("accuracy: 1e-3", None), ("accuracy: -0.5", None), ("accuracy: nan", None), ("accuracy@1: 0.5", "0.5"),
+    ("accuracy: 1e-3", "1e-3"), ("accuracy: 0.8333333333333334", "0.8333333333333334"), ("score 1.5e-05%", "0.00000015"),
+    ("passed 1e1 of 20", None), ("accuracy: -0.5", None), ("accuracy: nan", None), ("accuracy@1: 0.5", "0.5"),
     ("passed 9 of 0", None), ("passed 9 of 3", None), ("epoch 3 loss 0.2", None), ("version 0.8", None),
     ("inaccuracy: 0.8", None), ("accuracy: 0.8.1", None), ("Accuracy (%): 80", "80"), ("", None),
 ])
@@ -23,7 +24,8 @@ def test_score_like_lines(text, line):
 
 
 @pytest.mark.parametrize("text", ["accuracy: 0.8", "F1: 81.5%", "passed 37 of 50", "score: 999999999999999",
-                                  "accuracy: 0.1234567890123", "acc 0.1234567890123%", "score: 000000000000001.5"])
+                                  "accuracy: 0.1234567890123", "acc 0.1234567890123%",
+                                  "accuracy: 0.8333333333333334", "acc: 83.33333333333333%", "loss score: 1e-05", "score: 000000000000001.5"])
 def test_every_suggested_line_is_one_tallylock_reads(text):
     assert ledger.parse_score(scorehint.score_line(text).encode() + b"\n") is not None
 
@@ -44,6 +46,12 @@ def test_repeats_get_one_warning_with_the_count(repo, capsys):
     code, _, err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c", script, "{seed}")
     assert code == 0 and err.count("warning") == 1 and "2 of 3 finished runs printed no score" in err
     assert f"Make your eval print a line like this one:  {scorehint.EXAMPLE}" in err
+
+
+@pytest.mark.parametrize("value", ["-0.5", "nan"])
+def test_a_score_line_that_cannot_be_read_gets_the_rule(repo, capsys, value):
+    _, _, err = call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, "-c", f"print('tallylock: score={value}')")
+    assert "printed no score that TallyLock can read" in err and "A score is 0 or more" in err
 
 
 def test_no_warning_for_a_score_a_failure_or_an_import(repo, capsys):

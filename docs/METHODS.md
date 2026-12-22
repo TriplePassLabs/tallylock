@@ -12,7 +12,7 @@ You can also anchor the latest ledger line to public timestamp calendars. That g
 
 ## Where the score comes from
 
-The command reports a score by printing a line like `tallylock: score=0.742` or `tallylock: score=74/100`. If it prints several, the last one counts. It can instead write a file with `{"numerator": 74, "denominator": 100}`. TallyLock stores the score as exact whole numbers, never as a rounded decimal. If no score is found, the attempt is recorded with no score.
+The command reports a score by printing a line like `tallylock: score=0.742` or `tallylock: score=74/100`. If it prints several, the last one counts. A decimal is recorded exactly up to 15 decimals and rounded beyond that, because Python prints 5/6 with 16. It can instead write a file with `{"numerator": 74, "denominator": 100}`. TallyLock stores the score as exact whole numbers, never as a rounded decimal. If no score is found, the attempt is recorded with no score.
 
 ## Why the mean, not the best
 

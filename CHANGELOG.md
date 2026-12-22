@@ -19,6 +19,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **A kill in the last moment of saving a run no longer blocks its plan.** In 0.2.0 every later run of that plan was refused. TallyLock is now tested with a kill before each change it makes on the drive, about 200 in one run.
 - Runs that start at the same moment in a new repository share one plan. `score` names plans that were split that way before.
 - A run whose score was not found now says so clearly.
+- **A score is read as your eval prints it.** Python prints 5/6 as 0.8333333333333334, one decimal more than TallyLock took. Most scores printed with `print(f"tallylock: score={passed / total}")` were not read, and those runs were recorded without a score. Now they are, rounded to 15 decimals. `1e-05` and a space after the `=` work too.
 - The docs were split up and the README rewritten.
 - **Clearer messages.** When a recorded file was changed, `check` and `score` name the run and the file. After a typing mistake, TallyLock suggests the command or option you probably meant. Such a hint never repeats what you typed, because that can be a secret. A blocked `gate` says which answer it is: worse, not comparable, no answer or not complete. `compare` speaks of the newer plan by its ID.
 - **`tallylock verify` names every timestamp that does not check out**, also when another one in the file is good, and so does the page. The exit code stays 0, as before.

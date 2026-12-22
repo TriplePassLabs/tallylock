@@ -22,7 +22,7 @@ tallylock demo              # the whole flow on a toy eval, offline, in about 10
 
 ## Use it on your eval
 
-Put `tallylock run` in front of your eval command, inside a git repository. Let your eval print a line like `tallylock: score=0.74`.
+Put `tallylock run` in front of your eval command, inside a git repository. Let your eval print its score on a line of its own. In Python: `print(f"tallylock: score={passed / total}")`.
 
 ```sh
 tallylock run --repeat 5 -- python eval.py --seed {seed}   # records every attempt, failures included

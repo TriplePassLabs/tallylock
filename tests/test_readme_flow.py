@@ -27,6 +27,9 @@ with open("results.jsonl", "w") as out:
 '''
 
 
+PRINT = re.search(r"In Python: `(print\(.*?\))`", README).group(1)
+
+
 def commands(heading):
     """The shell lines under a heading; a comment line stands for itself, the comment after a command is cut."""
     section = README.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
@@ -63,7 +66,7 @@ def newest(run):
 
 def test_use_it_on_your_eval(shell):
     repo, run = shell
-    (repo/"eval.py").write_text(EVAL + 'print(f"tallylock: score={sum(cases.values())/30:.3f}")\n')
+    (repo/"eval.py").write_text(EVAL + "passed, total = sum(cases.values()), len(cases)\n" + PRINT + "\n")
     run("git add eval.py && git commit -qm 'My eval'")
     record, score, check = commands("Use it on your eval")
     run(record)

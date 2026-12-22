@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import errno
 import fcntl
+from fractions import Fraction
 import hashlib
 import os
 from pathlib import Path
@@ -48,7 +49,9 @@ _SETUP_LIMIT = 64 * 1024
 _SETUP_OBJECTS = {"dataset": {"name", "version", "sha256"}, "harness": {"name", "version"},
                   "model": {"name", "revision"}}
 _SETUP_FIELDS = {"format", "prompt_template_sha256", "decoding", "notes", *_SETUP_OBJECTS}
-_SCORE = re.compile(rb"tallylock: score=(?:([0-9]{1,15})(?:\.([0-9]{1,15}))?|([0-9]{1,15})/([0-9]{1,15}))[ \t]*\Z")
+_SCORE = re.compile(rb"tallylock: score[ \t]*=[ \t]*(?:([0-9]{1,15})(?:\.([0-9]{1,40}))?(?:[eE]([+-]?[0-9]{1,2}))?|"
+                    rb"([0-9]{1,15})/([0-9]{1,15}))[ \t]*\Z")
+_SCORE_DECIMALS = 15
 _FIELDS = {"format", "plan_id", "seq", "attempt_id", "receipt_id", "outcome", "exit_code",
            "duration_ms", "score", "argv", "prev_sha256"}
 _RUN = re.compile(r"run-[1-9][0-9]{0,4}\Z")
@@ -100,16 +103,26 @@ def _git(repo: Path, args: list[str]) -> bytes:
     return done.stdout
 
 
+def _decimal(digits: int, places: int) -> dict:
+    """digits / 10**places. Python prints 5/6 with 16 decimals, more than a recorded score can hold, so what does not fit is
+    rounded to the most decimals that do, 15 at most, half to even."""
+    digits, places = digits * 10 ** max(0, -places), max(0, places)
+    for kept in range(min(places, _SCORE_DECIMALS), -1, -1):
+        numerator = round(Fraction(digits, 10 ** (places - kept)))
+        if numerator <= canonical.MAX_SAFE_INTEGER:
+            break
+    return {"numerator": numerator, "denominator": 10 ** kept}
+
+
 def _score(line: bytes) -> dict | None:
     match = _SCORE.fullmatch(line.rstrip(b"\r"))
     if match is None:
         return None
-    whole, fraction, numerator, denominator = match.groups()
+    whole, fraction, exponent, numerator, denominator = match.groups()
     if numerator is not None:
         value = {"numerator": int(numerator), "denominator": int(denominator)}
     else:
-        fraction = fraction or b""
-        value = {"numerator": int(whole + fraction), "denominator": 10 ** len(fraction)}
+        value = _decimal(int(whole + (fraction or b"")), len(fraction or b"") - int(exponent or 0))
     if not 0 < value["denominator"] <= canonical.MAX_SAFE_INTEGER or value["numerator"] > canonical.MAX_SAFE_INTEGER:
         return None
     return value
@@ -137,7 +150,7 @@ class _Scanner:
 
 
 def parse_score(data: bytes) -> dict | None:
-    """Return the last `tallylock: score=` line's exact value, or None."""
+    """Return the value of the last `tallylock: score=` line, exact up to 15 decimals, or None."""
     scanner = _Scanner()
     scanner.feed(data)
     scanner.finish()
