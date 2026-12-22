@@ -800,7 +800,7 @@ def equally_good(rng, cases, alike):
 @pytest.mark.parametrize("runs_a_side, alike, trials", [(5, 0, 40), (10, 0, 150), (20, 0, 150), (20, .9, 150)])
 def test_two_equally_good_models_are_seldom_called_apart_and_the_whole_noise_rule_would_do_it_nearly_always(runs_a_side, alike, trials):
     """Do not "correct" _between to noise.pass_rate: its tests on single cases ask whether any case got worse, and between
-    two different models some case always did."""
+    two different models some case almost always did."""
     rng, apart, whole = random.Random(f"{runs_a_side} runs, {alike} alike"), 0, 0
     for _ in range(trials):
         sides = [[[int(rng.random() < chance) for chance in chances] for _ in range(runs_a_side)] for chances in equally_good(rng, 400, alike)]
@@ -808,5 +808,4 @@ def test_two_equally_good_models_are_seldom_called_apart_and_the_whole_noise_rul
         rows = [{"_scores": [Fraction(sum(run), 400) for run in side]} for side in (upper, lower)]
         apart += boardlock._between(*rows) == "apart"
         whole += noise.pass_rate(upper, lower, "0", [str(k) for k in range(400)])["state"] == "worse"
-    print(runs_a_side, alike, apart / trials, whole / trials)
     assert apart <= .12 * trials and whole >= .8 * trials
