@@ -61,7 +61,7 @@ async function device(udid) {
     console.log(name, first.agent);
     for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${part}`, first[part]);
     assert.deepEqual([first.verdict, first.tampered, first.focus], ['The file is intact and its claim matches its data.', 'This receipt is broken.', 'result-title']);
-    assert.equal(first.compared[0], 'Worse: pass rate and cost per finished task');
+    assert.equal(first.compared[0], 'Worse');
     assert.deepEqual([...first.compared[1]].sort(), [...HOSTILE.slice(0, 4), 'case-0000', 'case-0001'].sort());
     assert.equal(first.markup, 0);
     await shot('compare-light');

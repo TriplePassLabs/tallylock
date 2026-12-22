@@ -125,7 +125,7 @@ async function run(engine) {
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
     await page.setInputFiles('#file-cand', join(MADE, 'worse.json'));
     await compared(page);
-    assert.equal(await text(page, '#comparison-title'), 'Worse: pass rate and cost per finished task');
+    assert.equal(await text(page, '#comparison-title'), 'Worse');
     const broken = await page.locator('#moved li').allInnerTexts();
     assert.deepEqual([...broken].sort(), [...HOSTILE.slice(0, 4), 'case-0000', 'case-0001'].sort());
     assert.equal(await page.locator('#moved img, #moved script, #moved b, #moved a').count(), 0);

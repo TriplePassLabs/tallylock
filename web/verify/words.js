@@ -22,7 +22,7 @@ export function headline(res) {
 }
 
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };
-const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // A fraction of 0 or more, in the spelling of the claim lines.
 const rate = ([n, d]) => formatThousandths(scaled(n, d, 1000n));
@@ -42,27 +42,26 @@ const REASONS = {
 const tooFew = (c) => c.reason === 'too_few_runs';
 const within = (c) => c.state === 'not_worse' && (c.notes ?? []).includes('drop_within_tolerance');
 const disagree = (c) => (c.notes ?? []).includes('runs_disagree');
-const brokeIn = (c) => (c.better && c.broken.significant ? c.broken.broken : 0);
+// Cases that broke for sure (test B), whatever the average did.
+const broke = (c) => (c && c.broken && c.broken.significant ? c.broken.broken : 0);
 
-// [headline, class] of the whole comparison, worst news first.
+// [headline, class] of the whole comparison, worst news first. The words are those of the pull request
+// comment, so a reader finds the same line in both places; the rows below say which claim it is.
 export function compareHeadline(got) {
   if (got.reason !== null) return ['Not compared', 'state-warn'];
-  const on = Object.entries(got.claims).filter(([, c]) => c !== null);
-  // The claims are named, except where one word holds for all of them.
-  const say = (word, cls, test, whole = false) => {
-    const names = on.filter(([, c]) => test(c)).map(([k]) => NAMES[k]);
-    return names.length ? [whole && names.length === on.length ? word : `${word}: ${list(names)}`, cls] : null;
-  };
-  return say('Worse', 'state-bad', (c) => c.state === 'worse')
-    ?? say('Not enough runs', 'state-warn', tooFew, true)
-    ?? say('Not known', 'state-warn', (c) => c.state === 'unknown')
-    ?? say('The runs disagree with each other', 'state-warn', disagree)
-    ?? say('A real drop, inside your tolerance', 'state-warn', (c) => within(c) && c === got.claims.pass_rate)
-    ?? say('A real rise, inside your tolerance', 'state-warn', within)
-    ?? (on.some(([, c]) => c.state === 'unclear') ? ['No clear change', 'state-warn'] : null)
-    ?? (brokeIn(got.claims.pass_rate) ? [`Better overall, but ${count(brokeIn(got.claims.pass_rate), 'case')} broke`, 'state-warn'] : null)
-    ?? say('Better', 'state-ok', (c) => c.better)
-    ?? ['No clear change', null];
+  const { pass_rate: passed, interventions } = got.claims;
+  const on = Object.values(got.claims).filter((c) => c !== null);
+  if (on.some((c) => c.state === 'worse')) return ['Worse', 'state-bad'];
+  if (on.some(tooFew)) return ['Not enough runs', 'state-warn'];
+  if (on.some((c) => c.state === 'unknown')) return ['The cost is not known', 'state-warn'];
+  if (on.some(disagree)) return ['The runs disagree with each other', 'state-warn'];
+  const real = on.find(within);
+  if (real) return [`A real ${real === passed ? 'drop' : 'rise'}, inside your tolerance`, 'state-warn'];
+  const unclear = on.some((c) => c.state === 'unclear');
+  const [word, cls] = !unclear && on.some((c) => c.better) ? ['Better', 'state-ok'] : ['No clear change', unclear ? 'state-warn' : null];
+  if (broke(passed)) return [`${word} overall, but ${count(broke(passed), 'case')} broke`, 'state-warn'];
+  const n = broke(interventions);
+  return n ? [`${word} overall, but ${count(n, 'case')} now always ${n === 1 ? 'needs' : 'need'} a human`, 'state-warn'] : [word, cls];
 }
 
 const RARE = 'If nothing had changed, that would happen by chance';
@@ -76,15 +75,15 @@ const BROKE = ['passed every baseline run and no candidate run', 'needed a human
 function countLines(c, cases, up) {
   if (c.drop === undefined) return [];
   const flat = c.drop[0] === 0n;
-  const broke = `${count(c.broken.broken, 'case')} ${BROKE[Number(up)]}`;
+  const which = `${count(c.broken.broken, 'case')} ${BROKE[Number(up)]}`;
   const out = [flat ? `It stayed at ${rate(c.baseline)}.` : `It ${(c.drop[0] > 0n) === up ? 'rose' : 'fell'} from ${rate(c.baseline)} to ${rate(c.candidate)}.`];
   if (c.state === 'worse') {
     if (c.by.includes('D')) out.push(chance(c.test, up ? '0.5%' : '2.5%'));
-    if (c.by.includes('B')) out.push(`${broke}. ${chance(c.broken)}`);
+    if (c.by.includes('B')) out.push(`${which}. ${chance(c.broken)}`);
   }
   if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
   else if (c.state === 'unclear') out.push(CANNOT_TELL);
-  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${broke}. That is more than chance explains, though other cases improved.`);
+  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${which}. That is more than chance explains, though other cases improved.`);
   if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
     out.push(c.seen === null ? `This check could miss a loss even if every one of the ${cases} cases broke.`
@@ -109,6 +108,7 @@ function costLines(c) {
 }
 
 const WORDS = { worse: ['Worse.', 'state-bad'], unclear: ['No clear change.', 'state-warn'], unknown: ['Not known.', 'state-warn'], not_worse: ['No clear change.', null] };
+const warned = ([word, cls], c) => [word, cls ?? (broke(c) ? 'state-warn' : null)];
 const enoughRuns = ({ runs }) => Math.min(runs.baseline, runs.candidate) >= RUNS_MIN;
 
 // One entry per claim the lock turns on: {name, word, cls, lines}.
@@ -116,9 +116,9 @@ export function claimRows(got) {
   if (got.claims === null) return [];
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, found]) => {
     const c = { ...found, enough: enoughRuns(got) };
-    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', 'state-ok']
+    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : 'state-ok']
       : disagree(c) ? ['The runs disagree with each other.', 'state-warn']
-        : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : WORDS[c.state];
+        : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
     return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions') };
   });
 }

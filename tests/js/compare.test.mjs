@@ -144,6 +144,13 @@ test('N-5: up to half of the runs may be very bad without hiding a drop in the o
   assert.deepEqual([r.state, r.guard, r.notes], ['unclear', 'disagrees', ['runs_disagree']]);
 });
 
+test('N-8b: with fewer than 3 runs the guard says nothing, so nothing says that the runs disagree', async () => {
+  for (const [n, m] of [[2, 2], [5, 2], [2, 5]]) {
+    const p = (await both(times(n, P(60)), times(m, F(20) + P(40)))).claims.pass_rate;
+    assert.deepEqual([p.reason, p.test.significant, p.guard, p.notes], ['too_few_runs', true, 'not_possible', []], `${n} and ${m} runs`);
+  }
+});
+
 test('N-8: a drop inside the tolerance is only named when the mean moved the wrong way', async () => {
   let seed = 7;
   const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };

@@ -242,7 +242,7 @@ function countClaim(a, b, K, tol, level) {
   else if (beyond) {
     out.state = 'unclear';
     // N-8b: more than case noise, but not in every run.
-    if (d.significant) out.notes.push('runs_disagree');
+    if (d.significant && guard === 'disagrees') out.notes.push('runs_disagree');
   }
   return out;
 }

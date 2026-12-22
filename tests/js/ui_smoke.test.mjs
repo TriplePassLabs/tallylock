@@ -338,7 +338,7 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   assert.equal(nodes.comparison.hidden, true);
   await pickFile('file-cand', await side('FFFFP', 'cand'), 'cand.json');
   await until(() => nodes['comparison-title'].textContent !== 'Comparing…' && !nodes.comparison.hidden);
-  assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse: pass rate', 'state-bad']);
+  assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
   assert.equal(doc.focused, nodes['comparison-title']);
   assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 1\.000 to 0\.200\. If nothing had changed, that would happen by chance in at most 0\.01% of comparisons\. 4 cases passed every baseline run and no candidate run\./);
   const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
