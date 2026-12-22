@@ -85,8 +85,8 @@ test('better overall with broken cases says both, and a drop inside the toleranc
   const swapped = await say(three(P(3) + F(5) + P(32)), three(F(3) + P(37)));
   assert.deepEqual(swapped.head, ['Better overall, but 3 cases broke', 'state-warn']);
   assert.ok(swapped.rows[0].lines.includes('Look at the list below: 3 cases passed every baseline run and no candidate run. That is more than chance explains, though other cases improved.'));
-  // One broken case can be chance. The headline names it all the same.
-  assert.deepEqual((await say(three(P(1) + F(5) + P(34)), three(F(1) + P(39)))).head, ['Better overall, but 1 case broke', 'state-warn']);
+  // One case can be chance (test B), so the headline leaves it to the list.
+  assert.deepEqual((await say(three(P(1) + F(5) + P(34)), three(F(1) + P(39)))).head, ['Better: pass rate', 'state-ok']);
   const real = await say(three(P(40)), three(F(4) + P(36)), { tol: '0.1' }, { tol: '0.1' });
   assert.deepEqual([real.head, real.rows[0].word, real.rows[0].lines.at(-1)], [['A real drop, inside your tolerance: pass rate', 'state-warn'], 'A real drop, inside your tolerance.',
     'This is a real drop, more than chance explains. It is inside the tolerance of 0.100 set in the lock.']);

@@ -42,7 +42,7 @@ const REASONS = {
 const tooFew = (c) => c.reason === 'too_few_runs';
 const within = (c) => c.state === 'not_worse' && (c.notes ?? []).includes('drop_within_tolerance');
 const disagree = (c) => (c.notes ?? []).includes('runs_disagree');
-const brokeIn = (c) => (c.better && c.broken ? c.broken.broken : 0);
+const brokeIn = (c) => (c.better && c.broken.significant ? c.broken.broken : 0);
 
 // [headline, class] of the whole comparison, worst news first.
 export function compareHeadline(got) {

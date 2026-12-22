@@ -70,7 +70,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 308 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 307,795 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 308 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 307,891 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 88 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -133,7 +133,7 @@ Nothing here may hold up the page, so every step has a time limit, and a step pa
 
 Files are saved one at a time because a browser opens only about six connections to a server over HTTP/1.1. Thirty stuck requests at once would leave none for the page. The page never waits for the save: it registers the worker and goes on. Where a browser has static routes (Chromium, Safari 27), page files do not pass through the worker at all, and a visit takes the network's answer if it comes first.
 
-On a phone that has just started, Safari can take long to save the copy. It runs a service worker in a process of its own, with background priority. In one recorded start of the iOS 27.2 Simulator that process needed 21 seconds before it ran the first line of `sw.js`, and then saved everything in 0.1 seconds. No code here can shorten that, and none waits for it.
+On an iPhone or iPad the save can take long or stop half way, above all right after a start. Safari runs a service worker in a process of its own. It starts that process with background priority, and WebKit's log says that it suspends it while no page of the site is in use. In one recorded start of the iOS 27.2 Simulator the process needed 21 seconds before it ran the first line of `sw.js`, and then saved everything in 0.1 seconds. A few other starts had no copy after a minute, and the reason is not known, because none of them was recorded. A save that did not end goes on, or starts again, when the site is used again. No code here can prevent that, and none waits for it.
 
 VERSION is the start of the SHA-256 of that list. Receipts, the sample and anything from other sites are never saved. The copy cannot be fresher than the last visit with a network.
 
@@ -179,7 +179,7 @@ Choices where the spec was silent, for 0.3:
 5. A baseline that cost nothing has no share to measure, so the power floor of N-8a is skipped for it, as in the shared vectors.
 6. A candidate run whose first export file is also in the baseline is named as a copy (0.2, G-14).
 7. A file whose case results do not follow from its own export keeps the exit code of `tallylock verify`, but its headline is red and it cannot be compared.
-8. N-8b holds inside the tolerance too: when the drop is significant but the runs disagree, the claim is unclear. The power floor of N-8a comes first.
-9. "Better overall, but N cases broke" is said when at least one case broke, also when that could be chance.
-10. The better test of A-6 swaps the sides in the run guard as well, so there the baseline's lowest run may be left out.
-11. Names from a file show invisible characters as `\u{...}`: those the text rule refuses, Unicode's ignorable characters and the blank Braille pattern.
+8. N-8b needs a drop over the tolerance, and the power floor of N-8a comes first.
+9. "Better overall, but N cases broke" is said when test B is significant. Otherwise the headline says better, and the list calls the cases possibly broken.
+10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out the baseline's lowest run.
+11. Text from a file shows invisible characters as `\u{...}`. The list is `tests/vectors/display/invisible.json`.

@@ -106,9 +106,9 @@ test('N-8a: the floor does not stop a clear improvement', async () => {
 test('N-5: one bad run does not make a side worse', async () => {
   const p = (await both(times(3, P(100)), [run(P(100)), run(P(100)), run(F(30) + P(70))])).claims.pass_rate;
   assert.deepEqual([p.test.significant, p.guard, p.broken.significant, p.state, p.notes], [true, 'disagrees', false, 'unclear', ['runs_disagree']]);
-  // N-8b also inside the tolerance: the drop is real for some runs, and nobody knows which kind is next.
+  // N-8b needs a drop over the tolerance.
   const q = (await both(times(3, P(100)), [run(P(100)), run(P(100)), run(F(30) + P(70))], { tol: '0.2' })).claims.pass_rate;
-  assert.deepEqual([q.state, q.notes], ['unclear', ['runs_disagree']]);
+  assert.deepEqual([q.state, q.notes], ['not_worse', []]);
   // A set too small for the check stays too small.
   const r = (await both(times(3, P(12)), [run(P(12)), run(P(12)), run(F(8) + P(4))])).claims.pass_rate;
   assert.deepEqual([r.state, r.reason, r.notes, r.test.significant], ['unknown', 'too_few_runs', [], true]);

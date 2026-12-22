@@ -230,11 +230,11 @@ function countClaim(a, b, K, tol, level) {
   if ((byD || byB) && beyond) out.state = 'worse';
   else if (out.better) out.state = 'not_worse';
   else if (seen === null || above([BigInt(seen), BigInt(K)], most(MIN_DETECTABLE, tol))) Object.assign(out, { state: 'unknown', reason: 'too_few_runs' });
-  else if (d.significant && guard === 'disagrees') {
-    // N-8b: more than case noise, but not in every run.
+  else if (beyond) {
     out.state = 'unclear';
-    out.notes.push('runs_disagree');
-  } else if (beyond) out.state = 'unclear';
+    // N-8b: more than case noise, but not in every run.
+    if (d.significant) out.notes.push('runs_disagree');
+  }
   return out;
 }
 
