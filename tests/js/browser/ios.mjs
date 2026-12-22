@@ -88,13 +88,15 @@ async function device(udid) {
     await simctl('openurl', udid, `${base}${LIVE}`);
     await wait(5000);
     await shot('live-share-link');
-    // Safari may suspend the service worker in the middle of its save, most of all after a start (README.md).
+    // On a busy Mac WebKit sometimes makes the service worker and never sends it the install event (README.md).
     let worker = await scene('worker');
     for (let i = 0; i < 3 && !worker.ready; i++) {
       console.log(name, `the offline copy was not ready after 30 s: ${worker.why}`);
       // The page itself must not notice any of that.
       const meanwhile = await scene('look');
       assert.deepEqual([meanwhile.verdict, meanwhile.compared[0]], [first.verdict, first.compared[0]]);
+      // Started again, Safari must save the copy.
+      await simctl('terminate', udid, 'com.apple.mobilesafari');
       worker = await scene('worker');
     }
     assert.equal(worker.ready, true, worker.why);
