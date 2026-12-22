@@ -11,8 +11,8 @@ import time
 
 import pytest
 
-from tallylock import cli, ledger, started, unseen
-from portable import HANG
+from tallylock import cli, command, ledger, started, unseen
+from portable import HANG, patiently
 from test_cli_tally import call
 
 
@@ -261,7 +261,7 @@ def test_a_line_break_in_a_name_stays_in_its_line(repo, capfd):
     assert out[-2] == AFTER.replace("prompt.yaml", shown)
 
 
-def test_twenty_thousand_ignored_files_are_a_moment_and_three_names(repo, capsys):
+def test_twenty_thousand_ignored_files_are_a_moment_and_three_names(repo, capsys, monkeypatch):
     (repo/"logs").mkdir()
     (repo/"logs"/"readme.txt").write_text("kept")
     git(repo, "add", "logs/readme.txt")
@@ -283,6 +283,9 @@ def test_twenty_thousand_ignored_files_are_a_moment_and_three_names(repo, capsys
     assert unseen.sentences(found)[0].startswith(
         "logs/00000.json, logs/00001.json, logs/00002.json and at least 4997 more changed since the last run and are not in git")
     assert unseen.sentences(found)[0].endswith("If your eval reads one of them, stop, and run again with --config NAME.")
+    monkeypatch.setattr(unseen, "BYTES", 200)
+    found = unseen.look(plan)
+    assert not found["complete"] and found["changed_count"] < 20
 
 
 def test_folders_of_tools_are_never_named_even_when_git_does_not_ignore_them(repo, capsys):
@@ -389,20 +392,57 @@ def test_a_date_in_the_future_is_no_change(repo, capsys):
     assert machine(capsys, "--", *ON_SCORE)["changed"] == ["prompt.yaml"]
 
 
-@pytest.mark.parametrize("fake", ["sleep 30", "exit 3", "echo unreadable; exit 0"])
-def test_a_git_that_is_slow_or_fails_stops_nothing(repo, tmp_path, capsys, monkeypatch, fake):
+@pytest.fixture
+def other_git(tmp_path, monkeypatch):
+    """A git that does something before it lists the files. {pid} is a file for the number of a program that it starts."""
+    def make(first):
+        real, tools = shutil.which("git"), tmp_path/"tools"
+        tools.mkdir()
+        (tools/"git").write_text(f'#!/bin/sh\ncase "$*" in *--porcelain*) {first.format(pid=tools/"pid")};; esac\n'
+                                  f'exec "{real}" "$@"\n')
+        (tools/"git").chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+        return tools/"pid"
+    return make
+
+
+def alive(pid):
+    return pid in {found for found, _, _ in command._processes()}
+
+
+@pytest.mark.parametrize("fake", ["exit 3", "echo unreadable; exit 0"])
+def test_a_git_that_fails_stops_nothing(repo, other_git, capsys, fake):
     machine(capsys, "--", *ON_SCORE)
     edit(repo/"prompt.yaml")
-    real, tools = shutil.which("git"), tmp_path/"tools"
-    tools.mkdir()
-    (tools/"git").write_text(f'#!/bin/sh\ncase "$*" in *--porcelain*) {fake};; esac\nexec "{real}" "$@"\n')
-    (tools/"git").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(unseen, "SECONDS", .3 if fake.startswith("sleep") else HANG)
-    began = time.monotonic()
+    other_git(fake)
     found = machine(capsys, "--", *ON_SCORE)
-    assert found["changed"] == [] and time.monotonic() - began < 15
-    assert found["complete"] == fake.startswith("echo")
+    assert found["changed"] == [] and found["complete"] == fake.startswith("echo")
+
+
+def test_a_git_that_hangs_is_ended_with_the_program_that_it_waits_for(repo, other_git, capsys, monkeypatch):
+    machine(capsys, "--", *ON_SCORE)
+    edit(repo/"prompt.yaml")
+    pid = other_git("sleep 30 & echo $! > '{pid}'; wait")
+
+    def attempt(seconds):
+        monkeypatch.setattr(unseen, "SECONDS", seconds)
+        assert machine(capsys, "--", *ON_SCORE) == {**NOTHING, "complete": False}
+    patiently(attempt, pid.exists)
+    until = time.monotonic() + 20
+    while alive(int(pid.read_text())):
+        assert time.monotonic() < until
+        time.sleep(.05)
+
+
+def test_nobody_waits_for_a_program_that_git_started_and_that_goes_on(repo, other_git, capsys):
+    """Such as a file monitor. It left the process group of git, and holds what git gave it as its output."""
+    machine(capsys, "--", *ON_SCORE)
+    edit(repo/"prompt.yaml")
+    pid = other_git(f"'{sys.executable}' -c 'import os, time; os.setsid(); time.sleep(30)' & echo $! > '{{pid}}'")
+    found = machine(capsys, "--", *ON_SCORE)
+    assert alive(int(pid.read_text()))
+    os.kill(int(pid.read_text()), 9)
+    assert found == {**NOTHING, "changed": ["prompt.yaml"], "changed_count": 1}
 
 
 def test_the_words_for_several_files_are_grammatical():

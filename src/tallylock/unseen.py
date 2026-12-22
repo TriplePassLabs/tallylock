@@ -13,7 +13,7 @@ import re
 import signal
 import stat
 import subprocess
-import threading
+import tempfile
 import time
 
 from . import ledger, started
@@ -116,23 +116,25 @@ def _readable(name: str) -> str:
 
 def _outside(repo: Path) -> tuple[list[str], bool]:
     """The files that git does not track, and whether that is all of them. What is in a folder that git ignores as a whole
-    stays out, because git lists only the folder."""
-    with subprocess.Popen(["git", "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all",
-                           "--ignored=matching"], cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, process_group=0) as process:
-        def stop():
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)  # With what git started: it may hold the pipe open.
+    stays out, because git lists only the folder.
 
-        timer = threading.Timer(SECONDS, stop)
-        timer.start()
+    Git writes into a file and not into a pipe. A program that it starts and that goes on, such as a file monitor, could hold
+    a pipe open for good."""
+    with tempfile.TemporaryFile() as listed:
+        process = subprocess.Popen(["git", "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all",
+                                    "--ignored=matching"], cwd=repo, stdin=subprocess.DEVNULL, stdout=listed,
+                                   stderr=subprocess.DEVNULL, process_group=0)
         try:
-            data = process.stdout.read(BYTES)
-            if len(data) == BYTES:
-                stop()
-            whole = process.wait() == 0
+            whole = process.wait(timeout=SECONDS) == 0
+        except subprocess.TimeoutExpired:
+            whole = False
         finally:
-            timer.cancel()
+            if process.returncode is None:
+                with suppress(ProcessLookupError, PermissionError):
+                    os.killpg(process.pid, signal.SIGKILL)  # With the programs that it waits for.
+                process.wait()
+        listed.seek(0)
+        data = listed.read(BYTES)
     names, fields = [], iter(data.split(b"\0")[:-1])
     for field in fields:
         if field[:2] in (b"??", b"!!"):
@@ -140,7 +142,7 @@ def _outside(repo: Path) -> tuple[list[str], bool]:
                 names.append(os.fsdecode(field[3:]))
         elif {*b"RC"} & {*field[:2]}:
             next(fields, None)  # The old name.
-    return names, whole
+    return names, whole and len(data) < BYTES
 
 
 def _name(repo: Path, path) -> str:
