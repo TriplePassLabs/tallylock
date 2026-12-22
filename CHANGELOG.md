@@ -20,6 +20,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - A run whose score was not found now says so clearly.
 - The docs were split up and the README rewritten.
 
+Pre-release: 0.3.0b1 (2026-12-22).
+
 ## 0.2.0 (2026-12-21)
 
 - One receipt file per plan, checked by `tallylock verify` or in the browser, timestamp proofs included.
