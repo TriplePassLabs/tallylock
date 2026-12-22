@@ -58,7 +58,7 @@ Also required in Phase 1: SECURITY.md with a private reporting address, a `requi
 
 ## Build order and demand gate
 
-Decision, Chris, 2026-11-07: the slice (items 1, 2 and 4) shipped as tallylock 0.1.0a1 on PyPI. Chris chose to build all of Phase 1 now without waiting on the demand test. The gate below is kept for the record and is waived. The 60-day kill rule in the exit test still applies after the Phase 1 release.
+Decision, Chris, 2026-11-07: the slice (items 1, 2 and 4) shipped as tallylock 0.1.0a1 on PyPI. Chris chose to build all of Phase 1 now without waiting on the demand test. The gate below is kept for the record and is waived. The 60-day rule in the exit test was dropped on 2026-12-21 (Chris).
 
 Original recommendation:
 
@@ -77,7 +77,7 @@ Original recommendation:
 1. Five people who publish evals, none from TriplePass, each go from a clean Linux machine to a timestamped, verified result with a claim line in under five minutes, install included, with no help. At least 4 of 5 succeed and can say what the result does and does not prove.
 2. Two people who check results (a reviewer, journalist, buyer or leaderboard maintainer) use `check` and `compare` on real claims and say the verdicts were useful.
 3. The Receipts Board shows at least 10 entries from at least 3 sources, including one from outside TriplePass and one imported from another tool.
-4. The 2026-11-02 kill rule still applies: within 60 days of the Phase 1 release, at least 10 outside repositories use TallyLock and at least 1 organization asks for witness runs. Otherwise TallyLock stays a credibility tool for the lab.
+4. Dropped on 2026-12-21 (Chris): the rule that asked for 10 outside repositories and 1 organization within 60 days. No deadline replaces it.
 
 ## Running alongside the build
 
