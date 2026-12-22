@@ -144,6 +144,8 @@ def _failures(rows):
 
 
 def _run(report, context):
+    from . import unseen
+    notes = unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True) if 'unversioned' in report else []
     how = 'finished' if report['outcome'] == 'completed' else f"failed ({report['reason']})"
     if report['exit_code'] < 0:
         how = f"was stopped by signal {-report['exit_code']}"
@@ -160,7 +162,7 @@ def _run(report, context):
         done = sum(item['outcome'] == 'completed' for item in report['repeat'])
         return [f"Ran {len(report['repeat'])} times: {done} finished, {len(report['repeat']) - done} failed.",
                 *_failures(report['repeat']),
-                f"This plan now has {report['seq']} recorded attempts.", *_waiting(context), *passed,
+                f"This plan now has {report['seq']} recorded attempts.", *_waiting(context), *passed, *notes,
                 'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
         code = report['reason'][len('import '):]
@@ -170,7 +172,7 @@ def _run(report, context):
         lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
                      'Timestamp: not requested.' if state == 'not_requested' else
                      'Timestamp: could not be requested now. The attempt is still recorded.')
-        return lines + _waiting(context) + passed + ['Next: tallylock score']
+        return lines + _waiting(context) + passed + notes + ['Next: tallylock score']
     lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan."]
     if score:
         lines.append(f"Score: {score['numerator']}/{score['denominator']}.")
@@ -183,7 +185,7 @@ def _run(report, context):
     lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
                  'Timestamp: not requested.' if state == 'not_requested' else
                  'Timestamp: could not be requested now. The run is still recorded.')
-    lines += _waiting(context) + passed
+    lines += _waiting(context) + passed + notes
     lines.append('Next: tallylock score')
     return lines
 

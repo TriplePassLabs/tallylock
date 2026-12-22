@@ -338,7 +338,7 @@ def plan_identity(repo: Path, argv, *, configs=(), max_attempts: int = 100, setu
         relative = Path(name)
         _require(not relative.is_absolute() and ".." not in relative.parts and (repo/relative).is_file(),
                  f"config file {name!r} must be a file inside the repository")
-        digests[relative.as_posix()] = hashlib.sha256((repo/relative).read_bytes()).hexdigest()
+        digests[relative.as_posix()] = _dataset_digest(repo/relative)
     identity = {"format": KEY_FORMAT, "head": head, "diff_sha256": hashlib.sha256(diff).hexdigest(),
                 "argv": list(argv), "configs": digests, "max_attempts": max_attempts}
     if setup is not None:

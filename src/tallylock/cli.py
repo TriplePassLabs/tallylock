@@ -891,6 +891,7 @@ def _tally(command, args, phase):
     repo = _repo()
     phase[0] = 'local'
     if command == 'run':
+        from . import unseen
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
             raise TallyLockError("Give the command to run after --", code=2)
@@ -927,6 +928,10 @@ def _tally(command, args, phase):
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
                                  setup=args.setup, dataset=args.dataset,
                                  lock=None if importing is None else importing.lock)
+        given = (*args.config, args.lock, args.setup, args.dataset, args.outputs, args.score_file,
+                 *(importing.paths if importing is not None else ()))
+        found = unseen.look(plan, [path for path in given if path is not None])
+        _warn(''.join(f'tallylock: warning: {line}\n' for line in unseen.sentences(found, args.repeat)))
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
@@ -946,7 +951,7 @@ def _tally(command, args, phase):
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
         if code == 0 and any(item['outcome'] != 'completed' for item in results):
             code = 3
-        report = {**results[-1], 'code': code}
+        report = {**results[-1], 'code': code, 'unversioned': found}
         if args.repeat > 1:
             keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
             report['repeat'] = [{key: item[key] for key in keys} for item in results]
