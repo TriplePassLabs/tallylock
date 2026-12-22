@@ -1,0 +1,1 @@
+{"code":0,"format":"tallylock.release-gate.v2","policy":{"score_direction":"lower","score_tolerance":"0.02"},"reasons":[],"store_tip":null,"verdict":"pass"}

@@ -1,0 +1,89 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "same_plan",
+   "severity": "warn",
+   "claim": null,
+   "detail": "The baseline and the candidate are the same plan cec85c8f: the plan is compared with its own longer ledger."
+  },
+  {
+   "code": "dataset_unknown",
+   "severity": "warn",
+   "claim": "score",
+   "detail": "TallyLock was not told which test set was used, so it cannot see if it changed. Record it with tallylock run --dataset FILE."
+  },
+  {
+   "code": "claim_worse",
+   "severity": "block",
+   "claim": "score",
+   "detail": "The score fell from 0.900 to 0.700. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "worse"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": true,
+  "baseline": {
+   "runs": 3,
+   "completed": 3,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 6,
+   "completed": 6,
+   "failed": 0,
+   "compared": 3
+  },
+  "min_detectable": "0.10",
+  "pass_rate": null,
+  "cost": null,
+  "interventions": null,
+  "score": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "9/10",
+    "candidate": "7/10",
+    "worse_by": "1/5"
+   },
+   "worst": {
+    "baseline": "89/100",
+    "candidate": "69/100"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 4,
+    "half_width": "0.017407"
+   },
+   "unscored": {
+    "baseline": 0,
+    "candidate": 0
+   }
+  },
+  "setup": {
+   "command_changed": false,
+   "blocking": [],
+   "changed": [],
+   "one_side_only": [],
+   "dataset_known": false
+  }
+ }
+}

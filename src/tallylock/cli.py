@@ -139,6 +139,7 @@ def _parser():
     run.add_argument('--no-anchor', action='store_true')
     run.add_argument('--repeat', type=_positive, default=1)
     run.add_argument('--setup', type=_path)
+    run.add_argument('--dataset', type=_path)
     run.add_argument('--no-tsa', action='store_true')
     run.add_argument('--tsa', action='append', default=[])
     run.add_argument('--lock', type=_path)
@@ -192,6 +193,8 @@ def _parser():
     compare.add_argument('right')
     compare.add_argument('--claims', action='store_true',
                          help='Compare the pass rate, cost and intervention claims of two receipt files or plans')
+    compare.add_argument('--rule', choices=['noise', 'exact'])
+    compare.add_argument('--min-detectable')
     adapters = commands.add_parser('adapters', help="Read another tool's records")
     adapter_import = adapters.add_subparsers(dest='action', required=True).add_parser('import', parents=[common])
     adapter_import.add_argument('kind', choices=['inspect', 'proofbundle'])
@@ -236,6 +239,15 @@ def _parser():
     gate.add_argument('--context', type=_path)
     gate.add_argument('--summary-md', type=_path)
     gate.add_argument('--name', default='release')
+    gate.add_argument('--rule', choices=['noise', 'exact'], default='noise')
+    gate.add_argument('--min-detectable')
+    gate.add_argument('--on-unclear', choices=['warn', 'block'])
+    gate.add_argument('--score-direction', choices=['higher', 'lower'])
+    gate.add_argument('--score-tolerance')
+    gate.add_argument('--on-command-change', choices=['block', 'accept'])
+    gate.add_argument('--on-dataset-unknown', choices=['warn', 'block'])
+    gate.add_argument('--comment-md', type=_path)
+    gate.add_argument('--earlier-verdicts', type=_path)
     merge = commands.add_parser('merge-ledger', help='Merge ledger plans append-only into a ledger store or work tree')
     merge.add_argument('--from', dest='source', required=True, type=_path)
     merge.add_argument('--into', required=True, type=_path)
@@ -598,6 +610,8 @@ def _dispatch(args, report, phase):
         return doctor.report(checks)
     if command == 'compare' and args.claims:
         return _claims_compare(args, phase)
+    if command == 'compare' and (args.rule is not None or args.min_detectable is not None):
+        raise _Shown('--rule and --min-detectable go with --claims', code=2)
     if command == 'gate':
         return _gate(args, phase)
     if command == 'merge-ledger':
@@ -784,9 +798,10 @@ def _tally(command, args, phase):
             if importing is None:
                 raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
             return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
-                                 configs=tuple(configs), setup=args.setup)
+                                 configs=tuple(configs), setup=args.setup, dataset=args.dataset)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
-                                 setup=args.setup, lock=None if importing is None else importing.lock)
+                                 setup=args.setup, dataset=args.dataset,
+                                 lock=None if importing is None else importing.lock)
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
         results = [ledger.run_attempt(plan, outputs=args.outputs, score_file=args.score_file, stdout=stdout,
@@ -907,8 +922,9 @@ def _tally(command, args, phase):
 
 
 def _claims_compare(args, phase):
-    """Part 4: two receipt files, or two plans of this repository built as receipt files in memory."""
-    from . import claimcompare, receipt
+    """Part 4: two receipt files, or two plans of this repository built as receipt files in memory. The noise rule of
+    0.3 decides unless --rule exact asks for the 0.2 rule."""
+    from . import claimcompare, noisecompare, receipt
     sides = []
     for value in (args.left, args.right):
         if _regular_file(value):
@@ -921,14 +937,30 @@ def _claims_compare(args, phase):
         except TallyLockError as error:
             raise _Shown(error.message, code=error.code) from None
     phase[0] = 'local'
-    result = claimcompare.compare(*sides)
-    states = [result[name]['state'] for name in ('pass_rate', 'cost', 'interventions') if name in result]
-    return {**result, 'code': 0 if all(state == 'not_worse' for state in states) else 3}
+    if args.rule == 'exact':
+        if args.min_detectable is not None:
+            raise _Shown('--min-detectable needs --rule noise', code=2)
+        result = claimcompare.compare(*sides)
+        states = [result[name]['state'] for name in ('pass_rate', 'cost', 'interventions') if name in result]
+        return {**result, 'code': 0 if all(state == 'not_worse' for state in states) else 3}
+    result = noisecompare.compare(*sides, *([] if args.min_detectable is None else [_detectable(args.min_detectable)]))
+    states = [result[name]['state'] for name in noisecompare.CLAIMS if result[name] is not None]
+    return {**result, 'code': 0 if all(state in ('not_worse', 'unclear') for state in states) else 3}
+
+
+def _detectable(text):
+    """N-8a: the share of cases a check must be able to notice, over 0 and at most 1."""
+    from decimal import Decimal
+    from .imports import lock as locks
+    if not locks.unsigned(text) or not 0 < Decimal(text) <= 1:
+        raise _Shown("--min-detectable must be a decimal over 0 and at most 1, such as 0.10", code=2)
+    return text
 
 
 def _gate(args, phase):
     """0.2 step 3, Part 5: the release gate over receipt files; it reads files only."""
     from . import canonical, gate, receipt
+    from .imports import lock as locks
     options = gate.Options()
     if not gate.NAME.fullmatch(args.name):
         raise _Shown("--name must be 1 to 32 of a-z, 0-9 and -, starting with a letter or digit", code=2)
@@ -956,6 +988,22 @@ def _gate(args, phase):
                    'record_only'):
         setattr(options, option, getattr(args, option))
     options.allow_unknown = tuple(allowed)
+    options.rule = args.rule
+    noise_only = {name: getattr(args, name) for name in (
+        'min_detectable', 'on_unclear', 'score_direction', 'score_tolerance', 'on_command_change',
+        'on_dataset_unknown') if getattr(args, name) is not None}
+    if args.rule == 'exact' and (noise_only or args.comment_md is not None or args.earlier_verdicts is not None):
+        raise _Shown("--min-detectable, --on-unclear, the plain score options, --comment-md and --earlier-verdicts "
+                     "need --rule noise", code=2)
+    if args.score_direction is None and any(name in noise_only for name in (
+            'score_tolerance', 'on_command_change', 'on_dataset_unknown')):
+        raise _Shown("--score-tolerance, --on-command-change and --on-dataset-unknown need --score-direction", code=2)
+    if args.min_detectable is not None:
+        _detectable(args.min_detectable)
+    if args.score_tolerance is not None and not locks.unsigned(args.score_tolerance):
+        raise _Shown("--score-tolerance must be a decimal such as 0.02", code=2)
+    for name, value in noise_only.items():
+        setattr(options, name, value)
     options.require_timestamp = not args.no_require_timestamp
     options.store, options.earlier_plans, options.anchor = (args.store is not None, args.earlier_plans is not None,
                                                             args.anchor is not None)
@@ -968,8 +1016,9 @@ def _gate(args, phase):
 
     try:
         releases = gate.parse_releases(data(args.releases)) if args.releases is not None else None
-        context = gate.parse_context(data(args.context)) if args.context is not None else None
+        context = gate.parse_context(data(args.context), args.rule) if args.context is not None else None
         earlier = gate.parse_earlier(data(args.earlier_plans)) if args.earlier_plans is not None else None
+        verdicts = (gate.parse_verdicts(data(args.earlier_verdicts)) if args.earlier_verdicts is not None else None)
         if args.store is not None and not args.store.is_dir():
             raise _Shown("--store must be a folder", code=2)
         files = {}
@@ -980,7 +1029,7 @@ def _gate(args, phase):
         figures = {}
         report = gate.evaluate(files['candidate'], options, baseline=files['baseline'], releases=releases,
                                anchor=files['anchor'], store=args.store, earlier=earlier, context=context,
-                               figures=figures)
+                               figures=figures, earlier_verdicts=verdicts)
     except _Shown:
         raise
     except TallyLockError as error:
@@ -989,6 +1038,9 @@ def _gate(args, phase):
     if args.summary_md is not None:
         phase[0] = 'output'
         _write(args.summary_md, gate.summary(report, figures).encode('utf-8'))
+    if args.comment_md is not None:
+        phase[0] = 'output'
+        _write(args.comment_md, gate.comment(report, figures).encode('utf-8'))
     return report
 
 
@@ -1038,13 +1090,13 @@ def _check_count(lock, paths):
     check_files(lock, len(paths))
 
 
-def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None):
+def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None, dataset=None):
     """Parse and print the case results without recording anything; replay checks use the plan the real import
     would use (`import` or `run --import` with the same command, configs, setup and budget) if it exists."""
     from . import canonical, imports, ledger
     _check_count(lock, paths)
     identity = ledger.plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, lock=lock,
-                                    setup=None if setup is None else ledger.read_setup(setup))
+                                    setup=ledger.plan_setup(setup, dataset))
     prior = []
     for plan_id in ledger.list_plans(repo):
         if ledger.load_plan(repo, plan_id)['metadata']['tallylock_plan']['key'] == identity['key']:

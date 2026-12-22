@@ -1,0 +1,37 @@
+## TallyLock release check: blocked, not enough runs.
+
+This check compared the claims in two receipt files under the locked rules: at least one was worse than the baseline by more than run-to-run noise, could not be compared, or the check did not complete.
+It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
+The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
+
+| Claim | State | Candidate | Baseline | Baseline tolerance |
+|---|---|---|---|---|
+| pass rate | unknown | none, worst none | 0.907, worst 0.867 | 0 |
+| cost per finished task | unknown | none, worst none | 0.001103, worst 0.001154 | 0% |
+| human intervention rate | unknown | none, worst none | 0.000, worst 0.000 | 0 |
+
+- Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
+- Warning: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
+
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
+
+Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa.
+
+0 earlier plans since the baseline, 0 blocked.
+
+Ledger store (declared): branch, redacted.
+
+Run 101, attempt 1 (declared).
+
+These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
+It did not check that the tool's scores, costs or human-intervention records are true.
+Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
+This file holds 5 of the 10 attempts this plan allows. It cannot rule out later attempts left out of the file.
+
+Candidate claim set:
+
+```text
+pass rate 0.907 mean ± 0.046 (95% CI), worst 0.867; 136 of 150 case runs passed, 0 errors, 0 missing; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan 137cb9af (1 of 1 in repo); ledger 7a007fd6; tallylock check | cost per finished task 0.001103 USD as declared, worst 0.001154 USD as declared; total 0.150000 USD as declared, 136 finished of 150 case runs, 0 with unknown cost; scope task; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan 137cb9af (1 of 1 in repo); ledger 7a007fd6; tallylock check | human intervention rate 0.000 (0 of 150 case runs, 0 of them missing, 0 interventions), worst 0.000; rule f021c164; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan 137cb9af (1 of 1 in repo); ledger 7a007fd6; tallylock check
+```

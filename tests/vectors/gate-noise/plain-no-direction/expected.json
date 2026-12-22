@@ -1,0 +1,19 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "candidate_no_lock",
+   "severity": "block",
+   "claim": null,
+   "detail": "The candidate plan has no lock, so there is no rule for worse. Import the results under a lock (tallylock lock new), or pass --score-direction higher or lower to compare its plain score."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_compared"
+ },
+ "compare": null
+}

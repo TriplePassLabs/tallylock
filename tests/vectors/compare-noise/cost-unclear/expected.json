@@ -1,0 +1,127 @@
+{
+ "format": "tallylock.claim-compare.v2",
+ "reason": null,
+ "same_plan": false,
+ "baseline": {
+  "runs": 4,
+  "completed": 4,
+  "failed": 0
+ },
+ "candidate": {
+  "runs": 4,
+  "completed": 4,
+  "failed": 0,
+  "compared": 4
+ },
+ "min_detectable": "0.10",
+ "pass_rate": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 4,
+   "candidate": 4
+  },
+  "causes": [],
+  "cases": 20,
+  "observed": {
+   "baseline": "1",
+   "candidate": "1",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "1",
+   "candidate": "1"
+  },
+  "test": {
+   "level": "0.025",
+   "p": "1.0000",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 0,
+   "run_guard": "disagrees",
+   "would_notice": 1
+  },
+  "broken": {
+   "level": "0.01",
+   "p": "1.0000",
+   "significant": false,
+   "eligible": 0,
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  }
+ },
+ "cost": {
+  "state": "unclear",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 4,
+   "candidate": 4
+  },
+  "usable_runs": {
+   "baseline": 4,
+   "candidate": 4
+  },
+  "observed": {
+   "baseline": "1/1000",
+   "candidate": "81/80000",
+   "worse_by": "1/80000"
+  },
+  "at_least": {
+   "baseline": false,
+   "candidate": false
+  },
+  "worst": {
+   "baseline": "11/10000",
+   "candidate": "23/20000"
+  },
+  "test": {
+   "level": "0.01",
+   "p": "0.4284",
+   "significant": false,
+   "method": "welch",
+   "df": 5,
+   "half_width": "0.000222"
+  }
+ },
+ "interventions": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 4,
+   "candidate": 4
+  },
+  "cases": 20,
+  "observed": {
+   "baseline": "0",
+   "candidate": "0",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "0",
+   "candidate": "0"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 0,
+   "run_guard": "disagrees",
+   "would_notice": 2
+  }
+ },
+ "score": null,
+ "setup": null
+}

@@ -1,0 +1,19 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "baseline_not_valid",
+   "severity": "block",
+   "claim": null,
+   "detail": "The baseline's ledger is not an earlier copy of the candidate's ledger for the same plan, so nothing was compared with it."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": null
+}

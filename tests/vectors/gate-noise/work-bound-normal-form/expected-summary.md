@@ -1,0 +1,37 @@
+## TallyLock release check: passed, no clear change.
+
+This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
+It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
+The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
+
+| Claim | State | Candidate | Baseline | Baseline tolerance |
+|---|---|---|---|---|
+| pass rate | unclear | 0.494, worst 0.470 | 0.507, worst 0.496 | 0 |
+| cost per finished task | unclear | 0.002022, worst 0.002127 | 0.001973, worst 0.002017 | 0% |
+| human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+
+- Warning: `claim_unclear`. The pass rate fell from 0.507 to 0.494. That is within run-to-run noise: with nothing changed, a drop this large shows up more than 2.5% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+
+What this check could see: it would notice if about 12 of 470 cases that always passed broke, or if the cost per finished task rose by more than 0.000165 USD, or if about 1 of 470 cases that never needed a human started to need one.
+
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 2e797aa9737536a875d8d6cd9295f73c1f7bf21090e9b30598018143ed9d6599; plan 4632f964 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+
+Candidate: plan 6d7d9511 at commit c0c0c0c0, set golden set, lock 57b5ac01; 5 runs, 5 completed, 0 failed; file SHA-256 dfce3412631f5ce9937a1ff285c45b7722575ca37698b0dbe62bcf7262a21a93.
+
+0 earlier plans since the baseline, 0 blocked.
+
+Ledger store (declared): branch, redacted.
+
+Run 101, attempt 1 (declared).
+
+These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
+It did not check that the tool's scores, costs or human-intervention records are true.
+Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
+This file holds all 5 attempts this plan allows. Runs made outside TallyLock can never be ruled out.
+
+Candidate claim set:
+
+```text
+pass rate 0.494 mean ± 0.030 (95% CI), worst 0.470; 1162 of 2350 case runs passed, 0 errors, 0 missing; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 57b5ac01 (470 cases); plan 6d7d9511 (1 of 1 in repo); ledger 9b5b9e7f; tallylock check | cost per finished task 0.002022 USD as declared, worst 0.002127 USD as declared; total 2.350000 USD as declared, 1162 finished of 2350 case runs, 0 with unknown cost; scope task; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 57b5ac01 (470 cases); plan 6d7d9511 (1 of 1 in repo); ledger 9b5b9e7f; tallylock check | human intervention rate 0.000 (0 of 2350 case runs, 0 of them missing, 0 interventions), worst 0.000; rule f021c164; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 57b5ac01 (470 cases); plan 6d7d9511 (1 of 1 in repo); ledger 9b5b9e7f; tallylock check
+```

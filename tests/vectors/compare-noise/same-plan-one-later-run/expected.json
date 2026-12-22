@@ -1,0 +1,128 @@
+{
+ "format": "tallylock.claim-compare.v2",
+ "reason": null,
+ "same_plan": true,
+ "baseline": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0
+ },
+ "candidate": {
+  "runs": 6,
+  "completed": 6,
+  "failed": 0,
+  "compared": 1
+ },
+ "min_detectable": "0.10",
+ "pass_rate": {
+  "state": "unknown",
+  "reason": "too_few_runs",
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 1
+  },
+  "causes": [],
+  "cases": 30,
+  "observed": {
+   "baseline": "68/75",
+   "candidate": "19/30",
+   "worse_by": "41/150"
+  },
+  "worst": {
+   "baseline": "13/15",
+   "candidate": "19/30"
+  },
+  "test": {
+   "level": "0.025",
+   "p": "0.0001",
+   "significant": true,
+   "method": "exact",
+   "informative_cases": 13,
+   "run_guard": "not_possible",
+   "would_notice": 4
+  },
+  "broken": {
+   "level": "0.01",
+   "p": "0.0001",
+   "significant": true,
+   "eligible": 9,
+   "count": 7,
+   "cases": [
+    "case-001",
+    "case-002",
+    "case-003",
+    "case-004",
+    "case-006",
+    "case-008",
+    "case-010"
+   ],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  }
+ },
+ "cost": {
+  "state": "unknown",
+  "reason": "too_few_runs",
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 1
+  },
+  "usable_runs": {
+   "baseline": 5,
+   "candidate": 1
+  },
+  "observed": {
+   "baseline": "3/2720",
+   "candidate": "3/1900",
+   "worse_by": "123/258400"
+  },
+  "at_least": {
+   "baseline": false,
+   "candidate": false
+  },
+  "worst": {
+   "baseline": "3/2600",
+   "candidate": "3/1900"
+  },
+  "test": null
+ },
+ "interventions": {
+  "state": "unknown",
+  "reason": "too_few_runs",
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 1
+  },
+  "cases": 30,
+  "observed": {
+   "baseline": "0",
+   "candidate": "0",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "0",
+   "candidate": "0"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 0,
+   "run_guard": "not_possible",
+   "would_notice": 3
+  }
+ },
+ "score": null,
+ "setup": null
+}

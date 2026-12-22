@@ -1,0 +1,170 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "identical_case_results",
+   "severity": "warn",
+   "claim": null,
+   "detail": "3 candidate attempts have the same case results as an earlier attempt of the candidate plan."
+  },
+  {
+   "code": "claim_worse",
+   "severity": "block",
+   "claim": "pass_rate",
+   "detail": "The pass rate fell from 1.000 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 10 cases passed every baseline run and no candidate run."
+  },
+  {
+   "code": "claim_worse",
+   "severity": "block",
+   "claim": "cost",
+   "detail": "No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "block",
+   "claim": "interventions",
+   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 10 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases."
+  }
+ ],
+ "claims": {
+  "pass_rate": "worse",
+  "cost": "worse",
+  "interventions": "unknown",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0,
+   "compared": 4
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "causes": [
+    "drop",
+    "broken_cases"
+   ],
+   "cases": 10,
+   "observed": {
+    "baseline": "1",
+    "candidate": "0",
+    "worse_by": "1"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.0001",
+    "significant": true,
+    "method": "exact",
+    "informative_cases": 10,
+    "run_guard": "agrees",
+    "would_notice": 3
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "eligible": 10,
+    "count": 10,
+    "cases": [
+     "#1",
+     "<img src=x>",
+     "@org/team",
+     "[x](http://e)",
+     "``",
+     "`tick`",
+     "a|b",
+     "https://example.com/x",
+     "plain name",
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  },
+  "cost": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 0
+   },
+   "observed": {
+    "baseline": "1/1000",
+    "candidate": null,
+    "worse_by": null
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/1000",
+    "candidate": "unbounded"
+   },
+   "test": null
+  },
+  "interventions": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "cases": 10,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   }
+  },
+  "score": null,
+  "setup": null
+ }
+}

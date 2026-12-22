@@ -1,0 +1,135 @@
+{
+ "format": "tallylock.claim-compare.v2",
+ "reason": null,
+ "same_plan": false,
+ "baseline": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0
+ },
+ "candidate": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0,
+  "compared": 5
+ },
+ "min_detectable": "0.10",
+ "pass_rate": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "causes": [],
+  "cases": 30,
+  "observed": {
+   "baseline": "121/150",
+   "candidate": "121/150",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "23/30",
+   "candidate": "23/30"
+  },
+  "test": {
+   "level": "0.025",
+   "p": "0.5738",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 12,
+   "run_guard": "disagrees",
+   "would_notice": 3
+  },
+  "broken": {
+   "level": "0.01",
+   "p": "0.0001",
+   "significant": true,
+   "eligible": 6,
+   "count": 3,
+   "cases": [
+    "case-001",
+    "case-002",
+    "case-003"
+   ],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 3,
+   "cases": [
+    "case-004",
+    "case-005",
+    "case-006"
+   ],
+   "left_out": 0
+  }
+ },
+ "cost": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "usable_runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "observed": {
+   "baseline": "3/2420",
+   "candidate": "3/2420",
+   "worse_by": "0"
+  },
+  "at_least": {
+   "baseline": false,
+   "candidate": false
+  },
+  "worst": {
+   "baseline": "3/2300",
+   "candidate": "3/2300"
+  },
+  "test": {
+   "level": "0.01",
+   "p": "0.4747",
+   "significant": false,
+   "method": "welch",
+   "df": 6,
+   "half_width": "0.000147"
+  }
+ },
+ "interventions": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "cases": 30,
+  "observed": {
+   "baseline": "0",
+   "candidate": "0",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "0",
+   "candidate": "0"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 0,
+   "run_guard": "disagrees",
+   "would_notice": 1
+  }
+ },
+ "score": null,
+ "setup": null
+}

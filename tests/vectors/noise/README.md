@@ -1,0 +1,44 @@
+# Noise rule vectors (0.3, spec Part 1 and 2.1)
+
+The rule alone: per-run results in, one claim of `tallylock.claim-compare.v2` with all its evidence out. No receipt files. A second implementation can be checked against these files and nothing else. Written by `tests/vectors/make_noise_vectors.py` with fixed seeds, no clock and no network, so running it again gives byte-identical files; `tests/test_gate_noise.py` checks that. `tests/test_noise.py` checks the same rule against a brute-force reference that shares no code with it.
+
+Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`. `expected` is the whole claim object. Every key is always present.
+
+| File | `baseline` and `candidate` | Other inputs |
+|---|---|---|
+| `pass_rate.json` | one string per completed run, one character per case: `1` the case passed, `0` it did not (failed, error or missing) | `case_ids` in the same order, `tolerance`, `min_detectable` |
+| `interventions.json` | the same, with `1` for a case that needed a human or is missing | `cases`, `tolerance`, `min_detectable` |
+| `cost.json` | one object per completed run: `cost_usd` (decimal string, the known cost), `finished` (tasks), `unknown` (tasks with unknown cost, missing ones included) | `tolerance`, a share of the baseline |
+| `score.json` | one exact fraction per scored run | `direction`, `tolerance`, `min_detectable` |
+| `constants.json` | not cases: the levels, `z` at 2.5% and 0.5%, the t table, the work bound and the other fixed numbers | |
+
+## Values
+
+- A fraction is text in lowest terms: `17/20`, or `1` when it is whole. `tolerance` and `min_detectable` are echoed as given.
+- `runs` counts completed runs (scored runs for `score`). `observed` is the headline of each side: the mean over the runs, or for a cost the known total over all finished tasks. `worse_by` is how far the candidate moved the wrong way; it is negative when it improved. `worst` is the worst single run; a cost is `unbounded` when a run finished nothing. A value that does not exist is null.
+- `state` is `worse`, `unclear`, `not_worse` or `unknown`. `reason` is null unless the state is `unknown`: then `too_few_runs` (N-2, N-7, N-8a, C-3) or `cost_unknown` (unknown costs leave the claim unknown, N-7).
+- `better` is A-6. It is true only when the state is `not_worse`.
+- `causes` (pass rate, only when `worse`): `drop` when test D and its guard are significant, `broken_cases` when test B is.
+- `broken` holds test B and up to 50 case IDs in UTF-8 byte order, with the rest counted in `left_out`. `fixed` is the other way round and has no p.
+
+`test` of `pass_rate` and `interventions` is test D: `level`, `p`, `significant` (the tail alone, without the guard), `method` (`exact` or `normal`), `informative_cases`, `run_guard` (`agrees`, `disagrees`, or `not_possible` under 3 runs on a side) and `would_notice`, the `c` of N-6a, or null.
+
+`test` of `cost` and `score` is the Welch test: `level`, `p`, `significant`, `method` (`welch`), `df` (the table row used) and `half_width` (t times the standard error, 6 decimals, rounded up). With no variance on either side `p` and `df` are null, `half_width` is `0.000000` and any move the wrong way is significant. It is null when a side has fewer than 2 values.
+
+`p` is the exact tail, rounded up to 4 decimals and never shown under `0.0001`. For the Welch test it is the tail of Student's t at the table row `df`. It is null for the normal form.
+
+## Order of the decision
+
+1. Fewer than 3 completed (scored) runs on a side: `unknown`, `too_few_runs`. The tests are still shown when both sides have a run.
+2. Costs only. The baseline finished nothing or has unknown costs: `unknown`, `cost_unknown`. The candidate finished nothing: `worse`. The candidate has unknown costs: every run that finished a task counts with its known cost; `worse` when at least 3 such runs are significantly dearer and the headline is beyond tolerance, else `unknown`, `cost_unknown`. Fewer than 3 usable runs on a side: `unknown`, `too_few_runs`.
+3. A test is significant and the move is beyond tolerance: `worse`.
+4. Better by A-6: `not_worse`, `better`.
+5. The power floor of N-8a and C-3 is not met: `unknown`, `too_few_runs`.
+6. The move is beyond tolerance: `unclear`. Otherwise `not_worse`.
+
+## Choices these files pin
+
+- `would_notice` is the smallest `c` from 1 to the number of cases that passes, taken one at a time. The work bound of N-4 is checked again for each `c`, so a search can start with the exact form and end with the normal form.
+- For the interventions the added cases of N-6a are cases that never needed a human in the baseline and always do in the candidate.
+- The power floor of a cost or a score is skipped when the baseline headline is 0, because there is no share to measure.
+- The table holds 2.1098156 for 17 degrees of freedom at 2.5%. The 0.2 table holds 2.1098155, one last digit that was cut and not rounded. The 0.2 table is unchanged.

@@ -48,12 +48,12 @@ def test_comparison_corpus_covers_every_state_and_reason():
 def test_cli_compare_claims_on_files_and_on_plans(tmp_path, capsys, monkeypatch):
     case = CASES/"one-case-worse-tolerance-0"
     code = cli.main(["compare", str(case/"baseline.tallylock.json"), str(case/"candidate.tallylock.json"),
-                     "--claims", "--json"])
+                     "--claims", "--rule", "exact", "--json"])
     report = json.loads(capsys.readouterr().out)
     assert code == 3 and report["format"] == "tallylock.claim-compare.v1" and report["pass_rate"]["state"] == "worse"
     case = CASES/"equal-values-tolerance-0"
     code = cli.main(["compare", str(case/"baseline.tallylock.json"), str(case/"candidate.tallylock.json"),
-                     "--claims", "--json"])
+                     "--claims", "--rule", "exact", "--json"])
     assert code == 0 and json.loads(capsys.readouterr().out)["cost"]["state"] == "not_worse"
     from test_import_cli import deepeval_run
     from test_ledger import FakeGit
@@ -74,7 +74,7 @@ def test_cli_compare_claims_on_files_and_on_plans(tmp_path, capsys, monkeypatch)
                              "--json"]) == 0
     capsys.readouterr()
     left, right = ledger.list_plans(tmp_path/"repo")
-    code = cli.main(["compare", left[:8], right[:8], "--claims", "--json"])
+    code = cli.main(["compare", left[:8], right[:8], "--claims", "--rule", "exact", "--json"])
     report = json.loads(capsys.readouterr().out)
     assert code == 3 and report["reason"] is None and report["pass_rate"]["state"] == "worse"
     assert report["baseline"] == {"runs": 2, "completed": 2, "failed": 0} and "cost" not in report
@@ -83,7 +83,7 @@ def test_cli_compare_claims_on_files_and_on_plans(tmp_path, capsys, monkeypatch)
 def test_cli_compare_claims_human_output_has_a_line_per_claim_type(capsys):
     case = CASES/"one-case-worse-tolerance-0"
     code = cli.main(["compare", str(case/"baseline.tallylock.json"), str(case/"candidate.tallylock.json"),
-                     "--claims", "--human"])
+                     "--claims", "--rule", "exact", "--human"])
     text = capsys.readouterr().out
     assert code == 3 and "Pass rate: worse (headline" in text and ", worst " in text
     assert "Baseline: " in text and "Exit code 3: at least one claim type is worse" in text
