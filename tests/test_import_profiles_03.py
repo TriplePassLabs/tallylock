@@ -497,7 +497,7 @@ def test_a_file_on_another_volume_is_compared_with_the_system_clock(tmp_path):
     device, now = path.stat().st_dev, 10**18
     for here, age, stale in ((True, 0, False), (True, 1, True), (False, 2 * second, False), (False, 2 * second + 1, True)):
         # The other clock says something that would give the wrong answer.
-        start = ledger._Start([None], device if here else device + 1, now if here else 0, 0 if here else now)
+        start = ledger._Start([None], now if here else 0, device if here else device + 1, 0 if here else now)
         os.utime(path, ns=(now - age, now - age))
         assert (start.missed(0, path) == OLDER) is stale
     assert start.missed(0, tmp_path/"absent") is None

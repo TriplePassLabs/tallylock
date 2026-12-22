@@ -30,6 +30,11 @@ def mark(directory: Path, seq: int) -> int:
     return os.stat(directory/FILE).st_mtime_ns
 
 
+def device(directory: Path) -> int:
+    """The volume of the note. The time that mark returns compares only with files on it."""
+    return os.stat(directory/FILE).st_dev
+
+
 def read(directory: Path) -> dict | None:
     """The note of this plan, or None when there is none that we wrote."""
     try:

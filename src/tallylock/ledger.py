@@ -15,7 +15,6 @@ import signal
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -930,19 +929,13 @@ def _written(path: Path) -> tuple | None:
     return found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns
 
 
-def run_started(plan: Plan) -> int:
-    """The time in nanoseconds by the clock of the volume that holds the plan, for a command that starts next."""
-    with tempfile.TemporaryFile(dir=plan.directory) as note:
-        return os.fstat(note.fileno()).st_mtime_ns
-
-
 @dataclass(frozen=True)
 class _Start:
-    """The moment before the command: each export path as it was, and the time by the clock of the volume that holds
-    the plan and by the system's."""
+    """The moment before the command: each export path as it was, the time of the started note with the device whose
+    clock that is, and the system's time."""
     paths: list
+    note_ns: int
     device: int
-    volume_ns: int
     system_ns: int
 
     def missed(self, index: int, path: Path) -> str | None:
@@ -953,7 +946,7 @@ class _Start:
         device, _, _, modified = found
         if found == self.paths[index]:
             return f"the command did not write {Path(path).name} during this run"
-        if modified < (self.volume_ns if device == self.device else self.system_ns - _CLOCK_SLACK_NS):
+        if modified < (self.note_ns if device == self.device else self.system_ns - _CLOCK_SLACK_NS):
             return (f"the command did not write {Path(path).name} during this run: its modification time is older than "
                     "the run. A copy that keeps the old time (cp -p, rsync -t) counts as old too")
         return None
@@ -1293,14 +1286,14 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
 
     try:
         if runs:
-            if importing is not None:
-                start = _Start([_written(path) for path in importing.paths], os.stat(directory).st_dev,
-                               run_started(plan), time.time_ns())
-                run_name = new_run_name()
+            before = [_written(path) for path in importing.paths] if importing is not None else []
             with (open(staging/"stdout.log", "wb", buffering=0) as out,
                   open(staging/"stderr.log", "wb", buffering=0) as err):
                 try:
-                    started.mark(directory, seq)
+                    note_ns = started.mark(directory, seq)
+                    if importing is not None:
+                        start = _Start(before, note_ns, started.device(directory), time.time_ns())
+                        run_name = new_run_name()
                     exit_code, stopped = command.run(
                         executed, cwd=plan.repo if cwd is None else cwd, signals=signals,
                         env={**os.environ, "TALLYLOCK_SEED": str(seq), "TALLYLOCK_ATTEMPT": str(seq)},
