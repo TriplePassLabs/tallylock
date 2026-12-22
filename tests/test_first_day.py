@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from tallylock import cli
+from tallylock import cli, gate
 from test_cli_tally import call
 
 
@@ -157,3 +157,45 @@ def test_a_command_in_quotes_and_a_script_that_may_not_run(repo, capsys):
     code, out, _ = run(capsys, "--", "./go.sh")
     assert code == 5 and "chmod +x" in out
     assert not (repo/".tallylock").exists()
+
+
+def receipt(capsys, name, count, lock="lock.json"):
+    """Three runs of cases.py with this many cases, exported to a file."""
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--repeat", "3", "--lock", lock, "--import",
+                           "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py", "results.jsonl", str(count))
+    assert code == 0, report
+    assert call(capsys, "export", report["plan_id"][:12], "--json", "--format", "receipt", "--out", name)[0] == 0
+
+
+def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(locked, capsys):
+    receipt(capsys, "old.json", 12)
+    receipt(capsys, "more.json", 14)
+    gate = ["gate", "more.json", "--baseline", "old.json", "--no-require-timestamp"]
+    code, report, _ = call(capsys, *gate, "--json", "--comment-md", "comment.md")
+    said = "2 cases in the candidate's results are not in the lock, so they were not compared. To count them, write a new lock."
+    assert code == 0 and [r["detail"] for r in report["reasons"] if r["code"] == "cases_not_locked"] == [said]
+    assert said in (locked/"comment.md").read_text()
+    assert "cases_not_locked" not in str(call(capsys, *gate, "--json", "--rule", "exact")[1])
+    assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
+                "--out", "lock2.json")[0] == 0
+    receipt(capsys, "new.json", 14, "lock2.json")
+    code, report, _ = call(capsys, "gate", "new.json", "--baseline", "old.json", "--no-require-timestamp", "--json", "--comment-md",
+                           "comment2.md")
+    detail, = [r["detail"] for r in report["reasons"] if r["code"] == "lock_changed"]
+    assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are new), so nothing was compared.")
+    assert "set on-lock-change to accept for this change, or record the baseline again with the new lock" in detail
+    assert detail in (locked/"comment2.md").read_text().replace("\\", "")
+    code, report, _ = call(capsys, "gate", "old.json", "--baseline", "new.json", "--no-require-timestamp", "--json")
+    assert "(2 cases are gone)" in str(report["reasons"])
+
+
+@pytest.mark.parametrize("change, said", [
+    ({"tolerance": {"pass_rate": "0.1"}}, "the tolerance changed"), ({"cost": 1, "options": 1}, "the cost rule changed, the import options changed"),
+    ({"set": {"case_ids": ["a", "b"], "content_sha256": "2"}}, "the test data changed"),
+    ({"set": {"case_ids": ["a", "c"], "content_sha256": "2"}}, "1 case is new, 1 case is gone"),
+    ({"set": {"case_ids": ["a", "b"], "content_sha256": "1", "name": "x"}}, "its name or source"),
+])
+def test_what_changed_in_a_lock(change, said):
+    old = {"set": {"case_ids": ["a", "b"], "content_sha256": "1"}, **dict.fromkeys(("tolerance", "cost", "options", "pass_rule",
+                                                                                 "interventions", "profile"))}
+    assert f"since the anchor ({said}), so nothing was compared." in gate._lock_changed(old, {**old, **change}, "anchor")

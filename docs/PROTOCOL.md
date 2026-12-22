@@ -796,6 +796,9 @@ New reasons:
 | `runs_disagree` | warn, next to `claim_unclear`: test D is significant and its guard does not agree, or baseline runs far below the others hide a drop |
 | `cases_broken` | warn: test B is significant and the average did not move beyond tolerance |
 | `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant, and the headline moved the wrong way within tolerance |
+| `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared |
+
+`lock_changed` between two locks says what differs, such as "2 cases are new", and what to do about it.
 
 #### Plain scores
 

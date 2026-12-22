@@ -276,6 +276,7 @@ def _detail(code: str, values: dict) -> str:
         "candidate_wrong_commit": "The candidate plan was recorded at commit {head8}, not at the release commit "
                                   "{commit8}.",
         "candidate_dirty": "The candidate plan was recorded with uncommitted changes to tracked files.",
+        "cases_not_locked": "{text}",
         "no_timestamp": "The candidate's newest ledger head has no checked RFC 3161 timestamp (time row: {time}).",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
@@ -352,6 +353,21 @@ def _detail(code: str, values: dict) -> str:
         text = "{blocked} of 1 earlier plan since the baseline was blocked."
     return text.format(side=side, title=title, **{key: value for key, value in values.items()
                                                   if key not in ("claim", "forked", "stated")})
+
+
+def _lock_changed(old: dict, new: dict, side: str) -> str:
+    """What differs between two locks, and what to do about it: most of the time somebody added cases."""
+    before, after = set(old["set"]["case_ids"]), set(new["set"]["case_ids"])
+    parts = [f"{gatewords.counted(len(cases), 'case')} {'is' if len(cases) == 1 else 'are'} {word}"
+             for cases, word in ((after - before, "new"), (before - after, "gone")) if cases]
+    parts += [f"{name} changed" for name, key in (("the pass rule", "pass_rule"), ("the tolerance", "tolerance"),
+                                                  ("the cost rule", "cost"), ("the rule for human help", "interventions"),
+                                                  ("the import profile", "profile"), ("the import options", "options"))
+              if old[key] != new[key]]
+    if not parts and old["set"]["content_sha256"] != new["set"]["content_sha256"]:
+        parts = ["the test data changed"]
+    return (f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so nothing was compared. Is that "
+            "intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.")
 
 
 class _Reasons:
@@ -481,6 +497,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
                  if None not in (cand.lock, other.lock) else
                  {"only": "candidate", "other": prefix.rstrip("_") or "baseline"} if other.lock is None else
                  {"only": prefix.rstrip("_") or "baseline", "other": "candidate"})
+        if options.rule == "noise" and "only" not in names:
+            names["text"] = _lock_changed(other.lock, cand.lock, prefix.rstrip("_") or "baseline")
         add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
         out["stopped"] = True
         return out
@@ -792,6 +810,13 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("no_timestamp", soft, time=state, text=(
             f"The candidate's newest ledger head has no checked RFC 3161 timestamp (time row: {state}). If you do without "
             "timestamps, pass --no-require-timestamp.") if noisy else None)
+    # An eval grows faster than its lock, and a case that was not compared must not look like one that passed.
+    rows = (max((item["extra_rows"] for item in cand.state["import"]["case_results"].values()), default=0)
+            if noisy and cand.attempts is not None else 0)
+    if rows:
+        reasons.add("cases_not_locked", "warn", count=rows, text=(
+            f"{gatewords.counted(rows, 'case')} in the candidate's results {'is' if rows == 1 else 'are'} not in the lock, so "
+            f"{'it was' if rows == 1 else 'they were'} not compared. To count {'it' if rows == 1 else 'them'}, write a new lock."))
     # G-5
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
