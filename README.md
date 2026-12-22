@@ -62,6 +62,7 @@ How sure is it? If nothing changed and your runs do not affect each other, a che
 
 ```sh
 tallylock export PLAN_ID --format receipt      # one file with the plan, every attempt and the timestamps
+git add FILE && git commit -m "Receipt"         # first: the link names this commit
 tallylock share FILE --badge badge.svg         # a link and a badge that open it, already checked
 ```
 

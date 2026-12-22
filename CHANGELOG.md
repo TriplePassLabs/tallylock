@@ -20,8 +20,9 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - Runs that start at the same moment in a new repository share one plan. `score` names plans that were split that way before.
 - A run whose score was not found now says so clearly.
 - The docs were split up and the README rewritten.
-- **Clearer messages.** When a recorded file was changed, `check` and `score` name the run and the file. After a typing mistake, TallyLock suggests the command or option you probably meant. It never repeats what you typed, because that can be a secret. A blocked `gate` says which answer it is: worse, not comparable, no answer or not complete. `compare` speaks of the newer plan by its ID.
+- **Clearer messages.** When a recorded file was changed, `check` and `score` name the run and the file. After a typing mistake, TallyLock suggests the command or option you probably meant. Such a hint never repeats what you typed, because that can be a secret. A blocked `gate` says which answer it is: worse, not comparable, no answer or not complete. `compare` speaks of the newer plan by its ID.
 - **`tallylock verify` names every timestamp that does not check out**, also when another one in the file is good, and so does the page. The exit code stays 0, as before.
+- **Names from a stranger's folder or file cannot act on your terminal.** A control character in a file name could wipe a failure off the screen and write a success in its place. All text for people now goes through one filter, and `##[`, which a GitHub runner can take as a command, is escaped too.
 - `tallylock run` looks for the program first. A typing mistake in its name no longer leaves a plan behind.
 
 Pre-release: 0.3.0b1 (2026-12-22).

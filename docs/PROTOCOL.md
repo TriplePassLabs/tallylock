@@ -816,6 +816,10 @@ A plan without a lock is compared by its plain score when `--score-direction hig
 
 Text from a file or from the context is shown with these code points as escapes, `\u{202E}` for U+202E: U+0000 to U+001F, U+007F to U+00A0, U+00AD, U+034F, U+061C, U+115F to U+1160, U+1680, U+17B4 to U+17B5, U+180B to U+180F, U+2000 to U+200F, U+2028 to U+202F, U+205F to U+206F, U+2800, U+3000, U+3164, U+D800 to U+DFFF, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. The list is fixed. It is the text rule of 0.2, every `Default_Ignorable_Code_Point` of Unicode and the blank Braille pattern. `tests/vectors/display/invisible.json` holds it for the gate and for the verify page, and both are tested on every code point. `--rule exact` keeps the escapes of 0.2.
 
+#### Text on the terminal
+
+In all text for a person, every character that is not printable is written as an escape (`\x1b`, `\u202e`), and so is a line break inside a value, so a file name or a value can neither move the cursor nor make a line of its own. `##[` is written `##\x5b`, because a GitHub runner obeys `##[command]` wherever it stands in a log line. The summary and the comment do the same, and `--json` writes `##\u005b`, which is the same JSON value. What your own command prints is passed on unchanged.
+
 #### The pull request comment
 
 `--comment-md PATH` writes one screen of Markdown. Its first line is `### TallyLock (NAME): ANSWER, check passed` or `check blocked`, with nothing else in it and an empty line after it, so a caller that knows more can put its own first line there. ANSWER is the first of these that is true:
