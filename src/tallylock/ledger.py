@@ -95,6 +95,14 @@ def _git(repo: Path, args: list[str]) -> bytes:
     return done.stdout
 
 
+def _sync_folder(path: Path) -> None:
+    folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        sync(folder)
+    finally:
+        os.close(folder)
+
+
 def _write(path: Path, data: bytes, *, replace: bool = True) -> None:
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as handle:
@@ -110,11 +118,7 @@ def _write(path: Path, data: bytes, *, replace: bool = True) -> None:
             raise TallyLockError(f"{path.name} already exists", code=5) from None
         finally:
             os.unlink(temporary)
-    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        sync(parent)
-    finally:
-        os.close(parent)
+    _sync_folder(path.parent)
 
 
 def _score(line: bytes) -> dict | None:
@@ -377,6 +381,9 @@ def start_plan(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup=N
     plan = Plan(repo, plan_id, identity["key"], tuple(argv), max_attempts, True)
     first = plan.directory/"attempts"/"run-1"
     first.mkdir(parents=True)
+    # The names of new folders are as durable as what is written in them.
+    for folder in (first.parent, plan.directory.parent, plan.directory.parent.parent, repo):
+        _sync_folder(folder)
     _require(store.register(manifest, first) == plan_id, "plan registration ID differs", code=5)
     _write(plan.directory/"manifest.json", (first/"manifest.json").read_bytes(), replace=False)
     return plan
@@ -961,6 +968,7 @@ def run_attempt(plan: Plan, *, outputs: Path | None = None, score_file: Path | N
         executed = [arg.replace("{seed}", str(seq)) for arg in plan.argv]
         receipt = directory/"attempts"/attempt_id
         receipt.mkdir(parents=True, exist_ok=True)
+        _sync_folder(receipt.parent)
         _require(not (receipt/"result.json").exists(),
                  f"attempt {attempt_id} was sealed but is missing from the ledger", code=5)
         store.register(manifest, receipt)

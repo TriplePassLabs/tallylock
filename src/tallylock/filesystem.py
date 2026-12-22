@@ -181,6 +181,25 @@ class Directory:
         self._dir_fd = dir_fd
         self._fd: int | None = None
         self._tracked_temporary: str | None = None
+        # Set by the writer lock: what its holder has synced and not touched since, by inode.
+        self._synced: dict[tuple[int, int], tuple[int, int]] | None = None
+
+    def _touched(self, fd: int, name: str | None = None) -> None:
+        """Forget the sync of an open file or folder, or of one name in it."""
+        if self._synced is not None:
+            info = os.fstat(fd) if name is None else os.stat(name, dir_fd=fd, follow_symlinks=False)
+            self._synced.pop((info.st_dev, info.st_ino), None)
+
+    def _sync(self, fd: int) -> None:
+        """Sync a file or folder, once per change. Under the writer lock a second sync of the same unchanged bytes
+        adds no safety and costs a full drive flush. The change time also catches a foreign writer."""
+        info = os.fstat(fd)
+        key, state = (info.st_dev, info.st_ino), (info.st_size, info.st_ctime_ns)
+        if self._synced is not None and self._synced.get(key) == state:
+            return
+        sync(fd)
+        if self._synced is not None:
+            self._synced[key] = state
 
     def __enter__(self) -> "Directory":
         if self._fd is not None:
@@ -218,6 +237,7 @@ class Directory:
         with _Descriptors() as owned:
             owned.add(current, "cannot close directory after traversal")
             for part in parts:
+                created = False
                 if create:
                     try:
                         os.mkdir(part, 0o700, dir_fd=current)
@@ -226,8 +246,10 @@ class Directory:
                     except OSError as error:
                         raise _problem(error, f"cannot create directory {part!r}") from error
                     else:
+                        created = True
                         try:
-                            sync(current)
+                            self._touched(current)
+                            self._sync(current)
                         except OSError as error:
                             raise _problem(error, f"cannot persist new directory {part!r}") from error
                 try:
@@ -236,6 +258,8 @@ class Directory:
                     raise _problem(error, f"invalid directory path component {part!r}") from error
                 owned.add(following, f"cannot close directory {part!r}")
                 try:
+                    if created:
+                        self._touched(following)
                     identities.append(os.fstat(following))
                 except OSError as error:
                     raise _problem(error, f"cannot inspect directory {part!r}") from error
@@ -312,7 +336,7 @@ class Directory:
                 if not _same_file_state(before, after) or total != before.st_size:
                     raise TallyLockError(f"file changed while reading {path!r}", code=5)
                 if persist:
-                    sync(fd)
+                    self._sync(fd)
                     if not _same_file_state(after, os.fstat(fd)):
                         raise TallyLockError(f"file changed while persisting {path!r}", code=5)
                 self._verify_dirs(parents, parent_ids, path)
@@ -358,7 +382,7 @@ class Directory:
                         raise TallyLockError(f"directory changed while persisting {path!r}", code=5)
                     chain.append(current)
                 for fd in reversed(chain):
-                    sync(fd)
+                    self._sync(fd)
         except OSError as error:
             raise _problem(error, f"cannot persist directory chain for {path!r}") from error
 
@@ -446,12 +470,14 @@ class Directory:
             try:
                 self._verify_dirs(parents, parent_ids, path)
                 os.mkdir(name, 0o700, dir_fd=parent)
+                self._touched(parent)
                 created = os.stat(name, dir_fd=parent, follow_symlinks=False)
                 child = owned.add(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent),
                                   f"cannot close new directory {path!r}")
                 if not _same(created, os.fstat(child)):
                     raise TallyLockError(f"new directory changed: {path!r}", code=5)
-                sync(child)
+                self._touched(child)
+                self._sync(child)
                 self._persist_dirs(parents, parent_ids, path)
                 self._verify_dirs(parents, parent_ids, path)
                 if not _same(created, os.stat(name, dir_fd=parent, follow_symlinks=False)):
@@ -474,12 +500,14 @@ class Directory:
 
     def _publish(self, parent: int, temp: str, final: str, replace: bool) -> None:
         try:
+            self._touched(parent)
             if replace:
                 os.replace(temp, final, src_dir_fd=parent, dst_dir_fd=parent)
             else:
                 os.link(temp, final, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
                 os.unlink(temp, dir_fd=parent)
-            sync(parent)
+            self._touched(parent, final)
+            self._sync(parent)
         except OSError as error:
             raise _problem(error, f"cannot publish destination {final!r}") from error
 
@@ -487,6 +515,7 @@ class Directory:
         if temp is None:
             return None
         try:
+            self._touched(parent)
             os.unlink(temp, dir_fd=parent)
         except FileNotFoundError:
             return None
@@ -519,7 +548,9 @@ class Directory:
                 with _Descriptors() as outputs:
                     outputs.add(output, f"cannot close private file for {path!r}")
                     result = write(output)
-                    sync(output)
+                    # A new file can reuse the inode of one that was synced and removed.
+                    self._touched(output)
+                    self._sync(output)
                 self._verify_dirs(parents, parent_ids, path)
                 self._publish(parent, temp, final, replace)
                 temp = None
@@ -568,8 +599,9 @@ class Directory:
             _regular(info, path)
             try:
                 self._verify_dirs(parents, identities, path)
+                self._touched(parent)
                 os.unlink(name, dir_fd=parent)
-                sync(parent)
+                self._sync(parent)
                 self._verify_dirs(parents, identities, path)
             except OSError as error:
                 raise _problem(error, f"cannot remove file {path!r}") from error
@@ -654,6 +686,7 @@ class WriterLock:
             self.directory._verify_dirs([".prove"], self._parent_ids, ".prove/lock")
             if not _reachable_lock(self._parent, self._identity):
                 raise TallyLockError("writer lock was replaced before acquisition completed", code=5)
+            self.directory._synced = {}
             return self
         except BaseException as error:
             self.__exit__(type(error), error, error.__traceback__)
@@ -666,6 +699,7 @@ class WriterLock:
         parent_ids, identity, metadata = self._parent_ids, self._identity, self._metadata
         self._fd = self._parent = None
         self._parent_ids = self._identity = self._metadata = None
+        self.directory._synced = None
         try:
             with _Descriptors() as owned:
                 if parent is not None:
