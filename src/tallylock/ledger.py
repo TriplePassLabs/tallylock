@@ -15,6 +15,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -839,6 +840,8 @@ def verify_ledger(repo: Path, plan_id: str, *, chain_cache: dict | None = None,
 
 
 _IMPORT_LIMIT = 64 * 1024 * 1024
+# How far another volume's clock may be behind ours, its rounding included (0.3 import profiles, 1.9).
+_CLOCK_SLACK_NS = 2_000_000_000
 
 
 def _read_export(path: Path) -> tuple[bytes | None, str | None]:
@@ -863,12 +866,42 @@ def _read_export(path: Path) -> tuple[bytes | None, str | None]:
 
 
 def _written(path: Path) -> tuple | None:
-    """What changes when a command writes this path (0.3 import profiles, 1.9), or None when nothing is there."""
+    """What changes when a command writes this path (0.3 import profiles, 1.9), or None when nothing is there. Not the
+    change time: chmod changes that too."""
     try:
         found = os.lstat(path)
     except OSError:
         return None
-    return found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns
+    return found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns
+
+
+def run_started(plan: Plan) -> int:
+    """The time in nanoseconds by the clock of the volume that holds the plan, for a command that starts next."""
+    with tempfile.TemporaryFile(dir=plan.directory) as note:
+        return os.fstat(note.fileno()).st_mtime_ns
+
+
+@dataclass(frozen=True)
+class _Start:
+    """The moment before the command: each export path as it was, and the time by the clock of the volume that holds
+    the plan and by the system's."""
+    paths: list
+    device: int
+    volume_ns: int
+    system_ns: int
+
+    def missed(self, index: int, path: Path) -> str | None:
+        """Why the command cannot have written this file, or None."""
+        found = _written(path)
+        if found is None:
+            return None
+        device, _, _, modified = found
+        if found == self.paths[index]:
+            return f"the command did not write {Path(path).name} during this run"
+        if modified < (self.volume_ns if device == self.device else self.system_ns - _CLOCK_SLACK_NS):
+            return (f"the command did not write {Path(path).name} during this run: its modification time is older than "
+                    "the run. A copy that keeps the old time (cp -p, rsync -t) counts as old too")
+        return None
 
 
 def new_run_name() -> str:
@@ -905,17 +938,17 @@ def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     return found
 
 
-def _import(request: ImportRequest, prior: list, staging: Path, before: list, run: str | None) -> dict:
-    """Read, check and import the export files into staging; every file that exists is committed (R-9). before holds
-    each path as it was when the command started, and run names a cases file that names no run itself."""
+def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | None, run: str | None) -> dict:
+    """Read, check and import the export files into staging; every file that exists is committed (R-9). start is the
+    moment before the command, if one ran, and run names a cases file that names no run itself."""
     from . import imports
     from .imports import engine
     names = engine.paths(request.lock["profile"], len(request.paths))
     files, reason, message = [], None, None
-    for name, path, old in zip(names, request.paths, before):
-        stale = old is not None and _written(path) == old
+    for index, (name, path) in enumerate(zip(names, request.paths)):
+        missed = start.missed(index, path) if start is not None else None
         data, problem = _read_export(Path(path))
-        if stale:
+        if missed is not None:
             problem = "import_unreadable"
         elif problem is None and run is not None and not files:
             data = imports.name_run(request.lock, data, run)
@@ -925,12 +958,9 @@ def _import(request: ImportRequest, prior: list, staging: Path, before: list, ru
             target.write_bytes(data)
         if problem is not None and reason is None:
             reason = problem
-            if stale:
-                message = f"the command did not write {Path(path).name} during this run"
-            else:
-                message = f"{Path(path).name}: " + (
-                    "the export file is missing, unreadable or a link" if problem == "import_unreadable"
-                    else "the export file is over 64 MiB")
+            message = missed if missed is not None else f"{Path(path).name}: " + (
+                "the export file is missing, unreadable or a link" if problem == "import_unreadable"
+                else "the export file is over 64 MiB")
         files.append(data)
     if reason is None:
         outcome = imports.run(request.lock, files, prior)
@@ -1058,9 +1088,9 @@ def _keep_score(record: _Record, staging: Path, score: dict | None, data: bytes 
 
 
 def _keep_import(record: _Record, staging: Path, importing: "ImportRequest", prior: list,
-                 before: list, run_name: str | None) -> None:
+                 start: _Start | None, run_name: str | None) -> None:
     """The import alone decides the outcome, whatever the command's exit code (R-8)."""
-    imported = _import(importing, prior, staging, before, run_name)
+    imported = _import(importing, prior, staging, start, run_name)
     record.outcome = "completed" if imported["reason"] is None else "failed"
     record.reason = None if imported["reason"] is None else f"import {imported['reason']}"
     record.import_message, record.normalized = imported["message"], imported["normalized_sha256"]
@@ -1188,7 +1218,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     scanner, runs = _Scanner(), importing is None or importing.mode == "run"
     streams = {name: {"bytes": 0, "captured": 0, "truncated": False} for name in ("stdout", "stderr")}
     exit_code, stopped, duration_ms, started = 0, None, None, time.monotonic_ns()
-    before, run_name = [None] * (len(importing.paths) if importing else 0), None
+    start, run_name = None, None
 
     def seal(artifacts):
         attempt = {"format": ATTEMPT_FORMAT, "argv": list(plan.argv), "executed_argv": executed, "seed": seq,
@@ -1212,7 +1242,9 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     try:
         if runs:
             if importing is not None:
-                before, run_name = [_written(path) for path in importing.paths], new_run_name()
+                start = _Start([_written(path) for path in importing.paths], os.stat(directory).st_dev,
+                               run_started(plan), time.time_ns())
+                run_name = new_run_name()
             with (open(staging/"stdout.log", "wb", buffering=0) as out,
                   open(staging/"stderr.log", "wb", buffering=0) as err):
                 try:
@@ -1228,7 +1260,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
         record = _ended(exit_code, stopped, runs)
         try:
             if importing is not None and stopped is None:
-                _keep_import(record, staging, importing, prior, before, run_name)
+                _keep_import(record, staging, importing, prior, start, run_name)
             elif importing is None and score_file is not None and stopped is None:
                 _keep_score(record, staging, *_score_file(Path(score_file)), "score_file")
             elif importing is None and scanner.score is not None and score_file is None:

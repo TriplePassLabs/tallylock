@@ -1,6 +1,7 @@
 """The 0.3 import profiles: cases-jsonl-v1, inspect-log-v1 and promptfoo-results-v1, around their shared vectors."""
 from decimal import Decimal, localcontext
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -465,14 +466,41 @@ def test_every_profile_needs_its_files_written_by_the_command(repo, capsys, name
     assert code == 3 and report["reason"] == "import import_duplicate_export"
 
 
-def test_a_file_put_in_place_by_a_rename_counts_as_written(repo, capsys):
+OLDER = ("the command did not write results.jsonl during this run: its modification time is older than the run. A copy that "
+         "keeps the old time (cp -p, rsync -t) counts as old too")
+
+
+@pytest.mark.parametrize("code, message", [
+    ("os.chmod(OUT, 0o600)", "the command did not write results.jsonl during this run"),
+    ("os.link(OUT, OUT + '.link')", "the command did not write results.jsonl during this run"),
+    ("os.replace(SPARE, OUT)", OLDER), ("shutil.copy2(SPARE, OUT)", OLDER),
+    ("open(OUT, 'ab').write(b' '); os.utime(OUT, (1, 1))", OLDER),
+    ("shutil.copyfile(SPARE, SPARE + '.new'); os.replace(SPARE + '.new', OUT)", None),
+    ("shutil.copyfile(SPARE, OUT)", None), ("open(OUT, 'ab').write(b' ')", None), ("os.utime(OUT)", None)])
+def test_only_a_file_written_during_the_run_counts(repo, capsys, code, message):
+    """A changed mode or link count, an older file moved in place and a copy that keeps its old time are not new."""
     (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
     out, spare = repo/"results.jsonl", repo/"spare.jsonl"
     out.write_bytes(lines(*ROWS))
-    spare.write_bytes(lines(*ROWS))
-    times = (out.stat().st_atime_ns, out.stat().st_mtime_ns)
-    code = f"import os; os.utime({str(spare)!r}, ns={times}); os.replace({str(spare)!r}, {str(out)!r})"
-    assert run_import(capsys, repo, "cases-jsonl-v1", out, "-c", code)[0] == 0
+    spare.write_bytes(lines(*ROWS[::-1]))
+    status, report = run_import(capsys, repo, "cases-jsonl-v1", out, "-c",
+                                f"import os, shutil; OUT, SPARE = {str(out)!r}, {str(spare)!r}; {code}")
+    assert report["import_message"] == message
+    assert (status, report["outcome"]) == ((0, "completed") if message is None else (3, "failed"))
+    assert report["reason"] == (None if message is None else "import import_unreadable")
+
+
+def test_a_file_on_another_volume_is_compared_with_the_system_clock(tmp_path):
+    """There the clock, or its rounding, may be up to two seconds behind. Here a file must not be older at all."""
+    path, second = tmp_path/"results.jsonl", 10**9
+    path.write_bytes(lines(*ROWS))
+    device, now = path.stat().st_dev, 10**18
+    for here, age, stale in ((True, 0, False), (True, 1, True), (False, 2 * second, False), (False, 2 * second + 1, True)):
+        # The other clock says something that would give the wrong answer.
+        start = ledger._Start([None], device if here else device + 1, now if here else 0, 0 if here else now)
+        os.utime(path, ns=(now - age, now - age))
+        assert (start.missed(0, path) == OLDER) is stale
+    assert start.missed(0, tmp_path/"absent") is None
 
 
 def test_a_file_that_names_its_run_is_committed_unchanged_and_import_never_adds_a_line(repo, capsys):
