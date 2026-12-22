@@ -1,0 +1,88 @@
+// Share links (V0.3_FLAGSHIP.md, S-3): #gh=OWNER/REPO/COMMIT/PATH, and for a comparison
+// #gh=CANDIDATE&base=BASELINE. The raw text must match this closed grammar; nothing is decoded.
+// The one file named is read from one fixed origin, with the size limit enforced while reading.
+
+export const RAW_ORIGIN = 'https://raw.githubusercontent.com';
+export const PAGE_URL = 'https://triplepasslabs.com/tallylock/verify/';
+const REF = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9._-]{1,100})\/([0-9a-f]{40})\/([A-Za-z0-9._@+=/-]{1,400})$/;
+const SEGMENT = /^[A-Za-z0-9._@+=-]{1,128}$/;
+const dots = (s) => s === '.' || s === '..';
+
+// One OWNER/REPO/COMMIT/PATH, or null.
+export function parseRef(text) {
+  const m = REF.exec(text);
+  if (!m) return null;
+  const [, owner, repo, commit, path] = m;
+  const parts = path.split('/');
+  if (dots(repo) || parts.length > 16 || !path.endsWith('.json')) return null;
+  if (!parts.every((s) => SEGMENT.test(s) && !dots(s))) return null;
+  return { owner, repo, commit, path, url: `${RAW_ORIGIN}/${owner}/${repo}/${commit}/${path}` };
+}
+
+// A fragment with its '#': {file, base} with base null for one file, or null when it is not a share link.
+export function parseShare(hash) {
+  const m = /^#gh=([^&]*)(?:&base=([^&]*))?$/.exec(hash);
+  if (!m) return null;
+  const file = parseRef(m[1]);
+  const base = m[2] === undefined ? null : parseRef(m[2]);
+  return file === null || (m[2] !== undefined && base === null) ? null : { file, base };
+}
+
+// Text a reader pasted: this page's address with a share link, or the fragment alone.
+export function parsePasted(text) {
+  const t = text.trim();
+  return parseShare(t.startsWith(PAGE_URL) ? t.slice(PAGE_URL.length) : t);
+}
+
+export class ShareError extends Error {}
+
+const STATUS = {
+  403: 'GitHub refused the request. It may be limiting requests from your network. Try again later.',
+  404: 'GitHub has no public file at that address. The repository may be private, or the link may be wrong.',
+  429: 'GitHub is limiting requests from your network. Try again later.',
+};
+
+// deps: {fetch, signal, onBytes}. Returns the file's bytes, at most `limit`, or throws ShareError.
+export async function loadShared(ref, limit, deps) {
+  let reply;
+  try {
+    reply = await deps.fetch(ref.url, {
+      method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+      cache: 'no-store', signal: deps.signal,
+    });
+  } catch {
+    throw new ShareError('The file could not be loaded from GitHub. Check your connection, or download the file and choose it here.');
+  }
+  if (reply.status !== 200) throw new ShareError(STATUS[reply.status] ?? `GitHub answered with status ${reply.status}.`);
+  const reader = reply.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    let part;
+    try {
+      part = await reader.read();
+    } catch {
+      throw new ShareError('The download from GitHub stopped before the file was complete, so nothing was checked.');
+    }
+    if (part.done) break;
+    size += part.value.length;
+    if (size > limit) {
+      reader.cancel().catch(() => {});
+      throw new ShareError(`The file is larger than ${limit / 1048576} MB, more than this page checks.`);
+    }
+    chunks.push(part.value);
+    if (deps.onBytes) deps.onBytes(size);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.length;
+  }
+  return bytes;
+}
+
+// Where the file came from. GitHub serves a fork's commits under the parent repository's name, so
+// the address never shows who wrote the file.
+export const sourceLine = (ref) => `Loaded from GitHub: repository ${ref.owner}/${ref.repo}, commit ${ref.commit}, file ${ref.path}.`;
+export const SOURCE_NOTE = 'The address does not show who made this file. Anyone can put a commit under a public repository\'s name on GitHub by making a fork of it.';
