@@ -135,8 +135,9 @@ def case_ids(profile_id: str, model) -> list[str]:
     def refuse(reason, message):
         raise TallyLockError(_message(module, ImportFailure(reason, message), b""), code=2)
     found = [row.case_id for row in model.rows if row.case_id is not None]
-    if not all(locks.case_id_ok(value) for value in found):
-        refuse("import_bad_case_id", "the reference export has a case ID that fails the case ID rule")
+    problem = locks.case_id_problem(row.case_id for row in model.rows)
+    if problem is not None:
+        refuse("import_bad_case_id", problem)
     if len(set(found)) != len(found):
         refuse("import_duplicate_case", "the reference export names a case twice; run repeated cases as separate attempts")
     if not found:

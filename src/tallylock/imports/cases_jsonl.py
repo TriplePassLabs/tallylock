@@ -75,6 +75,8 @@ def read(data: bytes) -> tuple[list, bool]:
     if found > engine.MAX_ITEMS:
         fail("import_too_large", "the file holds more than 1,000,000 lines")
     header, start = _header(data)
+    if found == (header is not None):
+        fail("import_malformed_json", "the file is empty: the eval wrote no line")
     try:
         values, lines = _values(data[start:], found - (header is not None))
     except TallyLockError as error:

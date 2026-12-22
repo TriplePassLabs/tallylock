@@ -72,6 +72,23 @@ def case_id_ok(value) -> bool:
     return _text(value, MAX_CASE_ID_BYTES) and len(value.encode("utf-8")) <= MAX_CASE_ID_BYTES
 
 
+def case_id_problem(values) -> str | None:
+    """The first row whose case ID breaks that rule, and how, in words; None when all are fine."""
+    for row, value in enumerate(values, 1):
+        if value is None or case_id_ok(value):
+            continue
+        if not isinstance(value, str) or not value:
+            problem = "is empty"
+        elif len(value.encode("utf-8", "surrogatepass")) > MAX_CASE_ID_BYTES:
+            problem = f"is longer than {MAX_CASE_ID_BYTES} bytes"
+        elif value != value.strip():
+            problem = "starts or ends with a space"
+        else:
+            problem = "has a line break or another character that does not print"
+        return f"row {row}: the case ID {problem}. Give each case a short name or a number"
+    return None
+
+
 def unsigned(value) -> bool:
     return isinstance(value, str) and _UNSIGNED.match(value) is not None
 

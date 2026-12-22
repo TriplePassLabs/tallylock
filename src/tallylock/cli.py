@@ -849,6 +849,30 @@ def _tally_command(command, args, phase):
         raise _Shown(error.message, code=error.code) from None
 
 
+def _from_top(repo, argv):
+    """The command starts in the top folder of the repository, wherever the user stands. A file that is only here would not
+    be found there, and the failed run would stay on record."""
+    here = Path.cwd()
+    if here.samefile(repo):
+        return
+    folder = Path(os.path.relpath(here, repo.resolve()))
+    only_here = [word for word in argv if not os.path.isabs(word) and (here/word).is_file() and not (repo/word).exists()]
+    if only_here:
+        inside = named(os.path.normpath(folder/only_here[0]))
+        raise TallyLockError(
+            f"{named(only_here[0])} is in {named(folder)}, but TallyLock starts your command in the top folder of the "
+            f"repository. Write {inside}, or, if your eval must run in its own folder, tallylock run -- sh -c "
+            f"'cd {named(folder)} && YOUR COMMAND'", code=2)
+    _warn(f"tallylock: note: your command starts in the top folder of the repository, not in {named(folder)}.\n")
+
+
+def _not_locked(rows):
+    if rows:
+        _warn(f"tallylock: warning: {rows} {'case' if rows == 1 else 'cases'} in the results {'is' if rows == 1 else 'are'} not "
+              f"in the lock, so {'it does' if rows == 1 else 'they do'} not count. To count {'it' if rows == 1 else 'them'}, "
+              "write a new lock with tallylock lock new, and record both versions with it.\n")
+
+
 def _tally(command, args, phase):
     from . import ledger, tally
     repo = _repo()
@@ -857,6 +881,7 @@ def _tally(command, args, phase):
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
             raise TallyLockError("Give the command to run after --", code=2)
+        _from_top(repo, argv)
         configs = []
         for config in args.config:
             try:
@@ -881,6 +906,8 @@ def _tally(command, args, phase):
             # Build note 22: check an existing export against the plan this run would use; run nothing.
             if importing is None:
                 raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
+            if any('{seed}' in str(path) for path in importing.paths):
+                raise TallyLockError("--check reads one file, so give its name with the number in place of {seed}", code=2)
             return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
                                  configs=tuple(configs), setup=args.setup, dataset=args.dataset, run=True)
         ledger.find_program(repo, argv)
@@ -896,6 +923,11 @@ def _tally(command, args, phase):
         if importing is None:
             from . import scorehint
             _warn(scorehint.warning(results, repo, args.score_file))
+        else:
+            _not_locked(max(item['extra_rows'] for item in results))
+        if any(item.get('outputs') == 'missing' for item in results):
+            _warn(f"tallylock: warning: there was no folder {named(args.outputs.name)} after the run, so no output files were "
+                  "stored.\n")
         # Like time or uv run: pass on the first failing exit code, 128 plus the signal for a killed command.
         failed = [item['exit_code'] for item in results if item['exit_code']]
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
@@ -903,7 +935,8 @@ def _tally(command, args, phase):
             code = 3
         report = {**results[-1], 'code': code}
         if args.repeat > 1:
-            report['repeat'] = [{key: item[key] for key in ('seq', 'outcome', 'exit_code', 'score')} for item in results]
+            keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
+            report['repeat'] = [{key: item[key] for key in keys} for item in results]
         return report
     if command == 'import':
         lock = _read_lock(args.lock)
@@ -917,6 +950,7 @@ def _tally(command, args, phase):
         result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=False if args.no_tsa else None,
                                     tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'))
         _note_pending(args, [plan.directory])
+        _not_locked(result['extra_rows'])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score':
         plans = ledger.list_plans(repo)
@@ -1347,6 +1381,10 @@ def _show(text):
 def _lock_new(args, phase):
     from . import canonical, imports
     from .imports import lock as locks
+    if os.path.lexists(args.out):
+        raise TallyLockError(f"{named(args.out.name)} exists already, and TallyLock never overwrites a lock. Give the new one "
+                             "another name, or delete the old one first. A gate compares only versions that were recorded with "
+                             "the same lock.", code=2)
     if args.cases is None and args.cases_from is None:
         raise TallyLockError("Give --cases FILE, a JSON array of case ID strings, or --cases-from EXPORT", code=2)
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import errno
 import fcntl
@@ -597,6 +597,11 @@ def _executed(argv: list, seq: int) -> list:
     return [arg.replace("{seed}", str(seq)) for arg in argv]
 
 
+def _numbered(path, seq: int) -> Path | None:
+    """{seed} in the name of a results file becomes the attempt number too."""
+    return None if path is None else Path(str(path).replace("{seed}", str(seq)))
+
+
 def _prepare(manifest: dict, receipt: Path) -> None:
     """Make a receipt folder ready for a seal, also after one that failed or never came."""
     receipt.mkdir(parents=True, exist_ok=True)
@@ -1125,12 +1130,12 @@ def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | 
             lines = reason is None and outcome.json_lines[index]
             media[name] = "application/x-ndjson" if lines else "application/json"
     result = {"reason": reason, "message": message, "media": media, "score": None, "case_results": None,
-              "normalized_sha256": None}
+              "normalized_sha256": None, "extra_rows": 0}
     if reason is None:
         (staging/"case-results.json").write_bytes(outcome.case_results)
         value = canonical.loads(outcome.case_results)
         result.update(score=dict(value["aggregate"]), case_results=outcome.case_results,
-                      normalized_sha256=outcome.normalized_sha256)
+                      normalized_sha256=outcome.normalized_sha256, extra_rows=value["extra_rows"])
     return result
 
 
@@ -1217,7 +1222,8 @@ def find_program(repo: Path, argv) -> None:
     places = [os.path.join(repo, name) for name in names]
     if any(os.path.isfile(place) and os.access(place, os.X_OK) for place in places):
         return
-    reason = errno.EACCES if any(map(os.path.exists, places)) else errno.ENOENT
+    reason = (errno.EISDIR if any(map(os.path.isdir, places)) else
+              errno.EACCES if any(map(os.path.exists, places)) else errno.ENOENT)
     raise TallyLockError(f"cannot start the command: {_why(argv[0], OSError(reason, os.strerror(reason)))}", code=5)
 
 
@@ -1226,11 +1232,20 @@ _VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 def _why(program: str, error: OSError) -> str:
     """Name the program that is missing; many Macs have python3 and no python."""
+    if isinstance(error, IsADirectoryError):
+        return f"{named(program)} is a folder, not a program"
+    if isinstance(error, PermissionError):
+        return (f"{named(program)} may not be run. Allow it with chmod +x, or start it with the program that reads it, such "
+                "as python or sh")
+    if error.errno == errno.ENOEXEC:
+        return (f"{named(program)} does not say which program reads it. Start it with that program, such as python or sh, or "
+                "give it a first line such as #!/bin/sh")
     if not isinstance(error, FileNotFoundError):
         return str(error.strerror)
     if _VARIABLE.match(program):  # Its value is often a key, so it is not repeated.
         return "environment variables go before tallylock, like this: NAME=... tallylock run -- YOUR_COMMAND"
-    hint = " Use python3." if program == "python" and shutil.which("python3") else ""
+    hint = (" Use python3." if program == "python" and shutil.which("python3") else
+            " Write the command without quotes around all of it." if " " in program else "")
     return f"there is no program named {program!r}.{hint}"
 
 
@@ -1247,6 +1262,7 @@ class _Record:
     outputs: str | None = None
     refused: str | None = None         # For the run report, like import_message; never part of the receipt.
     import_message: str | None = None
+    extra_rows: int = 0
     normalized: str | None = None
 
 
@@ -1275,6 +1291,7 @@ def _keep_import(record: _Record, staging: Path, importing: "ImportRequest", pri
     record.outcome = "completed" if imported["reason"] is None else "failed"
     record.reason = None if imported["reason"] is None else f"import {imported['reason']}"
     record.import_message, record.normalized = imported["message"], imported["normalized_sha256"]
+    record.extra_rows = imported["extra_rows"]
     for name, media in imported["media"].items():
         record.roles[name], record.media[name] = "import-source", media
     if imported["score"] is not None:
@@ -1391,6 +1408,9 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     _require(seq <= len(manifest["attempts"]),
              f"this plan has used all {len(manifest['attempts'])} attempts. "
              "Change the command or config to start a new plan.")
+    outputs, score_file = _numbered(outputs, seq), _numbered(score_file, seq)
+    if importing is not None and importing.mode == "run":
+        importing = replace(importing, paths=tuple(_numbered(path, seq) for path in importing.paths))
     # The replay priors are read before anything runs, so a refusal (replay_prior_unavailable) records nothing.
     prior = None if importing is None else import_priors(plan.repo, plan.plan_id, importing.lock, entries)
     attempt_id = f"run-{seq}"
@@ -1491,4 +1511,8 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
               "ledger_head": hashlib.sha256(line).hexdigest(), "anchor": {"state": "not_requested"},
               "instant": {"state": "not_requested"},
               "recovered": recovered}
+    if importing is not None:
+        report["extra_rows"] = record.extra_rows
+    if outputs is not None:
+        report["outputs"] = record.outputs
     return report if record.refused is None else {**report, "message": record.refused}

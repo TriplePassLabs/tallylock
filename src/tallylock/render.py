@@ -128,6 +128,21 @@ def _waiting(context):
             'Finish it with: tallylock refresh']
 
 
+def _failures(rows):
+    """Why attempts of a repeat failed, each reason once."""
+    runs = {}
+    for row in rows:
+        if row['outcome'] != 'completed':
+            reason = str(row['reason'] or row['outcome']).removeprefix('import ')
+            runs.setdefault(f"{reason}. {row['import_message']}" if row['import_message'] else f"{reason}.", []).append(row['seq'])
+    lines = []
+    for reason, seqs in list(runs.items())[:3]:
+        names = [str(seq) for seq in seqs[:5]] + ([f"{len(seqs) - 5} more"] if len(seqs) > 5 else [])
+        listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+        lines.append(f"{'Run' if len(names) == 1 else 'Runs'} {listed}: {reason}")
+    return lines + ([f"{len(runs) - 3} more reasons."] if len(runs) > 4 else ["1 more reason."] if len(runs) == 4 else [])
+
+
 def _run(report, context):
     how = 'finished' if report['outcome'] == 'completed' else f"failed ({report['reason']})"
     if report['exit_code'] < 0:
@@ -144,6 +159,7 @@ def _run(report, context):
     if report.get('repeat'):
         done = sum(item['outcome'] == 'completed' for item in report['repeat'])
         return [f"Ran {len(report['repeat'])} times: {done} finished, {len(report['repeat']) - done} failed.",
+                *_failures(report['repeat']),
                 f"This plan now has {report['seq']} recorded attempts.", *_waiting(context), *passed,
                 'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
@@ -155,9 +171,11 @@ def _run(report, context):
                      'Timestamp: not requested.' if state == 'not_requested' else
                      'Timestamp: could not be requested now. The attempt is still recorded.')
         return lines + _waiting(context) + passed + ['Next: tallylock score']
-    lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan.",
-             f"Score: {score['numerator']}/{score['denominator']}." if score else
-             "Score: none found. Print a line like 'tallylock: score=0.74' to record one."]
+    lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan."]
+    if score:
+        lines.append(f"Score: {score['numerator']}/{score['denominator']}.")
+    elif report['outcome'] == 'completed':
+        lines.append("Score: none found. Print a line like 'tallylock: score=0.74' to record one.")
     if report.get('message'):
         lines.insert(1, f"{'The outputs were' if 'outputs' in str(report['reason']) else 'Something was'} not stored: "
                         f"{report['message']}.")

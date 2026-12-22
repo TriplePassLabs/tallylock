@@ -115,6 +115,8 @@ def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[li
     """Check 4: one strict JSON value, or for profiles that take JSON Lines, one value per nonempty line.
     Returns the values and whether the input was JSON Lines. With constants (Inspect AI), NaN and the infinities are
     read too."""
+    if not data.strip(b" \t\r\n"):
+        fail("import_malformed_json", "the file is empty")
     found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n")) if lines else 1
     try:
         if found <= 1:
@@ -205,9 +207,9 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
         fail("import_too_large", "the export holds more than 1,000,000 rows and spans")
     if any(len(text.encode("utf-8")) > MAX_STRING_BYTES for text in model.strings if isinstance(text, str)):
         fail("import_too_large", "a used string is over 1 MiB")
-    for row in model.rows:
-        if row.case_id is not None and not locks.case_id_ok(row.case_id):
-            fail("import_bad_case_id", "a row's case ID fails the case ID rule")
+    problem = locks.case_id_problem(row.case_id for row in model.rows)
+    if problem is not None:
+        fail("import_bad_case_id", problem)
     seen = set()
     for row in model.rows:
         if row.case_id is not None:

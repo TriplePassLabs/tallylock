@@ -1,0 +1,159 @@
+"""What people do on their first day with TallyLock: each of these once failed without saying why, or did nothing silently."""
+import json
+import subprocess
+import sys
+
+import pytest
+
+from tallylock import cli
+from test_cli_tally import call
+
+
+CASES = """
+import json, sys
+name, count = sys.argv[1], int(sys.argv[2])
+with open(name, "w") as out:
+    for n in range(count):
+        out.write(json.dumps({"case": n, "pass": n > 0}) + chr(10))
+"""
+WRITES_A_SCORE_FILE = """
+import json, sys
+open(sys.argv[1], "w").write(json.dumps({"numerator": 1, "denominator": 2}))
+"""
+WRITES_A_FOLDER = """
+import os, sys
+os.mkdir(sys.argv[1])
+open(os.path.join(sys.argv[1], "a.txt"), "w").write(sys.argv[1])
+print("tallylock: score=0.5")
+"""
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A real git repository with a few evals, and the user in its top folder."""
+    root = (tmp_path/"repo").resolve()
+    (root/"evals").mkdir(parents=True)
+    for name, text in (("cases.py", CASES), ("score_file.py", WRITES_A_SCORE_FILE), ("folder.py", WRITES_A_FOLDER),
+                       ("evals/mine.py", "print('tallylock: score=0.5')")):
+        (root/name).write_text(text)
+    monkeypatch.chdir(root)
+    for argv in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "evals"]):
+        subprocess.run(["git", *argv], check=True)
+    return root
+
+
+@pytest.fixture
+def locked(repo, capsys):
+    """The same, with a lock for the 12 cases of cases.py."""
+    subprocess.run([sys.executable, "cases.py", "results.jsonl", "12"], check=True)
+    assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
+                "--out", "lock.json")[0] == 0
+    return repo
+
+
+def run(capsys, *argv):
+    """A run as a person sees it: exit code, standard output, standard error."""
+    code = cli.main(["run", "--human", "--no-anchor", "--no-tsa", *argv])
+    return code, *capsys.readouterr()
+
+
+@pytest.mark.parametrize("options, command", [
+    (["--lock", "lock.json", "--import", "cases-jsonl-v1:out-{seed}.jsonl"], ["cases.py", "out-{seed}.jsonl", "12"]),
+    (["--score-file", "score-{seed}.json"], ["score_file.py", "score-{seed}.json"]),
+    (["--outputs", "out-{seed}"], ["folder.py", "out-{seed}"]),
+])
+def test_the_seed_can_stand_in_the_name_of_a_results_file(locked, capsys, options, command):
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--repeat", "2", *options, "--",
+                           sys.executable, *command)
+    assert code == 0, report
+    assert [row["outcome"] for row in report["repeat"]] == ["completed", "completed"]
+    assert all(row["score"] is not None for row in report["repeat"])
+    if "--outputs" in options:
+        artifacts = locked/report["receipt"]/"artifacts"
+        assert next(artifacts.rglob("a.txt")).read_text() == "out-2"
+
+
+def test_a_missing_outputs_folder_is_named(repo, capsys):
+    code, _, err = run(capsys, "--outputs", "nowhere", "--", sys.executable, "evals/mine.py")
+    assert code == 0 and "there was no folder nowhere after the run, so no output files were stored" in err
+
+
+def test_a_check_of_one_export_wants_its_real_name(locked, capsys):
+    code = cli.main(["run", "--human", "--check", "--lock", "lock.json", "--import", "cases-jsonl-v1:out-{seed}.jsonl", "--", "x"])
+    assert code == 2 and "--check reads one file, so give its name with the number in place of {seed}" in capsys.readouterr().out
+
+
+def test_a_repeat_says_why_its_runs_failed(locked, capsys):
+    code, out, _ = run(capsys, "--repeat", "3", "--lock", "lock.json", "--import", "cases-jsonl-v1:nofile.jsonl", "--",
+                       sys.executable, "cases.py", "results.jsonl", "12")
+    assert code == 3 and "Ran 3 times: 0 finished, 3 failed." in out
+    assert "Runs 1, 2 and 3: import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link" in out
+    code, out, _ = run(capsys, "--repeat", "2", "--", sys.executable, "-c", "raise SystemExit(4 if '{seed}' == '2' else 0)")
+    assert code == 4 and "Run 2: exit code 4." in out
+
+
+def test_a_failed_command_gets_no_advice_about_scores(repo, capsys):
+    code, out, _ = run(capsys, "--", sys.executable, "-c", "import nothere")
+    assert code == 1 and "Run 1 failed (exit code 1)" in out and "Score" not in out
+
+
+def test_cases_that_the_lock_does_not_know_are_named(locked, capsys):
+    options = ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--"]
+    said = "2 cases in the results are not in the lock, so they do not count."
+    for repeat in ("1", "2"):
+        code, _, err = run(capsys, "--repeat", repeat, *options, sys.executable, "cases.py", "results.jsonl", "14")
+        assert code == 0 and err.count(said) == 1 and "tallylock lock new" in err
+    code, _, err = run(capsys, *options, sys.executable, "cases.py", "results.jsonl", "12")
+    assert code == 0 and "not in the lock" not in err
+
+
+def test_from_a_folder_inside_the_repository(repo, capsys, monkeypatch):
+    monkeypatch.chdir(repo/"evals")
+    code, out, _ = run(capsys, "--", sys.executable, "mine.py")
+    assert code == 2 and "mine.py is in evals, but TallyLock starts your command in the top folder of the repository" in out
+    assert "evals/mine.py" in out and "sh -c 'cd evals && YOUR COMMAND'" in out
+    assert not (repo/".tallylock").exists()  # Nothing was recorded.
+    code, out, err = run(capsys, "--", sys.executable, "evals/mine.py")
+    assert code == 0 and "your command starts in the top folder of the repository, not in evals" in err
+    monkeypatch.chdir(repo)
+    code, out, err = run(capsys, "--", sys.executable, "evals/mine.py")
+    assert code == 0 and "top folder" not in out + err
+
+
+def test_a_lock_is_never_overwritten_and_the_message_says_what_to_do(locked, capsys):
+    before = (locked/"lock.json").read_bytes()
+    code = cli.main(["lock", "new", "--human", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
+                     "--out", "lock.json"])
+    out = capsys.readouterr().out
+    assert code == 2 and "lock.json exists already, and TallyLock never overwrites a lock" in out and "another name" in out
+    assert (locked/"lock.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("rows, said", [
+    ("", "the file is empty: the eval wrote no line"),
+    (json.dumps({"case": "ok", "pass": True}) + "\n" + json.dumps({"case": "x" * 129, "pass": True}), "row 2: the case ID is longer than 128 bytes"),
+    (json.dumps({"case": "What is 1+1?\nThink.", "pass": True}), "row 1: the case ID has a line break or another character that does not print"),
+    (json.dumps({"case": " a", "pass": True}), "row 1: the case ID starts or ends with a space"),
+    (json.dumps({"case": "", "pass": True}), "row 1: the case ID is empty"),
+])
+def test_a_results_file_that_does_not_fit_says_why(locked, capsys, rows, said):
+    (locked/"bad.jsonl").write_text(rows)
+    for argv in (["lock", "new", "--human", "--profile", "cases-jsonl-v1", "--cases-from", "bad.jsonl", "--name", "n", "--out", "l2.json"],
+                 ["import", "--human", "cases-jsonl-v1", "bad.jsonl", "--lock", "lock.json", "--check"]):
+        assert cli.main(argv) == 2
+        assert said in capsys.readouterr().out
+
+
+def test_an_eval_that_writes_an_empty_file(locked, capsys):
+    code, out, _ = run(capsys, "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py",
+                       "results.jsonl", "0")
+    assert code == 3 and "Import failed: import_malformed_json. the file is empty: the eval wrote no line" in out
+
+
+def test_a_command_in_quotes_and_a_script_that_may_not_run(repo, capsys):
+    code, out, _ = run(capsys, "--", "python eval.py --seed 1")
+    assert code == 5 and "Write the command without quotes around all of it" in out
+    (repo/"go.sh").write_text("#!/bin/sh\n")
+    code, out, _ = run(capsys, "--", "./go.sh")
+    assert code == 5 and "chmod +x" in out
+    assert not (repo/".tallylock").exists()
