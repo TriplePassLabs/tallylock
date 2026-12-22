@@ -710,7 +710,7 @@ def test_decimals_with_trailing_zeros_are_accepted(capsys):
 
 def test_a_check_that_gave_no_answer_has_its_line(tmp_path):
     text = (CASES/"earlier-verdicts"/"expected-comment.md").read_text()
-    assert "- run 100, attempt 1: no answer, the check did not complete\n" in text
+    assert "- run 100, attempt 1: no answer\n" in text
     assert gate.parse_verdicts([{"run_id": 1, "run_attempt": 1, "verdict": "no_answer"}])
 
 
@@ -724,3 +724,19 @@ def test_a_branch_baseline_is_named_as_what_it_is():
     assert f"baseline: {where}" in comment
     codes = [item["code"] for item in expected("branch-baseline")["reasons"]]
     assert "baseline_mutable" not in codes
+
+
+@pytest.mark.parametrize("name", ["main", "release/a\u200bb"])
+def test_a_missing_branch_baseline_does_not_speak_of_releases_or_the_store(tmp_path, capsys, name):
+    """A-2: nobody looked there, and a team with releases that adds the pull request check would read a false sentence."""
+    case, context = GATES.OUT/"pass-equal", tmp_path/"context.json"
+    context.write_text(json.dumps({"baseline_branch": name}))
+    (tmp_path/"releases.json").write_text("[]")
+    code = cli.main(["gate", str(case/"candidate.tallylock.json"), "--releases", str(tmp_path/"releases.json"),
+                     "--context", str(context), "--no-require-timestamp", "--summary-md", str(tmp_path/"s.md"), "--json"])
+    report = json.loads(capsys.readouterr().out)
+    [reason] = [item for item in report["reasons"] if item["code"] == "no_baseline"]
+    assert reason["detail"] == (f"There is no receipt recorded by this repository's own run on {name} for this gate, so no "
+                              "claim was compared.")
+    assert "first adoption" not in (tmp_path/"s.md").read_text() and "\u200b" not in (tmp_path/"s.md").read_text()
+    assert code == 0 and reason["severity"] == "warn"

@@ -18,4 +18,4 @@ Earlier checks of this commit:
 
 - run 99, attempt 1: **blocked**
 - run 99, attempt 2: passed
-- run 100, attempt 1: no answer, the check did not complete
+- run 100, attempt 1: no answer
