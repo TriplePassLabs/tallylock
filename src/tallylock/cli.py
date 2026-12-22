@@ -1381,6 +1381,10 @@ def _hub_command(command, args, phase):
 
 def _hub(command, args, phase):
     phase[0] = 'local'
+    if command in ('registry.verify', 'registry.migrate', 'board') and not (args.registry/'entries').is_dir():
+        # A wrong folder must not pass as a registry without entries.
+        raise _Shown(f"{located(args.registry)} is no registry: it has no folder named entries. Give the folder that tallylock "
+                     "registry add wrote to" if args.registry.is_dir() else f"there is no folder {located(args.registry)}", code=2)
     if command == 'registry.add':
         from . import registry
         plan_id = _plan_id(args.source, args.plan)

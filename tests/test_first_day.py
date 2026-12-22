@@ -256,6 +256,18 @@ def test_a_wrong_file_name_is_named(repo, capsys, monkeypatch):
     assert code == 5 and "cannot open the folder" in out and "nodir: No such file or directory" in out
 
 
+def test_a_wrong_folder_does_not_pass_as_an_empty_registry(repo, capsys):
+    """A check in CI that finds nothing to check must not be green."""
+    for argv in (["registry", "verify"], ["registry", "migrate"], ["board", "--out", "site"]):
+        for name, said in (("registri", "there is no folder registri"),
+                           ("evals", "evals is no registry: it has no folder named entries. Give the folder that tallylock registry "
+                                     "add wrote to")):
+            code, report, _ = call(capsys, *argv, name, "--json")
+            assert code == 2 and report["errors"][0]["message"] == said
+    (repo/"registry"/"entries").mkdir(parents=True)
+    assert call(capsys, "registry", "verify", "registry", "--json")[0] == 0 and not (repo/"site").exists()
+
+
 def test_an_old_line_says_that_more_runs_were_recorded_since(repo, locked, capsys):
     """An early lucky line still matches its runs. A reader must hear of the later ones."""
     def check(line):
