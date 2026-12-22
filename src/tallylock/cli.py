@@ -685,7 +685,8 @@ def _dispatch(args, report, phase):
         return doctor.report(checks)
     if command == 'compare' and args.claims:
         return _claims_compare(args, phase)
-    if command == 'compare' and any(_regular_file(value) or value.endswith('.json') for value in (args.left, args.right)):
+    if command == 'compare' and any(value.endswith('.json') or _regular_file(value) and not re.fullmatch('[0-9a-f]+', value)
+                                    for value in (args.left, args.right)):
         raise _Shown('compare reads plan IDs, and this is a file. To compare two receipt files, run: tallylock gate NEW.json '
                      '--baseline OLD.json (for plain scores add --score-direction higher or lower). If both have a lock, '
                      'there is also: tallylock compare OLD.json NEW.json --claims', code=2)

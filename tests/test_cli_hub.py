@@ -161,6 +161,14 @@ def test_a_receipt_file_whose_name_looks_like_a_plan_id_is_read(repo, capsys, mo
     assert code == 3 and report["reasons"][0]["code"] == "candidate_not_valid"
 
 
+def test_a_plan_id_wins_over_a_file_of_the_same_name(repo, capsys, monkeypatch):
+    monkeypatch.chdir(repo)
+    plan = recorded(capsys, runs=3)
+    (repo/plan[:8]).write_text("{}")
+    code, report = call(capsys, "compare", plan[:8], plan[:8], "--json")
+    assert code == 0 and report["verdict"] == "statistically tied"
+
+
 def test_compare_with_receipt_files_names_the_commands_for_them(repo, capsys, tmp_path):
     (tmp_path/"old").write_text("{}")
     for sides in ((str(tmp_path/"old"), "0123abcd"), ("0123abcd", "new.json")):
