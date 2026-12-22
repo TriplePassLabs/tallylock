@@ -149,7 +149,7 @@ Broken cases (2). They passed every baseline run and no candidate run:
 Exit code 3: blocked.
 ```
 
-Use at least 10 cases. With fewer, one broken case is already more than the 10% loss that the gate wants to notice by default, so it blocks however many runs you record.
+Any number of cases works at the default 5 runs when the cases are steady. With 3 runs you need at least 11, and flaky cases need more runs.
 
 ### The line TallyLock adds to the file
 
