@@ -133,6 +133,14 @@ def test_from_a_folder_inside_only_a_script_that_is_not_found_stops_the_run(repo
         assert ("notes.txt is only in evals" in err) == ("notes.txt" in argv)
     for argv in (["env", "python3", "mine.py"], [sys.executable, "-u", "mine.py"]):
         assert run(capsys, "--", *argv)[0] == 2
+    # A word without an ending is a name such as a make target, not a file. A program that is only here is one.
+    (repo/"evals"/"eval").write_text("x")
+    code, _, err = run(capsys, "--", "echo", "eval")
+    assert code == 0 and "eval is only in evals" in err
+    (repo/"evals"/"only.sh").write_text("#!/bin/sh\n")
+    (repo/"evals"/"only.sh").chmod(0o755)
+    code, out, _ = run(capsys, "--", "./only.sh", "--fast")
+    assert code == 2 and "./only.sh is in evals" in out and "Write evals/only.sh" in out
     (repo/"my evals").mkdir()
     (repo/"my evals"/"other.py").write_text("")
     monkeypatch.chdir(repo/"my evals")

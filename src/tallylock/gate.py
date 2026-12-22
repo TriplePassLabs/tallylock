@@ -280,6 +280,11 @@ def _detail(code: str, values: dict) -> str:
         "cases_not_locked": "{text}",
         "cases_added": "{text}",
         "no_timestamp": "The candidate's newest ledger head has no checked RFC 3161 timestamp (time row: {time}).",
+        "candidate_damaged_timestamp": "A timestamp in the candidate is damaged or not genuine, so this file is not as "
+                                       "TallyLock wrote it. tallylock verify shows which one. Export the receipt again, "
+                                       "or record the runs again.",
+        "baseline_damaged_timestamp": "A timestamp in the {side} is damaged or not genuine. Its recorded runs are intact. "
+                                      "tallylock verify shows which one.",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
         "no_baseline": "{no_baseline_text}",
@@ -379,8 +384,10 @@ def _cases_added(old: dict, cand: _Side, side: str) -> str:
     one = len(listed) - len(known) == 1
     text = (f"{gatewords.counted(len(listed) - len(known), 'case')} {'is' if one else 'are'} new in the candidate's lock and passed "
             f"{found.count('pass')} of {gatewords.counted(len(found), 'time')}. The {side} does not have "
-            f"{'it, so it was' if one else 'them, so they were'} not compared, and the numbers here are those of the other "
-            f"{gatewords.counted(len(known), 'case')}.")
+            f"{'it, so it was' if one else 'them, so they were'} not compared")
+    # The table and the sentences around it show the comparison with the baseline.
+    text += (" there." if side == "anchor" else
+             f", and the numbers here are those of the other {gatewords.counted(len(known), 'case')}.")
     digests = [lock["set"]["content_sha256"] for lock in (old, cand.lock)]
     if None not in digests and digests[0] != digests[1]:
         text += " The test data changed with it. This check cannot see whether the old cases are still the same there."
@@ -486,6 +493,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             out["stopped"] = True
             return out
     out["valid"] = True
+    if noisy and receipt.damaged(other.report["time"]):
+        add("baseline_damaged_timestamp", "warn")
     # G-10
     if commit is not None and other.head != commit:
         if prefix:
@@ -829,6 +838,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("no_timestamp", soft, time=state, text=(
             f"The candidate's newest ledger head has no checked RFC 3161 timestamp (time row: {state}). If you do without "
             "timestamps, pass --no-require-timestamp.") if noisy else None)
+    # A good timestamp beside it does not make the file whole: verify gives exit code 3 for it.
+    if noisy and receipt.damaged(cand.report["time"]):
+        reasons.add("candidate_damaged_timestamp", soft if options.require_timestamp else "warn")
     # An eval grows faster than its lock, and a case that was not compared must not look like one that passed.
     rows = (max((item["extra_rows"] for item in cand.state["import"]["case_results"].values()), default=0)
             if noisy and cand.attempts is not None else 0)

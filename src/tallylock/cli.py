@@ -864,7 +864,9 @@ def _from_top(repo, argv, results=()):
         if os.path.isabs(word) or os.path.lexists(os.path.join(repo, word)):
             found = found or os.path.isfile(os.path.join(repo, word)) and not (place == 0 and os.path.isabs(word))
         elif os.path.isfile(word):
-            if not (found or elsewhere or argv[place - 1].startswith('--')):
+            # A word without an ending can be a name, as in make eval.
+            a_file = os.path.splitext(word)[1] or os.access(word, os.X_OK)
+            if place == 0 or a_file and not (found or elsewhere or argv[place - 1].startswith('--')):
                 quoted = folder if re.fullmatch(r'[\w./-]+', folder) else f'"{folder}"'
                 own = (f", or, if your eval must run in its own folder, tallylock run -- sh -c 'cd {quoted} && YOUR COMMAND'"
                        if re.fullmatch(r'[\w ./-]+', folder) else '')

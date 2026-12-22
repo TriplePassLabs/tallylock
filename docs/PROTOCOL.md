@@ -821,6 +821,8 @@ New reasons:
 | `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant, and the headline moved the wrong way within tolerance |
 | `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared |
 | `cases_added` | note: the candidate's lock has cases that the baseline's does not have (see below). They were not compared |
+| `candidate_damaged_timestamp` | block, or warn with `--no-require-timestamp` or `--record-only`: an RFC 3161 token in the candidate fails its check, also when another one is good. `tallylock verify` gives such a file exit code 3 |
+| `baseline_damaged_timestamp` | warn: the same in the baseline, or, with the prefix `anchor_`, in the anchor. The recorded runs do not depend on it |
 
 `lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it.
 

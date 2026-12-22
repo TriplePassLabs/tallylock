@@ -184,6 +184,39 @@ def test_without_a_baseline_a_blocked_check_does_not_say_that_it_compared():
 def test_an_anchor_with_fewer_cases_is_not_called_a_lock_change_that_blocks():
     summary = (CASES/"anchor-with-fewer-cases"/"expected-summary.md").read_text()
     assert "anchor_cases_added" in summary and "blocks unless accepted" not in summary
+    # The table shows the comparison with the baseline, and that one is on every case.
+    assert "The anchor does not have it, so it was not compared there." in summary and "the numbers here" not in summary
+
+
+@pytest.mark.parametrize("damage", ["alone", "beside"])
+@pytest.mark.parametrize("side", ["candidate", "baseline", "anchor"])
+def test_a_damaged_timestamp_is_named_on_every_side(side, damage, tmp_path):
+    """verify gives exit code 3 for such a file, so the gate must not pass it without a word (0.3)."""
+    case = tmp_path/"case"/"anchor-with-fewer-cases"
+    shutil.copytree(CASES/case.name, case)
+    shutil.copytree(CASES/"roots", tmp_path/"case"/"roots")
+    path = case/f"{side}.tallylock.json"
+    doc = json.loads(path.read_text())
+    token = doc["heads"][-1]["tsr"][0]
+    bad = token[:400] + ("B" if token[400] == "A" else "A") + token[401:]
+    doc["heads"][-1]["tsr"] = [bad] if damage == "alone" else [token, bad]
+    path.write_bytes(canonical.dumps(doc))
+    report, _ = GATES.run(case, tmp_path, "noise")
+    code = {"candidate": "candidate_damaged_timestamp", "baseline": "baseline_damaged_timestamp",
+            "anchor": "anchor_baseline_damaged_timestamp"}[side]
+    found = {item["code"]: item for item in report["reasons"]}
+    assert found[code]["severity"] == ("block" if side == "candidate" else "warn")
+    assert report["verdict"] == ("blocked" if side == "candidate" else "pass")
+    assert f"A timestamp in the {side} is damaged or not genuine" in found[code]["detail"]
+    assert [name for name in found if "damaged" in name] == [code]
+    said = (tmp_path/"comment.md").read_text() + (tmp_path/"summary.md").read_text()
+    assert said.count(found[code]["detail"]) >= 1
+    # Who does without timestamps gets a warning.
+    args = json.loads((case/"args.json").read_text())
+    (case/"args.json").write_text(json.dumps([*args, "--no-require-timestamp"]))
+    (tmp_path/"again").mkdir()
+    report, _ = GATES.run(case, tmp_path/"again", "noise")
+    assert report.get("verdict") == "pass" and code in {item["code"] for item in report["reasons"]}, report
 
 
 def test_every_reason_that_can_block_the_noise_check_has_its_place():
@@ -193,7 +226,8 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
     other = {"candidate_wrong_commit", "candidate_dirty", "no_timestamp", "too_many_failed_runs", "baseline_wrong_commit",
              "anchor_wrong_commit", "same_plan", "baseline_mutable", "tolerance_widened", "tolerance_narrowed",
              "replayed_baseline_export", "identical_to_baseline", "identical_case_results",
-             "cases_broken", "cases_not_locked", "cases_added", "drop_within_tolerance", "setup_differs", "dataset_unknown",
+             "cases_broken", "cases_not_locked", "cases_added", "candidate_damaged_timestamp", "baseline_damaged_timestamp",
+             "drop_within_tolerance", "setup_differs", "dataset_unknown",
              "policy_changed"}
     sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
                                                                              "earlier_plans_blocked"}
