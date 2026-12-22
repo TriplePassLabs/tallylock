@@ -30,9 +30,9 @@ const DATA = ['sample.tallylock.json', 'README.md'];
 test('page code stays under its budget', () => {
   const code = files.filter((f) => !DATA.includes(f));
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
-    'headers.js', 'difficulty.js', 'proofs.js', 'imports.js']) assert.ok(code.includes(f), f);
+    'headers.js', 'difficulty.js', 'proofs.js', 'imports.js', 'reimport.js', 'noise.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 300 * 1000, `${total} bytes`);
+  assert.ok(total < 310 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {

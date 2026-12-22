@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
+import { differs } from '../../web/verify/reimport.js';
 import { headline, compareHeadline, claimRows, compareNotes } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
@@ -21,7 +22,7 @@ test('over every shared receipt, the good line appears exactly where the check p
       if (!existsSync(file)) continue;
       const res = await verifyReceiptBytes(new Uint8Array(readFileSync(file)));
       const [text, cls] = headline(res);
-      const passes = res.integrity === 'intact' && res.proofs.code === 0;
+      const passes = res.integrity === 'intact' && res.proofs.code === 0 && !differs(res.reimport);
       assert.equal(cls === 'state-ok', passes, `${family}/${name}: ${text}`);
       assert.equal(/claim matches|makes no claim/.test(text), passes, `${family}/${name}: ${text}`);
       if (passes) good += 1;

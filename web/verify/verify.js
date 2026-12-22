@@ -10,6 +10,7 @@ import { isTextField } from './text.js';
 import { validateManifest, validateResult, bindRecords, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
 import { tally, compareClaimSet, formatThousandths } from './claim.js';
 import { importRow } from './imports.js';
+import { canRederive, rederive, differs } from './reimport.js';
 import { checkProofs } from './proofs.js';
 
 const MiB = 1024 * 1024;
@@ -311,6 +312,7 @@ async function checkIntegrity(bytes, st, progress) {
     progress(0.6 + (0.1 * seq) / M);
   }
   st.outputs = items.map((it) => it.outputs !== null);
+  st.outputFiles = items.map((it) => it.outputs);
 
   // Stage 19: heads, structural only.
   const headSeqs = new Set();
@@ -378,6 +380,7 @@ function buildResult(st, f, row = null) {
     lock: null,
     identical_case_results: [],
     evidence: null,
+    reimport: null,
   };
   if (f !== null) return out;
 
@@ -480,7 +483,13 @@ export async function verifyReceiptBytes(input, opts = {}) {
     throw e;
   }
   progress(0.7);
-  const out = buildResult(st, null, await importRow(st));
+  const row = await importRow(st);
+  const out = buildResult(st, null, row);
+  // 0.3 P-5: derived again here for the profiles this page can read; it never changes the exit code,
+  // which is that of `tallylock verify` without --reimport.
+  if (row.state === 'consistent' && canRederive(row.lock.profile)) {
+    out.reimport = await rederive(row.lock, row.results.map((r) => ({ ...r, outputs: st.outputFiles[r.seq - 1] })));
+  }
   progress(0.8);
   out.proofs = await checkProofs(st, out.exit_code, opts);
   // 5.3 precedence: an inconsistent import row (2) comes before the Bitcoin and budget rows.
@@ -531,5 +540,10 @@ export function toExpected(result) {
     import_field: result.import === null ? null : result.import.field,
     claim_segments: result.claim_segments,
     identical_case_results: result.identical_case_results,
+    // `tallylock verify --reimport`, for the profiles this page derives again.
+    ...(result.reimport === null ? {} : {
+      reimport: result.reimport.map(({ seq, state }) => ({ seq, state })),
+      reimport_exit_code: differs(result.reimport) ? 2 : result.exit_code,
+    }),
   };
 }

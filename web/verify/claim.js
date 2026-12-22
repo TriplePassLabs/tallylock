@@ -230,7 +230,7 @@ const RATE = '[0-9]\\.[0-9]{3}';
 const USD = '[0-9]{1,18}\\.[0-9]{6}';
 const CUR = (g) => `(?<${g}>USD|USD as declared)`;
 const TAIL = `; ${N('runs')} runs, ${N('completed')} completed, ${N('failed')} failed; via (?<profile>phoenix-experiment-v1|`
-  + `langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1); lock (?<lock>[0-9a-f]{8}) \\(${N('cases')} cases\\); `
+  + `langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1); lock (?<lock>[0-9a-f]{8}) \\(${N('cases')} cases\\); `
   + `plan (?<plan>[0-9a-f]{8}) \\(${N('plan_number')} of ${N('plans')} in repo\\); ledger (?<ledger>[0-9a-f]{8}); tallylock check$`;
 const re = (head) => new RegExp(`^${head}${TAIL}`);
 export const CLAIM_TYPES = [

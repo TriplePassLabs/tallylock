@@ -3,6 +3,7 @@
 
 import { scaled, formatThousandths, formatMillionths } from './claim.js';
 import { RUNS_MIN } from './noise.js';
+import { differs } from './reimport.js';
 
 // The first thing a reader sees or hears. [sentence, class]: only a file that earns it gets 'state-ok'.
 export function headline(res) {
@@ -11,6 +12,7 @@ export function headline(res) {
   const but = (what, cls = 'state-bad') => [`The file is intact, but ${what}`, cls];
   const p = res.proofs;
   if (res.import.state === 'inconsistent') return but('its import check failed.');
+  if (differs(res.reimport)) return but('its case results do not follow from the export in it.');
   if (p.proof_mismatch_kind !== null) return but('a timestamp proof in it does not match.');
   if (res.claim === 'mismatch') return but('its claim does not match its data.');
   if (res.claim === 'not_a_claim') return but('its claim is not a TallyLock claim line.');

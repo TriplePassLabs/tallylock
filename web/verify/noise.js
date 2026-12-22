@@ -3,6 +3,7 @@
 
 import { atto, tRowFor } from './claim.js';
 import { canonicalize } from './canonical.js';
+import { differs } from './reimport.js';
 
 const ATTO = 10n ** 18n;
 const LIST_MAX = 50;
@@ -16,10 +17,11 @@ const T99 = ('31.8205160 6.9645567 4.5407029 3.7469474 3.3649300 3.1426684 2.997
 const T995 = ('63.6567412 9.9248432 5.8409093 4.6040949 4.0321430 3.7074280 3.4994833 3.3553873 3.2498355 3.1692727 3.1058065 3.0545396 '
   + '3.0122758 2.9768427 2.9467129 2.9207816 2.8982305 2.8784405 2.8609346 2.8453397 2.8313596 2.8187561 2.8073357 2.7969395 2.7874358 '
   + '2.7787145 2.7706830 2.7632625 2.7563859 2.7499957 2.7044593 2.6777933 2.6602830 2.6386906 2.6258905 2.6174211').split(' ');
-// The table value for the largest row at or below df (df >= 1), as a decimal string.
+// The table value for the largest row at or below df (df >= 1), as a decimal string. The claim table cuts
+// its value for 17 where this rule rounds it.
 export const tValue = (level, df) => {
   const row = tRowFor(df);
-  return level === '2.5' ? row[1] : (level === '1' ? T99 : T995)[T_ROW_DF.indexOf(row[0])];
+  return level === '2.5' ? (row[0] === 17 ? '2.1098156' : row[1]) : (level === '1' ? T99 : T995)[T_ROW_DF.indexOf(row[0])];
 };
 // The two claims that count case runs (1.3, 1.4): test D's level as p <= 1/limit, as z (times 10^18) and
 // as a t column; which case runs went well; and whether test B applies.
@@ -159,8 +161,8 @@ function beyondT(gap, spread, t) {
 
 // N-5: the run totals of the two sides must differ too (one-sided pooled t test).
 export function runGuard(a, b, level) {
+  if (Math.min(a.length, b.length) < RUNS_MIN) return 'not_possible';
   const df = a.length + b.length - 2;
-  if (df < 1) return 'not_possible';
   const [A, B] = [a, b].map((side) => moments(side.map((v) => [BigInt(v), 1n])));
   const pooled = mul(add(A.squares, B.squares), [1n, BigInt(df)]);
   const spread = mul(pooled, add([1n, A.n], [1n, B.n]));
@@ -271,20 +273,23 @@ function costClaim(a, b, tol) {
   const [A, B] = [costSide(a), costSide(b)];
   const out = {
     state: 'not_worse', reason: null, better: false, notes: [], baseline: A.per, candidate: B.per, tolerance: tol,
-    bounds: [A.bound, B.bound], usable: [A.usable.length, B.usable.length],
+    // usable: the runs the test looks at. For a bound that is every run with a known cost per task.
+    bounds: [A.bound, B.bound], usable: [A.usable.length, (B.bound ? B.known : B.usable).length],
   };
-  if (A.per === null || A.bound) return { ...out, state: 'unknown' };
+  const lacking = { ...out, state: 'unknown', reason: 'cost_unknown' };
+  if (A.per === null || A.bound) return lacking;
   if (B.per === null) return { ...out, state: 'worse' };
   const beyond = above(B.per, mul(A.per, add([1n, 1n], tol)));
   const few = { ...out, state: 'unknown', reason: 'too_few_runs' };
   if (A.usable.length < RUNS_MIN) return few;
   // A true cost can only be above its lower bound, so known costs that are worse are enough.
-  if (B.bound) return { ...out, state: beyond && B.known.length >= RUNS_MIN && welch(A.usable, B.known, COST_LEVEL).significant ? 'worse' : 'unknown' };
+  if (B.bound) return beyond && B.known.length >= RUNS_MIN && welch(A.usable, B.known, COST_LEVEL).significant ? { ...out, state: 'worse' } : lacking;
   if (B.usable.length < RUNS_MIN) return few;
   const test = welch(A.usable, B.usable, COST_LEVEL);
   if (beyond && test.significant) return { ...out, state: 'worse' };
   if (above(A.per, B.per) && welch(B.usable, A.usable, COST_LEVEL).significant) return { ...out, better: true };
-  if (test.wide(mul(A.per, most(COST_DETECTABLE, tol)))) return few;
+  // N-8a. A baseline that cost nothing has no share to measure.
+  if (A.per[0] > 0n && test.wide(mul(A.per, most(COST_DETECTABLE, tol)))) return few;
   return { ...out, state: beyond ? 'unclear' : 'not_worse' };
 }
 
@@ -293,7 +298,8 @@ const firstFile = (r) => r.cr.source.files[0].sha256;
 const copies = (a, b) => b.flatMap((r) => a.filter((x) => firstFile(x) === firstFile(r)).slice(0, 1).map((x) => ({ seq: r.seq, same_as: x.seq })));
 
 const withoutTolerance = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance')));
-const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent';
+const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
+  && !differs(res.reimport);
 
 // Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, copies, claims}: reason
 // null, or the first thing that keeps the two files from being compared, with claims null.

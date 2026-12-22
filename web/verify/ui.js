@@ -103,9 +103,21 @@ function renderImport(res) {
     dd.append(el('p', `${one ? 'Attempt' : 'Attempts'} ${same.map((x) => x.seq).join(', ')} ${one ? 'has' : 'have'} the same case results as ${one ? 'an earlier attempt' : 'earlier attempts'} (${same.map((x) => `${x.seq} as ${x.same_as}`).join(', ')}). `
       + 'This can mean a fully repeatable system or the same results imported twice; this check cannot tell which.', 'note'));
   }
-  // Build note 23: say what the page did not recompute, and how to run that check.
-  dd.append(el('p', 'Not re-derived in this page: it does not re-run the importer on the exports in this file to recompute '
-    + "each attempt's case results. To check that, run tallylock verify FILE --reimport; that needs the export bytes in the file.", 'note'));
+  dd.append(...reimportLines(res.reimport).map(([text, cls]) => el('p', text, cls)));
+}
+
+// Build note 23: say what the page did not recompute, and how to run that check. 0.3 P-5: or what it did.
+function reimportLines(all) {
+  if (all === null) {
+    return [['Not re-derived in this page: it does not re-run the importer on the exports in this file to recompute '
+      + "each attempt's case results. To check that, run tallylock verify FILE --reimport; that needs the export bytes in the file.", 'note']];
+  }
+  const of = (state) => all.filter((r) => r.state === state);
+  const bad = of('differs').map((r) => [`The export of attempt ${r.seq} does not give the case results in this file.${r.reason === null ? '' : ` Reading it fails: ${r.reason}.`}`, 'state-bad']);
+  if (bad.length) return bad.slice(0, 10);
+  const [done, left] = [of('matches').length, of('not_re_derived').length];
+  if (done === 0) return [['Not re-derived: this file does not hold the bytes of its exports, only their hashes.', 'note']];
+  return [[`Re-derived: this page read the export of ${done === 1 ? '1 attempt' : `${done} attempts`} itself and got the same case results.${left ? ' The other exports are not in this file, only their hashes.' : ''}`, 'state-ok']];
 }
 
 function renderRows(res) {
