@@ -61,6 +61,18 @@ Costs and plain scores have no such look. One baseline run that is far off mostl
 
 The worst run is still shown for every claim. It no longer decides: the worst of five runs gets worse by adding runs.
 
+## Two models on the Receipts Board
+
+The board ranks plans with a lock by the average of their runs. For each two of them it says whether the averages are clearly apart. It asks only the t test on the run totals that guards the first test above, with the higher average first: one-sided, at 2.5%, and it may leave out up to half of the lower plan's runs, the worst ones first. Fewer than 3 runs on a side are not enough.
+
+The two tests on single cases are not used here. They ask whether any case got worse. That is the right question for two versions of one system. Two different models never pass exactly the same cases, so one of them is always worse somewhere. In a simulation of two models with the same true pass rate, 100 to 1,000 cases, 3 in 10 of them flaky, and 5 to 20 runs a side, all tests together called the two models apart in 95 to 99% of the trials, and the t test alone in 4 to 6%. When the two models were alike on nine of ten cases, all tests together still did so in 27 to 53% with 100 cases and in 91 to 99% with 400 or 1,000. The t test stayed at 4 to 6%. So compare two models by the line on the board, and not with the gate. The gate is for two versions of one system.
+
+What it can miss: with 400 cases and 5 runs a side, it called a true gap of 1 point clearly apart in 24% of the trials and a gap of 2 points in 70%. With 20 runs a side it was 77% and 100%. With 1,000 cases and 20 runs a side it saw a gap of 1 point in 99%.
+
+Every pair is a comparison of its own. Among many equally good models, some pair will look clearly apart by chance.
+
+"Not clearly apart" is about the averages only. The two models can still pass different cases, and the board does not show which. `tests/test_board_lock.py` checks the numbers of the simulation with a margin.
+
 ## What it cannot tell you
 
 - It cannot show that the command did what its name says, or that the score is computed correctly. TallyLock records what the command printed.
