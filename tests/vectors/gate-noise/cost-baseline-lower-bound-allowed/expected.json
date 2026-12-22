@@ -1,0 +1,172 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "identical_to_baseline",
+   "severity": "note",
+   "claim": null,
+   "detail": "4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
+  },
+  {
+   "code": "identical_case_results",
+   "severity": "note",
+   "claim": null,
+   "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
+  },
+  {
+   "code": "claim_unknown",
+   "severity": "warn",
+   "claim": "cost",
+   "detail": "The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_worse",
+  "cost": "unknown",
+  "interventions": "not_worse",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0,
+   "compared": 4
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "causes": [],
+   "cases": 20,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  },
+  "cost": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "compared_runs": {
+    "baseline": 3,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "79/40000",
+    "candidate": "1/500",
+    "worse_by": "1/40000"
+   },
+   "at_least": {
+    "baseline": true,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "21/10000",
+    "candidate": "21/10000"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "0.5000",
+    "significant": false,
+    "method": "welch",
+    "df": 3,
+    "half_width": "0.000414"
+   }
+  },
+  "interventions": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "causes": [],
+   "cases": 20,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  },
+  "score": null,
+  "setup": null
+ }
+}

@@ -10,13 +10,13 @@
   },
   {
    "code": "identical_to_baseline",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
   },
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
   },
@@ -94,7 +94,7 @@
     "baseline": 5,
     "candidate": 0
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 5,
     "candidate": 0
    },
@@ -122,6 +122,7 @@
     "baseline": 5,
     "candidate": 0
    },
+   "causes": [],
    "cases": 30,
    "observed": {
     "baseline": "0",
@@ -132,7 +133,9 @@
     "baseline": "0",
     "candidate": null
    },
-   "test": null
+   "test": null,
+   "broken": null,
+   "fixed": null
   },
   "score": null,
   "setup": null

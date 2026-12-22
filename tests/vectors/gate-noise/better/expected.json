@@ -4,7 +4,7 @@
  "reasons": [
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
   }
@@ -58,7 +58,7 @@
     "method": "exact",
     "informative_cases": 10,
     "run_guard": "disagrees",
-    "would_notice": 3
+    "would_notice": 2
    },
    "broken": {
     "level": "0.01",
@@ -89,7 +89,7 @@
     "baseline": 5,
     "candidate": 5
    },
-   "usable_runs": {
+   "compared_runs": {
     "baseline": 5,
     "candidate": 5
    },
@@ -107,12 +107,12 @@
     "candidate": "3/2600"
    },
    "test": {
-    "level": "0.01",
+    "level": "0.005",
     "p": "0.9987",
     "significant": false,
     "method": "welch",
     "df": 7,
-    "half_width": "0.000126"
+    "half_width": "0.000146"
    }
   },
   "interventions": {
@@ -124,6 +124,7 @@
     "baseline": 5,
     "candidate": 5
    },
+   "causes": [],
    "cases": 30,
    "observed": {
     "baseline": "0",
@@ -142,6 +143,20 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
    }
   },
   "score": null,

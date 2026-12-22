@@ -10,15 +10,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | 0.002000, worst 0.002100 | 0.001000, worst 0.001100 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time.
 
-What this check could see: it would notice if about 1 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000182 USD, or if about 2 of 20 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e4c32c18883854663e223d97f9a0958ed65422d872c9eae9c3bc9da7369a9ac6; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 01888ec207ead4bf9be2eb2086f25d5cd99343ede24db53c6d20b21a98fc4775; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan 3ff0b35a at commit c0c0c0c0, set golden set, lock afd1da46; 4 runs, 4 completed, 0 failed; file SHA-256 b58200a36030a897ea2d57e4dd7c55170bf177e7392de0852ecc1bcddc36b3dd.
+Candidate: plan 3ff0b35a at commit c0c0c0c0, set golden set, lock afd1da46; 4 runs, 4 completed, 0 failed; file SHA-256 77eae8f467d797d8f8dd2537bc4eaa1c5e7a189b8bf5850b4bb4bdc93afbf156.
 
 0 earlier plans since the baseline, 0 blocked.
 

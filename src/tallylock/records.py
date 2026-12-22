@@ -105,8 +105,9 @@ def _budget(manifest: dict, resources: dict, known: dict, outcome: str) -> str:
     return "recorded_within" if complete else "unknown"
 
 
-def _analyze(manifest: dict, attempt_id: str, inventory: dict, events: list[dict], outcome: str, reason: str | None):
-    prepared = schema.EventValidator(manifest, attempt_id)
+def _analyze(manifest: dict, attempt_id: str, inventory: dict, events: list[dict], outcome: str, reason: str | None,
+             registration: schema.Registration | None = None):
+    prepared = schema.EventValidator(manifest, attempt_id, registration)
     profile = manifest["profile"]
     if profile == "artifacts-v1":
         ordered = sorted(inventory, key=lambda path: path.encode("utf-8"))
@@ -214,15 +215,16 @@ def build(manifest: dict, attempt_id: str, inventory: dict, outcome: str, reason
     return _record_set(generated, resources, coverage, known, budget)
 
 
-def check(manifest: dict, result: dict, data: bytes) -> RecordSet:
-    """Validate canonical stored records against the declared core metadata."""
-    schema.validate_manifest(manifest)
-    schema.validate_result(result, manifest)
+def check(manifest: dict, result: dict, data: bytes, registration: schema.Registration | None = None) -> RecordSet:
+    """Validate canonical stored records against the declared core metadata. A caller that checks many attempts of one
+    manifest passes its registration, so the manifest is validated once."""
+    registration = registration or schema.Registration(manifest)
+    schema.validate_result(result, manifest, registration)
     events = decode(data)
     metadata = result["records"]
     computed = _metadata(data, events)
     _require(computed == metadata, "records metadata differs from stored records")
     resources, coverage, known, budget = _analyze(manifest, result["attempt_id"], result["inventory"], events,
-                                                   result["outcome"], result["reason"])
+                                                   result["outcome"], result["reason"], registration)
     _require(resources == result["resources"], "declared resources differ from records")
     return _record_set(events, resources, coverage, known, budget, data=data, metadata=metadata)

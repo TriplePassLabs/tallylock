@@ -10,7 +10,7 @@ from collections import Counter
 from decimal import ROUND_CEILING, Context, Decimal, localcontext
 from fractions import Fraction
 from functools import cached_property
-from math import comb, floor
+from math import ceil, comb, floor, lcm
 
 from . import tally
 
@@ -20,8 +20,11 @@ EXACT_BITS = 2**22  # N-4: the size of the exact convolution above which the nor
 SHOWN_CASES = 50
 MIN_DETECTABLE = "0.10"  # N-8a
 COST_SHARE = Fraction(1, 4)
-# N-11: the budgets are constants, not options. The four of a locked comparison add up to 5%.
-PASS_RATE, BROKEN, INTERVENTIONS, COST = "0.025", "0.01", "0.005", "0.01"
+SCORE_BITS = 2**13  # scores whose common denominator is longer have no mean that can be written down
+# N-11: the budgets are constants, not options. Interventions spend theirs twice, on tests D and B, so the five tests
+# of a locked comparison add up to 5%.
+PASS_RATE, BROKEN, INTERVENTIONS, COST = "0.025", "0.01", "0.005", "0.005"
+GUARD = "0.025"  # N-5
 SCORE = "0.05"
 _Z = {"0.025": Fraction("1.959963984540054"), "0.005": Fraction("2.5758293035489004")}
 _LEVELS = ("0.05", "0.025", "0.01", "0.005")
@@ -142,14 +145,13 @@ class _Table:
                                  self.n**2 * (self.n - 1))
         self.reach = sum(min(m, self.nb) for m, _ in informative)
 
-    def exact(self, extra: int = 0) -> bool:
-        """N-4: is the convolution small enough, with this many cases of m = nA added?"""
-        reach = self.reach + extra * min(self.na, self.nb)
-        return (self.cases + extra) * self.ways.bit_length() * (reach + 1) <= EXACT_BITS
+    def exact(self) -> bool:
+        """N-4: is the convolution small enough?"""
+        return self.cases * self.ways.bit_length() * (self.reach + 1) <= EXACT_BITS
 
     @cached_property
-    def tails(self) -> list[int]:
-        """tails[s - low] of ways**cases deals give the candidate at most s good runs, up to the larger s asked for.
+    def deals(self) -> tuple[int, bytes]:
+        """How many of the ways**cases deals give the candidate low, low + 1, ... good runs, as (width, digits).
 
         The convolution is one integer product: each count sits in a digit wide enough that it never carries."""
         width = ((self.ways**self.cases).bit_length() + 7) // 8
@@ -159,69 +161,55 @@ class _Table:
             product *= sum(comb(m, y) * comb(self.n - m, self.nb - y) << 8 * width * (y - first)
                            for y in range(first, last + 1))**count
             span += (last - first) * count
-        digits, out, running = product.to_bytes(width * (span + 1), "little"), [], 0
-        for index in range(max(self.seen, floor(self.expected)) - self.low + 1):
-            running += int.from_bytes(digits[index * width:(index + 1) * width], "little")
-            out.append(running)
-        return out
+        return width, product.to_bytes(width * (span + 1), "little")
 
-    def normal(self, value: int, extra: int = 0) -> bool:
+    def tail(self, value: int) -> int:
+        """The deals that give the candidate at most value good runs."""
+        width, digits = self.deals
+        return sum(int.from_bytes(digits[index * width:(index + 1) * width], "little")
+                   for index in range(value - self.low + 1))
+
+    def normal(self, value: int) -> bool:
         """The normal form with a continuity correction, in exact rationals."""
-        excess = self.expected + Fraction(extra * self.na * self.nb, self.n) - value - Fraction(1, 2)
-        variance = self.variance + Fraction(extra * (self.na * self.nb)**2, self.n**2 * (self.n - 1))
-        return excess > 0 and excess * excess >= _Z[self.level]**2 * variance
+        excess = self.expected - value - Fraction(1, 2)
+        return excess > 0 and excess * excess >= _Z[self.level]**2 * self.variance
 
     def test(self) -> tuple[str, str | None, bool]:
         """(method, shown p, significant) at the candidate's good runs."""
         if not self.exact():
             return "normal", None, self.normal(self.seen)
-        tail, total = self.tails[self.seen - self.low], self.ways**self.cases
+        tail, total = self.tail(self.seen), self.ways**self.cases
         return "exact", _share(tail, total), tail * _odds(self.level) <= total
 
-    def would_notice(self, most: int) -> int | None:
-        """N-6a: the fewest always good cases that, all broken, make the test significant at floor(expected)."""
-        start = floor(self.expected)
-        one = [comb(self.na, y) * comb(self.nb, self.nb - y) for y in range(min(self.na, self.nb) + 1)]
-        added = [1]  # the deals of the added cases by their good candidate runs
-        for extra in range(1, most + 1):
-            if not self.exact(extra):
-                if self.normal(start, extra):
-                    return extra
-                continue
-            length = min(len(added) + len(one) - 1, start - self.low + 1)
-            added = [sum(added[s - y] * one[y] for y in range(len(one)) if 0 <= s - y < len(added))
-                     for s in range(length)]
-            tail = sum(count * self.tails[start - self.low - s] for s, count in enumerate(added))
-            if tail * _odds(self.level) <= self.ways**(self.cases + extra):
-                return extra
-        return None
 
-
-def run_guard(base: list[int], cand: list[int], level: str) -> str:
-    """N-5: do the run totals, taken as single numbers, also say the candidate is lower? A pooled t test."""
+def _totals_agree(base: list[int], cand: list[int]) -> bool:
+    """A pooled t test that the candidate's run totals are lower. With no spread any lower mean agrees."""
     na, nb = len(base), len(cand)
-    if min(na, nb) < FEWEST_RUNS:
-        return "not_possible"
     gap = Fraction(sum(base), na) - Fraction(sum(cand), nb)
-    if gap <= 0:
-        return "disagrees"
     squares = sum(sum(value * value for value in side) - Fraction(sum(side)**2, len(side)) for side in (base, cand))
     pooled = squares / (na + nb - 2) * (Fraction(1, na) + Fraction(1, nb))
-    return "agrees" if gap * gap >= t_quantile(level, na + nb - 2)[1]**2 * pooled else "disagrees"
+    return gap > 0 and gap * gap >= t_quantile(GUARD, na + nb - 2)[1]**2 * pooled
 
 
-def drop_test(base: list, cand: list, level: str, *, notice: bool = True) -> dict:
+def run_guard(base: list[int], cand: list[int]) -> str:
+    """N-5: do the run totals, taken as single numbers, also say the candidate is lower? The candidate's lowest run may
+    be left out, so that one very bad run cannot hide a real drop by widening the spread."""
+    if min(len(base), len(cand)) < FEWEST_RUNS:
+        return "not_possible"
+    return "agrees" if _totals_agree(base, cand) or _totals_agree(base, sorted(cand)[1:]) else "disagrees"
+
+
+def drop_test(base: list, cand: list, level: str) -> dict:
     """Test D with its run guard. base and cand hold one list per run with 1 where the case was good, else 0."""
     table = _Table(base, cand, level)
     method, p, significant = table.test()
-    out = {"level": level, "p": p, "significant": significant, "method": method, "informative_cases": table.cases,
-           "run_guard": run_guard([sum(run) for run in base], [sum(run) for run in cand], level)}
-    return {**out, "would_notice": table.would_notice(len(base[0]))} if notice else out
+    return {"level": level, "p": p, "significant": significant, "method": method, "informative_cases": table.cases,
+            "run_guard": run_guard([sum(run) for run in base], [sum(run) for run in cand])}
 
 
-# Test B of 1.3: cases that passed every baseline run and no candidate run.
+# Test B of 1.3: cases that were good in every baseline run and in no candidate run.
 
-def broken_test(eligible: int, count: int, ways: int) -> dict:
+def broken_test(eligible: int, count: int, ways: int, level: str) -> dict:
     """P(at least count of eligible), each with chance 1 / ways, in exact integers."""
     tail, total = 1, 10**4
     # By the union bound the tail is at most comb(eligible, count) / ways**count. At 1 in 10,000 or less it is shown
@@ -234,16 +222,30 @@ def broken_test(eligible: int, count: int, ways: int) -> dict:
             part += term
             term = term * (eligible - j) // ((j + 1) * (ways - 1))
         tail = total - part if head else part
-    return {"level": BROKEN, "p": _share(tail, total), "significant": tail * _odds(BROKEN) <= total,
+    return {"level": level, "p": _share(tail, total), "significant": tail * _odds(level) <= total,
             "eligible": eligible, "count": count}
 
 
-def _broken(base: list, cand: list) -> tuple[dict, list[int]]:
+def would_notice(settled: int, cases: int, ways: int, level: str) -> int | None:
+    """N-6a: the fewest broken cases, at most `cases`, that test B calls more than chance next to `settled` others with
+    as many good runs. One more broken case never raises p, so halving finds the smallest."""
+    def seen(count):
+        return broken_test(settled + count, count, ways, level)["significant"]
+    if not seen(cases):
+        return None
+    low, high = 1, cases
+    while low < high:
+        middle = (low + high) // 2
+        low, high = (low, middle) if seen(middle) else (middle + 1, high)
+    return low
+
+
+def _broken(base: list, cand: list, level: str) -> tuple[dict, list[int]]:
     """Test B and the broken cases by index. With the sides swapped it finds the newly fixed cases."""
     na, nb = len(base), len(cand)
     pairs = [(sum(a), sum(b)) for a, b in zip(zip(*base), zip(*cand))]
     found = [index for index, pair in enumerate(pairs) if pair == (na, 0)]
-    return broken_test(sum(a + b == na for a, b in pairs), len(found), comb(na + nb, nb)), found
+    return broken_test(sum(a + b == na for a, b in pairs), len(found), comb(na + nb, nb), level), found
 
 
 def _named(found: list[int], names: list[str]) -> dict:
@@ -284,48 +286,49 @@ def _verdict(few: bool, worse: bool, better: bool, weak: bool, beyond: bool) -> 
     return {"state": "worse" if worse else "unclear" if beyond else "not_worse", "reason": None, "better": better}
 
 
-def _weak(test: dict, cases: int, tolerance: str, floor_: str) -> bool:
-    count = test["would_notice"]
-    return count is None or Fraction(count, cases) > max(Fraction(floor_), Fraction(tolerance))
+def fewest_lost(cases: int, tolerance: str, min_detectable: str) -> int:
+    """N-8a: how many whole cases the loss is that the check must be able to notice."""
+    return ceil(cases * max(Fraction(min_detectable), Fraction(tolerance)))
 
 
-def pass_rate(base: list, cand: list, tolerance: str, names: list[str], min_detectable: str = MIN_DETECTABLE) -> dict:
-    """1.3 and 1.6: one list per run with 1 where the case passed; names are the case IDs in the same order."""
+def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_detectable: str,
+               levels: tuple[str, str], shown) -> dict:
+    """1.3, 1.4 and 1.6: one list per run with 1 where the case was good. levels are those of tests D and B; shown
+    turns a share of good cases into the rate of the claim."""
     cases, few = len(names), min(len(base), len(cand)) < FEWEST_RUNS
     before, after = _rates(base, cases), _rates(cand, cases)
     drop = _mean(before) - _mean(after) if base and cand else None
     out = {**_head(base, cand, tolerance), "causes": [], "cases": cases,
-           "observed": _pair(_mean(before), _mean(after), worse_by=drop),
-           "worst": _pair(min(before, default=None), min(after, default=None)),
+           "observed": _pair(shown(_mean(before)), shown(_mean(after)), worse_by=drop),
+           "worst": _pair(shown(min(before, default=None)), shown(min(after, default=None))),
            "test": None, "broken": None, "fixed": None}
     if drop is None:
         return out
-    test, (broken, lost), (fixed, gained) = drop_test(base, cand, PASS_RATE), _broken(base, cand), _broken(cand, base)
+    test, (broken, lost), (fixed, gained) = (drop_test(base, cand, levels[0]), _broken(base, cand, levels[1]),
+                                             _broken(cand, base, levels[1]))
+    notice = would_notice(broken["eligible"] - broken["count"], cases, comb(len(base) + len(cand), len(cand)),
+                          levels[1])
     beyond = drop > Fraction(tolerance)
     causes = [name for name, real in (("drop", _agrees(test)), ("broken_cases", broken["significant"]))
               if real and beyond and not few]
-    better = not few and drop < 0 and (
-        fixed["significant"] or _agrees(drop_test(cand, base, PASS_RATE, notice=False)))
-    return {**out, **_verdict(few, bool(causes), better, _weak(test, cases, tolerance, min_detectable), beyond),
-            "causes": causes, "test": test, "broken": {**broken, **_named(lost, names)},
+    better = not few and drop < 0 and (fixed["significant"] or _agrees(drop_test(cand, base, levels[0])))
+    weak = notice is None or notice > fewest_lost(cases, tolerance, min_detectable)
+    return {**out, **_verdict(few, bool(causes), better, weak, beyond), "causes": causes,
+            "test": {**test, "would_notice": notice}, "broken": {**broken, **_named(lost, names)},
             "fixed": {"count": len(gained), **_named(gained, names)}}
 
 
-def interventions(base: list, cand: list, tolerance: str, cases: int, min_detectable: str = MIN_DETECTABLE) -> dict:
+def pass_rate(base: list, cand: list, tolerance: str, names: list[str], min_detectable: str = MIN_DETECTABLE) -> dict:
+    """1.3: one list per run with 1 where the case passed; names are the case IDs in the same order."""
+    return _good_runs(base, cand, tolerance, names, min_detectable, (PASS_RATE, BROKEN), lambda share: share)
+
+
+def interventions(base: list, cand: list, tolerance: str, names: list[str],
+                  min_detectable: str = MIN_DETECTABLE) -> dict:
     """1.4: one list per run with 1 where the case needed a human (or is missing), else 0."""
-    before, after = _rates(base, cases), _rates(cand, cases)
-    rise = _mean(after) - _mean(before) if base and cand else None
-    out = {**_head(base, cand, tolerance), "cases": cases,
-           "observed": _pair(_mean(before), _mean(after), worse_by=rise),
-           "worst": _pair(max(before, default=None), max(after, default=None)), "test": None}
-    if rise is None:
-        return out
     left, right = ([[1 - flag for flag in run] for run in side] for side in (base, cand))
-    few, test, beyond = min(len(base), len(cand)) < FEWEST_RUNS, drop_test(left, right, INTERVENTIONS), (
-        rise > Fraction(tolerance))
-    better = not few and rise < 0 and _agrees(drop_test(right, left, INTERVENTIONS, notice=False))
-    return {**out, **_verdict(few, beyond and _agrees(test), better, _weak(test, cases, tolerance, min_detectable),
-                              beyond), "test": test}
+    return _good_runs(left, right, tolerance, names, min_detectable, (INTERVENTIONS, INTERVENTIONS),
+                      lambda share: None if share is None else 1 - share)
 
 
 def welch(low: list[Fraction], high: list[Fraction], level: str) -> tuple[dict, Fraction]:
@@ -353,8 +356,8 @@ def cost(base: list, cand: list, tolerance: str) -> dict:
     """1.5: one (known USD, finished tasks, tasks with unknown cost) per run; tolerance is a share of the baseline.
 
     A run is usable when it finished a task and has no unknown cost. A candidate whose cost is a lower bound is judged
-    on the known costs of every run that finished a task: worse stands, anything else is unknown. reason is
-    cost_unknown where unknown costs leave the claim unknown."""
+    on the known costs of every run that finished a task: worse stands, anything else is unknown. compared_runs counts
+    the runs the test compares. reason is cost_unknown where unknown costs leave the claim unknown."""
     def headline(side):
         finished = sum(done for _, done, _ in side)
         return sum((total for total, _, _ in side), Fraction(0)) / finished if finished else None
@@ -366,7 +369,7 @@ def cost(base: list, cand: list, tolerance: str) -> dict:
     right = [Fraction(total) / done for total, done, unknown in cand if done and (least["candidate"] or not unknown)]
     worst = [None if not side else "unbounded" if any(not done for _, done, _ in side) else
              max(Fraction(total) / done for total, done, _ in side) for side in (base, cand)]
-    out = {**_head(base, cand, tolerance), "usable_runs": {"baseline": len(left), "candidate": len(right)},
+    out = {**_head(base, cand, tolerance), "compared_runs": {"baseline": len(left), "candidate": len(right)},
            "observed": _pair(before, after, worse_by=None if None in (before, after) else after - before),
            "at_least": least, "worst": _pair(*worst), "test": None}
     if min(len(left), len(right)) >= 2:
@@ -380,7 +383,7 @@ def cost(base: list, cand: list, tolerance: str) -> dict:
     few = min(len(left), len(right)) < FEWEST_RUNS
     beyond = after > before * (1 + Fraction(tolerance))
     worse = not few and beyond and out["test"]["significant"]
-    if least["candidate"] and not worse:
+    if least["candidate"] and not worse and len(left) >= FEWEST_RUNS:
         return {**out, "reason": "cost_unknown"}
     better = not few and after < before and welch(right, left, COST)[0]["significant"]
     weak = not few and before > 0 and square > (max(COST_SHARE, Fraction(tolerance)) * before)**2
@@ -389,6 +392,8 @@ def cost(base: list, cand: list, tolerance: str) -> dict:
 
 def score(base: list, cand: list, direction: str, tolerance: str, min_detectable: str = MIN_DETECTABLE) -> dict:
     """2.1: one score per run; direction says whether a higher or a lower score is better."""
+    if lcm(*(value.denominator for value in (*base, *cand))).bit_length() > SCORE_BITS:
+        return {"state": "not_comparable"}
     higher = direction == "higher"
     before, after = _mean(base), _mean(cand)
     fall = None if None in (before, after) else before - after if higher else after - before
@@ -401,5 +406,6 @@ def score(base: list, cand: list, direction: str, tolerance: str, min_detectable
     (out["test"], square), beyond = welch(low, high, SCORE), fall > Fraction(tolerance)
     few = min(len(base), len(cand)) < FEWEST_RUNS
     better = not few and fall < 0 and welch(high, low, SCORE)[0]["significant"]
-    weak = before != 0 and square > max(Fraction(tolerance), Fraction(min_detectable) * abs(before))**2
+    largest = max(abs(value) for value in (*base, *cand))
+    weak = largest > 0 and square > max(Fraction(tolerance), Fraction(min_detectable) * largest)**2
     return {**out, **_verdict(few, beyond and out["test"]["significant"], better, weak, beyond)}

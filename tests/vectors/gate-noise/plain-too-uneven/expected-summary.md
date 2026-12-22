@@ -6,17 +6,17 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| score | unknown | 0.860, worst 0.600 | 0.900, worst 0.890 | 0 |
+| score | not enough runs | 0.860, worst 0.600 | 0.900, worst 0.890 | 0 |
 
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `too_few_runs`. This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 0.209 would look like noise. Record more runs.
 
-What this check could see: it would notice if the score fell by more than 0.209.
+What this check could see: a drop of the score under 0.209 would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 884fae9dac818213feb522d12043de040f7bab46db74d432403787981f97fa66; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 21dd44373c8dcfc73fcb1c41f83ff8ad5edbce8fae6174c9dcbe20ca502def54; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 532abe27f23070961a2935bb1915e587eaeb281e7a8e75ff56aa9a5c6fbe44d0.
+Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 81bbae6d1d09774e016539b477ab6c6d6edac0ba4eb461a090748e256e84a04d.
 
 0 earlier plans since the baseline, 0 blocked.
 

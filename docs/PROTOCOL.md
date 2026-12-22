@@ -326,7 +326,7 @@ Every failure is exit 2, except `unsupported` and `too_large`, which are exit 4.
 An intact receipt file shows that every hash in it agrees: the plan, attempts 1 to M in order, their results and records. On its own, that does not show when the file was made, or that it was not rebuilt from scratch. That needs a timestamp proof on head M or a digest obtained earlier. Without a checked proof, a result says only that the file is consistent with its own hashes. A shorter valid prefix is also a valid file, so every result states the limit:
 
 - If M < N: "This file holds M of the N attempts this plan allows. It cannot rule out later attempts left out of the file."
-- If M = N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out."
+- If M = N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." (`tallylock score` and the 0.3 gate report say "the 1 attempt" when N is 1.)
 
 The registry's rule that a claim must cover the latest head stays with the registry, because the registry holds the full directory.
 
@@ -742,10 +742,10 @@ Both sides share one lock. `nA` and `nB` are the completed runs of the baseline 
 
 | Claim | Test | Level |
 |---|---|---|
-| Pass rate, test D | Given `m_i`, `y_i` is hypergeometric. The p value is the exact lower tail of the sum of `y_i` over cases with `0 < m_i < n`. A one-sided pooled t test on passes per run (the run guard) must agree at the same level | 2.5% |
+| Pass rate, test D | Given `m_i`, `y_i` is hypergeometric. The p value is the exact lower tail of the sum of `y_i` over cases with `0 < m_i < n`. The run guard must agree: a one-sided pooled t test on passes per run at 2.5%, over all runs or without the candidate's lowest one | 2.5% |
 | Pass rate, test B | Among the cases with `m_i = nA`, the binomial tail of the cases that passed every baseline run and no candidate run, each with chance `1 / C(n, nB)` | 1% |
-| Human intervention rate | Test D and its guard, on cases that needed a human or are missing | 0.5% |
-| Cost per finished task | One-sided Welch test on the cost per finished task of each usable run | 1% |
+| Human intervention rate | Tests D and B, where a case that needed a human or is missing takes the place of one that did not pass. The guard stays at 2.5% | 0.5% each |
+| Cost per finished task | One-sided Welch test on the cost per finished task of each usable run | 0.5% |
 | Plain score | One-sided Welch test on the scores | 5% |
 
 Everything that decides is an integer or an exact fraction. When the exact convolution of test D would be larger than 2^22 bits, a normal form with a continuity correction replaces it and `p` is null.
@@ -753,28 +753,30 @@ Everything that decides is an integer or an exact fraction. When the exact convo
 A claim is, in this order:
 
 1. `unknown`, `too_few_runs`, with fewer than 3 completed runs on a side.
-2. `worse`, when a test is significant and the headline moved the wrong way beyond the baseline's tolerance.
-3. `not_worse` and `better`, when the headline moved the right way and the same test with the sides swapped is significant.
-4. `unknown`, `too_few_runs`, when the check is too weak: `would_notice` cases (the fewest always passing cases that would have to break for test D to be significant) are more than `--min-detectable` of the set, default 0.10, or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, for a score `--min-detectable` times the baseline mean.
-5. `unclear`, when the headline moved the wrong way beyond tolerance.
-6. `not_worse`.
+2. `worse`, when a test is significant (test D only when its guard agrees) and the headline moved the wrong way beyond the baseline's tolerance.
+3. `not_worse` and `better`, when the headline moved the right way and a test with the sides swapped is significant.
+4. `unknown`, `too_few_runs`, when the check is too weak. `would_notice` is the smallest number `c` of broken cases that test B calls significant among `c` plus the cases with `m_i = nA` that did not break. The check is too weak when there is no such `c`, or when it is over `ceil(k * d)` for the `k` cases of the lock, where `d` is `--min-detectable` (default 0.10) or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, or the tolerance when that is larger; it does not apply when the baseline cost is 0. For a score it is the tolerance or `--min-detectable` times the largest absolute score of either side, whichever is larger.
+5. `unclear` with the warning `runs_disagree`, when test D is significant, its guard does not agree and the headline moved beyond tolerance.
+6. `unclear`, when the headline moved the wrong way beyond tolerance.
+7. `not_worse`.
 
 Unknown costs keep a cost `unknown` as in 0.2, with one change: a candidate whose cost is only a lower bound is `worse` only when at least 3 runs show it by the same Welch test on their known costs.
 
 #### `tallylock.claim-compare.v2` and `tallylock.release-gate.v2`
 
-`tallylock.claim-compare.v2` is `{format, reason, same_plan, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed. Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs. `tests/vectors/noise/README.md` lists every field.
+`tallylock.claim-compare.v2` is `{format, reason, same_plan, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed. Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs. `tests/vectors/noise/README.md` lists every field. When the scores of both sides have a least common denominator of more than 8,192 bits, `reason` is `scores_too_long` and nothing is compared.
 
-`tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Readers of stored gate reports accept v1 and v2.
+`tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Readers of stored gate reports accept v1 and v2. `identical_to_baseline` and `identical_case_results` are notes by default, because a steady eval gives equal results; `--on-identical` takes `note`, `warn` or `block`, and `--rule exact` keeps the default `warn`.
 
 New reasons:
 
 | Code | Severity |
 |---|---|
-| `too_few_runs` | block, or warn when the claim is in `--allow-unknown` |
+| `too_few_runs` | block, or warn when the claim is in `--allow-unknown` and both sides have 3 runs |
 | `claim_unclear` | warn, or block with `--on-unclear block` |
-| `cases_broken` | warn: test B is significant and the average did not fall beyond tolerance |
-| `drop_within_tolerance` | note: test D is significant and the drop is within tolerance |
+| `runs_disagree` | warn, next to `claim_unclear`: test D is significant and its guard does not agree |
+| `cases_broken` | warn: test B is significant and the average did not move beyond tolerance |
+| `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant and the move is within tolerance |
 
 #### Plain scores
 
@@ -784,15 +786,35 @@ A plan without a lock is compared by its plain score when `--score-direction hig
 |---|---|---|
 | `lock_changed` | one side has a lock and the other has none | block, or warn with `--on-lock-change accept` |
 | `command_changed` | the command templates differ | block, or warn with `--on-command-change accept` |
-| `setup_changed` | the recorded dataset, harness, prompt template or decoding settings differ, or a recorded setup cannot be read | block |
-| `dataset_unknown` | a side did not record the SHA-256 of its dataset. `tallylock run --dataset FILE` records it | warn, or block with `--on-dataset-unknown block` |
+| `setup_changed` | the recorded dataset, harness, prompt template or decoding settings differ, only the baseline recorded one of them, or a recorded setup cannot be read | block |
+| `dataset_unknown` | a side did not record the SHA-256 of its dataset. `tallylock run --dataset FILE` records it, and checks before every repeat and after the last one that the file is still the same | warn, or block with `--on-dataset-unknown block` |
 | `setup_differs` | the model, config files or commit differ: that is the change under test | note |
 | `unscored_runs` | a completed run carries no score | block |
-| `policy_changed` | with `--store`, an earlier gate report of this name used another direction or a smaller tolerance | warn |
+| `scores_too_long` | the exact average is too long to write down | block |
+| `policy_changed` | with `--store`, the newest gate report of this name that has a score policy used another direction or a smaller tolerance | warn |
+
+#### Text a reader cannot see
+
+Text from a file or from the context is shown with these code points as escapes, `\u{202E}` for U+202E: U+0000 to U+001F, U+007F to U+00A0, U+00AD, U+034F, U+061C, U+115F to U+1160, U+1680, U+17B4 to U+17B5, U+180B to U+180F, U+2000 to U+200F, U+2028 to U+202F, U+205F to U+206F, U+2800, U+3000, U+3164, U+D800 to U+DFFF, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. The list is fixed. It is the text rule of 0.2, every `Default_Ignorable_Code_Point` of Unicode and the blank Braille pattern. `tests/vectors/display/invisible.json` holds it for the gate and for the verify page, and both are tested on every code point. `--rule exact` keeps the escapes of 0.2.
 
 #### The pull request comment
 
-`--comment-md PATH` writes one screen of Markdown: the verdict (`worse`, `worse than the anchor`, `better`, `no clear change`, `not enough runs`, `not compared`), a table, up to 10 broken cases, what the check could have seen, and links from the declared `receipt_url` and `run_url`. Text from a file or the context stands only inside code spans, with control and bidi characters escaped, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit; the comment keeps one line for each.
+`--comment-md PATH` writes one screen of Markdown. Its first line is `### TallyLock (NAME): ANSWER, check passed` or `check blocked`, with nothing else in it and an empty line after it, so a caller that knows more can put its own first line there. ANSWER is the first of these that is true:
+
+1. `worse`
+2. `worse than the anchor`
+3. `not compared`
+4. `not enough runs`, when `too_few_runs` blocks or no claim is known
+5. `the cost is not known`, when `claim_unknown` blocks
+6. `the runs disagree with each other`
+7. `a real drop, inside your tolerance`, or `a real rise` for a claim that should stay low
+8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant
+
+Below it stand the sentences of the reasons that matter, a table, up to 10 broken cases for each claim, what the check could have seen, and links from the declared `receipt_url` and `run_url`. Notes about equal results stay out of the comment; the report and the summary have them. Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
+
+`--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit, where `verdict` is `pass`, `blocked`, `recorded` or `no_answer`. The comment keeps one line for each, and nothing else writes these lines.
+
+With the noise rule `--context` also takes `receipt_url` and `baseline_branch`. With `baseline_branch` the texts call the baseline "the receipt recorded by this repository's own run on BRANCH at COMMIT"; the caller took it from the artifact of that run.
 
 #### The ledger store and `merge-ledger`
 
