@@ -263,6 +263,8 @@ def headline(report: dict) -> str:
         return "recorded, not compared"
     if "worse" in states:
         return "worse"
+    if "anchor_claim_worse" in codes:
+        return "worse than the anchor"
     tested = _tested(compare)
     if not tested:
         return "not compared"
@@ -341,6 +343,9 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
         if info is not None and info["plan_id"] is not None:
             where = f" at commit {info['head'][:8]}" if info["head"] is not None else ""
             facts.append(f"{side} {code(tag) if tag else 'plan ' + info['plan_id'][:8]}{where}")
+    if report["anchor"] is not None and report["anchor"]["plan_id"] is not None:
+        tag = context.get("anchor_tag")
+        facts.append(f"anchor {code(tag) if tag else 'plan ' + report['anchor']['plan_id'][:8]}")
     out.append(" · ".join(facts))
     if report["earlier_verdicts"]:
         out += ["", "Earlier checks of this commit:", "",
@@ -349,7 +354,7 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     return "\n".join(out) + "\n"
 
 
-_LEAD = ("claim_worse", "claim_unclear", "too_few_runs", "cases_broken", "drop_within_tolerance")
+_LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "too_few_runs", "cases_broken", "drop_within_tolerance")
 _VERDICTS = {"pass": "passed", "blocked": "**blocked**", "recorded": "recorded, not compared"}
 
 

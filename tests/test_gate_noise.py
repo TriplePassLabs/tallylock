@@ -182,9 +182,17 @@ def test_the_comment_fits_one_screen_and_names_at_most_ten_cases(tmp_path):
 @pytest.mark.parametrize("name, line", [
     ("worse", "worse, check blocked"), ("better", "better, check passed"), ("unclear", "no clear change, check passed"),
     ("one-run-a-side", "not enough runs, check blocked"), ("too-few-cases", "not enough runs, check blocked"),
-    ("not-worse", "no clear change, check passed"), ("plain-no-direction", "not compared, check blocked")])
+    ("not-worse", "no clear change, check passed"), ("plain-no-direction", "not compared, check blocked"),
+    ("anchor-worse", "worse than the anchor, check blocked")])
 def test_the_first_line_of_the_comment_is_the_verdict(name, line):
     assert (CASES/name/"expected-comment.md").read_text().splitlines()[0] == f"### TallyLock (release): {line}"
+
+
+def test_a_slow_drift_against_the_anchor_is_named_first():
+    text = (CASES/"anchor-worse"/"expected-comment.md").read_text()
+    assert "Compared with the anchor: The pass rate fell from 0.907 to 0.673." in text
+    assert text.count("Compared with the anchor") == 2 and "No claim got worse" not in text
+    assert re.search(r"· anchor plan [0-9a-f]{8}$", text.strip())
 
 
 def test_earlier_verdicts_keep_one_line_each():
@@ -299,9 +307,10 @@ def test_two_real_runs_with_a_dataset_are_gated_by_their_plain_score(tmp_path, m
     (tmp_path/"repo").mkdir()
     data, config = tmp_path/"golden.jsonl", tmp_path/"repo"/"level.txt"
     data.write_text("{}\n")
-    command = [sys.executable, "-c", "import pathlib, sys; seed = int(sys.argv[1]); level = float(pathlib.Path("
-                                     f"{str(config)!r}).read_text()); print(f'tallylock: score={{level + seed / 1000}}')",
-               "{seed}"]
+    code = ("import pathlib, sys; seed = int(sys.argv[1]); "
+            f"level = float(pathlib.Path({str(config)!r}).read_text()); "
+            "print(f'tallylock: score={level + seed / 1000}')")
+    command = [sys.executable, "-c", code, "{seed}"]
 
     def record(level, name):
         config.write_text(level)

@@ -792,7 +792,7 @@ A plan without a lock is compared by its plain score when `--score-direction hig
 
 #### The pull request comment
 
-`--comment-md PATH` writes one screen of Markdown: the verdict (`worse`, `better`, `no clear change`, `not enough runs`), a table, up to 10 broken cases, what the check could have seen, and links from the declared `receipt_url` and `run_url`. Text from a file or the context stands only inside code spans, with control and bidi characters escaped, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit; the comment keeps one line for each.
+`--comment-md PATH` writes one screen of Markdown: the verdict (`worse`, `worse than the anchor`, `better`, `no clear change`, `not enough runs`, `not compared`), a table, up to 10 broken cases, what the check could have seen, and links from the declared `receipt_url` and `run_url`. Text from a file or the context stands only inside code spans, with control and bidi characters escaped, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit; the comment keeps one line for each.
 
 #### The ledger store and `merge-ledger`
 

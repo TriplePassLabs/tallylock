@@ -536,22 +536,25 @@ def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
 def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
     """G-16 with the noise rule (N-15): claim_worse, claim_unclear, too_few_runs or claim_unknown, then the warning
     cases_broken and the note drop_within_tolerance."""
+    def say(code, severity, name, text):
+        add(code, severity, name, text=f"Compared with the anchor: {text}" if side == "anchor" else text)
+
     for name in noisecompare.CLAIMS:
         item = compare[name]
         if item is None:
             continue
         if item["state"] == "worse":
-            add("claim_worse", "block", name, text=gatewords.worse(name, item, side))
+            say("claim_worse", "block", name, gatewords.worse(name, item, side))
         elif item["state"] == "unclear":
-            add("claim_unclear", options.on_unclear, name, text=gatewords.unclear(name, item))
+            say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item))
         elif item["state"] == "unknown":
             few = item["reason"] == "too_few_runs"
             text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"]) if few else
                     gatewords.unknown(item, side))
-            add("too_few_runs" if few else "claim_unknown", "warn" if name in options.allow_unknown else "block", name,
-                text=text)
+            say("too_few_runs" if few else "claim_unknown", "warn" if name in options.allow_unknown else "block", name,
+                text)
         for code, text in gatewords.notes(name, item, side):
-            add(code, "warn" if code == "cases_broken" else "note", name, text=text)
+            say(code, "warn" if code == "cases_broken" else "note", name, text)
 
 
 def _against_scores(compare: dict, options: Options, add, side: str) -> None:

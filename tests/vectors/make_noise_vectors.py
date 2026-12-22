@@ -370,7 +370,8 @@ def gate_cases(files: Files):
     now = files.imports(WORSE[1], c, tag="c")
     yield "anchor-worse", *case(worse, now, ["--anchor", "./anchor.tallylock.json", "--anchor-commit",
                                              gates.ANCHOR_HEAD, "--anchor-ancestor", "--baseline-commit",
-                                             gates.ANCHOR_HEAD], **{"anchor.tallylock.json": better}), "blocked"
+                                             gates.ANCHOR_HEAD, "--comment-md", "./comment.md"],
+                                **{"anchor.tallylock.json": better}), "blocked"
 
     # Plain scores.
     high = [(90, 100), (91, 100), (89, 100), (90, 100)]

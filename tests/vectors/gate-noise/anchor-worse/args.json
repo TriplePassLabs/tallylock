@@ -14,5 +14,7 @@
   "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
   "--anchor-ancestor",
   "--baseline-commit",
-  "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+  "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+  "--comment-md",
+  "./comment.md"
 ]
