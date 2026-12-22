@@ -378,6 +378,7 @@ def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys)
     lines, time = shown(*every)
     assert lines == [*(line(*item) for item in every[:5]), "5 more do not check out either."]
     assert time == "Time (RFC 3161): No timestamp token in this file passed its check."
+    assert shown(*every[:6])[0][5:] == ["1 more does not check out either.", other]
 
 
 def test_a_timestamp_with_a_changed_signature_is_named_as_that(tmp_path, capsys):

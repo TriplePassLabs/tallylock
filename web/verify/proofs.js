@@ -210,7 +210,7 @@ export function badTokenLines(proofs) {
     if (t.state === 'verified') continue;
     bad.push(`A timestamp in this file does not check out: timestamp ${seen.get(t.seq)} of attempt ${t.seq} ${TOKEN_WORDS[t.reason] ?? 'failed its check'} (${t.reason}).`);
   }
-  if (bad.length > SHOWN_TOKENS) bad.splice(SHOWN_TOKENS, bad.length, `${bad.length - SHOWN_TOKENS} more do not check out either.`);
+  if (bad.length > SHOWN_TOKENS) bad.splice(SHOWN_TOKENS, bad.length, `${bad.length - SHOWN_TOKENS} more ${bad.length === SHOWN_TOKENS + 1 ? 'does' : 'do'} not check out either.`);
   if (bad.length && ['checked', 'older_head'].includes(time.state)) bad.push('The time below comes from another timestamp, and that one checks out.');
   return bad;
 }

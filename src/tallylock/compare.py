@@ -142,7 +142,7 @@ def compare(left, right) -> dict:
     elif len(scores_a) < 2 or len(scores_b) < 2:
         verdict = "not enough runs to tell"
         plain.append("Each side needs at least 2 scored runs to tell a real difference from noise.")
-        plain.append(f"Plan {old} has {len(scores_a)} scored runs and plan {new} has {len(scores_b)}.")
+        plain.append(f"Plan {old} has {len(scores_a)} scored {'run' if len(scores_a) == 1 else 'runs'} and plan {new} has {len(scores_b)}.")
     else:
         result = welch(scores_a, scores_b)
         difference = result["difference"]

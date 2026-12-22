@@ -280,7 +280,7 @@ def _bad_tokens(row):
             bad.append(f"A timestamp in this file does not check out: timestamp {number} of attempt {item['seq']} "
                        f"{_TOKEN_WORDS.get(item['reason'], 'failed its check')} ({item['reason']}).")
     if len(bad) > SHOWN_TOKENS:
-        bad[SHOWN_TOKENS:] = [f"{len(bad) - SHOWN_TOKENS} more do not check out either."]
+        bad[SHOWN_TOKENS:] = [f"{len(bad) - SHOWN_TOKENS} more {'does' if len(bad) == SHOWN_TOKENS + 1 else 'do'} not check out either."]
     if bad and row['state'] in ('checked', 'older_head'):
         bad.append('The time below comes from another timestamp, and that one checks out.')
     return bad

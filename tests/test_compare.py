@@ -71,6 +71,8 @@ def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
 
 def test_plans_that_cannot_be_compared_get_no_gate_command(tmp_path):
     few = compare.compare(make(tmp_path, "a", ["0.5", "0.6"], SETUP), make(tmp_path, "b", ["0.1"], SETUP))
+    one = compare.compare(make(tmp_path, "c", ["0.5"], SETUP), make(tmp_path, "d", ["0.1"], SETUP))
+    assert "has 1 scored run and plan" in one["plain"][1]
     assert "has 2 scored runs and plan" in few["plain"][1] and not any("tallylock gate" in item for item in few["plain"])
 
 

@@ -70,6 +70,7 @@ test('every timestamp that does not check out gets a sentence, five at most; the
   const all = [1, 2, 3, 4, 5].flatMap((seq) => [[seq, 1], [seq, 2]]);
   const [none, many] = await damaged(...all);
   assert.deepEqual([none.proofs.time.state, many], ['not_verified', [...all.slice(0, 5).map((at) => line(...at)), '5 more do not check out either.']]);
+  assert.deepEqual((await damaged(...all.slice(0, 6)))[1].slice(5), ['1 more does not check out either.', OTHER]);
   assert.deepEqual(badTokenLines(null), []);
 });
 
