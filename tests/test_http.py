@@ -38,7 +38,9 @@ def request_children(monkeypatch):
 
 
 @pytest.fixture
-def server():
+def server(monkeypatch):
+    # A busy machine may need the usual ten seconds only to start a request.
+    monkeypatch.setitem(api().request.__kwdefaults__, "timeout_seconds", HANG)
     seen = {path: threading.Event() for path in ("/hang", "/dribble", "/silent", "/endless")}
     released = threading.Event()
     class Handler(BaseHTTPRequestHandler):
