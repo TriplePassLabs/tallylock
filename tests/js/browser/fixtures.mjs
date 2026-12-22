@@ -30,7 +30,7 @@ export async function makeFixtures() {
     'same.json': await side('same', three(good)),
     'one-run.json': await side('one', [`FF${'P'.repeat(22)}`]),
     // About 5 MB: 100 runs of 1,300 cases.
-    // A hostile one of about 5 MB: 100,000 fields in the plan, 1,000 attempts and one very long value.
+    // A hostile one of about 7 MB: 100,000 fields in the plan, 1,000 attempts and one very long value.
     'crowd.json': await side('crowd', Array(1000).fill(good), { plain: true, plan: (tp) => {
       for (let i = 0; i < 100000; i++) tp[`field-${i}`] = i;
       tp.long = '\u05d0'.repeat(300000);

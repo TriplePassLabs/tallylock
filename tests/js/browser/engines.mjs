@@ -47,10 +47,18 @@ async function layout(page, name) {
     const seen = (e) => e.getClientRects().length > 0;
     const width = document.documentElement.clientWidth;
     const inWrap = (e) => e.closest('.table-wrap') !== null;
+    // Of file text every letter must fit. Only a space at the end of a line may hang over the edge.
+    const letterPast = (t) => [...t.data.matchAll(/\S/g)].some(({ index: i }) => {
+      const r = document.createRange();
+      r.setStart(t, i);
+      r.setEnd(t, i + 1);
+      return [...r.getClientRects()].some((x) => x.width > 0 && x.right > width + 0.5);
+    });
+    const past = (e) => e.getBoundingClientRect().right > width + 0.5 && (e.tagName !== 'BDI' || letterPast(e.firstChild));
     return {
       hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id || e.tagName),
       scroll: document.documentElement.scrollWidth - width,
-      out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && e.getBoundingClientRect().right > width + 0.5).map((e) => e.id || e.tagName),
+      out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && past(e)).map((e) => e.id || e.tagName),
       small: [...document.querySelectorAll('button, input:not([type=file])')].filter(seen).map((e) => [e.id, e.getBoundingClientRect()])
         .filter(([, r]) => r.width < 44 || r.height < 44).map(([id, r]) => `${id} ${r.width}x${r.height}`),
       text: [...document.querySelectorAll('input:not([type=file])')].filter(seen).map((e) => parseFloat(getComputedStyle(e).fontSize)),
@@ -140,6 +148,10 @@ async function run(engine) {
     await page.addStyleTag({ content: '' }).catch(() => {});
     await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });
     await layout(page, `${name} text at 200%`);
+    // The largest text size of an iPhone.
+    await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '53px', 'important'); });
+    await layout(page, `${name} root 53px`);
+    await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });
     await page.screenshot({ path: join(OUT, `${engine}-${name}-200.png`), fullPage: true });
     await page.context().close();
   }

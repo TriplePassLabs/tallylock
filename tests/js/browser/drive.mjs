@@ -29,11 +29,19 @@ function layout() {
   const seen = (e) => e.getClientRects().length > 0;
   const width = document.documentElement.clientWidth;
   const box = (e) => e.getBoundingClientRect();
+  // Of file text every letter must fit. Only a space at the end of a line may hang over the edge.
+  const letterPast = (t) => [...t.data.matchAll(/\S/g)].some(({ index: i }) => {
+    const r = document.createRange();
+    r.setStart(t, i);
+    r.setEnd(t, i + 1);
+    return [...r.getClientRects()].some((x) => x.width > 0 && x.right > width + 0.5);
+  });
+  const past = (e) => box(e).right > width + 0.5 && (e.tagName !== 'BDI' || letterPast(e.firstChild));
   return {
     width, height: window.innerHeight, scale: window.visualViewport.scale, root: getComputedStyle(document.documentElement).fontSize,
     scroll: document.documentElement.scrollWidth - width,
     hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id),
-    out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !e.closest('.table-wrap') && box(e).right > width + 0.5).map((e) => e.id || e.tagName),
+    out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !e.closest('.table-wrap') && past(e)).map((e) => e.id || e.tagName),
     small: [...document.querySelectorAll('button, input:not([type=file])')].filter((e) => seen(e) && (box(e).width < 44 || box(e).height < 44)).map((e) => e.id),
     text: [...document.querySelectorAll('input:not([type=file])')].map((e) => parseFloat(getComputedStyle(e).fontSize)),
   };
