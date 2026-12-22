@@ -15,6 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT/"README.md").read_text(encoding="utf-8")
+QUICKSTART = (ROOT/"docs"/"QUICKSTART.md").read_text(encoding="utf-8")
 EVAL = '''
 import argparse, json, random
 BROKEN = {}
@@ -30,9 +31,9 @@ with open("results.jsonl", "w") as out:
 PRINT = re.search(r"In Python: `(print\(.*?\))`", README).group(1)
 
 
-def commands(heading):
+def commands(heading, page=README):
     """The shell lines under a heading; a comment line stands for itself, the comment after a command is cut."""
-    section = README.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+    section = re.split(r"\n##+ ", re.split(rf"\n##+ {re.escape(heading)}\n", page, maxsplit=1)[1], maxsplit=1)[0]
     lines = "\n".join(re.findall(r"```sh\n(.*?)```", section, re.S)).splitlines()
     return [re.sub(r"\s+# .*", "", line) for line in lines if line.strip()]
 
@@ -87,6 +88,27 @@ def test_an_eval_with_only_a_score_can_be_compared(shell):
         run(export.replace("PLAN_ID", newest(run)["plan"]["plan_id"][:8]).replace("old.json", name))
     report = json.loads(run(gate, expect=3))
     assert report["claims"]["score"] == "worse" and report["verdict"] == "blocked"
+
+
+def test_the_quickstart_gates_any_eval_and_takes_new_cases(shell):
+    repo, run = shell
+    (repo/"eval.py").write_text(EVAL)
+    (repo/".gitignore").write_text("results.jsonl\n")
+    run("git add eval.py .gitignore && git commit -qm 'My eval'")
+    *lines, export, gate = commands("Gate any eval", QUICKSTART)
+    record, = [line for line in lines if line.startswith("tallylock run")]
+    for line in lines:
+        run(line)
+    run(export.replace("PLAN", newest(run)["plan"]["plan_id"][:8]))
+    (repo/"eval.py").write_text(EVAL.replace("range(30)", "range(35)"))
+    for line in commands("When your cases change", QUICKSTART):
+        run(line)
+    run("git add . && git commit -qm 'Five more cases'")
+    run(record.replace("lock.json", "lock-2.json"))
+    run(export.replace("PLAN", newest(run)["plan"]["plan_id"][:8]).replace("before.", "after."))
+    report = json.loads(run(gate))
+    said, = [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
+    assert report["verdict"] == "pass" and said.startswith("5 cases are new in the candidate's lock and passed ")
 
 
 def test_see_which_cases_broke_and_share(shell):

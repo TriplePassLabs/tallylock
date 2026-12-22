@@ -1,102 +1,18 @@
-# Offline quickstart
+# Quickstart
 
-TallyLock runs on Linux and, from 0.3, on macOS (Apple silicon), with Python 3.11 through 3.14. Intel Macs are not tested. Select one of those interpreters explicitly; a system default may be older or newer and unsupported. [On a Mac](#on-a-mac) lists what is different there. On Ubuntu or Debian, install the matching venv package before the primary setup path. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
+The [README](../README.md) shows the shortest way. This page has the details: what counts as a new version, how to stop a run, how to gate any eval, and what is different on a Mac.
 
-```sh
-sudo apt install python3.12-venv
-```
-
-This installs venv support for that interpreter. It does not replace the system Python or install TallyLock into it. See the [Ubuntu Python setup guide](https://ubuntu.com/developers/docs/howto/python-setup/) and the [Ubuntu `python3.12-venv` package record](https://packages.ubuntu.com/noble/python3.12-venv) for the matching-package relationship.
-
-With a supported interpreter and its venv support, create an isolated environment and install the reviewed wheel:
+## Install
 
 ```sh
-/usr/bin/python3.12 -m venv .venv-tallylock
-. .venv-tallylock/bin/activate
-python -m pip install /absolute/path/to/tallylock-0.3.0-py3-none-any.whl
-tallylock --version
+pipx install tallylock      # or: uv tool install tallylock
+tallylock demo              # the whole flow on a toy eval, offline, in about 10 seconds
+tallylock doctor            # checks the Python version, the PATH and the packaged data
 ```
 
-Install from PyPI: `pipx install tallylock` or `uv tool install tallylock`. Every version there is published with trusted publishing and signed provenance. The wheel and source steps above still work for offline or reviewed installs.
+TallyLock runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. Intel Macs are not tested. On Windows, use WSL. Every version on PyPI is published with trusted publishing and signed provenance. `doctor` writes nothing and uses no network.
 
-Run `tallylock doctor` to check the Python version, the `tallylock` on your PATH and the packaged data. It writes nothing and uses no network.
-
-If [`uv`](https://docs.astral.sh/uv/pip/environments/) is already installed, it is an optional fallback, not a TallyLock runtime dependency. It can create an environment without `ensurepip`, then install the wheel without needing `pip` inside that environment:
-
-```sh
-uv venv --python /absolute/path/to/supported/python .venv-tallylock
-uv pip install --python .venv-tallylock/bin/python /absolute/path/to/tallylock-0.3.0-py3-none-any.whl
-uv pip check --python .venv-tallylock/bin/python
-. .venv-tallylock/bin/activate
-tallylock --version
-```
-
-The console command works after activation even if the environment has no `pip` command. Do not use `sudo pip`.
-
-Alternatively install a reviewed source checkout with `python -m pip install /absolute/path/to/tallylock`. Installation may fetch dependencies. A fully offline installation needs a separately prepared wheelhouse containing TallyLock and all dependencies, then `python -m pip install --no-index --find-links /absolute/path/to/wheelhouse tallylock==0.3.0`. No unpublished PyPI release is assumed.
-
-Once installed, this workflow runs in a fresh directory unrelated to any repository. It uses no model, API key or private service. `python -m tallylock` can replace `tallylock` in every command.
-
-```sh
-mkdir my-receipt-demo
-cd my-receipt-demo
-tallylock --version
-tallylock init --out manifest.json --name "Ordinary output demo"
-```
-
-`init` writes a fresh nonce and editable manifest. Review and edit its model, dataset, harness, attempts and budgets before freezing it. This demo keeps the explicit unspecified/self-declared values. `init` does not preregister anything or execute an evaluation.
-
-```sh
-tallylock pre-register manifest.json --receipt receipt
-mkdir outputs
-printf 'ordinary external output\n' > outputs/result.txt
-tallylock seal receipt --artifacts outputs
-tallylock inspect receipt
-tallylock verify receipt
-```
-
-`receipt` is created as a single final directory in its existing parent. Output parents must already exist. `seal` snapshots the external outputs without rewriting them. Reports contain `registration_id` and, after sealing, `receipt_id`. `inspect` is a bounded local presentation and explicitly performs no verification.
-
-Verification checks the copied files under `receipt/artifacts`, not the original `outputs` directory. Editing the original outputs after sealing does not invalidate the receipt; editing its frozen copy does. The retained root `.prove/staging` files are producer recovery checkpoints. They are unnecessary in a read-only sharing copy. See [integration guidance](INTEGRATION.md) for disk usage, portable contents and retrospective sealing of existing results.
-
-Plain `verify` returns 0 here, checking frozen artifacts and records. The report says the timestamp was not checked (`timestamp_checked` is false in JSON). Output is a short summary on a terminal and one JSON line when piped; `--human` and `--json` force either. No score was selected, so scoring is `unavailable`. Explicit recorded-only scores remain `recorded_only`; their meaning or accuracy is not recomputed. Verification does not establish honest execution or model identity.
-
-```sh
-tallylock proof create receipt --index 0 --out inclusion.json --without-proofs
-tallylock verify --inclusion inclusion.json --offline --policy integrity-only
-```
-
-The inclusion package is self-contained, including after the original receipt disappears. It proves only the selected record's membership in the ordered tree. It does not scan artifacts or verify the entire history or scoring. Keep outputs outside the receipt. TallyLock rejects destinations within the operated receipt, including aliases. Immutable output files never overwrite an existing file; choose a fresh filename for another package.
-
-```sh
-tallylock verify receipt --offline --policy anchored
-```
-
-This intentionally returns 3, insufficient evidence: the strict `anchored` policy requires anchored evidence. No timestamp was requested. With no `--policy`, `verify` runs the anchored check only when you pass `--chain-cache`, and otherwise checks integrity and reports the timestamp as not checked. `--offline` makes the existing behavior explicit; verification always stays offline. Under `--policy integrity-only`, even an explicitly named chain cache is ignored without opening it.
-
-Optional timestamping is a separate network action:
-
-```sh
-tallylock anchor receipt
-tallylock upgrade receipt
-tallylock verify receipt --chain-cache independently-selected-chain.json --offline
-```
-
-The last command requires an independently selected local `prove.chain.v1` cache with matching headers and at least six confirmations by default. `--min-confirmations N` selects a positive threshold. TallyLock never obtains that cache implicitly. Pending proofs, submission and an attestation's presence do not establish completed anchoring. Header time is not trusted execution time. Cache freshness and external provenance remain your responsibility.
-
-`pre-register ... --anchor ots` and `seal ... --anchor ots` finish locally before timestamping. If that phase fails or is interrupted, reports retain completed local state and IDs with `anchor_action` failed/interrupted. Retry with `anchor`/`upgrade`; no reseal or original outputs are required. `recover-seal` is for an interrupted local checkpoint. `recover-lock --observed-sha256 SHA` requires the exact observed abandoned lock digest. Neither runs automatically.
-
-Read static generic examples from the installed package without repository files:
-
-```python
-from importlib.resources import files
-
-basic = files("tallylock").joinpath("data/examples/basic")
-manifest_bytes = basic.joinpath("manifest.json").read_bytes()
-metrics_bytes = basic.joinpath("outputs/metrics.json").read_bytes()
-```
-
-The static manifest has a fixed demonstration nonce. Use `tallylock init` for real registrations.
+[On a Mac](#on-a-mac) lists what is different there. To review the package first, or to install it without a network, see [Install a wheel](#install-a-wheel). To freeze a folder of results without git, see [Seal a folder of results](#seal-a-folder-of-results).
 
 ## Record every run and get the real score
 
@@ -185,7 +101,22 @@ tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: n
 
 The gate says which cases broke, and whether the change is more than run-to-run noise. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
 
+An eval that has only a score, and no cases, needs no lock. Export both versions, and say which way is better: `tallylock gate after.tallylock.json --baseline before.tallylock.json --score-direction higher`. Give your test set to every run with `--dataset FILE`. Then the gate sees when it changed.
+
 `gate` reads receipt files. `compare OLD_PLAN NEW_PLAN` reads plan IDs from your repository and only informs: its exit code is 0 whatever the scores say.
+
+### When your cases change
+
+Add as many cases as you like: run the eval once, and write a new lock beside the old one.
+
+```sh
+python eval.py
+tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock-2.json
+```
+
+Record the next version with the new lock, and compare it with the receipt you have. The gate compares the old cases, and says how many are new and how often they passed.
+
+A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new lock, or pass `--on-lock-change accept` once: nothing is compared then.
 
 ## Import results from your eval tool
 
@@ -221,3 +152,103 @@ tallylock export PLAN --format intoto --out statement.json         # sign with c
 Anyone can write an evidence file, so a saved one counts only the block headers it carries and only for blocks from height 840,000 on. Check a receipt someone else sent you with `--online`.
 
 `--online` checks the block that holds your timestamp and the 100 blocks after it against the real difficulty of the network, and requires two public services to agree. It does not validate full network consensus. A setup file records the dataset, harness, model and decoding settings so `compare` can tell whether two results are comparable. Bundles include the full output of every run: read them before you publish. See [COMPARISON.md](COMPARISON.md) for how TallyLock relates to other tools and [RECEIPT_REQUEST.md](RECEIPT_REQUEST.md) for text reviewers can paste into a review. `tallylock capabilities` lists every command for AI assistants, and `tallylock agent-guide` prints their guide.
+
+## Install a wheel
+
+Select a supported interpreter explicitly. The system default may be older or newer. On Ubuntu or Debian, install the matching venv package first. For example, Ubuntu 24.04 users selecting Python 3.12 need `python3.12-venv`:
+
+```sh
+sudo apt install python3.12-venv
+```
+
+This installs venv support for that interpreter. It does not replace the system Python or install TallyLock into it. See the [Ubuntu Python setup guide](https://ubuntu.com/developers/docs/howto/python-setup/) and the [Ubuntu `python3.12-venv` package record](https://packages.ubuntu.com/noble/python3.12-venv) for the matching-package relationship.
+
+With a supported interpreter and its venv support, create an isolated environment and install the reviewed wheel:
+
+```sh
+/usr/bin/python3.12 -m venv .venv-tallylock
+. .venv-tallylock/bin/activate
+python -m pip install /absolute/path/to/tallylock-0.3.0-py3-none-any.whl
+tallylock --version
+```
+
+If [`uv`](https://docs.astral.sh/uv/pip/environments/) is already installed, it is an optional fallback, not a TallyLock runtime dependency. It can create an environment without `ensurepip`, then install the wheel without needing `pip` inside that environment:
+
+```sh
+uv venv --python /absolute/path/to/supported/python .venv-tallylock
+uv pip install --python .venv-tallylock/bin/python /absolute/path/to/tallylock-0.3.0-py3-none-any.whl
+uv pip check --python .venv-tallylock/bin/python
+. .venv-tallylock/bin/activate
+tallylock --version
+```
+
+The console command works after activation even if the environment has no `pip` command. Do not use `sudo pip`.
+
+Alternatively install a reviewed source checkout with `python -m pip install /absolute/path/to/tallylock`. Installation may fetch dependencies. A fully offline installation needs a separately prepared wheelhouse containing TallyLock and all dependencies, then `python -m pip install --no-index --find-links /absolute/path/to/wheelhouse tallylock==0.3.0`.
+
+## Seal a folder of results
+
+This is the older half of TallyLock. It freezes any folder of finished results in a receipt folder, without git and without running a command.
+
+Try it in a new folder, outside of any repository. It uses no model, API key or private service. `python -m tallylock` can replace `tallylock` in every command.
+
+```sh
+mkdir my-receipt-demo
+cd my-receipt-demo
+tallylock --version
+tallylock init --out manifest.json --name "Ordinary output demo"
+```
+
+`init` writes a fresh nonce and editable manifest. Review and edit its model, dataset, harness, attempts and budgets before freezing it. This demo keeps the explicit unspecified/self-declared values. `init` does not preregister anything or execute an evaluation.
+
+```sh
+tallylock pre-register manifest.json --receipt receipt
+mkdir outputs
+printf 'ordinary external output\n' > outputs/result.txt
+tallylock seal receipt --artifacts outputs
+tallylock inspect receipt
+tallylock verify receipt
+```
+
+`receipt` is created as a single final directory in its existing parent. Output parents must already exist. `seal` snapshots the external outputs without rewriting them. Reports contain `registration_id` and, after sealing, `receipt_id`. `inspect` is a bounded local presentation and explicitly performs no verification.
+
+Verification checks the copied files under `receipt/artifacts`, not the original `outputs` directory. Editing the original outputs after sealing does not invalidate the receipt; editing its frozen copy does. The retained root `.prove/staging` files are producer recovery checkpoints. They are unnecessary in a read-only sharing copy. See [integration guidance](INTEGRATION.md) for disk usage, portable contents and retrospective sealing of existing results.
+
+Plain `verify` returns 0 here, checking frozen artifacts and records. The report says the timestamp was not checked (`timestamp_checked` is false in JSON). Output is a short summary on a terminal and one JSON line when piped; `--human` and `--json` force either. No score was selected, so scoring is `unavailable`. Explicit recorded-only scores remain `recorded_only`; their meaning or accuracy is not recomputed. Verification does not establish honest execution or model identity.
+
+```sh
+tallylock proof create receipt --index 0 --out inclusion.json --without-proofs
+tallylock verify --inclusion inclusion.json --offline --policy integrity-only
+```
+
+The inclusion package is self-contained, including after the original receipt disappears. It proves only the selected record's membership in the ordered tree. It does not scan artifacts or verify the entire history or scoring. Keep outputs outside the receipt. TallyLock rejects destinations within the operated receipt, including aliases. Immutable output files never overwrite an existing file; choose a fresh filename for another package.
+
+```sh
+tallylock verify receipt --offline --policy anchored
+```
+
+This intentionally returns 3, insufficient evidence: the strict `anchored` policy requires anchored evidence. No timestamp was requested. With no `--policy`, `verify` runs the anchored check only when you pass `--chain-cache`, and otherwise checks integrity and reports the timestamp as not checked. `--offline` makes the existing behavior explicit; verification always stays offline. Under `--policy integrity-only`, even an explicitly named chain cache is ignored without opening it.
+
+Optional timestamping is a separate network action:
+
+```sh
+tallylock anchor receipt
+tallylock upgrade receipt
+tallylock verify receipt --chain-cache independently-selected-chain.json --offline
+```
+
+The last command requires an independently selected local `prove.chain.v1` cache with matching headers and at least six confirmations by default. `--min-confirmations N` selects a positive threshold. TallyLock never obtains that cache implicitly. Pending proofs, submission and an attestation's presence do not establish completed anchoring. Header time is not trusted execution time. Cache freshness and external provenance remain your responsibility.
+
+`pre-register ... --anchor ots` and `seal ... --anchor ots` finish locally before timestamping. If that phase fails or is interrupted, reports retain completed local state and IDs with `anchor_action` failed/interrupted. Retry with `anchor`/`upgrade`; no reseal or original outputs are required. `recover-seal` is for an interrupted local checkpoint. `recover-lock --observed-sha256 SHA` requires the exact observed abandoned lock digest. Neither runs automatically.
+
+Read static generic examples from the installed package without repository files:
+
+```python
+from importlib.resources import files
+
+basic = files("tallylock").joinpath("data/examples/basic")
+manifest_bytes = basic.joinpath("manifest.json").read_bytes()
+metrics_bytes = basic.joinpath("outputs/metrics.json").read_bytes()
+```
+
+The static manifest has a fixed demonstration nonce. Use `tallylock init` for real registrations.
