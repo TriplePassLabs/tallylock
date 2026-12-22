@@ -1,0 +1,701 @@
+{
+  "could_not_verify": [],
+  "format": "tallylock.board.v1",
+  "groups": [
+    {
+      "kind": "tie",
+      "label": "Statistical tie",
+      "plan_ids": [
+        "0705ef28ea4280dfc371a177007b0476f89599031f8a96446cf920b54c64b108",
+        "c585589296f9ebb85f77b16859e467829cde52d2fb62b46b7996972be886bbb4"
+      ]
+    },
+    {
+      "kind": "tie",
+      "label": "Statistical tie",
+      "plan_ids": [
+        "34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3",
+        "46de95fa37b870098e4ad2e17716247b21d009aff20cc93497a25de01f8f073d"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.900",
+          "seq": 1
+        },
+        {
+          "duration_ms": 1014,
+          "outcome": "completed",
+          "score": "0.910",
+          "seq": 2
+        },
+        {
+          "duration_ms": 1021,
+          "outcome": "completed",
+          "score": "0.890",
+          "seq": 3
+        },
+        {
+          "duration_ms": 1028,
+          "outcome": "completed",
+          "score": "0.900",
+          "seq": 4
+        }
+      ],
+      "best": "0.910",
+      "bitcoin": [],
+      "claim": "0.910 best of 4 runs; adjusted 0.900 \u00b1 0.013 (95% CI, 4 completed, 0 failed); plan c50eb348 (1 of 2 in repo); ledger 1267eb6d; tallylock check",
+      "completed": 4,
+      "failed": 0,
+      "head": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+      "instant_timestamps": [],
+      "links": [
+        "https://example.org/paper"
+      ],
+      "other_plans_not_in_bundle": true,
+      "plan_id": "c50eb34822fb7842b8ca997cf1a71684b3db9a8a16156cda41fc05b8f61e5714",
+      "range": "0.013",
+      "recheck": "d=$(mktemp -d) && cp -r REGISTRY/entries/c50eb34822fb7842b8ca997cf1a71684b3db9a8a16156cda41fc05b8f61e5714/. \"$d\" && cd \"$d\" && git init -q && tallylock check '0.910 best of 4 runs; adjusted 0.900 \u00b1 0.013 (95% CI, 4 completed, 0 failed); plan c50eb348 (1 of 2 in repo); ledger 1267eb6d; tallylock check'",
+      "runs": 4,
+      "score": "0.900",
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "alice",
+      "title": "Demo model",
+      "trust": "anchored",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.750",
+          "seq": 1
+        }
+      ],
+      "best": "0.750",
+      "bitcoin": [],
+      "claim": "0.750 best of 1 runs; adjusted 0.750 (no interval, 1 completed, 0 failed); plan ed702e9c (1 of 1 in repo); ledger c359ffc2; tallylock check",
+      "completed": 1,
+      "failed": 0,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "ed702e9c39f4758299f77fe2d96ee7e58be5a7fab0de7fc82d1e13589f55dd53",
+      "range": null,
+      "recheck": "tallylock verify REGISTRY/entries/ed702e9c39f4758299f77fe2d96ee7e58be5a7fab0de7fc82d1e13589f55dd53/receipt.tallylock.json",
+      "runs": 1,
+      "score": "0.750",
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.742",
+          "seq": 1
+        },
+        {
+          "duration_ms": 1014,
+          "outcome": "failed",
+          "score": null,
+          "seq": 2
+        },
+        {
+          "duration_ms": 1021,
+          "outcome": "completed",
+          "score": "0.740",
+          "seq": 3
+        }
+      ],
+      "best": "0.742",
+      "bitcoin": [
+        {
+          "heights": [],
+          "seq": 3,
+          "state": "pending"
+        }
+      ],
+      "claim": "0.742 best of 3 runs; adjusted 0.741 \u00b1 0.013 (95% CI, 2 completed, 1 failed); plan 34fa4c3a (1 of 1 in repo); ledger 8f39645f; tallylock check",
+      "completed": 2,
+      "failed": 1,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [
+        {
+          "seq": 3,
+          "signer": null,
+          "state": "rejected",
+          "time": null,
+          "tsa": null
+        }
+      ],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3",
+      "range": "0.013",
+      "recheck": "tallylock verify REGISTRY/entries/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/receipt.tallylock.json",
+      "runs": 3,
+      "score": "0.741",
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.742",
+          "seq": 1
+        },
+        {
+          "duration_ms": 1014,
+          "outcome": "failed",
+          "score": null,
+          "seq": 2
+        },
+        {
+          "duration_ms": 1021,
+          "outcome": "completed",
+          "score": "0.740",
+          "seq": 3
+        }
+      ],
+      "best": "0.742",
+      "bitcoin": [],
+      "claim": "0.742 best of 3 runs; adjusted 0.741 \u00b1 0.013 (95% CI, 2 completed, 1 failed); plan 46de95fa (1 of 1 in repo); ledger 1044b8d5; tallylock check",
+      "completed": 2,
+      "failed": 1,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "46de95fa37b870098e4ad2e17716247b21d009aff20cc93497a25de01f8f073d",
+      "range": "0.013",
+      "recheck": "tallylock verify REGISTRY/entries/46de95fa37b870098e4ad2e17716247b21d009aff20cc93497a25de01f8f073d/receipt.tallylock.json",
+      "runs": 3,
+      "score": "0.741",
+      "setup": {
+        "format": "tallylock.setup.v1",
+        "notes": "line one\u2028line two\u2029end"
+      },
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.050",
+          "seq": 1
+        },
+        {
+          "duration_ms": 1014,
+          "outcome": "completed",
+          "score": "0.100",
+          "seq": 2
+        },
+        {
+          "duration_ms": 1021,
+          "outcome": "completed",
+          "score": "0.150",
+          "seq": 3
+        },
+        {
+          "duration_ms": 1028,
+          "outcome": "completed",
+          "score": "0.200",
+          "seq": 4
+        },
+        {
+          "duration_ms": 1035,
+          "outcome": "completed",
+          "score": "0.250",
+          "seq": 5
+        },
+        {
+          "duration_ms": 1042,
+          "outcome": "completed",
+          "score": "0.300",
+          "seq": 6
+        },
+        {
+          "duration_ms": 1049,
+          "outcome": "completed",
+          "score": "0.350",
+          "seq": 7
+        },
+        {
+          "duration_ms": 1056,
+          "outcome": "completed",
+          "score": "0.400",
+          "seq": 8
+        },
+        {
+          "duration_ms": 1063,
+          "outcome": "completed",
+          "score": "0.450",
+          "seq": 9
+        },
+        {
+          "duration_ms": 1070,
+          "outcome": "completed",
+          "score": "0.500",
+          "seq": 10
+        },
+        {
+          "duration_ms": 1077,
+          "outcome": "completed",
+          "score": "0.550",
+          "seq": 11
+        },
+        {
+          "duration_ms": 1084,
+          "outcome": "completed",
+          "score": "0.600",
+          "seq": 12
+        },
+        {
+          "duration_ms": 1091,
+          "outcome": "completed",
+          "score": "0.650",
+          "seq": 13
+        },
+        {
+          "duration_ms": 1098,
+          "outcome": "completed",
+          "score": "0.700",
+          "seq": 14
+        },
+        {
+          "duration_ms": 1105,
+          "outcome": "completed",
+          "score": "0.750",
+          "seq": 15
+        },
+        {
+          "duration_ms": 1112,
+          "outcome": "completed",
+          "score": "0.800",
+          "seq": 16
+        },
+        {
+          "duration_ms": 1119,
+          "outcome": "completed",
+          "score": "0.850",
+          "seq": 17
+        },
+        {
+          "duration_ms": 1126,
+          "outcome": "completed",
+          "score": "0.900",
+          "seq": 18
+        },
+        {
+          "duration_ms": 1133,
+          "outcome": "completed",
+          "score": "0.950",
+          "seq": 19
+        },
+        {
+          "duration_ms": 1140,
+          "outcome": "completed",
+          "score": "1.000",
+          "seq": 20
+        }
+      ],
+      "best": "1.000",
+      "bitcoin": [
+        {
+          "heights": [],
+          "seq": 20,
+          "state": "pending"
+        }
+      ],
+      "claim": "1.000 best of 20 runs; adjusted 0.525 \u00b1 0.139 (95% CI, 20 completed, 0 failed); plan 0705ef28 (1 of 1 in repo); ledger bc4fc8c1; tallylock check",
+      "completed": 20,
+      "failed": 0,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [
+        {
+          "seq": 20,
+          "signer": null,
+          "state": "rejected",
+          "time": null,
+          "tsa": null
+        }
+      ],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "0705ef28ea4280dfc371a177007b0476f89599031f8a96446cf920b54c64b108",
+      "range": "0.139",
+      "recheck": "tallylock verify REGISTRY/entries/0705ef28ea4280dfc371a177007b0476f89599031f8a96446cf920b54c64b108/receipt.tallylock.json",
+      "runs": 20,
+      "score": "0.525",
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.370",
+          "seq": 1
+        },
+        {
+          "duration_ms": 1014,
+          "outcome": "completed",
+          "score": "0.740",
+          "seq": 2
+        },
+        {
+          "duration_ms": 1021,
+          "outcome": "completed",
+          "score": "0.100",
+          "seq": 3
+        },
+        {
+          "duration_ms": 1028,
+          "outcome": "completed",
+          "score": "0.470",
+          "seq": 4
+        },
+        {
+          "duration_ms": 1035,
+          "outcome": "completed",
+          "score": "0.840",
+          "seq": 5
+        },
+        {
+          "duration_ms": 1042,
+          "outcome": "completed",
+          "score": "0.200",
+          "seq": 6
+        },
+        {
+          "duration_ms": 1049,
+          "outcome": "completed",
+          "score": "0.570",
+          "seq": 7
+        },
+        {
+          "duration_ms": 1056,
+          "outcome": "completed",
+          "score": "0.940",
+          "seq": 8
+        },
+        {
+          "duration_ms": 1063,
+          "outcome": "completed",
+          "score": "0.300",
+          "seq": 9
+        },
+        {
+          "duration_ms": 1070,
+          "outcome": "completed",
+          "score": "0.670",
+          "seq": 10
+        },
+        {
+          "duration_ms": 1077,
+          "outcome": "completed",
+          "score": "0.030",
+          "seq": 11
+        },
+        {
+          "duration_ms": 1084,
+          "outcome": "completed",
+          "score": "0.400",
+          "seq": 12
+        },
+        {
+          "duration_ms": 1091,
+          "outcome": "completed",
+          "score": "0.770",
+          "seq": 13
+        },
+        {
+          "duration_ms": 1098,
+          "outcome": "completed",
+          "score": "0.130",
+          "seq": 14
+        },
+        {
+          "duration_ms": 1105,
+          "outcome": "completed",
+          "score": "0.500",
+          "seq": 15
+        },
+        {
+          "duration_ms": 1112,
+          "outcome": "completed",
+          "score": "0.870",
+          "seq": 16
+        },
+        {
+          "duration_ms": 1119,
+          "outcome": "completed",
+          "score": "0.230",
+          "seq": 17
+        },
+        {
+          "duration_ms": 1126,
+          "outcome": "completed",
+          "score": "0.600",
+          "seq": 18
+        },
+        {
+          "duration_ms": 1133,
+          "outcome": "completed",
+          "score": "0.970",
+          "seq": 19
+        },
+        {
+          "duration_ms": 1140,
+          "outcome": "completed",
+          "score": "0.330",
+          "seq": 20
+        },
+        {
+          "duration_ms": 1147,
+          "outcome": "completed",
+          "score": "0.700",
+          "seq": 21
+        },
+        {
+          "duration_ms": 1154,
+          "outcome": "completed",
+          "score": "0.060",
+          "seq": 22
+        },
+        {
+          "duration_ms": 1161,
+          "outcome": "completed",
+          "score": "0.430",
+          "seq": 23
+        },
+        {
+          "duration_ms": 1168,
+          "outcome": "completed",
+          "score": "0.800",
+          "seq": 24
+        },
+        {
+          "duration_ms": 1175,
+          "outcome": "completed",
+          "score": "0.160",
+          "seq": 25
+        },
+        {
+          "duration_ms": 1182,
+          "outcome": "completed",
+          "score": "0.530",
+          "seq": 26
+        },
+        {
+          "duration_ms": 1189,
+          "outcome": "completed",
+          "score": "0.900",
+          "seq": 27
+        },
+        {
+          "duration_ms": 1196,
+          "outcome": "completed",
+          "score": "0.260",
+          "seq": 28
+        },
+        {
+          "duration_ms": 1203,
+          "outcome": "completed",
+          "score": "0.630",
+          "seq": 29
+        },
+        {
+          "duration_ms": 1210,
+          "outcome": "completed",
+          "score": "1.000",
+          "seq": 30
+        },
+        {
+          "duration_ms": 1217,
+          "outcome": "completed",
+          "score": "0.360",
+          "seq": 31
+        }
+      ],
+      "best": "1.000",
+      "bitcoin": [],
+      "claim": "1.000 best of 31 runs; adjusted 0.512 \u00b1 0.108 (95% CI, 31 completed, 0 failed); plan c5855892 (1 of 1 in repo); ledger 6084989c; tallylock check",
+      "completed": 31,
+      "failed": 0,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "c585589296f9ebb85f77b16859e467829cde52d2fb62b46b7996972be886bbb4",
+      "range": "0.108",
+      "recheck": "tallylock verify REGISTRY/entries/c585589296f9ebb85f77b16859e467829cde52d2fb62b46b7996972be886bbb4/receipt.tallylock.json",
+      "runs": 31,
+      "score": "0.512",
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": "0.500",
+          "seq": 1
+        }
+      ],
+      "best": "0.500",
+      "bitcoin": [],
+      "claim": "0.500 best of 1 runs; adjusted 0.500 (no interval, 1 completed, 0 failed); plan ae9cf5c8 (1 of 1 in repo); ledger 29d8a8ab; tallylock check",
+      "completed": 1,
+      "failed": 0,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "ae9cf5c84b9c0cdcdcfbc378813de45fb3e6ee7862feede7d20d856db022e410",
+      "range": null,
+      "recheck": "tallylock verify REGISTRY/entries/ae9cf5c84b9c0cdcdcfbc378813de45fb3e6ee7862feede7d20d856db022e410/receipt.tallylock.json",
+      "runs": 1,
+      "score": "0.500",
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "eval.py",
+        "--seed",
+        "{seed}"
+      ],
+      "attempts": [
+        {
+          "duration_ms": 1007,
+          "outcome": "completed",
+          "score": null,
+          "seq": 1
+        },
+        {
+          "duration_ms": 1014,
+          "outcome": "completed",
+          "score": null,
+          "seq": 2
+        }
+      ],
+      "best": "unscored",
+      "bitcoin": [],
+      "claim": "unscored best of 2 runs; adjusted unscored (no interval, 2 completed, 0 failed, 2 unscored); plan 07917da4 (1 of 1 in repo); ledger f03300a4; tallylock check",
+      "completed": 2,
+      "failed": 0,
+      "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "instant_timestamps": [],
+      "links": [
+        "https://example.com/tallylock"
+      ],
+      "other_plans_not_in_bundle": false,
+      "plan_id": "07917da49da787f0792df6664e281e7fdfeb6643ec3fb7806d7794eb032f1bec",
+      "range": null,
+      "recheck": "tallylock verify REGISTRY/entries/07917da49da787f0792df6664e281e7fdfeb6643ec3fb7806d7794eb032f1bec/receipt.tallylock.json",
+      "runs": 2,
+      "score": null,
+      "setup": null,
+      "source": "tallylock",
+      "submitted_by": "TallyLock vectors",
+      "title": "Sample receipt",
+      "trust": "declared",
+      "unscored": 2
+    }
+  ]
+}

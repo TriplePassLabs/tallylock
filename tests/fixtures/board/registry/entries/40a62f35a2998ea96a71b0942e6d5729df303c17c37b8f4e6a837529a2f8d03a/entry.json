@@ -1,0 +1,10 @@
+{
+  "claim": "0.312 best of 5 runs; adjusted 0.294 \u00b1 0.022 (95% CI, 5 completed, 0 failed); plan 40a62f35 (2 of 4 in repo); ledger 57cc2acf; tallylock check",
+  "format": "tallylock.registry-entry.v1",
+  "links": [],
+  "plan_id": "40a62f35a2998ea96a71b0942e6d5729df303c17c37b8f4e6a837529a2f8d03a",
+  "source": "tallylock",
+  "submitted_by": "TriplePass Labs (Colony Zero founders)",
+  "title": "Quentin (Qwen3 0.6B, Q8_0) on Colony Zero sealed set 4, board subset",
+  "trust": "anchored"
+}

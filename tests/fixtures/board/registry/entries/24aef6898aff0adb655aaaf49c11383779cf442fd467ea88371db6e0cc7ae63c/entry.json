@@ -1,0 +1,10 @@
+{
+  "claim": "0.220 best of 5 runs; adjusted 0.204 \u00b1 0.014 (95% CI, 5 completed, 0 failed); plan 24aef689 (4 of 4 in repo); ledger f1449dd8; tallylock check",
+  "format": "tallylock.registry-entry.v1",
+  "links": [],
+  "plan_id": "24aef6898aff0adb655aaaf49c11383779cf442fd467ea88371db6e0cc7ae63c",
+  "source": "tallylock",
+  "submitted_by": "TriplePass Labs (Colony Zero founders)",
+  "title": "Graham (Granite 4.0 350M, Q8_0) on Colony Zero sealed set 4, board subset",
+  "trust": "anchored"
+}

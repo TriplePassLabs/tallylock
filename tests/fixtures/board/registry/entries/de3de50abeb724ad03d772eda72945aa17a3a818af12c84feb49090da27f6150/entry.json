@@ -1,0 +1,10 @@
+{
+  "claim": "0.260 best of 5 runs; adjusted 0.246 \u00b1 0.013 (95% CI, 5 completed, 0 failed); plan de3de50a (3 of 4 in repo); ledger 8270893c; tallylock check",
+  "format": "tallylock.registry-entry.v1",
+  "links": [],
+  "plan_id": "de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150",
+  "source": "tallylock",
+  "submitted_by": "TriplePass Labs (Colony Zero founders)",
+  "title": "Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset",
+  "trust": "anchored"
+}

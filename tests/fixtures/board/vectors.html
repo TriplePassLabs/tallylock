@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TallyLock Receipts Board</title>
+<style>
+:root { color-scheme: dark light; --bg: #000000; --ink: #f4f6f8; --muted: #8e9097; --faint: #66676d; --accent: #6aa8f0;
+  --accent-soft: rgba(106,168,240,0.14); --glow: rgba(106,168,240,0.28); --rule: rgba(244,246,248,0.12);
+  --panel: rgba(244,246,248,0.035); --panel-hi: rgba(244,246,248,0.06); --warn: #f0b765; --bad: #f07a6a; --good: #7fd6a4; }
+@media (prefers-color-scheme: light) { :root { --bg: #f4f6f8; --ink: #07090c; --muted: #4f545c; --faint: #6b7079; --accent: #1d5ca8;
+  --accent-soft: rgba(29,92,168,0.10); --glow: rgba(29,92,168,0.18); --rule: rgba(7,9,12,0.13); --panel: rgba(255,255,255,0.72);
+  --panel-hi: #ffffff; --warn: #8a4b00; --bad: #b3261e; --good: #1d7a46; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: 48px 16px 72px; background: var(--bg); color: var(--ink); font: 16px/1.55 "Schibsted Grotesk", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+main { max-width: 1040px; margin: 0 auto; }
+a { color: var(--accent); }
+p, li, dd, strong, code, .claim, .warn, .title { overflow-wrap: anywhere; }
+.mono, .claim, code.cmd, .num { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1; letter-spacing: -0.035em; font-weight: 800; margin: 0 0 14px; }
+h2 { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+p.lead { color: var(--muted); max-width: 44em; margin: 0 0 28px; font-size: 1.06rem; }
+p.note { color: var(--faint); font-size: 0.88rem; margin: 10px 0; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; }
+.stats div { border: 1px solid var(--rule); background: var(--panel); border-radius: 14px; padding: 14px 16px; }
+.stats dt { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.stats dd { margin: 4px 0 0; font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.84rem; color: var(--muted); margin: 0 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.key { position: relative; display: inline-block; width: 22px; height: 12px; }
+.key.k-dot::after, .key.k-band::after, .key.k-tick::after { content: ""; position: absolute; top: 50%; transform: translate(-50%, -50%); left: 50%; }
+.key.k-dot::after { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.key.k-band::after { width: 22px; height: 6px; border-radius: 3px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.key.k-tick::after { width: 8px; height: 8px; border: 2px solid var(--ink); border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
+.bench { margin-top: 44px; }
+.bench-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 10px; line-height: 1.3; }
+.setup { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.chip { display: inline-block; max-width: 100%; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px; font-size: 0.76rem;
+  color: var(--muted); background: var(--panel); overflow-wrap: anywhere; }
+.chip b { color: var(--ink); font-weight: 600; }
+.axis { display: grid; grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 7.6rem 1.4rem; gap: 14px; padding: 0 18px; margin-bottom: 6px; }
+.axis .scale { grid-column: 3; display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--faint); }
+ol.ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+ol.ladder > li { margin: 0; }
+.tie-link { display: flex; align-items: center; gap: 10px; padding: 3px 0 3px 34px; font-size: 0.76rem; color: var(--accent); }
+.tie-link::before { content: ""; width: 2px; height: 18px; background: var(--accent); border-radius: 1px; opacity: 0.7; }
+.gap { height: 10px; }
+details.entry { border: 1px solid var(--rule); border-radius: 30px; background: var(--panel);
+  transition: border-radius 0.45s cubic-bezier(.2,.8,.2,1), border-color 0.3s, background 0.3s, box-shadow 0.45s, opacity 0.35s, filter 0.35s; }
+details.entry[open] { border-radius: 20px; border-color: var(--accent); background: var(--panel-hi);
+  box-shadow: 0 0 0 1px var(--accent), 0 18px 60px -18px var(--glow); }
+.ladder:has(details[open]) details.entry:not([open]) { opacity: 0.5; filter: saturate(0.5); }
+.ladder:has(details[open]) details.entry:not([open]):hover { opacity: 0.85; }
+details.entry > summary { list-style: none; cursor: pointer; display: grid; align-items: center; gap: 14px;
+  grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 7.6rem 1.4rem; padding: 12px 18px; min-height: 60px; border-radius: 30px; }
+details.entry > summary::-webkit-details-marker { display: none; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.entry:not([open]) > summary:hover { background: var(--panel-hi); }
+.rank { font-weight: 800; font-size: 1.05rem; color: var(--faint); text-align: center; }
+details[open] .rank { color: var(--accent); }
+.who { min-width: 0; display: grid; }
+.who .title { font-weight: 700; font-size: 1.02rem; line-height: 1.25; }
+.who .sub { color: var(--faint); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track { position: relative; height: 22px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--rule); }
+.band { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 4px; background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent); }
+.mean { position: absolute; top: 50%; width: 12px; height: 12px; margin-left: -6px; transform: translateY(-50%); border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px var(--bg); }
+.best { position: absolute; top: 50%; width: 9px; height: 9px; margin-left: -4.5px; border: 2px solid var(--ink); border-radius: 2px;
+  transform: translateY(-50%) rotate(45deg); }
+.run { position: absolute; top: 50%; width: 9px; height: 9px; margin-left: -4.5px; transform: translateY(-50%); border-radius: 50%;
+  background: var(--ink); opacity: 0.85; box-shadow: 0 0 0 2px var(--panel-hi); }
+.nums { text-align: right; white-space: nowrap; }
+.nums .score { color: var(--accent); font-weight: 600; font-size: 1.02rem; }
+.nums .pm { color: var(--muted); font-size: 0.8rem; margin-left: 4px; }
+.nums .bestnum { display: block; color: var(--faint); font-size: 0.72rem; }
+.chev { width: 10px; height: 10px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg);
+  transition: transform 0.4s cubic-bezier(.2,.8,.2,1); justify-self: center; margin-top: -4px; }
+details[open] .chev { transform: rotate(-135deg); margin-top: 4px; border-color: var(--accent); }
+.panel { overflow: hidden; }
+.panel-in { padding: 4px 22px 22px; display: grid; gap: 22px; }
+.fulltitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
+.panel h3 { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 0 0 8px; }
+.runs .track { display: block; height: 30px; }
+.runs .track .run { width: 11px; height: 11px; margin-left: -5.5px; }
+.fails { margin-top: 6px; font-size: 0.82rem; color: var(--bad); }
+.fails .x { font-weight: 800; margin-right: 2px; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.facts div { border: 1px solid var(--rule); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.facts dt { font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.facts dd { margin: 2px 0 0; font-size: 0.92rem; }
+.tag { display: inline-block; padding: 1px 10px; border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
+  border-radius: 999px; font-size: 0.78rem; }
+ol.timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
+ol.timeline li { position: relative; padding: 0 0 14px 24px; font-size: 0.9rem; }
+ol.timeline li::before { content: ""; position: absolute; left: 0; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); box-shadow: inset 0 0 0 2px var(--accent); }
+ol.timeline li.done::before { background: var(--accent); }
+ol.timeline li.wait::before { box-shadow: inset 0 0 0 2px var(--warn); }
+ol.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 18px; bottom: 0; width: 2px; background: var(--rule); }
+ol.timeline strong { display: block; font-weight: 600; }
+ol.timeline span { color: var(--muted); }
+.versus { display: flex; flex-wrap: wrap; gap: 8px; }
+.versus .chip.ahead { border-color: var(--good); color: var(--good); }
+.versus .chip.tied { border-color: var(--accent); color: var(--accent); }
+.block { position: relative; }
+.claim { color: var(--muted); font-size: 0.8rem; line-height: 1.6; margin: 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; }
+code.cmd { display: block; padding: 10px 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 10px; font-size: 0.76rem;
+  line-height: 1.5; user-select: all; overflow-wrap: anywhere; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bar h3 { margin: 0; }
+button.copy { font: 600 0.74rem/1 "Schibsted Grotesk", system-ui, sans-serif; color: var(--accent);
+  background: transparent; border: 1px solid var(--rule); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+button.copy:hover { border-color: var(--accent); }
+.warn { color: var(--warn); font-size: 0.88rem; }
+.by { color: var(--faint); font-size: 0.82rem; }
+ul.groups { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+ul.groups li { padding: 10px 14px; border: 1px solid var(--rule); border-left: 3px solid var(--accent); background: var(--panel); border-radius: 8px; font-size: 0.92rem; }
+ul.groups li.warn { border-left-color: var(--warn); }
+.section { margin-top: 44px; }
+footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--faint); font-size: 0.84rem; }
+@media (max-width: 720px) {
+  body { padding-top: 28px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats dd { font-size: 1.6rem; }
+  .axis { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; padding: 0 14px; }
+  .axis .scale { grid-column: 1 / -1; }
+  details.entry > summary { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; grid-template-areas: "rank who nums chev" "track track track track";
+    gap: 6px 10px; padding: 12px 14px; border-radius: 24px; }
+  details.entry { border-radius: 24px; }
+  .rank { grid-area: rank; } .who { grid-area: who; } .nums { grid-area: nums; } .chev { grid-area: chev; }
+  summary > .track { grid-area: track; }
+  .panel-in { padding: 4px 14px 18px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tie-link { padding-left: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Receipts Board</h1>
+<p class="lead">Every entry below was re-checked from its recorded runs when this page was built. The score is the average over completed runs with its 95% range, not the best run, and failed runs are counted. Tap an entry to see every run.</p>
+<p class="note">Each entry has a receipt file you can check yourself, in your browser at <a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>
+<dl class="stats"><div><dt>Entries</dt><dd class="num">8</dd></div><div><dt>Runs recorded</dt><dd class="num">65</dd></div><div><dt>Failed runs counted</dt><dd class="num">2</dd></div><div><dt>Benchmarks</dt><dd class="num">2</dd></div></dl>
+<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span><span><i class="key k-tick"></i>best single run</span></p>
+</header>
+<section class="bench">
+<h2>Benchmark 1</h2>
+<p class="bench-title">No setup recorded</p>
+<p class="note">These entries recorded no setup file, so nothing says they share a benchmark.</p>
+<div class="axis" aria-hidden="true"><span class="scale num"><span>-0.048</span><span>0.515</span><span>1.078</span></span></div>
+<ol class="ladder">
+<li><details class="entry" id="demo-model"><summary><span class="rank">1</span><span class="who"><span class="title">Demo model</span><span class="sub">by alice</span></span><span class="track"><span class="band" style="left:83.06%;width:2.31%"></span><span class="best" style="left:85.10%" title="best run 0.910"></span><span class="mean" style="left:84.22%" title="score 0.900"></span></span><span class="nums num"><span class="score">0.900</span><span class="pm">± 0.013</span><span class="bestnum">best 0.910</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:84.22%" title="run 1: 0.900"></span><span class="run" style="left:85.10%" title="run 2: 0.910"></span><span class="run" style="left:83.33%" title="run 3: 0.890"></span><span class="run" style="left:84.22%" title="run 4: 0.900"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.900 ± 0.013</dd></div><div><dt>Best run</dt><dd>0.910 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>4 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">anchored</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by alice</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">e0e0e0e</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>4 runs recorded</strong><span>4 completed, 0 failed, 4 s in all. Every run is in the ledger.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ahead">Ahead of Sample receipt beyond noise</span><span class="chip ahead">Ahead of Sample receipt beyond noise</span><span class="chip ahead">Ahead of Sample receipt beyond noise</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-c50eb34822fb" hidden>Copy</button></div><p class="claim" id="c-c50eb34822fb">0.910 best of 4 runs; adjusted 0.900 ± 0.013 (95% CI, 4 completed, 0 failed); plan c50eb348 (1 of 2 in repo); ledger 1267eb6d; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-c50eb34822fb" hidden>Copy</button></div><code class="cmd" id="r-c50eb34822fb">d=$(mktemp -d) &amp;&amp; cp -r REGISTRY/entries/c50eb34822fb7842b8ca997cf1a71684b3db9a8a16156cda41fc05b8f61e5714/. &quot;$d&quot; &amp;&amp; cd &quot;$d&quot; &amp;&amp; git init -q &amp;&amp; tallylock check &#x27;0.910 best of 4 runs; adjusted 0.900 ± 0.013 (95% CI, 4 completed, 0 failed); plan c50eb348 (1 of 2 in repo); ledger 1267eb6d; tallylock check&#x27;</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">c50eb34822fb</span>. Links: <a href="https://example.org/paper" rel="noopener nofollow">https://example.org/paper</a></p></div><p class="note"><a href="receipts/c50eb348.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+<li class="gap" aria-hidden="true"></li>
+<li><details class="entry" id="sample-receipt"><summary><span class="rank">2</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"><span class="best" style="left:70.89%" title="best run 0.750"></span><span class="mean" style="left:70.89%" title="score 0.750"></span></span><span class="nums num"><span class="score">0.750</span><span class="pm">no range</span><span class="bestnum">best 0.750</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:70.89%" title="run 1: 0.750"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.750 (no range)</dd></div><div><dt>Best run</dt><dd>0.750 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>1 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>1 run recorded</strong><span>1 completed, 0 failed, 1 s in all. Every run is in the ledger.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Not enough runs to tell against Demo model</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-ed702e9c39f4" hidden>Copy</button></div><p class="claim" id="c-ed702e9c39f4">0.750 best of 1 runs; adjusted 0.750 (no interval, 1 completed, 0 failed); plan ed702e9c (1 of 1 in repo); ledger c359ffc2; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-ed702e9c39f4" hidden>Copy</button></div><code class="cmd" id="r-ed702e9c39f4">tallylock verify REGISTRY/entries/ed702e9c39f4758299f77fe2d96ee7e58be5a7fab0de7fc82d1e13589f55dd53/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">ed702e9c39f4</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/ed702e9c.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+<li class="gap" aria-hidden="true"></li>
+<li><details class="entry" id="sample-receipt-2"><summary><span class="rank">3</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"><span class="band" style="left:68.93%;width:2.31%"></span><span class="best" style="left:70.17%" title="best run 0.742"></span><span class="mean" style="left:70.09%" title="score 0.741"></span></span><span class="nums num"><span class="score">0.741</span><span class="pm">± 0.013</span><span class="bestnum">best 0.742</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:70.17%" title="run 1: 0.742"></span><span class="run" style="left:70.00%" title="run 3: 0.740"></span></span><div class="fails"><span class="x" title="run 2 failed">✕</span> 1 failed run: counted in the claim, never averaged in.</div></div><dl class="facts"><div><dt>Score</dt><dd>0.741 ± 0.013</dd></div><div><dt>Best run</dt><dd>0.742 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>3 recorded, 1 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>3 runs recorded</strong><span>2 completed, 1 failed, 3 s in all. Every run is in the ledger.</span></li><li class="wait"><strong>Instant timestamps</strong><span>0 of 1 verified from 0 public services.</span></li><li class="wait"><strong>Bitcoin timestamp</strong><span>1 of 1 proofs still waiting for a Bitcoin block. They finish a few hours after each run with <span class="mono">tallylock refresh</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Demo model beyond noise</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ahead">Ahead of Sample receipt beyond noise</span><span class="chip ahead">Ahead of Sample receipt beyond noise</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-34fa4c3a801e" hidden>Copy</button></div><p class="claim" id="c-34fa4c3a801e">0.742 best of 3 runs; adjusted 0.741 ± 0.013 (95% CI, 2 completed, 1 failed); plan 34fa4c3a (1 of 1 in repo); ledger 8f39645f; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-34fa4c3a801e" hidden>Copy</button></div><code class="cmd" id="r-34fa4c3a801e">tallylock verify REGISTRY/entries/34fa4c3a801eac6348ddd90230aebb4295836b7cfb16c1b324d94ec2eb8e8ad3/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">34fa4c3a801e</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/34fa4c3a.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+<li class="gap" aria-hidden="true"></li>
+<li><details class="entry" id="sample-receipt-3"><summary><span class="rank">4</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"><span class="band" style="left:38.54%;width:24.70%"></span><span class="best" style="left:93.10%" title="best run 1.000"></span><span class="mean" style="left:50.89%" title="score 0.525"></span></span><span class="nums num"><span class="score">0.525</span><span class="pm">± 0.139</span><span class="bestnum">best 1.000</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:8.67%" title="run 1: 0.050"></span><span class="run" style="left:13.12%" title="run 2: 0.100"></span><span class="run" style="left:17.56%" title="run 3: 0.150"></span><span class="run" style="left:22.00%" title="run 4: 0.200"></span><span class="run" style="left:26.45%" title="run 5: 0.250"></span><span class="run" style="left:30.89%" title="run 6: 0.300"></span><span class="run" style="left:35.34%" title="run 7: 0.350"></span><span class="run" style="left:39.78%" title="run 8: 0.400"></span><span class="run" style="left:44.22%" title="run 9: 0.450"></span><span class="run" style="left:48.67%" title="run 10: 0.500"></span><span class="run" style="left:53.11%" title="run 11: 0.550"></span><span class="run" style="left:57.55%" title="run 12: 0.600"></span><span class="run" style="left:62.00%" title="run 13: 0.650"></span><span class="run" style="left:66.44%" title="run 14: 0.700"></span><span class="run" style="left:70.89%" title="run 15: 0.750"></span><span class="run" style="left:75.33%" title="run 16: 0.800"></span><span class="run" style="left:79.77%" title="run 17: 0.850"></span><span class="run" style="left:84.22%" title="run 18: 0.900"></span><span class="run" style="left:88.66%" title="run 19: 0.950"></span><span class="run" style="left:93.10%" title="run 20: 1.000"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.525 ± 0.139</dd></div><div><dt>Best run</dt><dd>1.000 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>20 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>20 runs recorded</strong><span>20 completed, 0 failed, 21 s in all. Every run is in the ledger.</span></li><li class="wait"><strong>Instant timestamps</strong><span>0 of 1 verified from 0 public services.</span></li><li class="wait"><strong>Bitcoin timestamp</strong><span>1 of 1 proofs still waiting for a Bitcoin block. They finish a few hours after each run with <span class="mono">tallylock refresh</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Demo model beyond noise</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Behind Sample receipt beyond noise</span><span class="chip tied">Tied with Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-0705ef28ea42" hidden>Copy</button></div><p class="claim" id="c-0705ef28ea42">1.000 best of 20 runs; adjusted 0.525 ± 0.139 (95% CI, 20 completed, 0 failed); plan 0705ef28 (1 of 1 in repo); ledger bc4fc8c1; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-0705ef28ea42" hidden>Copy</button></div><code class="cmd" id="r-0705ef28ea42">tallylock verify REGISTRY/entries/0705ef28ea4280dfc371a177007b0476f89599031f8a96446cf920b54c64b108/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">0705ef28ea42</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/0705ef28.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+<li class="tie-link" aria-hidden="true">statistical tie: the gap is within run-to-run noise</li>
+<li><details class="entry" id="sample-receipt-4"><summary><span class="rank">5</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"><span class="band" style="left:40.14%;width:19.19%"></span><span class="best" style="left:93.10%" title="best run 1.000"></span><span class="mean" style="left:49.73%" title="score 0.512"></span></span><span class="nums num"><span class="score">0.512</span><span class="pm">± 0.108</span><span class="bestnum">best 1.000</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:37.11%" title="run 1: 0.370"></span><span class="run" style="left:70.00%" title="run 2: 0.740"></span><span class="run" style="left:13.12%" title="run 3: 0.100"></span><span class="run" style="left:46.00%" title="run 4: 0.470"></span><span class="run" style="left:78.88%" title="run 5: 0.840"></span><span class="run" style="left:22.00%" title="run 6: 0.200"></span><span class="run" style="left:54.89%" title="run 7: 0.570"></span><span class="run" style="left:87.77%" title="run 8: 0.940"></span><span class="run" style="left:30.89%" title="run 9: 0.300"></span><span class="run" style="left:63.78%" title="run 10: 0.670"></span><span class="run" style="left:6.90%" title="run 11: 0.030"></span><span class="run" style="left:39.78%" title="run 12: 0.400"></span><span class="run" style="left:72.66%" title="run 13: 0.770"></span><span class="run" style="left:15.78%" title="run 14: 0.130"></span><span class="run" style="left:48.67%" title="run 15: 0.500"></span><span class="run" style="left:81.55%" title="run 16: 0.870"></span><span class="run" style="left:24.67%" title="run 17: 0.230"></span><span class="run" style="left:57.55%" title="run 18: 0.600"></span><span class="run" style="left:90.44%" title="run 19: 0.970"></span><span class="run" style="left:33.56%" title="run 20: 0.330"></span><span class="run" style="left:66.44%" title="run 21: 0.700"></span><span class="run" style="left:9.56%" title="run 22: 0.060"></span><span class="run" style="left:42.45%" title="run 23: 0.430"></span><span class="run" style="left:75.33%" title="run 24: 0.800"></span><span class="run" style="left:18.45%" title="run 25: 0.160"></span><span class="run" style="left:51.33%" title="run 26: 0.530"></span><span class="run" style="left:84.22%" title="run 27: 0.900"></span><span class="run" style="left:27.34%" title="run 28: 0.260"></span><span class="run" style="left:60.22%" title="run 29: 0.630"></span><span class="run" style="left:93.10%" title="run 30: 1.000"></span><span class="run" style="left:36.22%" title="run 31: 0.360"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.512 ± 0.108</dd></div><div><dt>Best run</dt><dd>1.000 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>31 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>31 runs recorded</strong><span>31 completed, 0 failed, 34 s in all. Every run is in the ledger.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Demo model beyond noise</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Behind Sample receipt beyond noise</span><span class="chip tied">Tied with Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-c585589296f9" hidden>Copy</button></div><p class="claim" id="c-c585589296f9">1.000 best of 31 runs; adjusted 0.512 ± 0.108 (95% CI, 31 completed, 0 failed); plan c5855892 (1 of 1 in repo); ledger 6084989c; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-c585589296f9" hidden>Copy</button></div><code class="cmd" id="r-c585589296f9">tallylock verify REGISTRY/entries/c585589296f9ebb85f77b16859e467829cde52d2fb62b46b7996972be886bbb4/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">c585589296f9</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/c5855892.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+<li class="gap" aria-hidden="true"></li>
+<li><details class="entry" id="sample-receipt-5"><summary><span class="rank">6</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"><span class="best" style="left:48.67%" title="best run 0.500"></span><span class="mean" style="left:48.67%" title="score 0.500"></span></span><span class="nums num"><span class="score">0.500</span><span class="pm">no range</span><span class="bestnum">best 0.500</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:48.67%" title="run 1: 0.500"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.500 (no range)</dd></div><div><dt>Best run</dt><dd>0.500 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>1 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>1 run recorded</strong><span>1 completed, 0 failed, 1 s in all. Every run is in the ledger.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Not enough runs to tell against Demo model</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-ae9cf5c84b9c" hidden>Copy</button></div><p class="claim" id="c-ae9cf5c84b9c">0.500 best of 1 runs; adjusted 0.500 (no interval, 1 completed, 0 failed); plan ae9cf5c8 (1 of 1 in repo); ledger 29d8a8ab; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-ae9cf5c84b9c" hidden>Copy</button></div><code class="cmd" id="r-ae9cf5c84b9c">tallylock verify REGISTRY/entries/ae9cf5c84b9c0cdcdcfbc378813de45fb3e6ee7862feede7d20d856db022e410/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">ae9cf5c84b9c</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/ae9cf5c8.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+<li class="gap" aria-hidden="true"></li>
+<li><details class="entry" id="sample-receipt-6"><summary><span class="rank">7</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"></span><span class="nums num"><span class="score">unscored</span><span class="bestnum">best unscored</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"></span></div><dl class="facts"><div><dt>Score</dt><dd>unscored</dd></div><div><dt>Best run</dt><dd>unscored <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>2 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>2 runs recorded</strong><span>2 completed, 0 failed, 2 s in all. Every run is in the ledger.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Not enough runs to tell against Demo model</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span><span class="chip ">Not enough runs to tell against Sample receipt</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-07917da49da7" hidden>Copy</button></div><p class="claim" id="c-07917da49da7">unscored best of 2 runs; adjusted unscored (no interval, 2 completed, 0 failed, 2 unscored); plan 07917da4 (1 of 1 in repo); ledger f03300a4; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-07917da49da7" hidden>Copy</button></div><code class="cmd" id="r-07917da49da7">tallylock verify REGISTRY/entries/07917da49da787f0792df6664e281e7fdfeb6643ec3fb7806d7794eb032f1bec/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">07917da49da7</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/07917da4.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+</ol>
+</section>
+<section class="bench">
+<h2>Benchmark 2</h2>
+<p class="bench-title">Unnamed dataset</p>
+<div class="setup"></div>
+<div class="axis" aria-hidden="true"><span class="scale num"><span>0.726</span><span>0.741</span><span>0.756</span></span></div>
+<ol class="ladder">
+<li><details class="entry" id="sample-receipt-7"><summary><span class="rank">1</span><span class="who"><span class="title">Sample receipt</span><span class="sub">by TallyLock vectors</span></span><span class="track"><span class="band" style="left:6.90%;width:86.20%"></span><span class="best" style="left:53.32%" title="best run 0.742"></span><span class="mean" style="left:50.00%" title="score 0.741"></span></span><span class="nums num"><span class="score">0.741</span><span class="pm">± 0.013</span><span class="bestnum">best 0.742</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><div class="runs"><h3>Every run</h3><span class="track"><span class="run" style="left:53.32%" title="run 1: 0.742"></span><span class="run" style="left:46.68%" title="run 3: 0.740"></span></span><div class="fails"><span class="x" title="run 2 failed">✕</span> 1 failed run: counted in the claim, never averaged in.</div></div><dl class="facts"><div><dt>Score</dt><dd>0.741 ± 0.013</dd></div><div><dt>Best run</dt><dd>0.742 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>3 recorded, 1 failed</dd></div><div><dt>Model</dt><dd>not recorded</dd></div><div><dt>Trust</dt><dd><span class="tag">declared</span> <span class="by">(as the submitter declared it)</span></dd></div><div><dt>Source</dt><dd>tallylock, by TallyLock vectors</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Plan locked</strong><span>Commit <span class="mono">a1a1a1a</span>, command <span class="mono">python3 eval.py --seed {seed}</span>. Changing either starts a new plan.</span></li><li class="done"><strong>3 runs recorded</strong><span>2 completed, 1 failed, 3 s in all. Every run is in the ledger.</span></li></ol></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-46de95fa37b8" hidden>Copy</button></div><p class="claim" id="c-46de95fa37b8">0.742 best of 3 runs; adjusted 0.741 ± 0.013 (95% CI, 2 completed, 1 failed); plan 46de95fa (1 of 1 in repo); ledger 1044b8d5; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-46de95fa37b8" hidden>Copy</button></div><code class="cmd" id="r-46de95fa37b8">tallylock verify REGISTRY/entries/46de95fa37b870098e4ad2e17716247b21d009aff20cc93497a25de01f8f073d/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">46de95fa37b8</span>. Links: <a href="https://example.com/tallylock" rel="noopener nofollow">https://example.com/tallylock</a></p></div><p class="note"><a href="receipts/46de95fa.tallylock.json" download>Receipt file</a> · <a href="../verify/">Check it in your browser</a></p></div></div></details></li>
+</ol>
+</section>
+<section class="section">
+<h2>Ties and warnings</h2>
+<ul class="groups">
+<li><strong>Statistical tie</strong>: Sample receipt and Sample receipt</li>
+<li><strong>Statistical tie</strong>: Sample receipt and Sample receipt</li>
+</ul>
+</section>
+<footer>
+<p class="note">Some claims count other plans in the same repo. A board entry holds one plan, so those plans are not part of it and were not checked here.</p>
+<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and decoding settings. Built with TallyLock 0.3.0. The data is in <a href="entries.json">entries.json</a>.</p>
+</footer>
+</main>
+<script>
+(() => {
+  const d = document, still = matchMedia("(prefers-reduced-motion: reduce)");
+  d.documentElement.classList.add("js");
+  const entries = [...d.querySelectorAll("details.entry")];
+  const setHash = (id) => history.replaceState(null, "", id ? "#" + id : location.pathname + location.search);
+  function toggle(el, open, quiet) {
+    const panel = el.querySelector(".panel");
+    if (el._anim) { el._anim.cancel(); el._anim = null; }
+    if (still.matches || quiet || !panel.animate) { el.open = open; return; }
+    if (open) {
+      el.open = true;
+      const h = panel.scrollHeight;
+      el._anim = panel.animate([{ height: "0px", opacity: 0, transform: "translateY(-8px)" },
+                                { height: h + "px", opacity: 1, transform: "none" }],
+                               { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" });
+    } else {
+      const h = panel.offsetHeight;
+      el._anim = panel.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }],
+                               { duration: 300, easing: "cubic-bezier(.4,0,.2,1)" });
+      el._anim.onfinish = () => { el.open = false; el._anim = null; };
+    }
+  }
+  function show(el, quiet) {
+    for (const other of entries) if (other !== el && other.open) toggle(other, false, quiet);
+    toggle(el, true, quiet);
+    setHash(el.id);
+    requestAnimationFrame(() => el.scrollIntoView({ block: "nearest", behavior: still.matches || quiet ? "auto" : "smooth" }));
+  }
+  for (const el of entries) {
+    el.querySelector("summary").addEventListener("click", (event) => {
+      event.preventDefault();
+      if (el.open && !(el._anim && el._anim.onfinish)) { toggle(el, false); setHash(""); } else show(el);
+    });
+  }
+  d.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const el = entries.find((item) => item.open);
+    if (el) { toggle(el, false); setHash(""); el.querySelector("summary").focus(); }
+  });
+  const fromHash = () => {
+    const el = d.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el && entries.includes(el)) show(el, true);
+  };
+  addEventListener("hashchange", fromHash);
+  fromHash();
+  for (const button of d.querySelectorAll("button.copy")) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const source = d.getElementById(button.dataset.copy);
+      if (!source || !navigator.clipboard) return;
+      navigator.clipboard.writeText(source.textContent).then(() => {
+        button.textContent = "Copied";
+        setTimeout(() => { button.textContent = "Copy"; }, 1600);
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

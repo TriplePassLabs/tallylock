@@ -1,14 +1,18 @@
 """The static board: one HTML file, one inline script that only enhances, no remote assets, every string escaped."""
 import json
+from pathlib import Path
 import re
+import shutil
 
 import pytest
 
 from test_ledger import three_runs, edit_line
-from tallylock import board, receipt, registry
+from tallylock import __version__, board, receipt, registry, tally
 
 META = {"source": "tallylock", "trust": "anchored", "title": "Demo model", "submitted_by": "alice",
         "links": ["https://example.org/paper"]}
+TESTS = Path(__file__).parent
+FIXTURE = TESTS/"fixtures"/"board"
 
 
 def make_registry(tmp_path, *, folder=False):
@@ -308,3 +312,42 @@ def test_receipt_rows_read_proof_heights_from_the_report_without_a_second_evalua
     monkeypatch.setattr(anchors, "verify", verify_evaluated_only)
     assert board._receipt_facts(path)["bitcoin"] == want
     assert len(calls) == len(want)
+
+
+def store(reg, data, **more):
+    """A receipt file as an entry of the registry reg, the way registry add stores it."""
+    doc = json.loads(data)
+    folder = reg / "entries" / doc["plan_id"]
+    folder.mkdir(parents=True)
+    (folder / registry.RECEIPT_FILE).write_bytes(data)
+    entry = {"format": registry.ENTRY_FORMAT, "plan_id": doc["plan_id"], "claim": doc["claim"], "source": "tallylock",
+             "trust": "declared", **doc["label"], **more}
+    (folder / "entry.json").write_text(json.dumps(entry))
+    return folder
+
+
+def plain_vectors(reg):
+    """Plain plans of many shapes: one run, no score, a failed run, a recovered one, a setup, and a plan folder."""
+    for name in ("valid-one-attempt", "valid-all-unscored", "valid-failed-attempt", "valid-twenty-attempts",
+                 "valid-text-u2028-in-setup-notes", "valid-recovered-line", "claim-df-30"):
+        store(reg, (TESTS / "vectors" / "receipt-file" / name / "receipt.tallylock.json").read_bytes())
+    source = TESTS / "vectors" / "gate-noise" / "plain-policy-kept" / "store"
+    plan, = (source / ".tallylock" / "plans").iterdir()
+    folder = reg / "entries" / plan.name
+    shutil.copytree(source, folder)
+    claim = tally.format_claim(tally.plan_summary(folder, plan.name), {"count": 2})
+    (folder / "entry.json").write_text(json.dumps({**META, "format": registry.ENTRY_FORMAT, "plan_id": plan.name, "claim": claim}))
+
+
+@pytest.mark.parametrize("name", ["live", "vectors"])
+def test_a_board_of_plain_plans_stays_byte_for_byte_as_0_3_0_built_it(tmp_path, name):
+    reg = FIXTURE / "registry"
+    if name == "vectors":
+        plain_vectors(reg := tmp_path / "reg")
+    out = tmp_path / "site"
+    result = board.build(reg, out)
+    assert result["excluded"] == 0 and result["rows"] == {"live": 4, "vectors": 8}[name]
+    page = (out / "index.html").read_text()
+    assert page.count(f"Built with TallyLock {__version__}.") == 1
+    assert page.replace(f"Built with TallyLock {__version__}.", "Built with TallyLock 0.3.0.") == (FIXTURE / f"{name}.html").read_text()
+    assert (out / "entries.json").read_bytes() == (FIXTURE / f"{name}.json").read_bytes()
