@@ -7,13 +7,13 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
 | pass rate | unclear | 0.900, worst 0.500 | 1.000, worst 1.000 | 0 |
-| cost per finished task | unknown | 0.001111, worst 0.002000 | 0.001000, worst 0.001000 | 0% |
+| cost per finished task | not enough runs | 0.001111, worst 0.002000 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The pass rate fell from 1.000 to 0.900, but the runs on each side differ from each other too much to call the drop real. One bad run can do this.
-- Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000750 USD would look like noise. Record more runs.
+- Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000750 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
 What this check could see: it would notice if about 3 of 40 cases that always passed broke, or if the cost per finished task rose by more than 0.000750 USD, or if about 1 of 40 cases that never needed a human started to need one.
 

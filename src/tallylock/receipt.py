@@ -356,6 +356,11 @@ def completeness(m: int, n: int) -> str:
     return f"This file holds all {n} attempts this plan allows. Runs made outside TallyLock can never be ruled out."
 
 
+def one_attempt(sentence: str) -> str:
+    """The singular for a plan of one attempt. The check report and the verify page keep the 0.2 sentence."""
+    return sentence.replace("holds all 1 attempts", "holds the 1 attempt")
+
+
 def _committed(manifest: dict) -> dict:
     info = manifest["metadata"]["tallylock_plan"]
     committed = {"name": manifest["name"], "git_head": info.get("head"), "argv": info["argv"],

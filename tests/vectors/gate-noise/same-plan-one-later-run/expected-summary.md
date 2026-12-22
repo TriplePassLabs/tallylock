@@ -6,13 +6,13 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | unknown | 0.633, worst 0.633 | 0.907, worst 0.867 | 0 |
-| cost per finished task | unknown | 0.001579, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
-| human intervention rate | unknown | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | not enough runs | 0.633, worst 0.633 | 0.907, worst 0.867 | 0 |
+| cost per finished task | not enough runs | 0.001579, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
+| human intervention rate | not enough runs | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
-- Warning: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 1, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
 
 Broken cases (7). They passed every baseline run and no candidate run:

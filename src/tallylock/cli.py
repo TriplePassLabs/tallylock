@@ -231,7 +231,7 @@ def _parser():
     gate.add_argument('--on-lock-change', choices=['block', 'accept'], default='block')
     gate.add_argument('--on-tolerance-widen', choices=['block', 'accept'], default='block')
     gate.add_argument('--max-failed-runs', type=_integer, default=0)
-    gate.add_argument('--on-identical', choices=['warn', 'block'], default='warn')
+    gate.add_argument('--on-identical', choices=['note', 'warn', 'block'])
     gate.add_argument('--on-no-baseline', choices=['block', 'first-only', 'pass'], default='first-only')
     gate.add_argument('--no-require-timestamp', action='store_true')
     gate.add_argument('--allow-dirty', action='store_true')
@@ -852,8 +852,8 @@ def _tally(command, args, phase):
             lock = manifest['metadata']['tallylock_plan']['lock']
             report['import'] = {key: row[key] for key in ('state', 'reason', 'seq', 'field')}
             report['lock'] = importrow.committed_lock(lock)
-            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [receipt.completeness(
-                len(entries), manifest['metadata']['tallylock_plan']['max_attempts'])]
+            report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [receipt.one_attempt(
+                receipt.completeness(len(entries), manifest['metadata']['tallylock_plan']['max_attempts']))]
             report['identical_case_results'] = row['identical']
             report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['count'],
                                                                     summary['ledger_head']))
@@ -984,7 +984,7 @@ def _gate(args, phase):
                         else 'not_requested' if args.no_baseline else 'none')
     for option in ('candidate_commit', 'baseline_commit', 'anchor_commit', 'baseline_ancestor',
                    'require_immutable_baseline', 'anchor_ancestor', 'on_earlier_blocked', 'on_lock_change',
-                   'on_tolerance_widen', 'max_failed_runs', 'on_identical', 'on_no_baseline', 'allow_dirty',
+                   'on_tolerance_widen', 'max_failed_runs', 'on_no_baseline', 'allow_dirty',
                    'record_only'):
         setattr(options, option, getattr(args, option))
     options.allow_unknown = tuple(allowed)
@@ -995,6 +995,9 @@ def _gate(args, phase):
     if args.rule == 'exact' and (noise_only or args.comment_md is not None or args.earlier_verdicts is not None):
         raise _Shown("--min-detectable, --on-unclear, the plain score options, --comment-md and --earlier-verdicts "
                      "need --rule noise", code=2)
+    if args.rule == 'exact' and args.on_identical == 'note':
+        raise _Shown("--on-identical note needs --rule noise", code=2)
+    options.on_identical = args.on_identical or ('warn' if args.rule == 'exact' else 'note')
     if args.score_direction is None and any(name in noise_only for name in (
             'score_tolerance', 'on_command_change', 'on_dataset_unknown')):
         raise _Shown("--score-tolerance, --on-command-change and --on-dataset-unknown need --score-direction", code=2)

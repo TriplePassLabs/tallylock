@@ -4,7 +4,7 @@
  "reasons": [
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "3 candidate attempts have the same case results as an earlier attempt of the candidate plan."
   },

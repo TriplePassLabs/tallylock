@@ -14,6 +14,4 @@ Compared with the anchor: The cost per finished task rose from 0.001103 to 0.001
 
 What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000228 USD, or if about 1 of 30 cases that never needed a human started to need one.
 
-- Warning: 5 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit a0a0a0a0 · candidate plan d291afba at commit c0c0c0c0 · anchor plan e8d26778

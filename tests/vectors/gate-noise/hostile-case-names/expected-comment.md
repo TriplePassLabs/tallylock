@@ -10,7 +10,7 @@ This check is too weak to say that the human intervention rate held. That is not
 |---|---|---|---|---|
 | pass rate | 1.000 | 0.000 | -1.000 | worse |
 | cost per finished task | 0.001000 | none | none | worse |
-| human intervention rate | 0.000 | 0.000 | 0.000 | unknown |
+| human intervention rate | 0.000 | 0.000 | 0.000 | not enough runs |
 
 4 baseline runs and 4 candidate runs of 10 cases.
 
@@ -28,7 +28,5 @@ Broken cases (10). They passed every baseline run and no candidate run:
 - `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
 What this check could see: it would notice if about 3 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one. Five runs a side can see smaller changes than three.
-
-- Warning: 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 4f51cebf at commit c0c0c0c0

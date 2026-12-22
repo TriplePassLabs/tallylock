@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | 0.002000, worst 0.002100 | 0.001000, worst 0.001100 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time.
 
 What this check could see: it would notice if about 1 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000182 USD, or if about 2 of 20 cases that never needed a human started to need one.

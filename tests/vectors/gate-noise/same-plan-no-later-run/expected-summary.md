@@ -6,13 +6,13 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | unknown | none, worst none | 0.907, worst 0.867 | 0 |
-| cost per finished task | unknown | none, worst none | 0.001103, worst 0.001154 | 0% |
-| human intervention rate | unknown | none, worst none | 0.000, worst 0.000 | 0 |
+| pass rate | not enough runs | none, worst none | 0.907, worst 0.867 | 0 |
+| cost per finished task | not enough runs | none, worst none | 0.001103, worst 0.001154 | 0% |
+| human intervention rate | not enough runs | none, worst none | 0.000, worst 0.000 | 0 |
 
 - Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
-- Warning: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
 
 Baseline: receipt file from release v1.3.0, immutable; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.

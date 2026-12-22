@@ -4,7 +4,7 @@
  "reasons": [
   {
    "code": "identical_to_baseline",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "5 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
   },

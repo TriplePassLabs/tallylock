@@ -2,8 +2,6 @@
 
 4 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.25, so this is a warning and not a block. Look at these cases.
 
-The pass rate fell from 0.907 to 0.673. The drop is more than run-to-run noise, but inside the tolerance of 0.25.
-
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
 | pass rate | 0.907 | 0.673 | -0.233 | not worse |

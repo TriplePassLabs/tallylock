@@ -6,12 +6,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | unknown | 1.000, worst 1.000 | 1.000, worst 1.000 | 0 |
+| pass rate | not enough runs | 1.000, worst 1.000 | 1.000, worst 1.000 | 0 |
 | cost per finished task | not worse | 0.001000, worst 0.001000 | 0.001000, worst 0.001000 | 0% |
-| human intervention rate | unknown | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| human intervention rate | not enough runs | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `identical_to_baseline`. 3 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_to_baseline`. 3 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would only notice if about 2 of 12 cases that always passed broke, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
 - Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 12 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
 

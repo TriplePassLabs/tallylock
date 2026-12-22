@@ -54,7 +54,7 @@ class Options:
     on_lock_change: str = "block"
     on_tolerance_widen: str = "block"
     max_failed_runs: int = 0
-    on_identical: str = "warn"
+    on_identical: str = "note"
     on_no_baseline: str = "first-only"
     require_timestamp: bool = True
     allow_dirty: bool = False
@@ -306,8 +306,7 @@ def _detail(code: str, values: dict) -> str:
         "too_few_runs": "{text}",
         "cases_broken": "{text}",
         "drop_within_tolerance": "{text}",
-        "unscored_runs": "{base} completed {side} runs and {cand} completed candidate runs carry no score, so an "
-                         "average would leave them out.",
+        "unscored_runs": "{text}",
         "command_changed": "The candidate ran a different command than the {side}, so the two scores may not measure "
                            "the same thing.",
         "setup_changed": "The two plans record a different {fields}, so their scores cannot be compared.",
@@ -318,6 +317,10 @@ def _detail(code: str, values: dict) -> str:
                           "of {tolerance}. This check uses {now} with {limit}.",
     }
     text = sentences[base]
+    if base == "unscored_runs":
+        text = (f"{gatewords.counted(values['base'], f'completed {side} run')} and "
+                f"{gatewords.counted(values['cand'], 'completed candidate run')} carry no score, so an average would "
+                "leave them out.")
     if values.get("text") is not None:
         text = "{text}"
     if base == "lock_changed" and values.get("only"):
@@ -509,11 +512,10 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             same.append({"seq": seq, "same_as": {"side": prefix.rstrip("_") or "baseline", "seq": match}})
     out["identical_to_baseline"] = same
     if same:
-        add("identical_to_baseline", "block" if options.on_identical == "block" else "warn", count=len(same))
+        add("identical_to_baseline", options.on_identical, count=len(same))
     # The candidate report's own identical attempts are carried over (once, in the baseline comparison).
     if not prefix and cand.report["identical_case_results"]:
-        add("identical_case_results", "block" if options.on_identical == "block" else "warn",
-            count=len(cand.report["identical_case_results"]))
+        add("identical_case_results", options.on_identical, count=len(cand.report["identical_case_results"]))
     # G-16
     out["claims"] = _states(compare, cand.lock, options.rule)
     if noisy:
@@ -539,6 +541,9 @@ def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
     def say(code, severity, name, text):
         add(code, severity, name, text=f"Compared with the anchor: {text}" if side == "anchor" else text)
 
+    few = [name for name in noisecompare.CLAIMS
+           if compare[name] is not None and compare[name].get("reason") == "too_few_runs"]
+    alone = few == ["cost"] and "cost" not in options.allow_unknown
     for name in noisecompare.CLAIMS:
         item = compare[name]
         if item is None:
@@ -548,11 +553,10 @@ def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
         elif item["state"] == "unclear":
             say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item))
         elif item["state"] == "unknown":
-            few = item["reason"] == "too_few_runs"
-            text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"]) if few else
-                    gatewords.unknown(item, side))
-            say("too_few_runs" if few else "claim_unknown", "warn" if name in options.allow_unknown else "block", name,
-                text)
+            text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone)
+                    if name in few else gatewords.unknown(item, side))
+            say("too_few_runs" if name in few else "claim_unknown",
+                "warn" if name in options.allow_unknown else "block", name, text)
         for code, text in gatewords.notes(name, item, side):
             say(code, "warn" if code == "cases_broken" else "note", name, text)
 
@@ -638,7 +642,7 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
         out.append(f"{lead} {body}")
     if cand.report.get("trust"):
         out.extend(cand.report["trust"])
-    return out
+    return out if options.rule == "exact" else [receipt.one_attempt(line) for line in out]
 
 
 def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = None, releases: list | None = None,
@@ -699,7 +703,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     # G-5
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
-        reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs)
+        reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs,
+                    text="The candidate plan holds 1 failed attempt; at most 0 are allowed."
+                    if noisy and counts["failed"] == 1 else None)
     report["identical_case_results"] = [{"seq": item["seq"], "same_as": {"side": "candidate", "seq": item["same_as"]}}
                                         for item in cand.report["identical_case_results"]]
     # G-6
@@ -835,16 +841,21 @@ def _lines(report: dict, numbers: dict, text) -> dict:
     cand, base = report["candidate"], report["baseline"]
     noisy = report["format"] == NOISE_FORMAT
     names = [name for name in report["claims"] if not noisy or report["claims"][name] != "disabled"]
-    rows = []
+
+    def runs(side: dict) -> str:
+        return gatewords.counted(side["runs"], "run") if noisy else f"{side['runs']} runs"
+
+    def states(claims: dict, compare: dict | None) -> dict:
+        return {name: gatewords.state_word(compare[name]) if noisy and claims[name] in ("unknown", "not_worse")
+                else _STATE_WORDS[claims[name]] for name in names}
+
+    words, rows = states(report["claims"], report["compare"]), []
     for name in names:
         own = numbers.get("candidate", {}).get(name)
         other = numbers.get("baseline", {}).get(name)
         tolerance = (report["policy"]["score_tolerance"] if name == "score" else
                      (report["tolerance"]["baseline"] or {}).get(_TOLERANCE[name]))
-        state = _STATE_WORDS[report["claims"][name]]
-        if noisy and report["claims"][name] == "not_worse" and report["compare"][name]["better"]:
-            state = "better"
-        rows.append((name, state, own, other, _tolerance_text(name, tolerance)))
+        rows.append((name, words[name], own, other, _tolerance_text(name, tolerance)))
     out = {"rows": rows, "base": None, "cand": None, "earlier": None, "anchor": [], "store": None, "run": None}
     if base is not None:
         if base["source"] == "release":
@@ -858,14 +869,14 @@ def _lines(report: dict, numbers: dict, text) -> dict:
             lead = "Baseline: a receipt file chosen by the team and committed in the repository"
         if base["plan_id"] is not None:
             out["base"] = (f"{lead}; file SHA-256 {base['file_sha256']}; plan {base['plan_id'][:8]} at commit "
-                           f"{_short(base['head'])}; {base['runs']} runs, {base['completed']} completed, "
+                           f"{_short(base['head'])}; {runs(base)}, {base['completed']} completed, "
                            f"{base['failed']} failed.")
         else:
             out["base"] = f"{lead}; file SHA-256 {base['file_sha256']}."
     if cand["plan_id"] is not None:
         lock = f", set {text(cand['set_name'])}, lock {cand['lock8']}" if cand["lock8"] else ", no lock"
         out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {_short(cand['head'])}{lock}; "
-                       f"{cand['runs']} runs, {cand['completed']} completed, {cand['failed']} failed; file SHA-256 "
+                       f"{runs(cand)}, {cand['completed']} completed, {cand['failed']} failed; file SHA-256 "
                        f"{cand['file_sha256']}.")
     else:
         out["cand"] = f"Candidate: file SHA-256 {cand['file_sha256']}."
@@ -876,8 +887,9 @@ def _lines(report: dict, numbers: dict, text) -> dict:
     if anchor is not None:
         tag = context.get("anchor_tag")
         where = f"release {text(tag)}" if tag else "the anchor release"
-        states = ", ".join(f"{_TITLES[name]} {_STATE_WORDS[anchor['claims'][name]]}" for name in names)
-        out["anchor"].append(f"Anchor: {where}, plan {str(anchor['plan_id'])[:8]}: {states}.")
+        listed = ", ".join(f"{_TITLES[name]} {word}" for name, word in
+                           states(anchor["claims"], anchor["compare"]).items())
+        out["anchor"].append(f"Anchor: {where}, plan {str(anchor['plan_id'])[:8]}: {listed}.")
         if anchor["lock8"] is not None and cand["lock8"] is not None and anchor["lock8"] != cand["lock8"]:
             out["anchor"].append(f"The anchor {where} used lock {anchor['lock8']}; the candidate uses "
                                  f"{cand['lock8']}. A lock change blocks unless accepted.")

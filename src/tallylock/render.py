@@ -181,8 +181,8 @@ def _timestamps(report):
 
 def _score(report):
     plan = report['plan']
-    lines = [f"Plan {plan['plan_id'][:8]}: {plan['attempts']} runs, {plan['completed']} completed, "
-             f"{plan['failed']} failed."]
+    lines = [f"Plan {plan['plan_id'][:8]}: {plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}, "
+             f"{plan['completed']} completed, {plan['failed']} failed."]
     if plan['best'] is not None:
         spread = f" ± {report['half_display']}" if plan['interval'] else ' (one scored run, no range yet)'
         lines.append(f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.")

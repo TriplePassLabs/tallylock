@@ -359,6 +359,7 @@ def gate_cases(files: Files):
     yield "too-few-runs-allowed", *case(*found["one-run-a-side"], ["--allow-unknown",
                                                                    "pass_rate,cost,interventions"]), "pass"
     yield "too-few-cases-with-a-wider-floor", *case(*found["too-few-cases"], ["--min-detectable", "0.2"]), "pass"
+    yield "cost-too-uneven-allowed", *case(*found["run-guard-disagrees"], [*both, "--allow-unknown", "cost"]), "pass"
     yield "earlier-verdicts", *case(*found["not-worse"], [*both, "--earlier-verdicts", "./earlier-verdicts.json"], **{
         "earlier-verdicts.json": [{"run_id": 99, "run_attempt": 1, "verdict": "blocked"},
                                   {"run_id": 99, "run_attempt": 2, "verdict": "pass"}]}), "pass"

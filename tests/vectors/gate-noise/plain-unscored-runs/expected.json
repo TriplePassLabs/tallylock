@@ -12,7 +12,7 @@
    "code": "unscored_runs",
    "severity": "block",
    "claim": "score",
-   "detail": "0 completed baseline runs and 1 completed candidate runs carry no score, so an average would leave them out."
+   "detail": "0 completed baseline runs and 1 completed candidate run carry no score, so an average would leave them out."
   }
  ],
  "claims": {

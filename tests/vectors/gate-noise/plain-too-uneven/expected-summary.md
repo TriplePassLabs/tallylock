@@ -6,7 +6,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| score | unknown | 0.860, worst 0.600 | 0.900, worst 0.890 | 0 |
+| score | not enough runs | 0.860, worst 0.600 | 0.900, worst 0.890 | 0 |
 
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `too_few_runs`. This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 0.209 would look like noise. Record more runs.

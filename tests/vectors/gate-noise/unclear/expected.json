@@ -4,13 +4,13 @@
  "reasons": [
   {
    "code": "identical_to_baseline",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
   },
   {
    "code": "identical_case_results",
-   "severity": "warn",
+   "severity": "note",
    "claim": null,
    "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
   },

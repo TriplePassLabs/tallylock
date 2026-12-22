@@ -4,7 +4,7 @@ This check is too weak to say that the score held. That is not a finding that it
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
-| score | 0.900 | 0.860 | -0.040 | unknown |
+| score | 0.900 | 0.860 | -0.040 | not enough runs |
 
 4 baseline runs and 4 candidate runs.
 

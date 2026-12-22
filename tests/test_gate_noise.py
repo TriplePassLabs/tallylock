@@ -195,6 +195,92 @@ def test_a_slow_drift_against_the_anchor_is_named_first():
     assert re.search(r"· anchor plan [0-9a-f]{8}$", text.strip())
 
 
+def test_equal_results_are_a_note_and_stay_out_of_the_comment(tmp_path):
+    """A steady eval that passes gives equal results on every run, so they are no warning."""
+    wanted = expected("not-worse")
+    assert [(item["code"], item["severity"]) for item in wanted["reasons"]] == [
+        ("identical_to_baseline", "note"), ("identical_case_results", "note")]
+    text = (CASES/"not-worse"/"expected-comment.md").read_text()
+    assert "same case results" not in text and "Warning" not in text
+    assert "Note: `identical_to_baseline`" in (CASES/"not-worse"/"expected-summary.md").read_text()
+    # A real drop inside the tolerance is a note too: the summary has it, the comment does not.
+    held = CASES/"tolerance-holds-a-real-drop"
+    assert "drop_within_tolerance" in (held/"expected-summary.md").read_text()
+    assert "inside the tolerance" not in (held/"expected-comment.md").read_text()
+
+
+@pytest.mark.parametrize("extra, severity, code", [([], "note", 0), (["--on-identical", "note"], "note", 0),
+                                                   (["--on-identical", "warn"], "warn", 0),
+                                                   (["--on-identical", "block"], "block", 3)])
+def test_the_severity_of_equal_results_can_be_set(extra, severity, code, capsys):
+    case = CASES/"not-worse"
+    files = [str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json")]
+    assert cli.main(["gate", *files, "--no-require-timestamp", *extra, "--json"]) == code
+    report = json.loads(capsys.readouterr().out)
+    assert [item["severity"] for item in report["reasons"]] == [severity, severity]
+    assert report["policy"]["on_identical"] == severity
+
+
+def test_the_exact_rule_keeps_the_warning_for_equal_results(capsys):
+    case = CASES/"not-worse"
+    assert cli.main(["gate", str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json"),
+                     "--rule", "exact", "--no-require-timestamp", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert [item["severity"] for item in report["reasons"]] == ["warn", "warn"]
+    assert report["policy"]["on_identical"] == "warn"
+
+
+def test_tables_say_not_enough_runs_and_keep_unknown_for_unknown_costs():
+    for name in ("one-run-a-side", "too-few-cases"):
+        for text in ("expected-comment.md", "expected-summary.md"):
+            rows = [line for line in (CASES/name/text).read_text().splitlines() if line.startswith("| pass rate |")]
+            assert len(rows) == 1 and "| not enough runs |" in rows[0]
+    cost = (CASES/"cost-baseline-lower-bound-unknown"/"expected-comment.md").read_text()
+    assert re.search(r"^\| cost per finished task \|.*\| unknown \|$", cost, re.M)
+    # The words change, not the state in the report.
+    assert expected("one-run-a-side")["claims"]["pass_rate"] == "unknown"
+
+
+def test_a_cost_that_alone_cannot_be_judged_names_the_way_out():
+    way = "Record more runs, or pass --allow-unknown cost when the cost is not something to block on."
+    blocked = expected("run-guard-disagrees")
+    assert blocked["verdict"] == "blocked"
+    assert [item["detail"].endswith(way) for item in blocked["reasons"] if item["code"] == "too_few_runs"] == [True]
+    assert way in (CASES/"run-guard-disagrees"/"expected-comment.md").read_text()
+    # Allowed already, or not alone: no such advice.
+    allowed = expected("cost-too-uneven-allowed")
+    assert allowed["verdict"] == "pass"
+    for case in (allowed, expected("one-run-a-side"), expected("too-few-cases")):
+        details = [item["detail"] for item in case["reasons"] if item["code"] == "too_few_runs"]
+        assert details and not any("--allow-unknown" in detail for detail in details)
+
+
+def test_one_of_a_thing_is_written_in_the_singular(tmp_path):
+    def words(path):
+        """The text without the claim lines in the fence at the end, which keep their 0.2 form."""
+        return path.read_text().split("```")[0]
+    summary = words(CASES/"one-run-a-side"/"expected-summary.md")
+    assert summary.count("; 1 run, 1 completed, 0 failed") == 2
+    assert "This file holds the 1 attempt this plan allows." in summary
+    broken = {"count": 1, "cases": ["a"], "left_out": 0, "significant": True}
+    assert gatewords.broken_title(broken) == "Broken case (1). It passed every baseline run and no candidate run:"
+    assert gatewords.broken_title({**broken, "significant": False}).startswith("Possibly broken case (1). It passed ")
+    assert gate._detail("unscored_runs", {"base": 1, "cand": 2}).startswith(
+        "1 completed baseline run and 2 completed candidate runs carry no score")
+    for case in CASE_DIRS:
+        for path in case.glob("expected*"):
+            assert not re.search(r"(?<!of )\b1 (completed |failed |candidate |baseline )?(runs|attempts|cases|plans)\b",
+                                 words(path)), path
+
+
+def test_the_first_line_of_the_comment_stands_alone():
+    """The action puts its own headline there when a pull request changes the check itself (0.3 A-2)."""
+    for path in CASES.glob("*/expected-comment.md"):
+        lines = path.read_text().splitlines()
+        assert re.fullmatch(r"### TallyLock \([a-z0-9-]+\): [a-z ,]+, check (passed|blocked)", lines[0])
+        assert lines[1] == "" and lines[2] != "" and not any(line.startswith("#") for line in lines[1:]), path
+
+
 def test_earlier_verdicts_keep_one_line_each():
     text = (CASES/"earlier-verdicts"/"expected-comment.md").read_text()
     assert "- run 99, attempt 1: **blocked**\n- run 99, attempt 2: passed\n" in text
@@ -234,6 +320,7 @@ def test_min_detectable_reaches_compare(capsys):
 @pytest.mark.parametrize("extra", [
     ["--rule", "loose"], ["--rule", "exact", "--on-unclear", "warn"], ["--rule", "exact", "--min-detectable", "0.2"],
     ["--rule", "exact", "--score-direction", "higher"], ["--rule", "exact", "--comment-md", "c.md"],
+    ["--rule", "exact", "--on-identical", "note"], ["--on-identical", "accept"],
     ["--score-tolerance", "0.1"], ["--on-command-change", "accept"], ["--on-dataset-unknown", "block"],
     ["--score-direction", "up"], ["--score-direction", "higher", "--score-tolerance", "-1"],
     ["--score-direction", "higher", "--score-tolerance", "1e-2"], ["--min-detectable", "0"],
