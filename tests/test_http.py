@@ -301,3 +301,21 @@ def test_close_after_release_drains_all_cleanup_preserving_primary(server, monke
             if child.poll() is None:
                 child.kill()
             child.wait(timeout=2)
+
+
+@pytest.mark.parametrize("method", ["set", "close"])
+def test_a_cancel_never_closes_a_descriptor_twice(monkeypatch, method):
+    """Two threads or a signal can stop the same request. By the second close the number may belong to another file."""
+    module = api()
+    cancel, closed, close = module.Cancel(), [], module.os.close
+
+    def interrupted(fd):
+        closed.append(fd)
+        close(fd)
+        if len(closed) < 9:
+            getattr(cancel, method)()  # The other caller comes in right behind the close.
+    monkeypatch.setattr(module.os, "close", interrupted)
+    getattr(cancel, method)()
+    monkeypatch.undo()
+    assert len(closed) == len(set(closed)) == {"set": 1, "close": 2}[method]
+    cancel.close()

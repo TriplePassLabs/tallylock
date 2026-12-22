@@ -43,22 +43,28 @@ class Cancelled(TallyLockError):
 class Cancel:
     """Stops the requests and pauses it was given to, from another thread."""
     def __init__(self):
-        self._read, self._write = os.pipe()
+        read, write = os.pipe()
+        self._read, self._write = [read], [write]
 
     def fileno(self):
-        return self._read
+        return self._read[0] if self._read else -1
 
     def set(self):
         # Closing the write end leaves the read end ready for every waiter, now and later.
-        if self._write is not None:
-            os.close(self._write)
-            self._write = None
+        self._close(self._write)
 
     def close(self):
         self.set()
-        if self._read is not None:
-            os.close(self._read)
-            self._read = None
+        self._close(self._read)
+
+    @staticmethod
+    def _close(end):
+        """pop hands the number to one caller only, so another thread or a signal can never close it again."""
+        try:
+            fd = end.pop()
+        except IndexError:
+            return
+        os.close(fd)
 
 
 def pause(seconds, cancel=None):
