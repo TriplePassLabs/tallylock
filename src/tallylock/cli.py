@@ -214,6 +214,7 @@ def _parser():
     run.add_argument('--import', dest='import_spec', metavar='PROFILE:PATH[,PATH2]')
     run.add_argument('--check', action='store_true')
     run.add_argument('argv', nargs=argparse.REMAINDER)
+    run.set_defaults(options=run._option_string_actions)
     importer = commands.add_parser('import', help='Record one attempt from an existing export of a trace or eval tool')
     importer.add_argument('profile', choices=PROFILES)
     importer.add_argument('paths', metavar='PATH[,PATH2]')
@@ -882,6 +883,24 @@ def _from_top(repo, argv, results=()):
     _warn(text + '\n')
 
 
+def _behind(args):
+    """An option of TallyLock behind the command would go to the command, which mostly fails then, and that run would stay on
+    record. The message has our own names only: any other word can be a secret."""
+    words = args.argv[1:] if args.argv[:1] != ['--'] else []
+    words = words[:words.index('--')] if '--' in words else words
+    ours = [name for name in dict.fromkeys(word.partition('=')[0] for word in words)
+            if name in args.options and name not in ('-h', '--help')]
+    if not ours:
+        return
+    example = {'--repeat': '5', '--max-attempts': '100', '--outputs': 'FOLDER', '--import': 'PROFILE:RESULTS', '--tsa': 'URL'}
+    first = ' '.join(name if args.options[name].nargs == 0 else f"{name} {example.get(name, 'FILE')}" for name in ours)
+    one, names = len(ours) == 1, f"{', '.join(ours[:-1])} and {ours[-1]}" if len(ours) > 1 else ours[0]
+    raise TallyLockError(
+        f"{names} {'stands' if one else 'stand'} after the command, so {'it' if one else 'they'} would go to your command. Put "
+        f"TallyLock's options first and -- in front of the command: tallylock run {first} -- COMMAND. If {names} "
+        f"{'belongs' if one else 'belong'} to your command, the -- in front of it is enough.", code=2)
+
+
 def _not_locked(rows):
     if rows:
         _warn(f"tallylock: warning: {rows} {'case' if rows == 1 else 'cases'} in the results {'is' if rows == 1 else 'are'} not "
@@ -896,6 +915,7 @@ def _tally(command, args, phase):
     getattr(args, 'render_context', {})['cases'] = command == 'import' or getattr(args, 'import_spec', None) is not None
     if command == 'run':
         from . import unseen
+        _behind(args)
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
             raise TallyLockError("Give the command to run after --", code=2)
