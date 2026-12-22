@@ -8,6 +8,8 @@ through _text.
 from __future__ import annotations
 
 from collections import Counter
+import json
+from math import ceil, floor
 import re
 
 from . import board, claims, gatewords, importrow, noise, receipt, tally
@@ -19,6 +21,9 @@ STYLE = """
 .note.lock, .locked .note, .locked .by { color: var(--muted); }
 .rule { margin: 0 0 12px; color: var(--muted); }
 .rule bdi { color: var(--ink); font-weight: 600; }
+.scale.ticks { display: block; position: relative; height: 1.3em; }
+.ticks span { position: absolute; bottom: 0; transform: translateX(-50%); }
+.ticks span::after { content: ""; position: absolute; top: 100%; left: 50%; width: 1px; height: 4px; background: var(--faint); }
 .setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 22px 0 8px; font-size: 0.84rem; color: var(--muted); }
 .locked .axis, .locked details.entry > summary { grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 9.6rem 1.4rem; }
 .locked details.entry > summary { grid-template-areas: "rank title track nums chev" "rank count track nums chev"; gap: 2px 14px; }
@@ -32,7 +37,8 @@ STYLE = """
 .strip { height: 32px; }
 .strip::before, .strip .band, .strip .mean { top: 25px; }
 .strip i { position: absolute; top: 0; width: 1px; height: 17px; margin-left: -0.5px; background: var(--ink); opacity: 0.75; }
-ol.each { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 2px 12px; font-size: 0.86rem; }
+ol.each { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 2px 12px;
+  font-size: 0.86rem; }
 ol.each b { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 400; font-size: 0.76rem; }
 ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 @media (max-width: 720px) {
@@ -154,14 +160,15 @@ def passes_when(lock: dict) -> str:
 
 
 def _settings(setup: dict | None) -> list[tuple[str, str]]:
-    """The recorded settings that decide what is ranked together (board._benchmark_key), a digest by its first 12 characters."""
+    """The recorded settings that decide what is ranked together (board._benchmark_key), as the setup file has them, a digest
+    by its first 12 characters."""
     setup = setup or {}
     harness, dataset = setup.get("harness") or {}, setup.get("dataset") or {}
     data = [("Dataset", dataset["sha256"])] if "sha256" in dataset else [("Dataset", dataset.get("name")), ("Dataset version", dataset.get("version"))]
     facts = [("Harness", harness.get("name")), ("Harness version", harness.get("version")), ("Prompt template", setup.get("prompt_template_sha256")),
              *data, *sorted((setup.get("decoding") or {}).items())]
-    return [(name, str(value)[:12] if re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", str(value)) else str(value))
-            for name, value in facts if value is not None]
+    texts = [(name, value if isinstance(value, str) else json.dumps(value)) for name, value in facts if value is not None]
+    return [(name, text[:12] if re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", text) else text) for name, text in texts]
 
 
 def _chips(facts) -> str:
@@ -176,6 +183,17 @@ def _axis(rows: list[dict]):
     low, high = axis
     spare = max(0.0, 0.01 - (high - low) / 2)
     return max(0.0, low - spare), min(1.0, high + spare)
+
+
+def _scale(axis) -> str:
+    """Two to five round numbers above a ladder, each at its place."""
+    if axis is None:
+        return ""
+    low, high = (100 * end for end in axis)
+    steps = {step: range(ceil(low / step - 1e-9), floor(high / step + 1e-9) + 1) for step in (1, 2, 5, 10, 20, 50)}
+    step = min(steps, key=lambda step: abs(len(steps[step]) - 3))
+    ticks = "".join(f'<span style="left:{board._at(axis, k * step / 100)}">{k * step / 100:.{2 if step % 10 else 1}f}</span>' for k in steps[step])
+    return f'<div class="axis" aria-hidden="true"><span class="scale ticks num">{ticks}</span></div>\n'
 
 
 def section(index: int, rows: list[dict], used: set) -> str:
@@ -193,7 +211,7 @@ def section(index: int, rows: list[dict], used: set) -> str:
             parts.append(f'<p class="setting">Settings: {_chips(fact for fact in own if fact not in common) or other}</p>\n')
         elif group[0]["setup"] is None:
             parts.append('<p class="note">No setup file was recorded here, so the prompt and the model settings are not known.</p>\n')
-        parts.append(board._scale(axis))
+        parts.append(_scale(axis))
         parts.append('<ol class="ladder">\n')
         names = board._short_titles(group)
         for place, row in enumerate(group):

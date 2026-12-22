@@ -336,15 +336,6 @@ def _band(row, axis):
     return f'<span class="band" style="left:{_at(axis, low)};width:{width:.2f}%"></span>'
 
 
-def _scale(axis):
-    """The numbers above a ladder."""
-    if axis is None:
-        return ""
-    low, high = axis
-    return (f'<div class="axis" aria-hidden="true"><span class="scale num"><span>{low:.3f}</span>'
-            f'<span>{(low + high) / 2:.3f}</span><span>{high:.3f}</span></span></div>\n')
-
-
 def _track(row, axis, runs=False):
     if axis is None:
         return '<span class="track"></span>'
@@ -573,7 +564,10 @@ def _html(rows, excluded, groups) -> str:
         axis = _axis(section)
         parts.append(f'<section class="bench">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_cell(name)}</p>\n'
                      f'{_setup_chips(setup)}\n')
-        parts.append(_scale(axis))
+        if axis is not None:
+            low, high = axis
+            parts.append(f'<div class="axis" aria-hidden="true"><span class="scale num"><span>{low:.3f}</span>'
+                         f'<span>{(low + high) / 2:.3f}</span><span>{high:.3f}</span></span></div>\n')
         names = _short_titles(section)
         short_names.update(names)
         parts.append('<ol class="ladder">\n')

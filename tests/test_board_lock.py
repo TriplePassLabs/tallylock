@@ -1,9 +1,10 @@
 """Plans with a lock in the registry and on the Receipts Board (0.3.1): one claim set, one card, no number of its own."""
 import copy
+from fractions import Fraction
 import html
 from html.parser import HTMLParser
 import json
-from pathlib import Path
+import random
 import re
 import shutil
 
@@ -12,7 +13,7 @@ import pytest
 from test_board import store
 from test_claims import GENERATOR, _load
 from test_terminal import EVIL, shown
-from tallylock import board, boardlock, claims, cli, gatewords, importrow, ledger, receipt, registry, tally
+from tallylock import board, boardlock, claims, cli, gatewords, importrow, ledger, noise, receipt, registry, tally
 from tallylock.errors import TallyLockError
 
 unpack, LOCKS = _load("make_gate_vectors").unpack, GENERATOR.locks
@@ -316,6 +317,39 @@ def test_every_run_has_its_mark_and_failed_and_aborted_runs_are_named(tmp_path):
     assert data["rows"][0]["failed"] == 3 and '<dd class="num">3</dd>' in page.split("Failed runs counted")[1][:40]
 
 
+# True claims that no export writes: a part of the set, a classic line, leading zeros, another plan count in one line.
+OTHER_FORMS = {"claim-cost-plans", "claim-intervention-plans", "claim-leading-zeros-match", "claim-leading-zeros-money-match",
+               "claim-pass-rate-plans", "valid-attempt-never-recorded-classic-claim", "valid-classic-alone-on-import-plan",
+               "valid-set-of-four", "valid-set-of-one", "valid-set-of-two"}
+
+
+def test_every_claim_vector_is_shown_exactly_when_it_is_true(tmp_path):
+    """The files that the verifiers are tested with, in every export format: true, false, inconsistent and broken ones. What
+    a file is comes from its expected.json."""
+    shown_ones = 0
+    for case in sorted(path for path in GENERATOR.OUT.iterdir() if path.is_dir()):
+        expected = json.loads((case/"expected.json").read_text())
+        good = (expected["integrity"], expected["import"], expected["claim"]) == ("intact", "consistent", "match")
+        store(tmp_path/case.name, (case/"receipt.tallylock.json").read_bytes())
+        if case.name in OTHER_FORMS:
+            assert good and "whole claim set" in reasons(tmp_path/case.name)[0], case.name
+            continue
+        assert registry.verify_registry(tmp_path/case.name)["verified"] == good, case.name
+        if not good:
+            continue
+        shown_ones += 1
+        _, page, data = built(tmp_path/case.name, tmp_path/f"{case.name}-site")
+        claim = json.loads((case/"receipt.tallylock.json").read_text())["claim"]
+        mean, half = re.match(r"pass rate (\S+) mean (?:± (\S+))?", claim).groups()
+        runs_, completed, failed = map(int, re.search(r"(\d+) runs, (\d+) completed, (\d+) failed", claim).groups())
+        card, row = *cards(page).values(), data["rows"][0]
+        assert html.escape(claim) in card and f'<span class="score">{mean}</span>' in card and (half is None or f"± {half}<" in card)
+        assert (row["score"], row["range"], row["runs"], row["completed"], row["failed"]) == (
+            None if mean == "none" else mean, half, runs_, completed, failed), case.name
+        assert len(marks(card)) == completed and card.count('<li class="bad">') == failed, case.name
+    assert shown_ones == 39
+
+
 def test_plans_without_a_result_or_with_one_run_say_so_and_come_last(tmp_path):
     lock = lock_of()
     for title, specs in (("None", [FAILED, KILLED]), ("Zero", runs(0, 0, 0)), ("One", runs(15))):
@@ -335,7 +369,8 @@ def test_plans_without_a_result_or_with_one_run_say_so_and_come_last(tmp_path):
      ["Settings: Dataset version 1", "Settings: Dataset version 2"]),
     ({"harness": {}}, {"harness": {"name": "eval.py"}}, ["Settings: differ in a detail that is not shown", "Settings: Harness eval.py"]),
     ({"decoding": {"temperature": "0"}}, {"decoding": {"temperature": 0}}, ["Settings: differ in a detail that is not shown"] * 2),
-    ({"decoding": {"thinking": True}}, {"decoding": {"thinking": 1}}, ["Settings: thinking 1", "Settings: thinking True"])])
+    ({"decoding": {"thinking": True}}, {"decoding": {"thinking": 1}}, ["Settings: thinking 1", "Settings: thinking true"]),
+    ({"decoding": {"stop": "None"}}, {"decoding": {"stop": "none"}}, ["Settings: stop None", "Settings: stop none"])])
 def test_plans_that_are_not_ranked_together_say_which_setting_differs(tmp_path, one, two, words):
     """Recorded settings are never called not recorded."""
     for title, setup in (("One", one), ("Two", two)):
@@ -346,15 +381,35 @@ def test_plans_that_are_not_ranked_together_say_which_setting_differs(tmp_path, 
 
 
 @pytest.mark.parametrize("passed, scale, place", [
-    ((2, 2, 2), ["0.657", "0.667", "0.677"], 50), ((3, 3, 3), ["0.990", "0.995", "1.000"], 100), ((0, 0), ["0.000", "0.005", "0.010"], 0),
-    ((0, 3), ["0.000", "0.500", "1.000"], 50)])
+    ((2, 2, 2), ["0.66", "0.67"], 50), ((3, 3, 3), ["0.99", "1.00"], 100), ((0, 0), ["0.00", "0.01"], 0), ((0, 3), ["0.0", "0.5", "1.0"], 50)])
 def test_the_axis_is_not_a_magnifying_glass_and_stays_between_0_and_1(tmp_path, passed, scale, place):
     """Three equal runs of 2 in 3 cases: the rounded score and the exact runs differ by 0.0003, and that is not a scale."""
     lock = lock_of(CASES[:3])
     put(tmp_path/"reg", plan(lock, runs(*passed, cases=3)))
     card = built(tmp_path/"reg", tmp_path/"site")[1]
-    assert text_of(re.search(r'<span class="scale num">.*?</div>', card)[0]).split() == scale
+    assert list(ticks(card)) == scale
     assert float(re.search(r'<span class="mean" style="left:([0-9.]+)%', card)[1]) == pytest.approx(place, abs=2)
+
+
+def ticks(markup):
+    """The numbers above a ladder with their places in percent."""
+    scale = re.search(r'<span class="scale ticks num">(.*?)</span></div>', markup)[1]
+    return {text: float(place) for place, text in re.findall(r'<span style="left:([0-9.]+)%">([0-9.]+)', scale)}
+
+
+def test_the_scale_has_round_numbers_at_their_places(tmp_path):
+    """A run that passed 12 of 20 cases stands under the 0.6 of the scale."""
+    put(tmp_path/"reg", plan(lock_of(), runs(10, 12, 14, 12, 10, 14)))
+    page = built(tmp_path/"reg", tmp_path/"site")[1]
+    assert list(ticks(page)) == ["0.5", "0.6", "0.7"] and sorted(set(marks(page))) == list(ticks(page).values())
+    for low in range(0, 990, 7):
+        for width in range(20, 1001 - low, 9):
+            axis = low / 1000, (low + width) / 1000
+            found = ticks(boardlock._scale(axis))
+            assert 2 <= len(found) <= 5, axis
+            assert all(axis[0] - 1e-9 <= float(text) <= axis[1] + 1e-9 for text in found), axis
+            assert [f"{(float(text) - axis[0]) / (axis[1] - axis[0]) * 100:.2f}" for text in found] == [f"{place:.2f}" for place in found.values()]
+            assert len({round((float(b) - float(a)) * 100) for a, b in zip(found, list(found)[1:])} & {1, 2, 5, 10, 20, 50}) == 1
 
 
 def test_plans_under_one_lock_share_a_section_and_an_axis_and_other_locks_do_not(tmp_path):
@@ -370,7 +425,7 @@ def test_plans_under_one_lock_share_a_section_and_an_axis_and_other_locks_do_not
     _, page, data = built(reg, tmp_path/"site")
     found = sections(page)
     assert [list(cards(item)) for item in found] == [["a", "b"], ["c"], ["d"], ["e"]]
-    assert [item.count('class="axis"') for item in found] == [1] * 4 and len({item.split('class="scale num">')[1][:40] for item in found}) == 4
+    assert [item.count('class="axis"') for item in found] == [1] * 4 and len({str(ticks(item)) for item in found}) == 4
     assert [re.findall(r'class="rank">(\d+)<', item) for item in found] == [["1", "2"], ["1"], ["1"], ["1"]]
     assert '<dd class="num">4</dd>' in page.split("Benchmarks")[1][:40]
     assert "Average pass rate against the others here" in found[0] and "Ahead of B beyond noise" in found[0]
@@ -394,7 +449,7 @@ def test_other_recorded_settings_make_a_ladder_of_their_own_on_the_same_axis(tmp
     assert [re.findall(r'class="rank">(\d+)<', item) for item in ladders] == [["1", "2"], ["1"], ["1"]]
     everything = "Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100 temperature"
     assert settings(found) == [f"Settings: {everything} 0.7", f"Settings: {everything} 0", "Settings: not recorded"]
-    assert len(set(re.findall(r'class="scale num">.*?</div>', found))) == 1 and found.count('class="scale num">') == 3
+    assert len(set(re.findall(r'<div class="axis".*?</div>', found))) == 1 and found.count('<div class="axis"') == 3
     versus = [text_of(item) for item in re.findall(r'<div class="versus">.*?</div>', found)]
     assert versus == ["Ahead of B warm beyond noise", "Behind A warm beyond noise"] and data["groups"] == []
 
@@ -431,7 +486,6 @@ def pair(tmp_path, upper, lower, name="x"):
 
 
 def test_the_words_about_noise_are_the_noise_rules_run_guard(tmp_path):
-    from tallylock import noise
     clear, near = ((16, 17, 16, 17), (10, 11, 10, 11)), ((16, 11, 14, 17), (15, 12, 16, 10))
     assert noise.run_guard(*map(list, clear)) == "agrees" and noise.run_guard(*map(list, near)) == "disagrees"
     found, page, data = pair(tmp_path, runs(*clear[0]), runs(*clear[1], tag="b"), "clear")
@@ -642,3 +696,34 @@ def test_the_registry_and_board_commands_print_hostile_text_without_its_effect(t
     code, text = shown(capfd, "registry", "verify", reg)
     assert code == 3 and "1 entries checked, 1 failed" in text and "unknown field" in text
     assert SHOWN[name].split("x", 1)[1][:12] in text.replace("\\\\", "\\")
+
+
+# Why the board does not use the whole noise rule (docs/METHODS.md, "Two models on the Receipts Board").
+
+def equally_good(rng, cases, alike):
+    """The pass chance of every case for two models with the same true pass rate of 0.75. 3 in 10 cases are flaky. A share of
+    the cases is alike in both models; the chances of the others are dealt out anew."""
+    flaky = cases * 3 // 10
+    chances = [1.0] * (cases * 3 // 4 - flaky // 2) + [(k + .5) / flaky for k in range(flaky)]
+    chances += [0.0] * (cases - len(chances))
+    rng.shuffle(chances)
+    rest = [k for k in range(cases) if rng.random() >= alike]
+    dealt = [chances[k] for k in rest]
+    rng.shuffle(dealt)
+    other = dict(enumerate(chances)) | dict(zip(rest, dealt))
+    return chances, [other[k] for k in range(cases)]
+
+
+@pytest.mark.parametrize("runs_a_side, alike, trials", [(5, 0, 40), (10, 0, 150), (20, 0, 150), (20, .9, 150)])
+def test_two_equally_good_models_are_seldom_called_apart_and_the_whole_noise_rule_would_do_it_nearly_always(runs_a_side, alike, trials):
+    """Do not "correct" _between to noise.pass_rate: its tests on single cases ask whether any case got worse, and between
+    two different models some case always did."""
+    rng, apart, whole = random.Random(f"{runs_a_side} runs, {alike} alike"), 0, 0
+    for _ in range(trials):
+        sides = [[[int(rng.random() < chance) for chance in chances] for _ in range(runs_a_side)] for chances in equally_good(rng, 400, alike)]
+        upper, lower = sorted(sides, key=lambda side: -sum(map(sum, side)))
+        rows = [{"_scores": [Fraction(sum(run), 400) for run in side]} for side in (upper, lower)]
+        apart += boardlock._between(*rows) == "apart"
+        whole += noise.pass_rate(upper, lower, "0", [str(k) for k in range(400)])["state"] == "worse"
+    print(runs_a_side, alike, apart / trials, whole / trials)
+    assert apart <= .12 * trials and whole >= .8 * trials
