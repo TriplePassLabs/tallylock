@@ -15,7 +15,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
 - Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 10 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
 
-Broken cases (10), passed every baseline run and no candidate run:
+Broken cases (10). They passed every baseline run and no candidate run:
 - \#1
 - \<img src=x\>
 - @org/team

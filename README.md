@@ -154,36 +154,48 @@ Files with pass rate, cost or intervention claims need TallyLock 0.2.0b1 or late
 
 ## Gate a release
 
-`tallylock gate` and `tallylock merge-ledger` arrive in 0.2.0b2. Check `tallylock --version` first: earlier versions do not have them. The release check compares the receipt file of a new release with the one attached to the previous release, under the locked rules. A worse pass rate, cost per finished task or human intervention rate blocks the release. By default, so do a claim that cannot be compared, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt. A passed check means "not worse than the baseline under the locked rules", never "good".
+The release check compares the receipt file of a new release with the one attached to the previous release. It blocks when the pass rate, the cost per finished task or the human intervention rate got worse by more than run-to-run noise explains ([how it decides](docs/METHODS.md#when-is-a-new-result-worse)). By default it also blocks on too few runs to tell, a claim that cannot be compared, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt. A passed check means "not shown to be worse than the baseline", never "good". Record 5 runs a side; under 3 it does not judge at all.
 
-`tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Here it runs on two receipt files from the gate test vectors (`tests/vectors/gate/pass-equal/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
+`tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Here it runs on two receipt files from the test vectors (`tests/vectors/gate-noise/not-worse/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
 
 ```text
 $ tallylock gate v1.4.0.tallylock.json --baseline v1.3.0.tallylock.json --no-require-timestamp --human
-TallyLock release check: passed.
-pass rate: not worse; candidate 0.833, worst 0.667; baseline 0.833, worst 0.667; tolerance 0.
-cost per finished task: not worse; candidate 0.001200, worst 0.001500; baseline 0.001200, worst 0.001500; tolerance 0%.
-human intervention rate: not worse; candidate 0.167, worst 0.333; baseline 0.167, worst 0.333; tolerance 0.
-Baseline: a receipt file chosen by the team and committed in the repository; file SHA-256 54a537d328badd37a68a60b9ba7e7b8dafe96fd67b73d442ad0247b912a1bcd8; plan 23633542 at commit b0b0b0b0; 2 runs, 2 completed, 0 failed.
-Candidate: plan 6f0b3554 at commit c0c0c0c0, set golden set, lock 671bab74; 2 runs, 2 completed, 0 failed; file SHA-256 c78f60995664b78f9ff345ef77566e8df49749a695bd94b971af77bcca4a9764.
+TallyLock release check: passed, no clear change.
+pass rate: not worse; candidate 0.860, worst 0.800; baseline 0.860, worst 0.800; tolerance 0.
+cost per finished task: not worse; candidate 0.001163, worst 0.001250; baseline 0.001163, worst 0.001250; tolerance 0%.
+human intervention rate: not worse; candidate 0.000, worst 0.000; baseline 0.000, worst 0.000; tolerance 0.
+What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000193 USD, or if about 1 of 30 cases that never needed a human started to need one.
+Baseline: a receipt file chosen by the team and committed in the repository; file SHA-256 c6c4e89dd01f765d2a7ade2c70ca993034e3eb84ff798da10422004d7f57c096; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 a0e348e269a1c31b36aac5ea010cb339a6665164e3fc91768e21ff544264c0f1.
 0 earlier plans since the baseline, 0 blocked.
-(trimmed: the ledger store line and the trust sentences follow)
+(trimmed: two warnings about equal results, the ledger store line and the trust sentences)
 ```
 
-The same check on a candidate whose pass rate fell blocks it with exit 3:
+The same check on a candidate that broke some cases blocks with exit 3 (`tests/vectors/gate-noise/broken-cases-only/`):
 
 ```text
 $ tallylock gate v2.1.0.tallylock.json --baseline v2.0.0.tallylock.json --no-require-timestamp --human
-TallyLock release check: blocked.
-pass rate: worse; candidate 0.667, worst 0.667; baseline 1.000, worst 1.000; tolerance 0.
-cost per finished task: not worse; candidate 0.001000, worst 0.001000; baseline 0.001000, worst 0.001000; tolerance 0%.
+TallyLock release check: blocked, worse.
+pass rate: worse; candidate 0.807, worst 0.767; baseline 0.840, worst 0.800; tolerance 0.
+cost per finished task: unclear; candidate 0.001240, worst 0.001304; baseline 0.001190, worst 0.001250; tolerance 0%.
 human intervention rate: not worse; candidate 0.000, worst 0.000; baseline 0.000, worst 0.000; tolerance 0.
-Blocked (claim_worse): The pass rate is worse than the baseline's, beyond the baseline's tolerance.
+Blocked (claim_worse): The pass rate fell from 0.840 to 0.807. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.01% of the time.
+Warning (claim_unclear): The cost per finished task rose from 0.001190 to 0.001240 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+Broken cases (3). They passed every baseline run and no candidate run:
+- case-001
+- case-002
+- case-003
+2 cases failed every baseline run and passed every candidate run:
+- case-004
+- case-005
+What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000144 USD, or if about 1 of 30 cases that never needed a human started to need one.
 (trimmed)
 Exit code 3: blocked.
 ```
 
-Every reason has a code and a severity (`block`, `warn` or `note`), listed in [the protocol](docs/PROTOCOL.md#release-gate-step-3). Add `--json` for the `tallylock.release-gate.v1` report and `--summary-md FILE` for a GitHub job summary.
+An eval without a lock can be gated by its plain score: `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` for each version, then `tallylock gate` with `--score-direction higher` or `lower`. `--rule exact` brings back the 0.2 rule, where any drop blocks.
+
+Every reason has a code and a severity (`block`, `warn` or `note`), listed in [the protocol](docs/PROTOCOL.md#release-gate-step-3). Add `--json` for the `tallylock.release-gate.v2` report, `--summary-md FILE` for a GitHub job summary and `--comment-md FILE` for a short pull request comment.
 
 ### The GitHub workflow
 

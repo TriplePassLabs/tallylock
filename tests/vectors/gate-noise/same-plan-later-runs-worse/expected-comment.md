@@ -12,7 +12,7 @@ The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than
 
 5 baseline runs and 5 candidate runs of 30 cases.
 
-Broken cases (4), passed every baseline run and no candidate run:
+Broken cases (4). They passed every baseline run and no candidate run:
 
 - `case-001`
 - `case-002`

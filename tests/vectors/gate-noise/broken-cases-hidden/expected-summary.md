@@ -13,12 +13,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Warning: `cases_broken`. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases.
 
-Broken cases (3), passed every baseline run and no candidate run:
+Broken cases (3). They passed every baseline run and no candidate run:
 - case-001
 - case-002
 - case-003
 
-3 cases went the other way: no baseline pass, every candidate run passed:
+3 cases failed every baseline run and passed every candidate run:
 - case-004
 - case-005
 - case-006

@@ -10,7 +10,7 @@ Too few runs to judge: the baseline has 5 completed runs and the candidate has 1
 
 5 baseline runs and 1 candidate run of 30 cases.
 
-Broken cases (7), passed every baseline run and no candidate run:
+Broken cases (7). They passed every baseline run and no candidate run:
 
 - `case-001`
 - `case-002`

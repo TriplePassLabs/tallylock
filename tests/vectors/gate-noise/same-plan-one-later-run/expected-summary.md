@@ -15,7 +15,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 1, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
 
-Broken cases (7), passed every baseline run and no candidate run:
+Broken cases (7). They passed every baseline run and no candidate run:
 - case-001
 - case-002
 - case-003

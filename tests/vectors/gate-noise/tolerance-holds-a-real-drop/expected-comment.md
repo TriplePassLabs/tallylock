@@ -12,7 +12,7 @@ The pass rate fell from 0.907 to 0.673. The drop is more than run-to-run noise, 
 
 5 baseline runs and 5 candidate runs of 30 cases.
 
-Broken cases (4), passed every baseline run and no candidate run:
+Broken cases (4). They passed every baseline run and no candidate run:
 
 - `case-001`
 - `case-002`

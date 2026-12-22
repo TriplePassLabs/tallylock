@@ -10,13 +10,13 @@
 
 5 baseline runs and 5 candidate runs of 30 cases.
 
-Broken cases (3), passed every baseline run and no candidate run:
+Broken cases (3). They passed every baseline run and no candidate run:
 
 - `case-001`
 - `case-002`
 - `case-003`
 
-3 cases went the other way: no baseline pass, every candidate run passed.
+3 cases failed every baseline run and passed every candidate run.
 
 What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000147 USD, or if about 1 of 30 cases that never needed a human started to need one.
 

@@ -10,12 +10,12 @@ Too few runs to judge: the baseline has 1 completed run and the candidate has 1,
 
 1 baseline run and 1 candidate run of 20 cases.
 
-Possibly broken cases (3), passed every baseline run and no candidate run, which chance can do with this many runs:
+Possibly broken cases (3). They passed every baseline run and no candidate run, which chance can do with this many runs:
 
 - `case-001`
 - `case-002`
 - `case-003`
 
-1 case went the other way: no baseline pass, every candidate run passed.
+1 case failed every baseline run and passed every candidate run.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan fac8f9e6 at commit c0c0c0c0

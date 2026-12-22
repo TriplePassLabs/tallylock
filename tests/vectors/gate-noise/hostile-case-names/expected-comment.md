@@ -14,7 +14,7 @@ This check is too weak to say that the human intervention rate held. That is not
 
 4 baseline runs and 4 candidate runs of 10 cases.
 
-Broken cases (10), passed every baseline run and no candidate run:
+Broken cases (10). They passed every baseline run and no candidate run:
 
 - `#1`
 - `<img src=x>`

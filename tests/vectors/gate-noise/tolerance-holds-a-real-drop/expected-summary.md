@@ -13,7 +13,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `cases_broken`. 4 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.25, so this is a warning and not a block. Look at these cases.
 - Note: `drop_within_tolerance`. The pass rate fell from 0.907 to 0.673. The drop is more than run-to-run noise, but inside the tolerance of 0.25.
 
-Broken cases (4), passed every baseline run and no candidate run:
+Broken cases (4). They passed every baseline run and no candidate run:
 - case-001
 - case-002
 - case-003

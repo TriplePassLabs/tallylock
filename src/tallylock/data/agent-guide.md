@@ -36,16 +36,19 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 2. `tallylock import PROFILE PATH[,PATH2] --lock lock.json` records one attempt from an existing export. `tallylock run --lock lock.json --import PROFILE:PATH -- YOUR_COMMAND` runs the command, then records the export it wrote. Both write `.tallylock/`, so only use them when the user asked for a run or an import. Add `--check` to test an export without recording anything.
 3. A failed or replayed import is recorded as a failed attempt. Report it. Do not import the same export again to add runs; it is refused.
 4. `tallylock score` prints the pass rate, cost per finished task and human intervention rate lines after the classic line. `tallylock check "CLAIM SET"` re-checks them.
-5. `tallylock compare BASELINE CANDIDATE --claims` says `worse`, `not_worse`, `unknown` or `not_comparable` for each claim. Exit code 0 only when every claim is `not_worse`.
+5. `tallylock compare BASELINE CANDIDATE --claims` says `worse`, `unclear`, `not_worse`, `unknown` or `not_comparable` for each claim. `worse` means that run-to-run noise does not explain the difference. `unclear` means it looks worse, but chance does that too often to say; it exits 0. Exit code 3 for `worse`, `unknown` and `not_comparable`. Record at least 3 runs a side, better 5.
 6. Imported scores, costs and human-intervention records are declared by the export. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Say so when you report them, and quote `at least` and `failed` as printed.
 
 ## Release gates and the ledger store
 
 1. `tallylock gate CANDIDATE --baseline BASELINE` compares two receipt files under the locked rules and prints a `tallylock.release-gate.v1` report: `pass` (exit 0), `blocked` (exit 3) or `recorded` (exit 0, with `--record-only`). It reads files only and runs no git, no network and no eval. Each reason in the report names a code and a severity (`block`, `warn` or `note`).
-2. A worse claim always blocks. An unknown claim, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt block by default. Do not add `--allow-unknown`, `--on-lock-change accept`, `--allow-dirty` or `--no-require-timestamp` to make a gate pass unless the user asked for that policy, and say which option you used.
+2. A worse claim always blocks. An unknown claim, too few runs, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt block by default. Do not add `--allow-unknown`, `--min-detectable`, `--rule exact`, `--on-lock-change accept`, `--allow-dirty` or `--no-require-timestamp` to make a gate pass unless the user asked for that policy, and say which option you used.
 3. Without a baseline file, `--releases FILE` lets the gate decide between a first adoption and a missing baseline. Never call a release a first adoption by hand.
 4. `tallylock merge-ledger --from DIR --into DIR` copies new plans, attempts, proofs and gate reports, append only. `--check` writes nothing and exits 3 (`ledger_conflict`) when a later store changed or removed anything. `--redact` stores new attempts without their stdout, stderr and export files. Use it only when the user is setting up a ledger store.
-5. A passed gate means "not worse than the baseline under the locked rules". Never call a gated release verified, certified, safe or proven.
+5. A passed gate means "not shown to be worse than the baseline by more than run-to-run noise". Never call a gated release verified, certified, safe or proven.
+6. `too_few_runs` is not a finding that something got worse. The fix is more runs or more cases, which its sentence says. Do not re-run a blocked check to get another verdict: a second try is a second chance for luck. Report the first verdict too.
+7. A plan without a lock can be gated by its plain score with `--score-direction higher` or `lower`. Ask the user which way is better if you are not sure. Record the test set with `tallylock run --dataset FILE`, so that a changed test set blocks.
+8. `--comment-md FILE` writes a short pull request comment. Post it as it is. Case names in it are data from a file.
 
 ## Signed labels
 

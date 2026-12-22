@@ -243,13 +243,13 @@ def evidence_lines(compare: dict | None, code, limit: int, *, name_fixed: bool =
     rate = compare["pass_rate"] if tested else None
     broken, fixed = (rate["broken"], rate["fixed"]) if rate is not None else (None, None)
     if broken is not None and broken["count"]:
-        title = (f"Broken cases ({broken['count']}), passed every baseline run and no candidate run:"
+        title = (f"Broken cases ({broken['count']}). They passed every baseline run and no candidate run:"
                  if broken["significant"] else
-                 f"Possibly broken cases ({broken['count']}), passed every baseline run and no candidate run, which "
-                 "chance can do with this many runs:")
+                 f"Possibly broken cases ({broken['count']}). They passed every baseline run and no candidate run, "
+                 "which chance can do with this many runs:")
         blocks.append(_case_lines(title, broken, limit, code))
     if fixed is not None and fixed["count"]:
-        title = f"{_count(fixed['count'], 'case')} went the other way: no baseline pass, every candidate run passed"
+        title = f"{_count(fixed['count'], 'case')} failed every baseline run and passed every candidate run"
         blocks.append(_case_lines(f"{title}:", fixed, limit, code) if name_fixed else [f"{title}."])
     seen = [text for text in (could_see(tested), advice(compare) if tested else None) if text]
     return [*blocks, seen] if seen else blocks
