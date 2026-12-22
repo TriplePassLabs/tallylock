@@ -230,5 +230,5 @@ def test_one_attempt_needs_few_flushes(tmp_path, synced):
     project.run(plan)
     del synced[:]
     project.run(plan)
-    # 0.2.0 needed 168 for the same attempt.
-    assert len(synced) <= 60
+    # 0.2.0 needed 168 for the same attempt. Two of these are for the note that it has started.
+    assert len(synced) <= 61
