@@ -34,9 +34,10 @@ class Node {
 
 const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'file-name', 'row-integrity', 'row-completeness', 'import-row', 'row-import', 'row-claim',
   'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title', 'signed-label',
-  'offline', 'link', 'open', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
+  'offline', 'link', 'open', 'stop', 'compare-status', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
   ...['base', 'cand'].flatMap((side) => ['slot', 'pick', 'use', 'file', 'state'].map((part) => `${part}-${side}`))];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
+nodes.stop.hidden = true;
 nodes.attempts.tBodies = [new Node('tbody')];
 const doc = {
   focused: null,
@@ -77,7 +78,9 @@ test('ui.js: sample, rows, button, online failure, Stop', async () => {
   // An online run whose first reply is a 404: the row fails, one request was sent.
   providerFetch = async () => new Response('', { status: 404 });
   await doc.getElementById('online').click();
-  await until(() => nodes.status.textContent.startsWith('Online check done'));
+  await until(() => nodes.status.textContent.startsWith('The online check failed'));
+  assert.equal(nodes.status.textContent, 'The online check failed: https://blockstream.info/api returned HTTP 404');
+  assert.equal(nodes['result-title'].textContent, 'The file is intact and its claim matches its data.', 'a server that fails says nothing about the file');
   assert.match(nodes['row-bitcoin'].textContent, /The online check failed: https:\/\/blockstream\.info\/api returned HTTP 404/);
   assert.match(nodes['row-bitcoin'].textContent, /Difficulty table: built 2026-11-07T21:57:45Z/);
   assert.deepEqual(fetches.slice(1), ['https://blockstream.info/api/blocks/tip/height']);
@@ -279,6 +282,69 @@ test('S-3: a slow link never replaces the file a reader chose after it', async (
   assert.equal(nodes['file-name'].textContent, 'File: mine.json (2 bytes)');
   assert.equal(nodes['source-note'].hidden, true);
   assert.equal(location.hash, '');
+});
+
+test('S-3: Stop ends the download of a share link, for one file and for two', async () => {
+  let ended = 0;
+  const hang = (opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => { ended += 1; reject(new DOMException('aborted', 'AbortError')); }));
+  for (const name of ['wait-a.json', 'wait-b.json']) put(name, hang);
+  assert.equal(nodes.stop.hidden, true, 'no download, no button');
+  go(`#gh=${at('wait-a.json')}`);
+  await until(() => !nodes.stop.hidden);
+  await nodes.stop.click();
+  await until(() => nodes.status.textContent === 'This page could not check the linked file: you stopped the download.');
+  assert.deepEqual([ended, nodes.stop.hidden, nodes.result.hidden, doc.focused], [1, true, true, nodes.pick]);
+  go(`#gh=${at('wait-a.json')}&base=${at('wait-b.json')}`);
+  await until(() => !nodes.stop.hidden);
+  await nodes.stop.click();
+  await until(() => ['base', 'cand'].every((s) => nodes[`state-${s}`].textContent === 'This page could not check the file: you stopped the download.'));
+  assert.deepEqual([ended, nodes.stop.hidden, nodes.comparison.hidden], [3, true, true]);
+  go('');
+});
+
+test('a changed copy has no address and is never what "Use the receipt above" takes', async () => {
+  go(`#gh=${at('sample.json')}`);
+  await until(() => nodes.status.textContent.startsWith('Checked the linked file'));
+  assert.deepEqual([location.hash !== '', nodes['use-base'].disabled, nodes['use-cand'].disabled], [true, false, false]);
+  await nodes.tamper.click();
+  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
+  assert.deepEqual([nodes['result-title'].textContent, location.hash, nodes['use-base'].disabled, nodes['use-cand'].disabled], ['This receipt is broken.', '', true, true]);
+  await nodes.sample.click();
+  await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled], [false, false]);
+});
+
+test('an online check that contradicts a proof takes the good heading away, here and in the comparison', async () => {
+  const dir = join(WEB, '..', '..', 'tests', 'vectors', 'receipt-file', 'proofs-ots-wrong-recorded-header-online');
+  const replies = JSON.parse(readFileSync(join(dir, 'replies.json'), 'utf8'));
+  await pickFile('file', readFileSync(join(dir, 'receipt.tallylock.json')), 'wrong.json');
+  await until(() => nodes.status.textContent.startsWith('Checked the file'));
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The file is intact and its claim matches its data.', 'state-ok']);
+  await nodes['use-base'].click();
+  await until(() => nodes['state-base'].textContent.startsWith('The file is intact and its claim matches its data.'));
+  providerFetch = async (url) => new Response(replies[url][0].body, { status: replies[url][0].status });
+  await doc.getElementById('online').click();
+  await until(() => !nodes.status.textContent.startsWith('Checked the file'));
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The file is intact, but a timestamp proof in it does not match.', 'state-bad']);
+  assert.equal(nodes.status.textContent, 'Online check done. The file is intact, but a timestamp proof in it does not match.');
+  assert.match(nodes['row-time'].textContent, /^The proof check stopped: the OpenTimestamps proof on head 3 could not be checked: a checked Bitcoin header contradicts the proof\./);
+  assert.equal(doc.focused, nodes['result-title'], 'the button is gone, so the new verdict takes the focus');
+  // The comparison would only repeat the check without a network, so the file leaves it.
+  assert.match(nodes['state-base'].textContent, /^The file is intact, but a timestamp proof in it does not match\./);
+  assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled, nodes.comparison.hidden], [true, true, true]);
+  assert.ok(!nodes['state-base'].textContent.includes('claim matches'));
+  providerFetch = answer;
+});
+
+test('a link that names no file also takes away the comparison that an earlier link made', async () => {
+  put('base.json', await side('PPPPP', 'base'));
+  put('cand.json', await side('PPPPP', 'cand'));
+  go(`#gh=${at('cand.json')}&base=${at('base.json')}`);
+  await until(() => !nodes.comparison.hidden && nodes['comparison-title'].textContent === 'Not enough runs');
+  go('#gh=nothing');
+  assert.match(nodes.status.textContent, /^This is not a valid share link, so nothing was loaded\./);
+  assert.deepEqual([nodes.comparison.hidden, nodes['state-base'].textContent, nodes['state-cand'].textContent], [true, 'No file yet.', 'No file yet.']);
+  go('');
 });
 
 test('checking many files leaves the address alone, because browsers limit how often it may change', async () => {

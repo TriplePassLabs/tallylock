@@ -143,7 +143,7 @@ Dropping a file and checking it makes no request. "Try a sample" makes one reque
 
 The button appears when the file passed its checks and its proofs name Bitcoin blocks. Before anything is sent, the page lists the block heights and the most requests it will make. It then asks `https://blockstream.info/api` and `https://mempool.space/api`, one request at a time, for their tip heights and hashes, block hashes at those heights, and block headers. A request path holds only a block height from the proofs, or a block hash the same server returned. No part of your file is sent: no digest, plan ID, file name or file byte. The servers do see your IP address and the heights, and the heights show roughly when the proof was made.
 
-The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. The check fails at once, sending nothing, when the proofs name more than 16 blocks or need more than 303 headers. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. When a block contradicts a proof, the heading at the top changes too, and the file leaves the comparison below. The check fails at once, sending nothing, when the proofs name more than 16 blocks or need more than 303 headers. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
 
 ## The sample
 

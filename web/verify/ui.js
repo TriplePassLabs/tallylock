@@ -23,11 +23,13 @@ const NET = {
 const SAMPLE_URL = 'sample.tallylock.json';
 // The last file checked, sample or chosen; "Tamper with it" always starts from it.
 let original = null;
-// The file shown now with its offline result, and the online run in progress (an AbortController).
+// The file shown now with the result on show and its offline one, and the online run in progress (an AbortController).
 let shownNow = null;
 let running = null;
 // The two files of a comparison, as {bytes, name}, or null.
 const slots = { base: null, cand: null };
+// The downloads of share links that run now; "Stop" ends them.
+const links = new Set();
 // The newest run of each part of the page. An older one that ends later shows nothing.
 const newest = {};
 function begin(part) {
@@ -230,9 +232,24 @@ async function checkOnline() {
   }
   running = null;
   if (shownNow !== now) return;
-  renderRows(ctrl.signal.aborted || res === null ? now.res : res);
-  if (!ctrl.signal.aborted && res !== null) $('status').textContent = `Online check done. Bitcoin: ${res.proofs ? res.proofs.bitcoin.state : 'not checked'}.`;
-  if ($('online')) $('online').focus();
+  if (ctrl.signal.aborted || res === null) {
+    shownNow = { ...now, res: now.offline };
+    verdict(now.offline);
+  } else {
+    shownNow = { ...now, res };
+    verdict(res);
+    const line = bitcoinLines(res.proofs, res.attempts_in_file)[0];
+    const against = res.proofs.proof_mismatch_kind !== null;
+    $('status').textContent = res.proofs.bitcoin.state === 'failed' ? line : `Online check done. ${against ? headline(res)[0] : line}`;
+    if (against) contradicted(now.bytes, res);
+  }
+  ($('online') ?? $('result-title')).focus();
+}
+
+// A comparison checks its files without a network, so one that a server's answer contradicts leaves it.
+function contradicted(bytes, res) {
+  usable(false);
+  for (const side of ['base', 'cand']) if (slots[side] === bytes) empty(side, headline(res)[0]);
 }
 
 function renderDetails(res) {
@@ -300,15 +317,25 @@ function renderDetails(res) {
   details.hidden = false;
 }
 
+// The heading and the rows always come from the same result.
+function verdict(res) {
+  [$('result-title').textContent, $('result-title').className] = headline(res);
+  renderRows(res);
+}
+
+// "Use the receipt above" is there while the file above is one a reader gave the page.
+function usable(on) {
+  for (const id of ['use-base', 'use-cand']) $(id).disabled = !on;
+}
+
 // The verdict comes first and takes the focus, so a screen reader starts there.
 function show(res, bytes, line, note, done) {
   if (running) running.abort();
-  shownNow = { bytes, res };
-  [$('result-title').textContent, $('result-title').className] = headline(res);
+  shownNow = { bytes, res, offline: res };
   $('file-name').textContent = line;
   $('source-note').textContent = note;
   $('source-note').hidden = note === '';
-  renderRows(res);
+  verdict(res);
   renderDetails(res);
   $('result').hidden = false;
   $('status').textContent = done(res);
@@ -326,7 +353,8 @@ function clearResult() {
   if (running) running.abort();
   original = null;
   shownNow = null;
-  for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = true;
+  $('tamper').disabled = true;
+  usable(false);
   $('result').hidden = true;
   $('signed-label').hidden = true;
 }
@@ -352,7 +380,8 @@ async function checkOriginal(load, what, hash = '') {
     }
     show(res, bytes, line, note, () => `Checked ${what}. Integrity: ${res.integrity}.`);
     original = { bytes, name };
-    for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = false;
+    $('tamper').disabled = false;
+    usable(true);
   } catch (e) {
     if (run.current()) status.textContent = `This page could not check ${what}: ${errorText(e)}`;
   } finally {
@@ -373,12 +402,27 @@ const check = (file) => checkOriginal(() => readFile(file), 'the file');
 // S-3: the one file a share link names, from GitHub.
 async function readShared(ref, run) {
   const late = setTimeout(run.abort, LINK_SECONDS * 1000);
+  links.add(run);
+  $('stop').hidden = false;
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
     return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref) };
+  } catch (e) {
+    throw run.stopped ? new Error('you stopped the download.') : e;
   } finally {
     clearTimeout(late);
+    links.delete(run);
+    $('stop').hidden = links.size === 0;
   }
+}
+
+function stopLinks() {
+  for (const run of links) {
+    run.stopped = true;
+    run.abort();
+  }
+  // The button goes away, so the focus moves to the first way to go on.
+  $('pick').focus();
 }
 
 const hashOf = ({ owner, repo, commit, path }) => `${owner}/${repo}/${commit}/${path}`;
@@ -406,6 +450,7 @@ function openAddress() {
   }
   begin('file');
   clearResult();
+  for (const side of ['base', 'cand']) empty(side, 'No file yet.');
   progress(null);
   $('status').textContent = 'This is not a valid share link, so nothing was loaded. Ask for the link again, or choose the file here.';
 }
@@ -434,14 +479,20 @@ function paste(e) {
   e.preventDefault();
 }
 
-// I-4: one side of the comparison. With both sides there, the comparison runs.
-async function fill(side, load) {
-  const run = begin(side);
-  const state = $(`state-${side}`);
+// Takes one file out of the comparison, and so the comparison off the page.
+function empty(side, words) {
+  begin(side);
   begin('compare');
   slots[side] = null;
   $('comparison').hidden = true;
-  state.textContent = 'Checking…';
+  $(`state-${side}`).textContent = words;
+}
+
+// I-4: one side of the comparison. With both sides there, the comparison runs.
+async function fill(side, load) {
+  empty(side, 'Checking…');
+  const run = begin(side);
+  const state = $(`state-${side}`);
   try {
     const { bytes, line, note = '' } = await load(run);
     const res = await runJob('check', [bytes], () => {});
@@ -520,7 +571,11 @@ async function tamper() {
   progress(0);
   try {
     const res = await runJob('check', [t.bytes], (x) => { if (run.current()) progress(x); });
-    if (run.current()) show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
+    if (!run.current()) return;
+    // The changed copy is not the file of a share link, and not one to compare.
+    address('');
+    usable(false);
+    show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
   } catch (e) {
     if (run.current()) $('status').textContent = `This page could not check the changed copy: ${errorText(e)}`;
   } finally {
@@ -573,6 +628,7 @@ function setup() {
   $('status').textContent = '';
   $('sample').addEventListener('click', trySample);
   $('tamper').addEventListener('click', tamper);
+  $('stop').addEventListener('click', stopLinks);
   fileInput($('drop'), $('pick'), $('file'), check);
   for (const side of ['base', 'cand']) {
     // A file chosen by hand ends what a comparison link in the address says.
