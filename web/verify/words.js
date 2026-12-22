@@ -123,13 +123,15 @@ export function claimRows(got) {
   });
 }
 
+const COPIES_MAX = 20;
 // What stands behind the verdict and what the comparison could have seen (N-17).
 export function compareNotes(got) {
   if (got.reason !== null) return [REASONS[got.reason](got.side)];
   const { baseline: a, candidate: b } = got.runs;
   const out = [`Compared ${count(b, 'run')} of the candidate with ${count(a, 'run')} of the baseline, on ${count(got.cases, 'case')} in the locked set.`];
   if (got.same_plan) out.push("Both files are the same plan. Only the runs after the baseline's last run count as the candidate's.");
-  for (const c of got.copies) out.push(`Candidate attempt ${c.seq} holds the same results file as baseline attempt ${c.same_as}. It is a copy, not a new run, so nothing was tested again.`);
+  for (const c of got.copies.slice(0, COPIES_MAX)) out.push(`Candidate attempt ${c.seq} holds the same results file as baseline attempt ${c.same_as}. It is a copy, not a new run, so nothing was tested again.`);
+  if (got.copies.length > COPIES_MAX) out.push(`And ${got.copies.length - COPIES_MAX} more copies like these.`);
   if (!enoughRuns(got)) {
     out.push(`Each side needs at least ${RUNS_MIN} completed runs, and 5 is better. Fewer runs cannot tell a bad day from a bad version, so this is not a pass and not a fail.`);
     return out;

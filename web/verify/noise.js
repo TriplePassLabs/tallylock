@@ -310,7 +310,11 @@ function costClaim(a, b, tol) {
 
 // A candidate run whose main export file is also a baseline run's is a copy, not a new run (0.2 G-14).
 const firstFile = (r) => r.cr.source.files[0].sha256;
-const copies = (a, b) => b.flatMap((r) => a.filter((x) => firstFile(x) === firstFile(r)).slice(0, 1).map((x) => ({ seq: r.seq, same_as: x.seq })));
+const copies = (a, b) => {
+  const first = new Map();
+  for (const r of a) if (!first.has(firstFile(r))) first.set(firstFile(r), r.seq);
+  return b.filter((r) => first.has(firstFile(r))).map((r) => ({ seq: r.seq, same_as: first.get(firstFile(r)) }));
+};
 
 const withoutTolerance = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance')));
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'

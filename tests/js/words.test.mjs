@@ -43,11 +43,11 @@ async function side(runs, edit = {}) {
   });
   const nonce = made.toString(16).padStart(32, '0');
   const attempts = runs.map((text, i) => ({
-    verdict: [...text].map((c) => NUMBERS[c]), exportText: edit.exportText ?? `${made}-${i}`,
+    verdict: [...text].map((c) => NUMBERS[c]), exportText: edit.exportText?.(i) ?? `${made}-${i}`,
     ...(edit.cost ? { cost: [...text].map(() => edit.cost[i]) } : {}), ...(edit.human ? { interventions: [...text].map((_, k) => (k < edit.human ? 1 : 0)) } : {}),
     ...(edit.needs ? { interventions: [...text].map((_, k) => Number(edit.needs.includes(k))) } : {}),
   }));
-  return verifyReceiptBytes(toBytes(await makeImportReceipt({ lock, N: 20, attempts, editPlan: (p) => { p.nonce = nonce; } })));
+  return verifyReceiptBytes(toBytes(await makeImportReceipt({ lock, N: edit.N ?? 20, attempts, editPlan: (p) => { p.nonce = nonce; } })));
 }
 const say = async (a, b, ea, eb) => {
   const got = compareReceipts(await side(a, ea), await side(b, eb));
@@ -137,7 +137,15 @@ test('cost and interventions read in their own direction', async () => {
   assert.deepEqual([calm.head, calm.rows[1].word, calm.rows[1].lines[0]], [['Better', 'state-ok'], 'Better.', 'It fell from 0.160 to 0.010.']);
 });
 
+test('copied runs are named, the first 20 one by one', async () => {
+  const [a, b] = [Array(30).fill('PPPP'), Array(30).fill('PPPP')];
+  const { got, notes } = await say(a, b, { exportText: (i) => `same-${i}`, N: 40 }, { exportText: (i) => `same-${i}`, N: 40 });
+  assert.equal(got.copies.length, 30);
+  assert.equal(notes.filter((x) => x.startsWith('Candidate attempt ')).length, 20);
+  assert.ok(notes.includes('And 10 more copies like these.'));
+});
+
 test('a copied run is named', async () => {
-  const { notes } = await say(['PPPP'], ['PPPP'], { exportText: 'same' }, { exportText: 'same' });
+  const { notes } = await say(['PPPP'], ['PPPP'], { exportText: () => 'same' }, { exportText: () => 'same' });
   assert.ok(notes.some((x) => x.startsWith('Candidate attempt 1 holds the same results file as baseline attempt 1.')));
 });

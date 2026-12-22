@@ -38,11 +38,20 @@ function begin(part) {
 }
 
 // File text for display: escaped, and cut short when very long.
-function shown(s) {
-  const chars = [...String(s)];
-  const head = escapeForDisplay(chars.slice(0, SHOW_MAX).join(''));
-  return chars.length > SHOW_MAX ? `${head} … (${chars.length - SHOW_MAX} more characters)` : head;
+function shown(value) {
+  const s = String(value);
+  // A character is one or two units, so the start of a long text is enough.
+  const head = [...s.slice(0, 2 * SHOW_MAX)].slice(0, SHOW_MAX).join('');
+  if (head.length === s.length) return escapeForDisplay(s);
+  let left = 0;
+  for (const _ of s.slice(head.length)) left += 1;
+  return `${escapeForDisplay(head)} … (${left} more characters)`;
 }
+
+// A file decides how long its lists are, and a browser stands still over very many rows: the first ones
+// are shown, with the number of the rest.
+const ROWS_MAX = 200;
+const some = (list, max = 50) => list.slice(0, max).join(', ') + (list.length > max ? ` and ${list.length - max} more` : '');
 
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -100,7 +109,7 @@ function renderImport(res) {
   if (same.length) {
     // Build note 15: one attempt gets the singular sentence.
     const one = same.length === 1;
-    dd.append(el('p', `${one ? 'Attempt' : 'Attempts'} ${same.map((x) => x.seq).join(', ')} ${one ? 'has' : 'have'} the same case results as ${one ? 'an earlier attempt' : 'earlier attempts'} (${same.map((x) => `${x.seq} as ${x.same_as}`).join(', ')}). `
+    dd.append(el('p', `${one ? 'Attempt' : 'Attempts'} ${some(same.map((x) => x.seq))} ${one ? 'has' : 'have'} the same case results as ${one ? 'an earlier attempt' : 'earlier attempts'} (${some(same.map((x) => `${x.seq} as ${x.same_as}`))}). `
       + 'This can mean a fully repeatable system or the same results imported twice; this check cannot tell which.', 'note'));
   }
   dd.append(...reimportLines(res.reimport).map(([text, cls]) => el('p', text, cls)));
@@ -163,7 +172,8 @@ function renderRows(res) {
 
 // One paragraph per line; later lines are notes.
 function lines(dd, list, cls) {
-  dd.replaceChildren(...list.map((text, i) => el('p', shown(text), i === 0 ? cls : 'note')));
+  const more = list.length - ROWS_MAX;
+  dd.replaceChildren(...[...list.slice(0, ROWS_MAX), ...(more > 0 ? [`And ${more} more lines, not shown here.`] : [])].map((text, i) => el('p', shown(text), i === 0 ? cls : 'note')));
 }
 
 // 4.1: the button, what it sends, and its progress.
@@ -172,7 +182,7 @@ function onlineBox(res) {
   if (plan === null) return;
   const box = el('div', null, 'online');
   box.append(
-    el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${plan.heights.join(', ')}. `
+    el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${some(plan.heights)}. `
       + 'It sends no part of your file. These servers see your IP address and the heights. '
       + `This makes at most ${plan.requests} requests.`, 'note'),
   );
@@ -241,7 +251,9 @@ function renderDetails(res) {
   fact(facts, 'Command (argv)', shown(json(p.argv)));
   fact(facts, 'Model', shown(`${p.model.id} (${p.model.evidence})${p.model.sha256 ? `, sha256 ${p.model.sha256}` : ''}`));
   fact(facts, 'Dataset', shown(`${p.dataset.name}${p.dataset.sha256 ? `, sha256 ${p.dataset.sha256}` : ', no digest'}`));
-  for (const [k, v] of Object.entries(p.plan_fields)) fact(facts, shown(k), shown(json(v)));
+  const fields = Object.entries(p.plan_fields);
+  for (const [k, v] of fields.slice(0, ROWS_MAX)) fact(facts, shown(k), shown(json(v)));
+  if (fields.length > ROWS_MAX) fact(facts, 'More fields', `and ${fields.length - ROWS_MAX} more, not shown here`, false);
   const l = res.lock;
   if (l) {
     fact(facts, 'Locked set', shown(l.name), false);
@@ -255,7 +267,7 @@ function renderDetails(res) {
   $('output-line').textContent = res.output_line;
   const body = $('attempts').tBodies[0];
   body.replaceChildren();
-  for (const a of res.attempts) {
+  for (const a of res.attempts.slice(0, ROWS_MAX)) {
     const tr = document.createElement('tr');
     const checked = a.artifacts.filter((x) => x.status === 'checked').length - (a.score === null ? 0 : 1);
     const other = a.artifacts.length - checked - (a.score === null ? 0 : 1);
@@ -264,6 +276,12 @@ function renderDetails(res) {
     if (checked) parts.push(`${checked} output files checked`);
     if (other) parts.push(`${other} committed, bytes not included`);
     tr.append(el('td', String(a.seq)), el('td', outcomeText(a)), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
+    body.append(tr);
+  }
+  if (res.attempts.length > ROWS_MAX) {
+    const [tr, td] = [document.createElement('tr'), el('td', `and ${res.attempts.length - ROWS_MAX} more attempts, not shown here`, 'note')];
+    td.colSpan = 4;
+    tr.append(td);
     body.append(tr);
   }
 

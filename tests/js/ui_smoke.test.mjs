@@ -320,6 +320,29 @@ async function side(text, tag) {
   return toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict: v, exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
 }
 
+test('a file with very many entries fills no list without end, and hides none of its names', async () => {
+  const [lock, verdict] = [baseLock(4), verdicts({ pass: 4 })];
+  const attempts = Array.from({ length: 260 }, (_, i) => ({ verdict, exportText: `{"n":${i}}` }));
+  const file = await makeImportReceipt({ lock, N: 260, attempts, editPlan: (p) => {
+    const tp = p.metadata.tallylock_plan;
+    for (let i = 0; i < 5000; i++) tp[`field-${String(i).padStart(4, '0')}`] = i;
+    Object.defineProperty(tp, '__proto__', { value: { hidden: 'here' }, enumerable: true });
+  } });
+  await pickFile('file', toBytes(file), 'crowd.json');
+  await until(() => nodes['file-name'].textContent.includes('crowd.json'));
+  const facts = nodes.facts.children.map((row) => row.children.map((n) => n.textContent));
+  assert.ok(facts.some(([k, v]) => k === '__proto__' && v === '{"hidden":"here"}'), 'a field named __proto__ is a field like any other');
+  assert.equal(facts.filter(([k]) => /^field-|^__proto__$/.test(k)).length, 200);
+  const all = Object.keys(JSON.parse(file.plan).metadata.tallylock_plan).filter((k) => !['format', 'plan_number', 'max_attempts', 'argv', 'lock'].includes(k)).length;
+  assert.ok(all > 5000);
+  assert.deepEqual(facts.find(([k]) => k === 'More fields'), ['More fields', `and ${all - 200} more, not shown here`]);
+  // Rows that say how many more there are, and not one element for each.
+  const rows = nodes.attempts.tBodies[0].children;
+  assert.deepEqual([rows.length, rows.at(-1).textContent], [201, 'and 60 more attempts, not shown here']);
+  assert.match(nodes['row-import'].textContent, /Attempts 2, 3, .*, 51 and 209 more have the same case results as earlier attempts \(2 as 1, .*, 51 as 1 and 209 more\)/);
+  assert.ok(nodes.result.all().length < 5000);
+});
+
 test('F-1: a run whose TallyLock was killed is in the list with plain words', async () => {
   const lock = baseLock(4);
   const verdict = verdicts({ pass: 3, fail: 1 });
