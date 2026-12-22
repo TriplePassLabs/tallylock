@@ -32,9 +32,9 @@ Broken cases (3). They passed every baseline run and no candidate run:
 
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 46d79434df99ba19c19bb59e0d30f8ae4e5449d6bdeeefbbaf7be66f60b63b4a; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 3140bac824d443e5ffc764c8986ae8dab7e540694aca5a15c76a35a4142d4d25; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 a181efa1d0c4670d29652cdbd0995b38b2db93a8f56ad6dd38e560e9532d97a4.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 9a4bf764806537592934ea8b789217028ea5f5e73da688a46af052e72a4e9fe7.
 
 0 earlier plans since the baseline, 0 blocked.
 

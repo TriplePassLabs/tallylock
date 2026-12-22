@@ -10,7 +10,7 @@ from collections import Counter
 from decimal import ROUND_CEILING, Context, Decimal, localcontext
 from fractions import Fraction
 from functools import cached_property
-from math import comb, floor, lcm
+from math import ceil, comb, floor, lcm
 
 from . import tally
 
@@ -287,6 +287,11 @@ def _verdict(few: bool, worse: bool, better: bool, weak: bool, beyond: bool) -> 
 
 
 
+def fewest_lost(cases: int, tolerance: str, min_detectable: str) -> int:
+    """N-8a: how many whole cases the loss is that the check must be able to notice."""
+    return ceil(cases * max(Fraction(min_detectable), Fraction(tolerance)))
+
+
 def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_detectable: str,
                levels: tuple[str, str], shown) -> dict:
     """1.3, 1.4 and 1.6: one list per run with 1 where the case was good. levels are those of tests D and B; shown
@@ -308,7 +313,7 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
     causes = [name for name, real in (("drop", _agrees(test)), ("broken_cases", broken["significant"]))
               if real and beyond and not few]
     better = not few and drop < 0 and (fixed["significant"] or _agrees(drop_test(cand, base, levels[0])))
-    weak = notice is None or Fraction(notice, cases) > max(Fraction(min_detectable), Fraction(tolerance))
+    weak = notice is None or notice > fewest_lost(cases, tolerance, min_detectable)
     return {**out, **_verdict(few, bool(causes), better, weak, beyond), "causes": causes,
             "test": {**test, "would_notice": notice}, "broken": {**broken, **_named(lost, names)},
             "fixed": {"count": len(gained), **_named(gained, names)}}

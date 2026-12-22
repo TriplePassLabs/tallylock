@@ -36,7 +36,7 @@ The warning `runs_disagree` of N-8b has no field of its own. It holds when the s
 2. Costs only. The baseline finished nothing or has unknown costs: `unknown`, `cost_unknown`. The candidate finished nothing: `worse`. Fewer than 3 usable baseline runs: `unknown`, `too_few_runs`. The candidate has unknown costs: every run that finished a task counts with its known cost; `worse` when at least 3 such runs are significantly dearer and the headline is beyond tolerance, else `unknown`, `cost_unknown`. Fewer than 3 usable candidate runs: `unknown`, `too_few_runs`.
 3. A test is significant (test D only when its guard agrees) and the move is beyond tolerance: `worse`.
 4. Better by A-6: `not_worse`, `better`.
-5. The power floor of N-8a and C-3 is not met: `unknown`, `too_few_runs`.
+5. The power floor is not met: `unknown`, `too_few_runs`. For the pass rate and the interventions that is `would_notice` null or over `ceil(k * max(min_detectable, tolerance))`, in whole cases and exact fractions (N-8a). For a cost it is a half width over `max(1/4, tolerance)` of the baseline headline, for a score one over the larger of the tolerance and `min_detectable` times the largest absolute score (C-3).
 6. The move is beyond tolerance: `unclear`, with `runs_disagree` when test D is significant. Otherwise `not_worse`.
 
 ## Choices these files pin

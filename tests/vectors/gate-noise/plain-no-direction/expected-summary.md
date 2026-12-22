@@ -9,7 +9,7 @@ It used only the runs recorded in these files. It does not show that the runs we
 
 - Blocked: `candidate_no_lock`. The candidate plan has no lock, so there is no rule for worse. Import the results under a lock \(tallylock lock new\), or pass --score-direction higher or lower to compare its plain score.
 
-Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 0e611f541e8f4dc1e33ca9597f6e7ed0518cbd85f5cbd41225766596808016b8.
+Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 1441adccccc353dddefc723faa549f7d6ad9155bfedd221fef66bbf9bf0dcb96.
 
 0 earlier plans since the baseline, 0 blocked.
 

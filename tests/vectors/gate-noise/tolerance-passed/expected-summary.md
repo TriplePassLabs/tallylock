@@ -21,9 +21,9 @@ Broken cases (4). They passed every baseline run and no candidate run:
 
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 8f68771e26e7c4d0f1479dcddced546af75c0479437d09ed58ad5c461da548d7; plan ddaef2ee at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 83921eeaba9fe42bc18169f3eeced675de9b0bfc1db58667d40b427021a45262; plan ddaef2ee at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 5b4d21dc at commit c0c0c0c0, set golden set, lock ccf060a1; 5 runs, 5 completed, 0 failed; file SHA-256 25c0ebf6627bcd719bfe26a827c13cf710c10b0135acadcabdb7067675990a69.
+Candidate: plan 5b4d21dc at commit c0c0c0c0, set golden set, lock ccf060a1; 5 runs, 5 completed, 0 failed; file SHA-256 bde02f9fa77b56bb3ccd2c855ee3a4344c102aac6c96b96013d52019aa51ef7a.
 
 0 earlier plans since the baseline, 0 blocked.
 

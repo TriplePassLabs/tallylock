@@ -86,10 +86,11 @@ def pass_rate_cases():
     yield "one-broken-of-fifty-with-three-runs", rows("111/000", *["111/111"] * 49), "0", {}
     yield "one-broken-of-fifty-with-five-runs", rows("11111/00000", *["11111/11111"] * 49), "0", {}
     yield "newly-fixed-cases", rows(*["000/111"] * 5, *SAME3), "0", {}
-    # N-8a: a clear gain adds cases that chance can break (c is 5 of 30 and 2 of 19) and is not held back by the floor.
+    # N-8a: a clear gain adds cases that chance can break (c is 5 of 30 and 3 of 10) and is not held back by the floor.
     yield "clear-gain-on-thirty-cases", rows(*["000/111"] * 15, *["111/111"] * 15), "0", {}
-    yield "clear-gain-on-nineteen-cases", rows(*["00000/11111"] * 6, *["11111/11111"] * 13), "0", {}
-    yield "small-gain-on-nineteen-cases", rows("000/111", "000/001", *["111/111"] * 16, "001/010"), "0", {}
+    yield "clear-gain-on-twenty-cases", rows(*["00000/11111"] * 6, *["11111/11111"] * 14), "0", {}
+    yield "clear-gain-on-ten-cases", rows(*["000/111"] * 4, *["111/111"] * 6), "0", {}
+    yield "small-gain-on-ten-cases", rows("000/111", "000/001", *["111/111"] * 7, "001/010"), "0", {}
     yield "exactly-at-the-level", rows("111/000", "100/000", *SAME3), "0", {}
     # N-5: the guard may leave out the candidate's lowest run, or for better the baseline's.
     yield "run-guard-agrees-without-spread", rows(*["111/100", "111/010", "111/001"] * 4, *SAME3), "0", {}
@@ -102,7 +103,7 @@ def pass_rate_cases():
     yield "runs-disagree-by-two-runs", rows(*["11111/11100"] * 20, *SAME5), "0", {}
     yield "runs-disagree-within-the-tolerance", rows(*["11111/11100"] * 20, *SAME5), "0.2", {}
     yield "runs-disagree-and-broken-cases", rows(*["11111/00000"] * 3, *["11111/11100"] * 20, *SAME5), "0", {}
-    yield "runs-disagree-in-a-check-that-is-too-weak", rows(*["11111/11100"] * 6, *["11111/11111"] * 3), "0", {}
+    yield "runs-disagree-in-a-check-that-is-too-weak", rows(*["111/110"] * 9, "111/111"), "0", {}
     yield "runs-disagree-on-an-improvement", rows(*["11110/11111"] * 20, *SAME5), "0", {}
     # N-2: under 3 runs the tests are shown and decide nothing.
     yield "one-run-a-side", rows(*["1/0"] * 9, "0/1", *["1/1"] * 30), "0", {}
@@ -111,14 +112,17 @@ def pass_rate_cases():
     yield "no-baseline-runs", ([], ["10"]), "0", {}
     yield "no-candidate-runs", (["10"], []), "0", {}
     # N-6a and N-8a: what the check would notice.
-    yield "nineteen-steady-cases-are-too-few", rows(*["111/111"] * 19), "0", {}
-    yield "twenty-steady-cases-are-enough", rows(*["111/111"] * 20), "0", {}
-    yield "nineteen-steady-cases-with-a-wider-tolerance", rows(*["111/111"] * 19), "0.2", {}
-    yield "nineteen-steady-cases-with-a-wider-floor", rows(*["111/111"] * 19), "0", {"min_detectable": "0.2"}
-    yield "thirty-cases-with-a-tighter-floor", rows(*SAME3), "0", {"min_detectable": "0.05"}
+    # c is 2 with 3 runs a side and 1 with 5. The floor is ceil(k / 10): 1 up to 10 cases, 2 from 11.
+    for cases in (5, 8, 10, 11, 15):
+        yield f"steady-{cases}-cases-3-runs", rows(*["111/111"] * cases), "0", {}
+        yield f"steady-{cases}-cases-5-runs", rows(*["11111/11111"] * cases), "0", {}
+    yield "ten-steady-cases-with-a-wider-tolerance", rows(*["111/111"] * 10), "0.2", {}
+    yield "ten-steady-cases-with-a-wider-floor", rows(*["111/111"] * 10), "0", {"min_detectable": "0.2"}
+    yield "thirty-cases-with-a-tighter-floor", rows(*SAME3), "0", {"min_detectable": "0.03"}
+    yield "a-floor-of-exactly-three-cases", rows(*["000/111", "111/000"] * 3, *["111/111"] * 24), "0", {}
     yield "one-case-notices-nothing", rows("111/111"), "0", {}
-    yield "too-weak-but-shown-to-be-worse", rows(*["11111/00000"] * 3, *["11111/11111"] * 9), "0", {}
-    yield "too-weak-with-a-small-drop", rows("111/110", "101/011", *["111/111"] * 12), "0", {}
+    yield "too-weak-but-shown-to-be-worse", rows(*["111/000"] * 3, *["111/111"] * 7), "0", {}
+    yield "too-weak-with-a-small-drop", rows("111/110", "101/011", *["111/111"] * 8), "0", {}
     yield "every-case-broken", rows(*["111/000"] * 60), "0", {}
     yield "case-ids-in-utf8-order", rows(*["111/000"] * 4), "0", {"case_ids": ["b", "\U0001f600", "a", "\uffee"]}
     yield "uneven-runs", rows(*["11111/010"] * 6, "10101/111", *["11111/111"] * 30), "0", {}
@@ -160,7 +164,9 @@ def intervention_cases():
     yield "run-guard-disagrees", rows(*["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
     yield "run-guard-agrees-without-the-worst-run", rows(*["00000/01111", "00000/11011", "00000/00101"] * 6,
                                                          *["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
-    yield "too-few-cases", rows(*["000/000"] * 19), "0", {}
+    yield "too-few-cases", rows(*["000/000"] * 10), "0", {}
+    yield "just-enough-cases", rows(*["000/000"] * 11), "0", {}
+    yield "eight-cases-with-five-runs", rows(*["00000/00000"] * 8), "0", {}
     yield "two-runs-a-side", rows(*["00/11"] * 9, *["00/00"] * 20), "0", {}
     yield "no-candidate-runs", (["10"], []), "0", {}
     for seed, (cases, na, nb, change) in enumerate(((50, 5, 5, {}), (50, 5, 5, {"soft": -.1}), (50, 3, 4, {}))):
@@ -366,7 +372,8 @@ def compare_pairs(files: Files):
     yield "tolerance-holds-a-real-drop", *pair(WORSE, tolerance=pairs.tol("0.25", "0.5"))
     yield "tolerance-passed", *pair(WORSE, tolerance=pairs.tol("0.1"))
     yield "one-run-a-side", *pair(rows(*["1/0"] * 3, "0/1", *["1/1"] * 16))
-    yield "too-few-cases", *pair(rows(*["111/111"] * 12))
+    yield "too-few-cases", *pair(rows(*["111/111"] * 10))
+    yield "eight-cases-and-five-runs", *pair(rows(*["11111/11111"] * 8))
     yield "run-guard-disagrees", *pair(rows(*["11111/11110"] * 20, *["11111/11111"] * 20))
     yield "runs-disagree-within-tolerance", *pair(rows(*["11111/11100"] * 20, *["11111/11111"] * 20),
                                                   tolerance=pairs.tol("0.25", "0.5"))
@@ -410,6 +417,7 @@ def gate_cases(files: Files):
                          ("runs-disagree-within-tolerance", "blocked"), ("one-very-bad-run", "blocked"),
                          ("tolerance-hides-broken-cases", "pass"), ("tolerance-holds-a-real-drop", "pass"),
                          ("tolerance-passed", "blocked"), ("one-run-a-side", "blocked"), ("too-few-cases", "blocked"),
+                         ("eight-cases-and-five-runs", "pass"),
                          ("run-guard-disagrees", "blocked"), ("work-bound-normal-form", "pass"),
                          ("cost-worse", "blocked"), ("cost-baseline-lower-bound-unknown", "blocked"),
                          ("interventions-worse", "blocked")):

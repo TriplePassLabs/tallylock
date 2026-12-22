@@ -1682,20 +1682,20 @@
   }
  },
  {
-  "name": "clear-gain-on-nineteen-cases",
+  "name": "clear-gain-on-twenty-cases",
   "baseline": [
-   "0000001111111111111",
-   "0000001111111111111",
-   "0000001111111111111",
-   "0000001111111111111",
-   "0000001111111111111"
+   "00000011111111111111",
+   "00000011111111111111",
+   "00000011111111111111",
+   "00000011111111111111",
+   "00000011111111111111"
   ],
   "candidate": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "11111111111111111111",
+   "11111111111111111111",
+   "11111111111111111111",
+   "11111111111111111111",
+   "11111111111111111111"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -1718,7 +1718,8 @@
    "c0015",
    "c0016",
    "c0017",
-   "c0018"
+   "c0018",
+   "c0019"
   ],
   "expected": {
    "state": "not_worse",
@@ -1730,14 +1731,14 @@
     "candidate": 5
    },
    "causes": [],
-   "cases": 19,
+   "cases": 20,
    "observed": {
-    "baseline": "13/19",
+    "baseline": "7/10",
     "candidate": "1",
-    "worse_by": "-6/19"
+    "worse_by": "-3/10"
    },
    "worst": {
-    "baseline": "13/19",
+    "baseline": "7/10",
     "candidate": "1"
    },
    "test": {
@@ -1773,16 +1774,16 @@
   }
  },
  {
-  "name": "small-gain-on-nineteen-cases",
+  "name": "clear-gain-on-ten-cases",
   "baseline": [
-   "0011111111111111110",
-   "0011111111111111110",
-   "0011111111111111111"
+   "0000111111",
+   "0000111111",
+   "0000111111"
   ],
   "candidate": [
-   "1011111111111111110",
-   "1011111111111111111",
-   "1111111111111111110"
+   "1111111111",
+   "1111111111",
+   "1111111111"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -1796,16 +1797,83 @@
    "c0006",
    "c0007",
    "c0008",
-   "c0009",
-   "c0010",
-   "c0011",
-   "c0012",
-   "c0013",
-   "c0014",
-   "c0015",
-   "c0016",
-   "c0017",
-   "c0018"
+   "c0009"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": true,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "causes": [],
+   "cases": 10,
+   "observed": {
+    "baseline": "3/5",
+    "candidate": "1",
+    "worse_by": "-2/5"
+   },
+   "worst": {
+    "baseline": "3/5",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 4,
+    "run_guard": "disagrees",
+    "would_notice": 3
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 4,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 4,
+    "cases": [
+     "c0000",
+     "c0001",
+     "c0002",
+     "c0003"
+    ],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "small-gain-on-ten-cases",
+  "baseline": [
+   "0011111110",
+   "0011111110",
+   "0011111111"
+  ],
+  "candidate": [
+   "1011111110",
+   "1011111111",
+   "1111111110"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009"
   ],
   "expected": {
    "state": "unknown",
@@ -1817,15 +1885,15 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 19,
+   "cases": 10,
    "observed": {
-    "baseline": "49/57",
-    "candidate": "53/57",
-    "worse_by": "-4/57"
+    "baseline": "11/15",
+    "candidate": "13/15",
+    "worse_by": "-2/15"
    },
    "worst": {
-    "baseline": "16/19",
-    "candidate": "17/19"
+    "baseline": "7/10",
+    "candidate": "4/5"
    },
    "test": {
     "level": "0.025",
@@ -3195,18 +3263,14 @@
  {
   "name": "runs-disagree-in-a-check-that-is-too-weak",
   "baseline": [
-   "111111111",
-   "111111111",
-   "111111111",
-   "111111111",
-   "111111111"
+   "1111111111",
+   "1111111111",
+   "1111111111"
   ],
   "candidate": [
-   "111111111",
-   "111111111",
-   "111111111",
-   "000000111",
-   "000000111"
+   "1111111111",
+   "1111111111",
+   "0000000001"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -3219,7 +3283,8 @@
    "c0005",
    "c0006",
    "c0007",
-   "c0008"
+   "c0008",
+   "c0009"
   ],
   "expected": {
    "state": "unknown",
@@ -3227,28 +3292,28 @@
    "better": false,
    "tolerance": "0",
    "runs": {
-    "baseline": 5,
-    "candidate": 5
+    "baseline": 3,
+    "candidate": 3
    },
    "causes": [],
-   "cases": 9,
+   "cases": 10,
    "observed": {
     "baseline": "1",
-    "candidate": "11/15",
-    "worse_by": "4/15"
+    "candidate": "7/10",
+    "worse_by": "3/10"
    },
    "worst": {
     "baseline": "1",
-    "candidate": "1/3"
+    "candidate": "1/10"
    },
    "test": {
     "level": "0.025",
-    "p": "0.0002",
+    "p": "0.0020",
     "significant": true,
     "method": "exact",
-    "informative_cases": 6,
+    "informative_cases": 9,
     "run_guard": "disagrees",
-    "would_notice": 1
+    "would_notice": 2
    },
    "broken": {
     "level": "0.01",
@@ -3782,16 +3847,16 @@
   }
  },
  {
-  "name": "nineteen-steady-cases-are-too-few",
+  "name": "steady-5-cases-3-runs",
   "baseline": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "11111",
+   "11111",
+   "11111"
   ],
   "candidate": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "11111",
+   "11111",
+   "11111"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -3800,21 +3865,7 @@
    "c0001",
    "c0002",
    "c0003",
-   "c0004",
-   "c0005",
-   "c0006",
-   "c0007",
-   "c0008",
-   "c0009",
-   "c0010",
-   "c0011",
-   "c0012",
-   "c0013",
-   "c0014",
-   "c0015",
-   "c0016",
-   "c0017",
-   "c0018"
+   "c0004"
   ],
   "expected": {
    "state": "unknown",
@@ -3826,7 +3877,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 19,
+   "cases": 5,
    "observed": {
     "baseline": "1",
     "candidate": "1",
@@ -3862,16 +3913,522 @@
   }
  },
  {
-  "name": "twenty-steady-cases-are-enough",
+  "name": "steady-5-cases-5-runs",
   "baseline": [
-   "11111111111111111111",
-   "11111111111111111111",
-   "11111111111111111111"
+   "11111",
+   "11111",
+   "11111",
+   "11111",
+   "11111"
   ],
   "candidate": [
-   "11111111111111111111",
-   "11111111111111111111",
-   "11111111111111111111"
+   "11111",
+   "11111",
+   "11111",
+   "11111",
+   "11111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 5,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-8-cases-3-runs",
+  "baseline": [
+   "11111111",
+   "11111111",
+   "11111111"
+  ],
+  "candidate": [
+   "11111111",
+   "11111111",
+   "11111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007"
+  ],
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "causes": [],
+   "cases": 8,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-8-cases-5-runs",
+  "baseline": [
+   "11111111",
+   "11111111",
+   "11111111",
+   "11111111",
+   "11111111"
+  ],
+  "candidate": [
+   "11111111",
+   "11111111",
+   "11111111",
+   "11111111",
+   "11111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 8,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-10-cases-3-runs",
+  "baseline": [
+   "1111111111",
+   "1111111111",
+   "1111111111"
+  ],
+  "candidate": [
+   "1111111111",
+   "1111111111",
+   "1111111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009"
+  ],
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "causes": [],
+   "cases": 10,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-10-cases-5-runs",
+  "baseline": [
+   "1111111111",
+   "1111111111",
+   "1111111111",
+   "1111111111",
+   "1111111111"
+  ],
+  "candidate": [
+   "1111111111",
+   "1111111111",
+   "1111111111",
+   "1111111111",
+   "1111111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 10,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-11-cases-3-runs",
+  "baseline": [
+   "11111111111",
+   "11111111111",
+   "11111111111"
+  ],
+  "candidate": [
+   "11111111111",
+   "11111111111",
+   "11111111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009",
+   "c0010"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "causes": [],
+   "cases": 11,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-11-cases-5-runs",
+  "baseline": [
+   "11111111111",
+   "11111111111",
+   "11111111111",
+   "11111111111",
+   "11111111111"
+  ],
+  "candidate": [
+   "11111111111",
+   "11111111111",
+   "11111111111",
+   "11111111111",
+   "11111111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009",
+   "c0010"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 11,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "steady-15-cases-3-runs",
+  "baseline": [
+   "111111111111111",
+   "111111111111111",
+   "111111111111111"
+  ],
+  "candidate": [
+   "111111111111111",
+   "111111111111111",
+   "111111111111111"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -3890,12 +4447,7 @@
    "c0011",
    "c0012",
    "c0013",
-   "c0014",
-   "c0015",
-   "c0016",
-   "c0017",
-   "c0018",
-   "c0019"
+   "c0014"
   ],
   "expected": {
    "state": "not_worse",
@@ -3907,7 +4459,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 20,
+   "cases": 15,
    "observed": {
     "baseline": "1",
     "candidate": "1",
@@ -3943,16 +4495,96 @@
   }
  },
  {
-  "name": "nineteen-steady-cases-with-a-wider-tolerance",
+  "name": "steady-15-cases-5-runs",
   "baseline": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "111111111111111",
+   "111111111111111",
+   "111111111111111",
+   "111111111111111",
+   "111111111111111"
   ],
   "candidate": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "111111111111111",
+   "111111111111111",
+   "111111111111111",
+   "111111111111111",
+   "111111111111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009",
+   "c0010",
+   "c0011",
+   "c0012",
+   "c0013",
+   "c0014"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 15,
+   "observed": {
+    "baseline": "1",
+    "candidate": "1",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "1"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "ten-steady-cases-with-a-wider-tolerance",
+  "baseline": [
+   "1111111111",
+   "1111111111",
+   "1111111111"
+  ],
+  "candidate": [
+   "1111111111",
+   "1111111111",
+   "1111111111"
   ],
   "tolerance": "0.2",
   "min_detectable": "0.10",
@@ -3966,16 +4598,7 @@
    "c0006",
    "c0007",
    "c0008",
-   "c0009",
-   "c0010",
-   "c0011",
-   "c0012",
-   "c0013",
-   "c0014",
-   "c0015",
-   "c0016",
-   "c0017",
-   "c0018"
+   "c0009"
   ],
   "expected": {
    "state": "not_worse",
@@ -3987,7 +4610,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 19,
+   "cases": 10,
    "observed": {
     "baseline": "1",
     "candidate": "1",
@@ -4023,16 +4646,16 @@
   }
  },
  {
-  "name": "nineteen-steady-cases-with-a-wider-floor",
+  "name": "ten-steady-cases-with-a-wider-floor",
   "baseline": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "1111111111",
+   "1111111111",
+   "1111111111"
   ],
   "candidate": [
-   "1111111111111111111",
-   "1111111111111111111",
-   "1111111111111111111"
+   "1111111111",
+   "1111111111",
+   "1111111111"
   ],
   "tolerance": "0",
   "min_detectable": "0.2",
@@ -4046,16 +4669,7 @@
    "c0006",
    "c0007",
    "c0008",
-   "c0009",
-   "c0010",
-   "c0011",
-   "c0012",
-   "c0013",
-   "c0014",
-   "c0015",
-   "c0016",
-   "c0017",
-   "c0018"
+   "c0009"
   ],
   "expected": {
    "state": "not_worse",
@@ -4067,7 +4681,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 19,
+   "cases": 10,
    "observed": {
     "baseline": "1",
     "candidate": "1",
@@ -4115,7 +4729,7 @@
    "111111111111111111111111111111"
   ],
   "tolerance": "0",
-  "min_detectable": "0.05",
+  "min_detectable": "0.03",
   "case_ids": [
    "c0000",
    "c0001",
@@ -4194,6 +4808,105 @@
   }
  },
  {
+  "name": "a-floor-of-exactly-three-cases",
+  "baseline": [
+   "010101111111111111111111111111",
+   "010101111111111111111111111111",
+   "010101111111111111111111111111"
+  ],
+  "candidate": [
+   "101010111111111111111111111111",
+   "101010111111111111111111111111",
+   "101010111111111111111111111111"
+  ],
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009",
+   "c0010",
+   "c0011",
+   "c0012",
+   "c0013",
+   "c0014",
+   "c0015",
+   "c0016",
+   "c0017",
+   "c0018",
+   "c0019",
+   "c0020",
+   "c0021",
+   "c0022",
+   "c0023",
+   "c0024",
+   "c0025",
+   "c0026",
+   "c0027",
+   "c0028",
+   "c0029"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "9/10",
+    "candidate": "9/10",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "9/10",
+    "candidate": "9/10"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.6208",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 6,
+    "run_guard": "disagrees",
+    "would_notice": 3
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "0.0023",
+    "significant": true,
+    "eligible": 6,
+    "count": 3,
+    "cases": [
+     "c0001",
+     "c0003",
+     "c0005"
+    ],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 3,
+    "cases": [
+     "c0000",
+     "c0002",
+     "c0004"
+    ],
+    "left_out": 0
+   }
+  }
+ },
+ {
   "name": "one-case-notices-nothing",
   "baseline": [
    "1",
@@ -4258,18 +4971,14 @@
  {
   "name": "too-weak-but-shown-to-be-worse",
   "baseline": [
-   "111111111111",
-   "111111111111",
-   "111111111111",
-   "111111111111",
-   "111111111111"
+   "1111111111",
+   "1111111111",
+   "1111111111"
   ],
   "candidate": [
-   "000111111111",
-   "000111111111",
-   "000111111111",
-   "000111111111",
-   "000111111111"
+   "0001111111",
+   "0001111111",
+   "0001111111"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -4283,9 +4992,7 @@
    "c0006",
    "c0007",
    "c0008",
-   "c0009",
-   "c0010",
-   "c0011"
+   "c0009"
   ],
   "expected": {
    "state": "worse",
@@ -4293,35 +5000,35 @@
    "better": false,
    "tolerance": "0",
    "runs": {
-    "baseline": 5,
-    "candidate": 5
+    "baseline": 3,
+    "candidate": 3
    },
    "causes": [
     "drop",
     "broken_cases"
    ],
-   "cases": 12,
+   "cases": 10,
    "observed": {
     "baseline": "1",
-    "candidate": "3/4",
-    "worse_by": "1/4"
+    "candidate": "7/10",
+    "worse_by": "3/10"
    },
    "worst": {
     "baseline": "1",
-    "candidate": "3/4"
+    "candidate": "7/10"
    },
    "test": {
     "level": "0.025",
-    "p": "0.0001",
+    "p": "0.0002",
     "significant": true,
     "method": "exact",
     "informative_cases": 3,
     "run_guard": "agrees",
-    "would_notice": 1
+    "would_notice": 2
    },
    "broken": {
     "level": "0.01",
-    "p": "0.0001",
+    "p": "0.0002",
     "significant": true,
     "eligible": 3,
     "count": 3,
@@ -4342,14 +5049,14 @@
  {
   "name": "too-weak-with-a-small-drop",
   "baseline": [
-   "11111111111111",
-   "10111111111111",
-   "11111111111111"
+   "1111111111",
+   "1011111111",
+   "1111111111"
   ],
   "candidate": [
-   "10111111111111",
-   "11111111111111",
-   "01111111111111"
+   "1011111111",
+   "1111111111",
+   "0111111111"
   ],
   "tolerance": "0",
   "min_detectable": "0.10",
@@ -4363,11 +5070,7 @@
    "c0006",
    "c0007",
    "c0008",
-   "c0009",
-   "c0010",
-   "c0011",
-   "c0012",
-   "c0013"
+   "c0009"
   ],
   "expected": {
    "state": "unknown",
@@ -4379,15 +5082,15 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 14,
+   "cases": 10,
    "observed": {
-    "baseline": "41/42",
-    "candidate": "20/21",
-    "worse_by": "1/42"
+    "baseline": "29/30",
+    "candidate": "14/15",
+    "worse_by": "1/30"
    },
    "worst": {
-    "baseline": "13/14",
-    "candidate": "13/14"
+    "baseline": "9/10",
+    "candidate": "9/10"
    },
    "test": {
     "level": "0.025",

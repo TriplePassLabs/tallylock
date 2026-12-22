@@ -17,9 +17,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 3e25c38c9090a5057211e7d37bc4a5dfb6cf851f6d244ed3f3f2f5d7888d57e0; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 d8e566ddcc9dd1ed61003149c1570baefb169425d3ac6fd874db448bca111eac; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan 3ff0b35a at commit c0c0c0c0, set golden set, lock afd1da46; 4 runs, 4 completed, 0 failed; file SHA-256 af9d207d3afd5f5ae3080c2be31bb28f6e0086a026cf7d3b19f40f410cb9cbba.
+Candidate: plan 3ff0b35a at commit c0c0c0c0, set golden set, lock afd1da46; 4 runs, 4 completed, 0 failed; file SHA-256 52f008a4ea286a2331e22ee7ef395ec9119a7aa05b6420ad214385ff7767808b.
 
 0 earlier plans since the baseline, 0 blocked.
 

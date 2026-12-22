@@ -118,7 +118,7 @@ def test_the_report_is_closed_and_names_the_new_policy(tmp_path):
     ("run-guard-disagrees", "runs_disagree", "even without the candidate's worst run"),
     ("one-run-a-side", "too_few_runs", "the baseline has 1 completed run and the candidate has 1, and each side needs"),
     ("same-plan-no-later-run", "too_few_runs", "only its runs after the baseline's last one count"),
-    ("too-few-cases", "too_few_runs", "usually notice only if 2 of 12 cases that always passed broke"),
+    ("too-few-cases", "too_few_runs", "notice only if 2 of 10 cases that always passed broke"),
     ("plain-too-uneven", "too_few_runs", "a drop of 0.209 would look like noise"),
     ("plain-no-direction", "candidate_no_lock", "pass --score-direction higher or lower"),
     ("plain-policy-direction-changed", "policy_changed", "used the score direction lower with a tolerance of 0.02"),

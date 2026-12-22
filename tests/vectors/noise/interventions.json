@@ -1586,16 +1586,16 @@
  {
   "name": "too-few-cases",
   "baseline": [
-   "0000000000000000000",
-   "0000000000000000000",
-   "0000000000000000000"
+   "0000000000",
+   "0000000000",
+   "0000000000"
   ],
   "candidate": [
-   "0000000000000000000",
-   "0000000000000000000",
-   "0000000000000000000"
+   "0000000000",
+   "0000000000",
+   "0000000000"
   ],
-  "cases": 19,
+  "cases": 10,
   "tolerance": "0",
   "min_detectable": "0.10",
   "case_ids": [
@@ -1608,16 +1608,7 @@
    "c0006",
    "c0007",
    "c0008",
-   "c0009",
-   "c0010",
-   "c0011",
-   "c0012",
-   "c0013",
-   "c0014",
-   "c0015",
-   "c0016",
-   "c0017",
-   "c0018"
+   "c0009"
   ],
   "expected": {
    "state": "unknown",
@@ -1629,7 +1620,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 19,
+   "cases": 10,
    "observed": {
     "baseline": "0",
     "candidate": "0",
@@ -1647,6 +1638,153 @@
     "informative_cases": 0,
     "run_guard": "disagrees",
     "would_notice": 2
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "just-enough-cases",
+  "baseline": [
+   "00000000000",
+   "00000000000",
+   "00000000000"
+  ],
+  "candidate": [
+   "00000000000",
+   "00000000000",
+   "00000000000"
+  ],
+  "cases": 11,
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007",
+   "c0008",
+   "c0009",
+   "c0010"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "causes": [],
+   "cases": 11,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 2
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   }
+  }
+ },
+ {
+  "name": "eight-cases-with-five-runs",
+  "baseline": [
+   "00000000",
+   "00000000",
+   "00000000",
+   "00000000",
+   "00000000"
+  ],
+  "candidate": [
+   "00000000",
+   "00000000",
+   "00000000",
+   "00000000",
+   "00000000"
+  ],
+  "cases": 8,
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "case_ids": [
+   "c0000",
+   "c0001",
+   "c0002",
+   "c0003",
+   "c0004",
+   "c0005",
+   "c0006",
+   "c0007"
+  ],
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 8,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "would_notice": 1
    },
    "broken": {
     "level": "0.005",

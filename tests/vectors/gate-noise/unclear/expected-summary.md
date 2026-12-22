@@ -17,9 +17,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 64aec18e28fe8fd1b4d35402487fb6e87c3df5cf2b44f2a16e38611617d1060b; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 539c1d0a162bfa6fa1c5dc41951d4117639d1942e7b7c24961fc8ffa51387ea6; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 eebe15c85f9f311f0bd1e19ab03fabdce4eb594ce9ef0c7d39df8b3931bdaefd.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 ffad88be3d5d20474f495acda78ddc23bbb1b418c6af8192edd1923b3cf888ff.
 
 0 earlier plans since the baseline, 0 blocked.
 

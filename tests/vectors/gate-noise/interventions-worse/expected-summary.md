@@ -26,9 +26,9 @@ Cases that now always need a human (9). They needed one in no baseline run and i
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 3f31fba252edaf2fb7127cc782350ba342c30e6621ded2ea67751450e0d021c7; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 456180bca699c7cf7acfb493d3918f1080edd9e315f1dafe8d996cb3aa33b3f5; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
-Candidate: plan b651717f at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 09c51a310bb9c5df53b549f16ddec8db968148b198d1597a56a81ff87bc4b71b.
+Candidate: plan b651717f at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 42e13487f90c1e31551c1c7c17a52a0e55346233808ca3f575d38796cc698c22.
 
 0 earlier plans since the baseline, 0 blocked.
 

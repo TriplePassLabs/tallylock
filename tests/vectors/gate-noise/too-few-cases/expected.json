@@ -18,13 +18,13 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 12 cases that always passed broke, and the policy wants it to notice a loss of 10%. Record more runs or add cases."
+   "detail": "This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy wants it to notice a loss of 1 case (10% of the set). Record more runs."
   },
   {
    "code": "too_few_runs",
    "severity": "block",
    "claim": "interventions",
-   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 12 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 10%. Record more runs or add cases."
+   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case (10% of the set). Record more runs."
   }
  ],
  "claims": {
@@ -59,7 +59,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 12,
+   "cases": 10,
    "observed": {
     "baseline": "1",
     "candidate": "1",
@@ -138,7 +138,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 12,
+   "cases": 10,
    "observed": {
     "baseline": "0",
     "candidate": "0",

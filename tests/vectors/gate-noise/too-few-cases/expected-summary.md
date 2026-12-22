@@ -12,15 +12,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 3 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
-- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 12 cases that always passed broke, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
-- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 12 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
+- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record more runs.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record more runs.
 
-What this check could see: it would usually notice if 2 of 12 cases that always passed broke, or if 2 of 12 cases that never needed a human now always needed one.
+What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 d56d12f187ed544ec9793fde7695522785aef6fd0b3236bc44e4adc6ba56bed5; plan 5a8105e3 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 edd16c5fa55b9929d1f2f360919468e773e6e14abb52dade28490b2e9ce20584; plan bc079808 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
-Candidate: plan cc1fe784 at commit c0c0c0c0, set golden set, lock cbd3207b; 3 runs, 3 completed, 0 failed; file SHA-256 e4328ce1ac245539e8a46b3fed18f6ab17667314788a2e3c038194e9ad48c371.
+Candidate: plan b97e5bc8 at commit c0c0c0c0, set golden set, lock dbb2868f; 3 runs, 3 completed, 0 failed; file SHA-256 12f688988fa4b52612cfe1f335c6a545722cef6a036835f309e0878b62558ab0.
 
 0 earlier plans since the baseline, 0 blocked.
 
@@ -36,5 +36,5 @@ This file holds all 3 attempts this plan allows. Runs made outside TallyLock can
 Candidate claim set:
 
 ```text
-pass rate 1.000 mean ± 0.000 (95% CI), worst 1.000; 36 of 36 case runs passed, 0 errors, 0 missing; 3 runs, 3 completed, 0 failed; via deepeval-test-run-v1; lock cbd3207b (12 cases); plan cc1fe784 (1 of 1 in repo); ledger ebf2b51f; tallylock check | cost per finished task 0.001000 USD as declared, worst 0.001000 USD as declared; total 0.036000 USD as declared, 36 finished of 36 case runs, 0 with unknown cost; scope task; 3 runs, 3 completed, 0 failed; via deepeval-test-run-v1; lock cbd3207b (12 cases); plan cc1fe784 (1 of 1 in repo); ledger ebf2b51f; tallylock check | human intervention rate 0.000 (0 of 36 case runs, 0 of them missing, 0 interventions), worst 0.000; rule f021c164; 3 runs, 3 completed, 0 failed; via deepeval-test-run-v1; lock cbd3207b (12 cases); plan cc1fe784 (1 of 1 in repo); ledger ebf2b51f; tallylock check
+pass rate 1.000 mean ± 0.000 (95% CI), worst 1.000; 30 of 30 case runs passed, 0 errors, 0 missing; 3 runs, 3 completed, 0 failed; via deepeval-test-run-v1; lock dbb2868f (10 cases); plan b97e5bc8 (1 of 1 in repo); ledger e464069f; tallylock check | cost per finished task 0.001000 USD as declared, worst 0.001000 USD as declared; total 0.030000 USD as declared, 30 finished of 30 case runs, 0 with unknown cost; scope task; 3 runs, 3 completed, 0 failed; via deepeval-test-run-v1; lock dbb2868f (10 cases); plan b97e5bc8 (1 of 1 in repo); ledger e464069f; tallylock check | human intervention rate 0.000 (0 of 30 case runs, 0 of them missing, 0 interventions), worst 0.000; rule f021c164; 3 runs, 3 completed, 0 failed; via deepeval-test-run-v1; lock dbb2868f (10 cases); plan b97e5bc8 (1 of 1 in repo); ledger e464069f; tallylock check
 ```

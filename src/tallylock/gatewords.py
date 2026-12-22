@@ -9,6 +9,8 @@ from decimal import ROUND_CEILING, Decimal
 from fractions import Fraction
 import re
 
+from .noise import fewest_lost
+
 
 TITLES = {"pass_rate": "pass rate", "cost": "cost per finished task", "interventions": "human intervention rate",
           "score": "score"}
@@ -150,12 +152,12 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
     if name in ("cost", "score"):
         noun, half = _move(name, evidence)[1], evidence["test"]["half_width"]
         return f"{start} The runs differ so much that a {noun} of {_up(half, name)} would look like noise. {way}"
-    most = max(Decimal(min_detectable), Decimal(evidence["tolerance"]))
-    count = evidence["test"]["would_notice"]
+    cases, share = evidence["cases"], max(Decimal(min_detectable), Decimal(evidence["tolerance"]))
+    count, most = evidence["test"]["would_notice"], fewest_lost(cases, evidence["tolerance"], min_detectable)
     seen = (f"It would not notice even if every case that {_BREAK[name]}" if count is None else
-            f"It would usually notice only if {count} of {counted(evidence['cases'], 'case')} that {_BREAK[name]}")
-    return (f"{start} {seen}, and the policy wants it to notice a loss of {_percent(most)}. Record more runs or add "
-            "cases.")
+            f"It would usually notice only if {count} of {counted(cases, 'case')} that {_BREAK[name]}")
+    return (f"{start} {seen}, and the policy wants it to notice a loss of {counted(most, 'case')} ({_percent(share)} "
+            "of the set). Record more runs.")
 
 
 def _up(value: str, name: str) -> str:

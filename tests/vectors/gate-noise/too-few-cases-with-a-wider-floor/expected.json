@@ -47,7 +47,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 12,
+   "cases": 10,
    "observed": {
     "baseline": "1",
     "candidate": "1",
@@ -126,7 +126,7 @@
     "candidate": 3
    },
    "causes": [],
-   "cases": 12,
+   "cases": 10,
    "observed": {
     "baseline": "0",
     "candidate": "0",

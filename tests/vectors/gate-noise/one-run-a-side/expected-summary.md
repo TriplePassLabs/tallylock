@@ -20,9 +20,9 @@ Possibly broken cases (3). They passed every baseline run and no candidate run, 
 1 case failed every baseline run and passed every candidate run:
 - `case-004`
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 9598ab84d10c2106db81cb949d314d39cd8d8639d2d3df3262e50a90c1bd0287; plan d40621dc at commit b0b0b0b0; 1 run, 1 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 579bb86877d64326be3f8efcb6fefee6eabbe8a1e6bbffad970f9827efe22db4; plan d40621dc at commit b0b0b0b0; 1 run, 1 completed, 0 failed.
 
-Candidate: plan fac8f9e6 at commit c0c0c0c0, set golden set, lock afd1da46; 1 run, 1 completed, 0 failed; file SHA-256 2edafc66bca73b3a0bb239867f84b86175d4078af30ff9bf5f12984ba187c014.
+Candidate: plan fac8f9e6 at commit c0c0c0c0, set golden set, lock afd1da46; 1 run, 1 completed, 0 failed; file SHA-256 391fdfe9c9105fdc0d56b235e6cb5c41f455045fa31ffbcdf481c43e7538392a.
 
 0 earlier plans since the baseline, 0 blocked.
 

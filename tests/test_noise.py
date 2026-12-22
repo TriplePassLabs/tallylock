@@ -107,7 +107,7 @@ def reference_state(runs, tests, gains, drop, tolerance, notice, cases, share):
         return "worse"
     if drop < 0 and any(gains):
         return "not_worse"
-    if notice is None or Fraction(notice, cases) > max(tolerance, share):
+    if notice is None or notice > math.ceil(cases * max(tolerance, share)):
         return "unknown"
     return "unclear" if drop > tolerance else "not_worse"
 
@@ -299,19 +299,25 @@ def test_exactly_the_level_is_significant():
 
 
 def test_a_check_that_could_not_notice_enough_is_unknown_not_a_pass():
-    """N-8a: 3 runs a side notice 2 broken cases of a steady set, so 19 cases are too few at 10% and 20 are enough."""
-    assert rate(*["111/111"] * 20)["test"]["would_notice"] == 2
-    assert rate(*["111/111"] * 20)["state"] == "not_worse"
-    out = rate(*["111/111"] * 19)
+    """N-8a counts whole cases: 3 runs a side notice 2 broken cases of a steady set. 10% of 10 cases is 1, which is too
+    few, and 10% of 11 cases is rounded up to 2."""
+    assert rate(*["111/111"] * 11)["test"]["would_notice"] == 2
+    assert rate(*["111/111"] * 11)["state"] == "not_worse"
+    out = rate(*["111/111"] * 10)
     assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
-    assert rate(*["111/111"] * 19, min_detectable="0.2")["state"] == "not_worse"
-    assert rate(*["111/111"] * 19, tolerance="0.2")["state"] == "not_worse"
+    assert rate(*["111/111"] * 10, min_detectable="0.2")["state"] == "not_worse"
+    assert rate(*["111/111"] * 10, tolerance="0.2")["state"] == "not_worse"
+    # 5 runs a side notice 1 case, so a small steady set is no longer blocked for a fraction of a case.
+    assert {rate(*["11111/11111"] * cases)["state"] for cases in (1, 5, 8, 10, 11, 15)} == {"not_worse"}
+    # Exact: 10% of 30 is 3 and not a little more.
+    out = rate(*["000/111", "111/000"] * 3, *["111/111"] * 24)
+    assert out["test"]["would_notice"] == 3 and out["state"] == "not_worse"
     out = rate("111/111")
     assert out["test"]["would_notice"] is None and out["state"] == "unknown"
     # A drop that is shown to be real is worse whatever the power was, and a real gain is not held back by it.
     assert rate(*["11111/00000"] * 2, *["11111/11111"] * 8)["state"] == "worse"
     out = rate(*["000/111"] * 15, *["111/111"] * 15)
-    assert out["test"]["would_notice"] == 5 and Fraction(5, 30) > Fraction("0.10")
+    assert out["test"]["would_notice"] == 5 > 30 * Fraction("0.10")
     assert out["state"] == "not_worse" and out["better"] is True
 
 
@@ -633,8 +639,8 @@ def test_small_sets_are_too_few_and_fifty_cases_are_enough():
     steady = (1,) * 17 + (.9, .5, 0)
     rng = random.Random("power")
     assert rate_of("unknown", rng, 200, 10, 3, 3, mix=steady) >= .75
-    # With 3 runs a side it takes at least 2 broken cases, so 19 cases are always too few at 10%.
-    assert rate_of("unknown", rng, 200, 19, 3, 3) >= .95
+    # With 3 runs a side it takes at least 2 broken cases, so 10 cases are always too few at 10%.
+    assert rate_of("unknown", rng, 200, 10, 3, 3) >= .95
     assert rate_of("unknown", rng, 200, 50, 3, 3) == rate_of("unknown", rng, 200, 100, 5, 5) == 0
 
 
