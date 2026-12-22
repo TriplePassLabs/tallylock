@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+import hashlib
 import io
+from itertools import islice
 import json
 from pathlib import Path
 import re
@@ -60,22 +62,27 @@ def _object(pairs):
 
 
 def _check_tree(value) -> None:
-    """Depth at most 128 (the root is 0) and no lone surrogate in any string or key, without recursion."""
-    stack = [(value, 0)]
-    while stack:
-        item, depth = stack.pop()
-        if depth > MAX_DEPTH:
-            _fail(f"JSON nesting exceeds {MAX_DEPTH} levels")
-        if isinstance(item, str):
-            if _SURROGATE.search(item):
-                _fail("JSON strings must not hold lone surrogates")
-        elif isinstance(item, dict):
-            for key, child in item.items():
-                if _SURROGATE.search(key):
+    """Depth at most 128 (the root is 0) and no lone surrogate in any string or key, without recursion. One iterator
+    is held for each open level, never a list of a level's values. The last member comes first, as in 0.2, so a file
+    with two faults still names the same one."""
+    levels = [iter((value,))]
+    while levels:
+        for item in levels[-1]:
+            if len(levels) > MAX_DEPTH + 1:
+                _fail(f"JSON nesting exceeds {MAX_DEPTH} levels")
+            if isinstance(item, str):
+                if _SURROGATE.search(item):
                     _fail("JSON strings must not hold lone surrogates")
-                stack.append((child, depth + 1))
-        elif isinstance(item, list):
-            stack.extend((child, depth + 1) for child in item)
+            elif isinstance(item, dict):
+                if any(_SURROGATE.search(key) for key in item):
+                    _fail("JSON strings must not hold lone surrogates")
+                levels.append(reversed(item.values()))
+                break
+            elif isinstance(item, list):
+                levels.append(reversed(item))
+                break
+        else:
+            levels.pop()
 
 
 def loads(data: bytes, *, constants: bool = False):
@@ -85,8 +92,7 @@ def loads(data: bytes, *, constants: bool = False):
     if data.startswith(_BOM):
         _fail("JSON must not start with a byte order mark")
     try:
-        text = data.decode("utf-8")
-        value = json.loads(text, parse_float=_decimal, parse_int=_integer,
+        value = json.loads(data.decode("utf-8"), parse_float=_decimal, parse_int=_integer,
                            parse_constant=Constant if constants else (
                                lambda name: _fail(f"JSON constant {name} is not permitted")),
                            object_pairs_hook=_object)
@@ -128,45 +134,67 @@ def decimal_text(value) -> str:
     return ("-" if sign else "") + text
 
 
+def _start(value, levels: list) -> bytes:
+    """The normalized form of a value that holds no others, or the opening bracket of one that does. The rest of an
+    array or object is left on levels: its members, each with the bytes that go before it, and its closing bracket."""
+    if value is None:
+        return b"null"
+    if value is True:
+        return b"true"
+    if value is False:
+        return b"false"
+    if isinstance(value, Constant):
+        return value.name.encode("ascii")
+    if isinstance(value, (int, Decimal)):
+        return decimal_text(value).encode("ascii")
+    if isinstance(value, str):
+        return rfc8785.dumps(value)
+    if isinstance(value, list):
+        levels.append((((b"," if index else b"", child) for index, child in enumerate(value)), b"]"))
+        return b"["
+    keys = sorted(value, key=lambda key: key.encode("utf-16-be"))
+    levels.append((((b"," * (index > 0) + rfc8785.dumps(key) + b":", value[key]) for index, key in enumerate(keys)), b"}"))
+    return b"{"
+
+
+def _pieces(value):
+    """The normalized form of a value in small pieces, in order, holding only the open levels."""
+    levels = []
+    yield _start(value, levels)
+    while levels:
+        members, end = level = levels[-1]
+        for before, child in members:
+            yield before + _start(child, levels)
+            if levels[-1] is not level:
+                break
+        else:
+            levels.pop()
+            yield end
+
+
+def _chunks(value):
+    """The same bytes in chunks of up to 4096 pieces, so that hashing them is not one call for each piece."""
+    pieces = _pieces(value)
+    while chunk := b"".join(islice(pieces, 4096)):
+        yield chunk
+
+
 def normalized(value) -> bytes:
     """RFC 8785 strings, key order and whitespace, but every number written as the canonical decimal of its exact
     value, so two different decimals never collide and two spellings of one value always do."""
-    out = []
-    stack = [value]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, bytes):
-            out.append(item)
-        elif item is None:
-            out.append(b"null")
-        elif item is True:
-            out.append(b"true")
-        elif item is False:
-            out.append(b"false")
-        elif isinstance(item, Constant):
-            out.append(item.name.encode("ascii"))
-        elif isinstance(item, (int, Decimal)):
-            out.append(decimal_text(item).encode("ascii"))
-        elif isinstance(item, str):
-            out.append(rfc8785.dumps(item))
-        elif isinstance(item, list):
-            parts = [b"["]
-            for index, child in enumerate(item):
-                if index:
-                    parts.append(b",")
-                parts.append(child)
-            parts.append(b"]")
-            stack.extend(reversed(parts))
-        else:
-            keys = sorted(item, key=lambda key: key.encode("utf-16-be"))
-            parts = [b"{"]
-            for index, key in enumerate(keys):
-                if index:
-                    parts.append(b",")
-                parts.extend((rfc8785.dumps(key), b":", item[key]))
-            parts.append(b"}")
-            stack.extend(reversed(parts))
-    return b"".join(out)
+    return b"".join(_chunks(value))
+
+
+def normalized_sha256(values: list) -> str:
+    """The SHA-256 of the normalized forms of a file's values, joined by line feeds. The form itself can be many times
+    the size of the file (1e60 is 61 digits), so it is hashed as it is written and never held."""
+    digest = hashlib.sha256()
+    for index, value in enumerate(values):
+        if index:
+            digest.update(b"\n")
+        for chunk in _chunks(value):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def read_bounded(path, limit: int, what: str) -> bytes:

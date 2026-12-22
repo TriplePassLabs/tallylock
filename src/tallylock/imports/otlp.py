@@ -122,7 +122,9 @@ class _Span:
             shape(isinstance(event, dict), "an event is not an object")
             name = event.get("name", "")
             shape(isinstance(name, str), "an event name is not a string")
-            self.events.append((name, _attributes(event.get("attributes"), problems)))
+            attributes = _attributes(event.get("attributes"), problems)
+            if name:  # an event without a name can match nothing
+                self.events.append((name, attributes))
         self.keys = list(span)
 
 

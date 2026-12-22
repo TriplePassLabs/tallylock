@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import hashlib
 from importlib import import_module
 
+from ..adapters import _json
 from ..errors import TallyLockError
 from . import lock as locks
 from .engine import Analysis, ImportFailure, analyze  # noqa: F401
@@ -93,7 +94,7 @@ def normalized_sha256(lock: dict, data: bytes) -> str | None:
     """The normalized-form digest of an earlier attempt's primary export, read again from its receipt."""
     from .engine import read_file
     try:
-        return hashlib.sha256(read_file(profile(lock["profile"]), data)[2]).hexdigest()
+        return _json.normalized_sha256(read_file(profile(lock["profile"]), data)[0])
     except ImportFailure:
         return None
 
@@ -106,7 +107,7 @@ def reference(profile_id: str, data: bytes, options=None):
     if profile_id == "otlp-json-v1" and not isinstance(stub["options"].get("case_id_attribute"), str):
         raise TallyLockError("--cases-from with otlp-json-v1 needs --options with case_id_attribute", code=2)
     try:
-        values, _, _ = read_file(module, data)
+        values, _ = read_file(module, data)
         return module.parse([values], stub)
     except ImportFailure as failure:
         raise TallyLockError(f"the reference export cannot be read: {failure.reason}: {_message(module, failure, data)}",

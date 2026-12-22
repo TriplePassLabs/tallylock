@@ -110,26 +110,24 @@ def cost_sum(values) -> Decimal | None:
     return total
 
 
-def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[list, bool, bytes]:
+def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[list, bool]:
     """Check 4: one strict JSON value, or for profiles that take JSON Lines, one value per nonempty line.
-    Returns the values, whether the input was JSON Lines, and its normalized form. With constants (Inspect AI), NaN and
-    the infinities are read too."""
+    Returns the values and whether the input was JSON Lines. With constants (Inspect AI), NaN and the infinities are
+    read too."""
     found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n")) if lines else 1
     try:
         if found <= 1:
-            value = _json.loads(data, constants=constants)
-            return [value], False, _json.normalized(value)
+            return [_json.loads(data, constants=constants)], False
         try:
-            value = _json.loads(data)
-            return [value], False, _json.normalized(value)
+            return [_json.loads(data)], False
         except TallyLockError:
-            values = _json.loads_lines(data)
-            return values, True, b"\n".join(_json.normalized(item) for item in values)
+            pass  # read the lines once this error, which holds the whole text, is gone
+        return _json.loads_lines(data), True
     except TallyLockError as error:
         fail("import_malformed_json", f"not strict JSON: {error.message}")
 
 
-def read_file(profile, data: bytes) -> tuple[list, bool, bytes]:
+def read_file(profile, data: bytes) -> tuple[list, bool]:
     """One export file as its profile reads it. A cases file has its own reader (lines and a header)."""
     if hasattr(profile, "read"):
         return profile.read(data)
@@ -191,7 +189,8 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
         if len(data) > MAX_FILE_BYTES:
             fail("import_too_large", "an export file is over 64 MiB")
     parsed = [read_file(profile, data) for data in files]
-    model = profile.parse([values for values, _, _ in parsed], lock)
+    normalized_sha256 = _json.normalized_sha256(parsed[0][0])
+    model = profile.parse([values for values, _ in parsed], lock)
     if model.count > MAX_ITEMS:
         fail("import_too_large", "the export holds more than 1,000,000 rows and spans")
     if any(len(text.encode("utf-8")) > MAX_STRING_BYTES for text in model.strings if isinstance(text, str)):
@@ -252,8 +251,8 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
         "tool_disagreements": disagreements,
         "aggregate": {"numerator": verdicts.count("pass"), "denominator": len(case_ids)}}
     return Analysis(canonical.dumps(results), not any(row is not None for row in present),
-                    hashlib.sha256(parsed[0][2]).hexdigest(), model.declared.get("run_ref") if profile.RUN_REF else None,
-                    [json_lines for _, json_lines, _ in parsed])
+                    normalized_sha256, model.declared.get("run_ref") if profile.RUN_REF else None,
+                    [json_lines for _, json_lines in parsed])
 
 
 def paths(profile_id: str, count: int) -> list[str]:

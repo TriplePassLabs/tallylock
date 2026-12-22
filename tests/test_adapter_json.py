@@ -1,7 +1,10 @@
 """Strict foreign JSON (build step 2 of 0.2 step 2): BOM, lone surrogates, depth, number bounds and normal form."""
 from decimal import Decimal
+import hashlib
+import random
 
 import pytest
+import rfc8785
 
 from tallylock.adapters import _json
 from tallylock.errors import TallyLockError
@@ -64,3 +67,54 @@ def test_normalized_form_writes_exact_decimals_and_sorts_keys():
     assert _json.normalized(_json.loads(b"[0.51]")) != _json.normalized(_json.loads(b"[0.5]"))
     assert _json.decimal_text(Decimal("1.000")) == "1" and _json.decimal_text(Decimal("1E-5")) == "0.00001"
     assert _json.normalized(_json.loads(nested(128)))[:3] == b"[[["
+
+
+def plain(value) -> str:
+    """The normalized form written the obvious way, whole and recursive: the reference for the version in pieces."""
+    if isinstance(value, _json.Constant):
+        return value.name
+    if value is None or isinstance(value, (bool, str)):
+        return rfc8785.dumps(value).decode()
+    if isinstance(value, (int, Decimal)):
+        return _json.decimal_text(value)
+    if isinstance(value, list):
+        return "[" + ",".join(map(plain, value)) + "]"
+    keys = sorted(value, key=lambda key: key.encode("utf-16-be"))
+    return "{" + ",".join(f"{plain(key)}:{plain(value[key])}" for key in keys) + "}"
+
+
+def anything(rng, depth=0):
+    """A random JSON value, empty and wide containers and hostile keys included."""
+    kind = rng.randrange(10 if depth < 6 else 7)
+    if kind < 7:
+        return rng.choice([None, True, False, 0, -7, 10**40, Decimal("-0.0"), Decimal("1e60"), Decimal("0.10"), "", "é\n",
+                           "\ufb01", "\U0001F600", '"\\\u0001', _json.Constant("NaN"), _json.Constant("-Infinity")])
+    size = rng.choice([0, 1, 2, 3, 40])
+    if kind == 7:
+        return [anything(rng, depth + 1) for _ in range(size)]
+    return {rng.choice(["", "a", "é", "\ufb01", "\U0001F600", "\n"]) + str(rng.randrange(99)): anything(rng, depth + 1)
+            for _ in range(size)}
+
+
+def test_normalized_form_in_pieces_equals_the_form_written_whole():
+    rng = random.Random(20261222)
+    values = [anything(rng) for _ in range(3000)] + [[[]], {"": {}}, [{}, []], list(range(10000)), "x" * 10000]
+    values.append(_json.loads(nested(128)))
+    assert max(len(plain(value)) for value in values) > 30000
+    for value in values:
+        assert _json.normalized(value) == plain(value).encode()
+        assert _json.normalized_sha256([value]) == hashlib.sha256(plain(value).encode()).hexdigest()
+    joined = "\n".join(map(plain, values)).encode()
+    assert _json.normalized_sha256(values) == hashlib.sha256(joined).hexdigest()
+    assert _json.normalized_sha256([]) == hashlib.sha256(b"").hexdigest()
+
+
+def test_a_file_with_two_faults_still_names_the_last_one():
+    """0.2 looked at the last member of an array or object first, and the message says which fault it met."""
+    deep, broken = nested(129), b'"\\ud800"'
+    for text, words in ((b"[" + deep + b"," + broken + b"]", "surrogate"), (b"[" + broken + b"," + deep + b"]", "nesting"),
+                        (b'{"a":' + deep + b',"b":' + broken + b"}", "surrogate"),
+                        (b'{"a":' + deep + b',"\\ud800":1}', "surrogate"),
+                        (b'{"a":' + broken + b',"b":[' + deep + b"]}", "nesting")):
+        with pytest.raises(TallyLockError, match=words):
+            _json.loads(text)
