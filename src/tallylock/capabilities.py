@@ -151,7 +151,8 @@ _COMMANDS = [
                       _opt("--import", "Import the export the command writes: PROFILE:PATH[,PATH2]"),
                       _opt("--check", "With --lock and --import: check the export already at PATH against this "
                                       "plan without running the command; record nothing", value=False)],
-             note="This runs the command you give it. Run only commands you trust. "
+             note="This runs the command you give it. Run only commands you trust. Options stand before the --. "
+                  "In the report, unversioned names files that can change without a new version. "
                   "When your command fails, TallyLock records it and then exits with the command's own exit code, "
                   "or 128 plus the signal number if a signal stopped it. With --repeat, every attempt runs and the "
                   "exit code is the first failing attempt's. TallyLock's own errors keep the codes listed above. "

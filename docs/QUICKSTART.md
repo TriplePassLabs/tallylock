@@ -100,7 +100,7 @@ The static manifest has a fixed demonstration nonce. Use `tallylock init` for re
 
 ## Record every run and get the real score
 
-Inside a git repository, put `tallylock run --` in front of your eval command. Print a line like `tallylock: score=0.74` from your eval so TallyLock can read the score. Write `{seed}` where your command takes a seed: TallyLock fills in the attempt number and also sets `TALLYLOCK_SEED`.
+Inside a git repository, put `tallylock run --` in front of your eval command. Print a line like `tallylock: score=0.74` from your eval so TallyLock can read the score. Write `{seed}` where your command takes a seed: TallyLock fills in the attempt number and also sets `TALLYLOCK_SEED`. TallyLock's own options, such as `--repeat`, stand in front of the `--`.
 
 ```sh
 tallylock run --repeat 5 --config eval.cfg -- python eval.py --seed {seed}
@@ -111,6 +111,18 @@ tallylock check "PASTE THE CLAIM LINE HERE"
 `score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line: one line with the numbers and the count of runs behind them, to paste into a paper or README. Failed runs are counted and shown, never averaged in. All runs of one version of your code, command and config are a plan. Each change of one of them starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
 
 A finished run without a score line gets a warning. It names the line in your output that looks like a score, if there is one, and shows the exact line to print.
+
+### What makes a new version
+
+A version is the commit, your uncommitted changes in files that git tracks, the command, and the files you name with `--config`. TallyLock cannot know what else your eval reads. So `run` names what can change without a new version, before the first run and once more at the end:
+
+- A file of your command that is not in git. Commit it, or name it with `--config`.
+- A text file that is not in git and that changed after the last run of this version, such as a prompt that `.gitignore` lists. If your eval reads it, stop, and run again with `--config prompt.yaml`.
+- Changes that you have not committed. They do make a new version, but it is known only by their hash, and no commit shows what they were.
+
+Left out are files that an eval or TallyLock wrote, files that you gave in an option, and folders that git ignores as a whole, such as `.venv`. The list is a help and no proof. It goes by the times of the files and looks at 5,000 of them at most. It never stops a run.
+
+In the JSON report of `run` this is `unversioned`. `command` and `changed` hold the names, at most 20 of the changed ones, and `changed_count` is their number. `uncommitted` stands for the last point. `complete` is false when git took more than 5 seconds or there were too many files to look at.
 
 ### Timestamps
 
@@ -124,7 +136,7 @@ A stamp that did not arrive is pending. The JSON report says `pending`, and the 
 
 Press Ctrl-C, or send TallyLock SIGTERM or SIGHUP. Your command and everything it started get the same signal and 5 seconds to finish. Then what is left is killed. A second signal skips the wait if it comes at least one second after the first. The first one is acted on at once, so pressing Ctrl-C twice quickly does no harm.
 
-The attempt is recorded as `aborted`, with what it printed so far. It counts like a failed run. An `--outputs` folder is not stored for it. The exit code is 128 plus the signal number: 130 for Ctrl-C, 143 for SIGTERM. If the signal comes while a finished run is being recorded, TallyLock records it first and then stops.
+The attempt is recorded as `aborted`, with what it printed so far. It counts like a failed run. An `--outputs` folder is not stored for it. With `--repeat`, the last line says how many runs were not started and how to do them. The exit code is 128 plus the signal number: 130 for Ctrl-C, 143 for SIGTERM. If the signal comes while a finished run is being recorded, TallyLock records it first and then stops.
 
 In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. If the command changed the settings of the terminal, for example switched the echo off, TallyLock puts them back.
 

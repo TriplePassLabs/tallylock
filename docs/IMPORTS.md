@@ -97,7 +97,7 @@ $ tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name 
 Wrote the lock to lock.json.
 Lock e7af0f54: 12 cases, profile cases-jsonl-v1.
 Full digest: e7af0f54d00375483fee12317f2d0913dcb85ced1492262c52257b75a98b0021.
-Next: tallylock import cases-jsonl-v1 EXPORT --lock lock.json
+Next: tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:RESULTS -- YOUR EVAL
 ```
 
 Record five runs:
@@ -418,7 +418,7 @@ $ tallylock lock new --profile inspect-log-v1 --cases-from exports/run-1.json --
 Wrote the lock to lock.json.
 Lock 8fa6eb70: 8 cases, profile inspect-log-v1.
 Full digest: 8fa6eb70dc3c688dc700cfbdcb503d6de8094e4b88ce1f29b39700eb8919d952.
-Next: tallylock import inspect-log-v1 EXPORT --lock lock.json
+Next: tallylock run --repeat 5 --lock lock.json --import inspect-log-v1:RESULTS -- YOUR EVAL
 $ tallylock import inspect-log-v1 exports/run-1.json --lock lock.json --no-tsa --no-anchor
 Run 1 finished. Recorded as attempt 1 of this plan.
 Score: 4/8.
@@ -472,7 +472,7 @@ $ tallylock lock new --profile promptfoo-results-v1 --cases-from exports/results
 Wrote the lock to lock.json.
 Lock 87b2096d: 8 cases, profile promptfoo-results-v1.
 Full digest: 87b2096d46aad0f643592c19d715f55eae8efc9f5e7898f49b4f24d74adf339c.
-Next: tallylock import promptfoo-results-v1 EXPORT --lock lock.json
+Next: tallylock run --repeat 5 --lock lock.json --import promptfoo-results-v1:RESULTS -- YOUR EVAL
 $ tallylock import promptfoo-results-v1 exports/results.json --lock lock.json --no-tsa --no-anchor
 Run 1 finished. Recorded as attempt 1 of this plan.
 Score: 5/8.
