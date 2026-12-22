@@ -405,13 +405,12 @@ def _receipt(value, *, create=False):
                 # A single final component: mkdir_exclusive cannot create ancestors.
                 parent.mkdir_exclusive(selected.name)
         # The selected root remains open across every backend phase.
-        with Directory(Path(f'/proc/self/fd/{parent.fd}') / selected.name) as directory:
+        with Directory(Path(selected.name), dir_fd=parent.fd) as directory:
             previous = os.open('.', os.O_RDONLY | os.O_DIRECTORY)
             primary_error = False
             try:
                 _check_selected(directory, selected)
-                # Backend APIs take Paths, and O_NOFOLLOW forbids a final proc
-                # descriptor symlink. A descriptor-selected cwd preserves the
+                # Backend APIs take Paths. A descriptor-selected cwd preserves the
                 # actual selected inode even if its external name is replaced.
                 # All CLI path arguments were made absolute before this scope.
                 os.fchdir(directory.fd)

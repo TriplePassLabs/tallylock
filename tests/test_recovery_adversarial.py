@@ -33,9 +33,9 @@ def terminate_after_link(src, dst, *args, **kwargs):
     answer = original_link(src, dst, *args, **kwargs)
     wanted = {'registration': 'manifest.json', 'records': 'records.jsonl',
               'result': 'result.json', 'nested-artifact': 'output.txt'}
-    parent = os.readlink('/proc/self/fd/' + str(kwargs['dst_dir_fd']))
-    expected = str(receipt / 'artifacts/a/b') if phase == 'nested-artifact' else str(receipt)
-    if phase in wanted and dst == wanted[phase] and parent == expected:
+    expected = receipt / 'artifacts/a/b' if phase == 'nested-artifact' else receipt
+    if phase in wanted and dst == wanted[phase] and expected.is_dir() \
+            and os.path.samestat(os.fstat(kwargs['dst_dir_fd']), os.stat(expected)):
         os._exit(92)
     return answer
 os.link = terminate_after_link

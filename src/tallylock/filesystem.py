@@ -28,8 +28,12 @@ def _require_lock_primitives() -> None:
         raise TallyLockError("required advisory locking primitives are unsupported", code=4)
 
 
+# Opening a socket is ENXIO on Linux and EOPNOTSUPP on macOS, where that number means nothing else here.
+_REFUSED = {errno.EEXIST, errno.ENOTDIR, errno.ELOOP, errno.ENXIO} | ({errno.EOPNOTSUPP} - {errno.ENOTSUP})
+
+
 def _problem(error: OSError, message: str, *, conflict: bool = False) -> TallyLockError:
-    if conflict or error.errno in (errno.EEXIST, errno.ENOTDIR, errno.ELOOP, errno.ENXIO):
+    if conflict or error.errno in _REFUSED:
         return TallyLockError(message)
     return TallyLockError(f"{message}: {error.strerror or error}", code=5)
 
@@ -156,8 +160,10 @@ def _contains_directory(root_fd: int, wanted: os.stat_result) -> bool:
 
 
 class Directory:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, dir_fd: int | None = None):
+        # With dir_fd, root is one name inside that already opened directory.
         self.root = Path(root)
+        self._dir_fd = dir_fd
         self._fd: int | None = None
         self._tracked_temporary: str | None = None
 
@@ -167,7 +173,7 @@ class Directory:
         if not all(hasattr(os, flag) for flag in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK")):
             raise TallyLockError("TallyLock writes files only on Linux. On Windows, use WSL or a Linux container", code=4)
         try:
-            self._fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            self._fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._dir_fd)
         except OSError as error:
             raise _problem(error, f"cannot open directory root {self.root}") from error
         return self
