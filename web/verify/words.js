@@ -146,7 +146,11 @@ export function compareNotes(got) {
   const { baseline: a, candidate: b } = got.runs;
   const out = [`Compared ${count(b, 'run')} of the candidate with ${count(a, 'run')} of the baseline, on ${count(got.cases, 'case')} in the locked set.`];
   const n = got.added_cases;
-  if (n) out.push(`${count(n, 'case')} ${n === 1 ? 'is' : 'are'} new in the candidate. The baseline does not have ${n === 1 ? 'it, so it was' : 'them, so they were'} not compared.`);
+  if (n) {
+    out.push(`${count(n, 'case')} ${n === 1 ? 'is' : 'are'} new in the candidate and passed ${got.added_passed} of ${count(n * b, 'time')}. `
+      + `The baseline does not have ${n === 1 ? 'it, so it was' : 'them, so they were'} not compared, and the numbers here are those of the other ${count(got.cases, 'case')}.`
+      + (got.data_changed ? ' The test data changed with it. This page cannot see whether the old cases are still the same there.' : ''));
+  }
   if (got.same_plan) out.push("Both files are the same plan. Only the runs after the baseline's last run count as the candidate's.");
   for (const c of got.copies.slice(0, COPIES_MAX)) out.push(`Candidate attempt ${c.seq} holds the same results file as baseline attempt ${c.same_as}. It is a copy, not a new run, so nothing was tested again.`);
   if (got.copies.length > COPIES_MAX) out.push(`And ${got.copies.length - COPIES_MAX} more copies like these.`);

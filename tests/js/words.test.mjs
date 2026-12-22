@@ -185,11 +185,26 @@ test('N-17: what the comparison could have seen', async () => {
 
 test('r3.6: new cases of the candidate are named, also when there are too few runs', async () => {
   const { got } = await say(three(P(30)), three(P(30)));
-  const second = (added_cases, more) => compareNotes({ ...got, added_cases, ...more })[1];
-  const two = '2 cases are new in the candidate. The baseline does not have them, so they were not compared.';
-  assert.deepEqual([second(1), second(2)], ['1 case is new in the candidate. The baseline does not have it, so it was not compared.', two]);
-  assert.equal(second(2, { runs: { baseline: 1, candidate: 1 } }), two);
+  const second = (more) => compareNotes({ ...got, ...more })[1];
+  const two = '2 cases are new in the candidate and passed 5 of 6 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases.';
+  assert.equal(second({ added_cases: 1, added_passed: 0 }), '1 case is new in the candidate and passed 0 of 3 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 30 cases.');
+  assert.equal(second({ added_cases: 2, added_passed: 5 }), two);
+  assert.equal(second({ added_cases: 2, added_passed: 5, data_changed: true }), `${two} The test data changed with it. This page cannot see whether the old cases are still the same there.`);
+  assert.match(second({ added_cases: 1, added_passed: 1, runs: { baseline: 1, candidate: 1 } }), /passed 1 of 1 time\. The baseline/);
   assert.ok(!compareNotes(got).some((text) => text.includes('new in the candidate')));
+});
+
+test('r3.6: the numbers about new cases are those of the gate', async () => {
+  let read = 0;
+  for (const name of readdirSync(join(VECTORS, 'gate-noise'))) {
+    const at = (file) => join(VECTORS, 'gate-noise', name, file);
+    const said = existsSync(at('expected.json')) && JSON.parse(readFileSync(at('expected.json'), 'utf8')).reasons.find((r) => r.code === 'cases_added');
+    if (!said) continue;
+    const [base, cand] = await Promise.all(['baseline', 'candidate'].map((side) => verifyReceiptBytes(new Uint8Array(readFileSync(at(`${side}.tallylock.json`))))));
+    assert.equal(compareNotes(compareReceipts(base, cand))[1], said.detail.replace("the candidate's lock", 'the candidate').replace('This check', 'This page'), name);
+    read += 1;
+  }
+  assert.ok(read >= 4, `${read} notes`);
 });
 
 test('cost and interventions read in their own direction', async () => {

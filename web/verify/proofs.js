@@ -128,7 +128,9 @@ async function bitcoinRow(heads, digests, M, opts) {
     const k = anchored[anchored.length - 1];
     return { ...row, state: 'older_head', seq: k.seq, height: k.height, text: `Attempts 1 to ${k.seq} are in Bitcoin block ${k.height}. Attempts ${k.seq + 1} to ${M} have no proof in this file.${note}` };
   }
-  if (!online) return { ...row, state: last ? last.state : 'not_anchored', seq: null, text: 'Not checked against Bitcoin. Pass --chain-cache FILE or --online.' };
+  // The words of `tallylock verify`: offline, a changed byte in a proof can stay unseen.
+  const [proof, it] = items.length === 1 ? ['proof in this file was', 'it'] : ['proofs in this file were', 'them'];
+  if (!online) return { ...row, state: last ? last.state : 'not_anchored', seq: null, text: `The OpenTimestamps ${proof} not checked, and a change in ${it} would not show here.` };
   if (last) return { ...row, state: last.state, seq: null, text: `The proof on head ${M} is not anchored yet (${last.state}).` };
   return { ...row, state: 'not_anchored', seq: null, text: `Head ${M} has no Bitcoin proof.` };
 }
@@ -242,5 +244,5 @@ export function bitcoinLines(proofs, M) {
     case 'pending': line = `The proof on head ${M} is waiting for a Bitcoin block. A newer copy of this file may include it.`; break;
     default: line = `Head ${M} has no Bitcoin proof.`;
   }
-  return [line, ...tail];
+  return [...(b.checked_against === null && b.text !== line ? [b.text] : []), line, ...tail];
 }

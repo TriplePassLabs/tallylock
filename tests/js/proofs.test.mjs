@@ -50,7 +50,8 @@ test('the sample receipt: time checked on head 5 by FreeTSA and DigiCert, Bitcoi
   assert.equal(r.time_note, 'A timestamp proof on head 5 was checked, so attempts 1 to 5 existed by the time it shows.');
   assert.deepEqual(timeLines(r.proofs, 5).slice(0, 3), ['Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by www.freetsa.org.',
     'Root: FreeTSA Root CA, SHA-256 a6379e7cecc05faa.', 'Revocation is not checked.']);
-  assert.deepEqual(bitcoinLines(r.proofs, 5), ['The proof on head 5 names Bitcoin block 975020, 975023, 975026. This page has not checked those blocks yet.']);
+  assert.deepEqual(bitcoinLines(r.proofs, 5), ['The OpenTimestamps proofs in this file were not checked, and a change in them would not show here.',
+    'The proof on head 5 names Bitcoin block 975020, 975023, 975026. This page has not checked those blocks yet.']);
   assert.deepEqual(onlinePlan(r.proofs), { heights: [975020, 975023, 975026], ranges: 1, headers: 107, requests: 115 });
 });
 
@@ -134,6 +135,8 @@ test('Bitcoin row offline: pending, older head, mismatches', async () => {
     return [p.code, p.time.state, p.bitcoin.state, p.proof_mismatch_kind, p.proof_mismatch_seq];
   };
   const ots = (d, e) => b64(proof(d, e));
+  const one = await run(await receipt(3, async (d) => [{ seq: 3, ots: ots(d[3], [pending('https://a')]), tsr: [] }]));
+  assert.equal(bitcoinLines(one.proofs, 3)[0], 'The OpenTimestamps proof in this file was not checked, and a change in it would not show here.');
   assert.deepEqual(await state(async (d) => [{ seq: 3, ots: ots(d[3], [pending('https://a')]), tsr: [] }]), [0, 'no_proof', 'pending', null, null]);
   assert.deepEqual(await state(async (d) => [{ seq: 1, ots: ots(d[1], [pending('https://a')]), tsr: [] }]), [0, 'no_proof', 'not_anchored', null, null]);
   assert.deepEqual(await state(async (d) => [{ seq: 3, ots: ots(d[2], [pending('https://a')]), tsr: [] }]), [2, 'mismatch', 'not_checked', 'ots_digest', 3]);
@@ -323,8 +326,10 @@ test('page sentences for every row state (7.3, 7.4, 2.10)', () => {
     ['Attempts 1 to 2 signed at T. Attempts 3 to 3 have no proof in this file.', 'Revocation is not checked.']);
   const B = (b) => ({ time: { state: 'no_proof' }, bitcoin: { checked_against: null, ...b } });
   assert.deepEqual(bitcoinLines(B({ state: 'no_proof', text: 'No OpenTimestamps proof in this file.' }), 3), ['No OpenTimestamps proof in this file.']);
-  assert.deepEqual(bitcoinLines(B({ state: 'pending', items: [] }), 3), ['The proof on head 3 is waiting for a Bitcoin block. A newer copy of this file may include it.']);
-  assert.deepEqual(bitcoinLines(B({ state: 'not_anchored', items: [] }), 3), ['Head 3 has no Bitcoin proof.']);
+  // Offline a changed byte in a proof can stay unseen, so the first line never sounds like a result.
+  const text = 'The OpenTimestamps proof in this file was not checked, and a change in it would not show here.';
+  assert.deepEqual(bitcoinLines(B({ state: 'pending', text, items: [] }), 3), [text, 'The proof on head 3 is waiting for a Bitcoin block. A newer copy of this file may include it.']);
+  assert.deepEqual(bitcoinLines(B({ state: 'not_anchored', text, items: [] }), 3), [text, 'Head 3 has no Bitcoin proof.']);
   assert.deepEqual(bitcoinLines(B({ state: 'insufficient_chain', checked_against: 'online', items: [{ seq: 3 }] }), 3),
     ['The proof on head 3 names a block the servers do not have yet.', DIFFICULTY_LINE]);
   assert.deepEqual(bitcoinLines(B({ state: 'pending', checked_against: 'online', items: [], summary: { observed_at: 'X', tip_heights: [1, 2] } }), 3),
