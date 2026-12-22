@@ -1,0 +1,644 @@
+"""Plans with a lock in the registry and on the Receipts Board (0.3.1): one claim set, one card, no number of its own."""
+import copy
+import html
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import shutil
+
+import pytest
+
+from test_board import store
+from test_claims import GENERATOR, _load
+from test_terminal import EVIL, shown
+from tallylock import board, boardlock, claims, cli, gatewords, importrow, ledger, receipt, registry, tally
+from tallylock.errors import TallyLockError
+
+unpack, LOCKS = _load("make_gate_vectors").unpack, GENERATOR.locks
+CASES = [f"case-{number:02d}" for number in range(20)]
+META = {"source": "tallylock", "trust": "declared", "title": "Model A on the test", "submitted_by": "alice",
+        "links": ["https://example.org/paper"]}
+SETUP = {"format": ledger.SETUP_FORMAT, "dataset": {"name": "made-up", "sha256": "dd" * 32},
+         "harness": {"name": "eval.py", "version": "1"}, "model": {"name": "Model A"}, "prompt_template_sha256": "ee" * 32,
+         "decoding": {"temperature": "0.7", "max_tokens": 100}}
+FAILED = {"failed": "import_no_rows", "exports": [b"[]"]}
+KILLED = {"unrecorded": True}
+
+
+def lock_of(cases=CASES, *, cost=None, human=False, **more):
+    return GENERATOR.make_lock(case_ids=cases, cost=cost, interventions=human, **more)
+
+
+def runs(*passed, cases=len(CASES), tag="", **more):
+    """One completed run per number: its first cases pass and the rest fail. A run given as a dict stays as it is."""
+    return [item if isinstance(item, dict) else
+            {"verdict": ["pass"] * item + ["fail"] * (cases - item), "exports": [f'{{"run": "{tag}{seq}"}}'.encode()], **more}
+            for seq, item in enumerate(passed, 1)]
+
+
+def plan(lock, specs, *, number=1, setup=None, title=None, n=None, plans=None):
+    """A receipt file of a plan with a lock as export writes it, with the outputs that unpack needs. The title is in its
+    command too, so plans with other titles are other plans."""
+    manifest = GENERATOR.plan(lock, n or len(specs), argv=["python", "eval.py", "--model", title or "model-a"])
+    info = manifest["metadata"]["tallylock_plan"]
+    info["plan_number"] = number
+    if setup is not None:
+        info["setup"] = setup
+    doc = GENERATOR.doc(lock, specs, manifest=manifest, outputs=True)
+    doc["claim"] = claim_of(doc, plans=plans or number)
+    if title is not None:
+        doc["label"] = {"title": title, "submitted_by": "alice", "links": []}
+    return doc
+
+
+def claim_of(doc, *, plans=1, upto=None):
+    """The claim set of the first upto ledger lines, through the functions that export and score use."""
+    state = receipt._inspect(GENERATOR.encode({**doc, "claim": None}))[1]
+    info = state["manifest"]["metadata"]["tallylock_plan"]
+    entries = state["entries"][:upto]
+    data = claims.Attempts(info["lock"], entries, state["import"]["case_results"])
+    head = claims.ledger_head(doc["ledger"][len(entries) - 1].encode())
+    return claims.claim_set(data, data.tail(doc["plan_id"], info["plan_number"], plans, head))
+
+
+def repo_of(root, *docs):
+    for doc in docs:
+        unpack(doc, root)
+    return root
+
+
+def shared(doc):
+    """What a published receipt file holds: everything but the outputs."""
+    return GENERATOR.encode({**doc, "attempts": [{**item, "outputs": None} for item in doc["attempts"]]})
+
+
+def put(reg, doc, **more):
+    return store(reg, shared(doc), **more)
+
+
+def built(reg, out, **options):
+    result = board.build(reg, out, **options)
+    return result, (out/"index.html").read_text(), json.loads((out/"entries.json").read_text())
+
+
+def reasons(reg):
+    report = registry.verify_registry(reg)
+    return [item.get("reason") for item in report["entries"]]
+
+
+FULL = {"cost": "lock_declared", "human": True}
+
+
+# The registry.
+
+@pytest.mark.parametrize("folder", [False, True])
+def test_a_plan_with_a_lock_is_stored_with_the_claim_set_of_its_receipt_file(tmp_path, monkeypatch, capsys, folder):
+    doc, other = plan(lock_of(**FULL), runs(12, FAILED, 14)), plan(lock_of(CASES[:9]), runs(3, cases=9), number=2)
+    repo, reg = repo_of(tmp_path/"repo", doc, other), tmp_path/"reg"
+    entry = registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+    monkeypatch.setattr(cli, "_repo", lambda: repo)
+    assert cli.main(["score", "--plan", doc["plan_id"], "--json"]) == 0
+    score = json.loads(capsys.readouterr().out)
+    assert entry["claim"] == score["claim_set"] == receipt.build(repo, doc["plan_id"])[1]["claim"]
+    assert entry["claim"].count(" | ") == 2 and "(1 of 2 in repo)" in entry["claim"]
+    assert cli.main(["check", entry["claim"], "--json"]) == 0
+    report = registry.verify_registry(reg)
+    item, = report["entries"]
+    assert report["verified"] == 1 and item["kind"] == ("folder" if folder else "receipt")
+    assert item["other_plans_not_in_bundle"] is True and item["summary"] == tally.plan_summary(repo, doc["plan_id"])
+
+
+@pytest.mark.parametrize("folder", [False, True])
+@pytest.mark.parametrize("name, words", [
+    ("older head", "the claim covers 2 of 3 runs"), ("older head in the last line only", "whole claim set"),
+    ("another plan", "the claim names a different plan"), ("another plan in the last line only", "whole claim set"),
+    ("pass rate alone", "whole claim set"), ("no pass rate", "whole claim set"), ("the classic line", "whole claim set"),
+    ("the classic line in front", "whole claim set"), ("another number", "mean says 0.901, ledger says 0.650"),
+    ("another plan count in the last line", "whole claim set"), ("not a claim", "not a TallyLock claim")])
+def test_any_other_claim_is_refused_when_added_and_when_verified(tmp_path, folder, name, words):
+    """registry add refuses it, and so does verify after someone wrote it into entry.json and the receipt file."""
+    doc, second = plan(lock_of(**FULL), runs(12, FAILED, 14)), plan(lock_of(**FULL), runs(12, 13, 14, tag="b"), number=2)
+    repo, reg = repo_of(tmp_path/"repo", doc, second), tmp_path/"reg"
+    parts, old, other = (text.split(" | ") for text in (claim_of(doc, plans=2), claim_of(doc, plans=2, upto=2), second["claim"]))
+    claim = " | ".join({
+        "older head": old, "older head in the last line only": parts[:2] + old[2:], "another plan": other,
+        "another plan in the last line only": parts[:2] + other[2:], "pass rate alone": parts[:1], "no pass rate": parts[1:],
+        "the classic line": [GENERATOR.classic_claim(doc)], "the classic line in front": [GENERATOR.classic_claim(doc), *parts],
+        "another number": [parts[0].replace("pass rate 0.650", "pass rate 0.901"), *parts[1:]],
+        "another plan count in the last line": parts[:2] + [parts[2].replace("of 2 in repo", "of 3 in repo")],
+        "not a claim": ["pass rate 1.000, trust me"]}[name])
+    with pytest.raises(TallyLockError) as error:
+        registry.add_entry(reg, repo, doc["plan_id"], {**META, "claim": claim}, folder=folder)
+    assert words in error.value.message and not (reg/"entries").exists()
+    registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+    target = reg/"entries"/doc["plan_id"]
+    entry = json.loads((target/"entry.json").read_text())
+    (target/"entry.json").write_text(json.dumps({**entry, "claim": claim}))
+    if folder:
+        # The folder holds one plan, so a line about another one names a plan that is not there.
+        words = {"another plan in the last line only": "does not match the ledger: plan says"}.get(name, words)
+    else:
+        stored = json.loads((target/registry.RECEIPT_FILE).read_bytes())
+        (target/registry.RECEIPT_FILE).write_bytes(GENERATOR.encode({**stored, "claim": claim}))
+        words = {"older head": "does not match", "another plan": "does not match", "another number": "does not match",
+                 "older head in the last line only": "does not match", "another plan in the last line only": "does not match",
+                 "not a claim": "not_a_claim"}.get(name, words)
+    assert registry.verify_registry(reg)["verified"] == 0 and words in reasons(reg)[0]
+
+
+def test_a_folder_entry_migrates_to_the_receipt_entry_that_add_makes(tmp_path):
+    doc = plan(lock_of(**FULL), runs(12, KILLED, 14), number=3)
+    repo, folders, files = repo_of(tmp_path/"repo", doc), tmp_path/"folders", tmp_path/"files"
+    registry.add_entry(folders, repo, doc["plan_id"], META, folder=True)
+    registry.add_entry(files, repo, doc["plan_id"], META)
+    assert [item["plan_id"] for item in registry.migrate(folders, dry_run=True)["migrated"]] == [doc["plan_id"]]
+    assert registry.verify_registry(folders)["entries"][0]["kind"] == "folder"
+    report = registry.migrate(folders)
+    assert report["kept_as_folders"] == [] and len(report["migrated"]) == 1
+    names = [sorted(path.relative_to(reg) for path in reg.rglob("*") if path.is_file()) for reg in (folders, files)]
+    assert names[0] == names[1] and len(names[0]) == 2
+    assert all((folders/name).read_bytes() == (files/name).read_bytes() for name in names[0])
+
+
+def test_a_plan_too_large_for_one_file_is_stored_as_a_folder_with_its_claim_set(tmp_path, monkeypatch):
+    doc = plan(lock_of(), runs(12, 14))
+    repo, reg = repo_of(tmp_path/"repo", doc), tmp_path/"reg"
+    monkeypatch.setattr(receipt, "MAX_FILE_BYTES", 5000)
+    entry = registry.add_entry(reg, repo, doc["plan_id"], META)
+    assert entry["stored"].startswith("plan folder: too_large") and entry["claim"] == doc["claim"]
+    assert registry.verify_registry(reg)["verified"] == 1
+    result, page, _ = built(reg, tmp_path/"site")
+    assert (result["rows"], result["receipts"]) == (1, 0) and "2 runs of 20 cases" in page and "Receipt file</a>" not in page
+
+
+def test_a_claim_set_too_long_for_a_receipt_file_is_refused(tmp_path, monkeypatch):
+    doc = plan(lock_of(), runs(12, 14))
+    repo = repo_of(tmp_path/"repo", doc)
+    monkeypatch.setattr(claims, "claim_set", lambda data, tail: "pass rate " + "9" * 1000)
+    with pytest.raises(TallyLockError, match="claim is too long"):
+        registry.add_entry(tmp_path/"reg", repo, doc["plan_id"], META)
+    assert not (tmp_path/"reg").exists()
+
+
+def test_a_plan_without_a_run_has_nothing_to_claim(tmp_path):
+    doc = plan(lock_of(), runs(12))
+    repo = repo_of(tmp_path/"repo", doc)
+    folder = repo/".tallylock"/"plans"/doc["plan_id"]
+    shutil.rmtree(folder/"attempts")
+    (folder/"ledger.jsonl").write_bytes(b"")
+    with pytest.raises(TallyLockError) as error:
+        registry.add_entry(tmp_path/"reg", repo, doc["plan_id"], META)
+    assert error.value.code == 3 and "no attempts yet" in error.value.message
+
+
+@pytest.mark.parametrize("name, words", [
+    ("import-i5-aggregate", "the case results do not match the lock: case_results_aggregate"),
+    ("import-inconsistent-classic-alone-still-checked", "the case results do not match the lock: lock_invalid"),
+    ("import-i8-same-export-in-attempts-2-and-4", "the case results do not match the lock: case_results_duplicate_source")])
+def test_case_results_that_do_not_match_the_lock_keep_an_entry_off_the_board(tmp_path, name, words):
+    """A classic line alone is still a true claim there, so the import row itself has to be looked at."""
+    doc = json.loads((GENERATOR.OUT/name/"receipt.tallylock.json").read_bytes())
+    reg = tmp_path/"reg"
+    store(reg, GENERATOR.encode({**doc, "claim": doc["claim"] or GENERATOR.classic_claim(doc)}))
+    assert reasons(reg) == [words]
+    result, page, _ = built(reg, tmp_path/"site")
+    assert (result["rows"], result["excluded"]) == (0, 1) and words in page
+
+
+@pytest.mark.parametrize("name", ["claim", "score", "verdict", "failed run left out", "last run left out"])
+def test_an_edited_receipt_file_is_not_shown(tmp_path, name):
+    doc = plan(lock_of(), runs(12, FAILED, 14))
+    reg = tmp_path/"reg"
+    put(reg, doc)
+    assert registry.verify_registry(reg)["verified"] == 1
+    if name == "claim":
+        edit = {"claim": doc["claim"].replace("pass rate 0.650", "pass rate 0.950")}
+    elif name == "score":
+        edit = {"ledger": [line.replace('"numerator":12', '"numerator":19') for line in doc["ledger"]]}
+    elif name == "verdict":
+        better = GENERATOR.doc(lock_of(), runs(19, FAILED, 14), n=3)
+        edit = {"attempts": [better["attempts"][0], *doc["attempts"][1:]]}
+    else:
+        keep = [0, 2] if name == "failed run left out" else [0, 1]
+        edit = {"ledger": [doc["ledger"][k] for k in keep], "attempts": [doc["attempts"][k] for k in keep]}
+    put(tmp_path/"edited", {**doc, **edit})
+    result, page, data = built(tmp_path/"edited", tmp_path/"site")
+    assert (result["rows"], result["excluded"], data["rows"]) == (0, 1, []) and "Could not verify" in page
+
+
+@pytest.mark.parametrize("setup", ["text", {"dataset": "text"}, {"harness": 5}, {"decoding": ["a"]}, {"other": 1}, []])
+def test_a_setup_that_is_none_keeps_an_entry_off_the_board(tmp_path, setup):
+    """A receipt file passes its own checks with any setup value, and the board reads the setup."""
+    put(tmp_path/"reg", plan(lock_of(), runs(12), setup=setup))
+    assert "setup" in reasons(tmp_path/"reg")[0]
+    assert built(tmp_path/"reg", tmp_path/"site")[0]["excluded"] == 1
+
+
+# The board.
+
+def text_of(markup):
+    """What a reader sees of a piece of the page, as one line."""
+    return re.sub(r" (?=[,.:])", "", " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split()))
+
+
+def cards(page):
+    """slug: the markup of each entry on the page, in order."""
+    return {match[1]: match[0] for match in re.finditer(r'<details class="entry" id="([^"]+)">.*?</details>', page, re.S)}
+
+
+def sections(page):
+    return re.findall(r'<section class="bench.*?</section>', page, re.S)
+
+
+def marks(markup):
+    """Where the runs of a card stand on its line, in percent."""
+    return [float(value) for value in re.findall(r'<i style="left:([0-9.]+)%"></i>', markup)]
+
+
+def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the_ledger(tmp_path):
+    counts = [[1, 0] + [0] * 18, [0] * 20, [2] * 3 + [0] * 17]
+    specs = [{**spec, "interventions": count, "cost": ["0.002"] * 20} for spec, count in zip(runs(12, 15, 14), counts)]
+    doc = plan(lock_of(**FULL), specs, setup=SETUP, number=2, plans=3)
+    put(tmp_path/"reg", doc)
+    result, page, data = built(tmp_path/"reg", tmp_path/"site")
+    assert (result["rows"], result["excluded"], result["receipts"]) == (1, 0, 1)
+    card, = cards(page).values()
+    lock8 = doc["claim"].split("lock ")[1][:8]
+    parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', "Every run", "Cost per finished task",
+             "0.002927 USD as declared", "Human intervention rate", "0.067", "The lock", lock8, "deepeval-test-run-v1",
+             "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "Record",
+             "Plan locked", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",
+             f"tallylock verify REGISTRY/entries/{doc['plan_id']}/receipt.tallylock.json", "Receipt file</a>", '<a href="../verify/">']
+    places = [card.index(part) for part in parts]
+    assert places == sorted(places)
+    # 41 of 60 case runs passed, at 0.002 USD each; 4 of 60 needed a human. Counted here, not by the board.
+    assert (f"{41 / 60:.3f}", f"{60 * .002 / 41:.6f}", f"{4 / 60:.3f}") == ("0.683", "0.002927", "0.067")
+    assert "41 of 60 passed (0 errors, 0 missing)" in text_of(card) and "0.600 and 0.750 (not the score)" in text_of(card)
+    assert "worst run 0.003333; the task alone" in card and "4 of 60 case runs needed a human; worst run 0.150" in card
+    assert " ".join(importrow.trust(GENERATOR.make_lock(), True)[:2]) in html.unescape(card)
+    assert "This file holds all 3 attempts this plan allows." in card and "Plan 2 in its repo." in card
+    row, = data["rows"]
+    assert (row["score"], row["range"], row["best"], row["runs"], row["completed"], row["failed"]) == ("0.683", "0.190", "0.750", 3, 3, 0)
+    assert row["claim"] == doc["claim"] and row["lock"]["sha256"][:8] == lock8 and row["lock"]["case_count"] == 20
+    assert not any(name.startswith("_") for name in row) and set(row["lock"]) == {
+        "sha256", "profile", "pass_rule", "name", "case_count", "tool_ref", "content_sha256"}
+
+
+def test_a_lock_without_costs_and_interventions_shows_neither(tmp_path):
+    put(tmp_path/"reg", plan(lock_of(), runs(12, 14)))
+    _, page, _ = built(tmp_path/"reg", tmp_path/"site")
+    card, = cards(page).values()
+    assert "Cost per finished task" not in card and "intervention rate" not in card and "USD" not in card
+
+
+@pytest.mark.parametrize("edit, words", [
+    ({"cost": [None] + ["0.001"] * 19}, "at least 0.001583 USD as declared (worst run at least 0.001583, 1 case run with unknown cost"),
+    ({"verdict": ["fail"] * 20}, "none (no task was finished)")])
+def test_costs_say_when_they_are_a_lower_bound_or_not_there(tmp_path, edit, words):
+    put(tmp_path/"reg", plan(lock_of(cost="lock_declared"), [{**runs(12)[0], **edit}]))
+    assert words in text_of(built(tmp_path/"reg", tmp_path/"site")[1])
+
+
+def test_every_run_has_its_mark_and_failed_and_aborted_runs_are_named(tmp_path):
+    passed = [12, FAILED, 17, 14, KILLED, 14, FAILED]
+    put(tmp_path/"reg", plan(lock_of(), runs(*passed), setup=SETUP))
+    _, page, data = built(tmp_path/"reg", tmp_path/"site")
+    card, = cards(page).values()
+    found = marks(card)
+    assert len(found) == 4 and found[1] == max(found) and found[0] == min(found) and found[2] == found[3]
+    # Equal steps in the pass rate are equal steps on the line.
+    assert (found[1] - found[2]) / (found[2] - found[0]) == pytest.approx(3 / 2, abs=.01)
+    assert "7 runs of 20 cases, ✕ 2 failed, ✕ 1 aborted" in text_of(card)
+    items = [text_of(item) for item in re.findall(r"<li[^>]*>(.*?)</li>", card.split('<ol class="each num">')[1].split("</ol>")[0])]
+    assert items == ["1 0.600", "2 ✕ failed", "3 0.850", "4 0.700", "5 ✕ aborted", "6 0.700", "7 ✕ failed"]
+    assert "3 runs without a result: counted in the claim as failed, never averaged in." in card
+    assert data["rows"][0]["failed"] == 3 and '<dd class="num">3</dd>' in page.split("Failed runs counted")[1][:40]
+
+
+def test_plans_without_a_result_or_with_one_run_say_so_and_come_last(tmp_path):
+    lock = lock_of()
+    for title, specs in (("None", [FAILED, KILLED]), ("Zero", runs(0, 0, 0)), ("One", runs(15))):
+        put(tmp_path/"reg", plan(lock, specs, title=title))
+    _, page, data = built(tmp_path/"reg", tmp_path/"site")
+    found = cards(page)
+    assert list(found) == ["one", "zero", "none"] and [row["score"] for row in data["rows"]] == ["0.750", "0.000", None]
+    assert "0.750 one run, no range" in text_of(found["one"]) and "none pass rate 2 runs of 20 cases, ✕ 1 failed, ✕ 1 aborted" in text_of(found["none"])
+    assert marks(found["none"]) == [] and "Not enough runs to tell against Zero" in found["one"]
+    assert page.count("not enough runs to tell these two apart") == 2 and data["groups"] == []
+
+
+@pytest.mark.parametrize("one, two, words", [
+    ({"harness": {"name": "eval.py", "version": "5f" * 20}}, {"harness": {"name": "eval.py", "version": "6e" * 20}},
+     ["Settings: Harness version 5f5f5f5f5f5f", "Settings: Harness version 6e6e6e6e6e6e"]),
+    ({"dataset": {"name": "D", "version": "1"}}, {"dataset": {"name": "D", "version": "2"}},
+     ["Settings: Dataset version 1", "Settings: Dataset version 2"]),
+    ({"harness": {}}, {"harness": {"name": "eval.py"}}, ["Settings: differ in a detail that is not shown", "Settings: Harness eval.py"]),
+    ({"decoding": {"temperature": "0"}}, {"decoding": {"temperature": 0}}, ["Settings: differ in a detail that is not shown"] * 2),
+    ({"decoding": {"thinking": True}}, {"decoding": {"thinking": 1}}, ["Settings: thinking 1", "Settings: thinking True"])])
+def test_plans_that_are_not_ranked_together_say_which_setting_differs(tmp_path, one, two, words):
+    """Recorded settings are never called not recorded."""
+    for title, setup in (("One", one), ("Two", two)):
+        put(tmp_path/"reg", plan(lock_of(), runs(12, 14), title=title, setup=setup))
+    found, = sections(built(tmp_path/"reg", tmp_path/"site")[1])
+    assert sorted(settings(found)) == sorted(words)
+    assert found.count('<ol class="ladder">') == 2 and "against the others here" not in found and COMPARED not in found
+
+
+@pytest.mark.parametrize("passed, scale, place", [
+    ((2, 2, 2), ["0.657", "0.667", "0.677"], 50), ((3, 3, 3), ["0.990", "0.995", "1.000"], 100), ((0, 0), ["0.000", "0.005", "0.010"], 0),
+    ((0, 3), ["0.000", "0.500", "1.000"], 50)])
+def test_the_axis_is_not_a_magnifying_glass_and_stays_between_0_and_1(tmp_path, passed, scale, place):
+    """Three equal runs of 2 in 3 cases: the rounded score and the exact runs differ by 0.0003, and that is not a scale."""
+    lock = lock_of(CASES[:3])
+    put(tmp_path/"reg", plan(lock, runs(*passed, cases=3)))
+    card = built(tmp_path/"reg", tmp_path/"site")[1]
+    assert text_of(re.search(r'<span class="scale num">.*?</div>', card)[0]).split() == scale
+    assert float(re.search(r'<span class="mean" style="left:([0-9.]+)%', card)[1]) == pytest.approx(place, abs=2)
+
+
+def test_plans_under_one_lock_share_a_section_and_an_axis_and_other_locks_do_not(tmp_path):
+    """Every field of a lock counts, also a tolerance: the axis and the ranks are only for plans that measure the same thing."""
+    same, reg = lock_of(), tmp_path/"reg"
+    wide = lock_of(tolerance={"pass_rate": "0.02", "cost_per_finished_task": "0", "intervention_rate": "0"})
+    other = lock_of(["case-xx", *CASES[1:]])
+    strict = copy.deepcopy(same)
+    strict["pass_rule"]["conditions"][0]["value"] = "0.5"
+    for title, lock, passed in (("A", same, (18, 17, 18)), ("B", same, (6, 5, 6)), ("C", wide, (12, 13, 12)), ("D", other, (11, 12, 11)),
+                                ("E", strict, (10, 9, 10))):
+        put(reg, plan(lock, runs(*passed, tag=title), title=title))
+    _, page, data = built(reg, tmp_path/"site")
+    found = sections(page)
+    assert [list(cards(item)) for item in found] == [["a", "b"], ["c"], ["d"], ["e"]]
+    assert [item.count('class="axis"') for item in found] == [1] * 4 and len({item.split('class="scale num">')[1][:40] for item in found}) == 4
+    assert [re.findall(r'class="rank">(\d+)<', item) for item in found] == [["1", "2"], ["1"], ["1"], ["1"]]
+    assert '<dd class="num">4</dd>' in page.split("Benchmarks")[1][:40]
+    assert "Average pass rate against the others here" in found[0] and "Ahead of B beyond noise" in found[0]
+    assert all("against the others here" not in item and COMPARED not in item for item in found[1:])
+    assert len({row["lock"]["sha256"] for row in data["rows"]}) == 4
+    # A plan on the axis of another lock would stand at another place.
+    low, high = marks(cards(found[0])["b"]), marks(cards(found[0])["a"])
+    assert max(low) < 20 and min(high) > 80
+
+
+def test_other_recorded_settings_make_a_ladder_of_their_own_on_the_same_axis(tmp_path):
+    lock, reg = lock_of(), tmp_path/"reg"
+    cold = {**SETUP, "decoding": {**SETUP["decoding"], "temperature": "0"}}
+    for title, setup, passed in (("A warm", SETUP, (18, 17, 18)), ("B warm", SETUP, (12, 13, 12)), ("A cold", cold, (17, 17, 17)),
+                                 ("Unknown", None, (9, 8, 9))):
+        put(reg, plan(lock, runs(*passed, tag=title), title=title, setup=setup))
+    _, page, data = built(reg, tmp_path/"site")
+    found, = sections(page)
+    ladders = found.split('<ol class="ladder">')[1:]
+    assert [list(cards(item)) for item in ladders] == [["a-warm", "b-warm"], ["a-cold"], ["unknown"]]
+    assert [re.findall(r'class="rank">(\d+)<', item) for item in ladders] == [["1", "2"], ["1"], ["1"]]
+    everything = "Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100 temperature"
+    assert settings(found) == [f"Settings: {everything} 0.7", f"Settings: {everything} 0", "Settings: not recorded"]
+    assert len(set(re.findall(r'class="scale num">.*?</div>', found))) == 1 and found.count('class="scale num">') == 3
+    versus = [text_of(item) for item in re.findall(r'<div class="versus">.*?</div>', found)]
+    assert versus == ["Ahead of B warm beyond noise", "Behind A warm beyond noise"] and data["groups"] == []
+
+
+def settings(section):
+    return [text_of(item) for item in re.findall(r'<p class="setting">.*?</p>', section)]
+
+
+def test_settings_that_all_plans_of_a_lock_share_stand_once_above_them(tmp_path):
+    lock, reg = lock_of(), tmp_path/"reg"
+    cold = {**SETUP, "decoding": {**SETUP["decoding"], "temperature": "0"}}
+    for title, setup in (("Warm", SETUP), ("Cold", cold)):
+        put(reg, plan(lock, runs(12, 14), title=title, setup=setup))
+    found, = sections(built(reg, tmp_path/"site")[1])
+    head, *_ = found.split('<p class="setting">')
+    assert text_of(head) == ("Benchmark 1 golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:8]
+                             + " Cases 20 Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100")
+    assert sorted(settings(found)) == ["Settings: temperature 0", "Settings: temperature 0.7"]
+    put(tmp_path/"one", plan(lock, runs(12, 14)))
+    found, = sections(built(tmp_path/"one", tmp_path/"site-one")[1])
+    assert settings(found) == [] and "No setup file was recorded here, so the prompt and the model settings are not known." in found
+
+
+COMPARED = ("Entries are compared by the average of their runs, not case by case. "
+            "Two that are not clearly apart can still pass different cases.")
+
+
+def pair(tmp_path, upper, lower, name="x"):
+    lock, reg = lock_of(), tmp_path/f"reg-{name}"
+    for title, specs in (("Upper", upper), ("Lower", lower)):
+        put(reg, plan(lock, specs, title=title))
+    _, page, data = built(reg, tmp_path/f"site-{name}")
+    return {slug: text_of(card) for slug, card in cards(page).items()}, page, data
+
+
+def test_the_words_about_noise_are_the_noise_rules_run_guard(tmp_path):
+    from tallylock import noise
+    clear, near = ((16, 17, 16, 17), (10, 11, 10, 11)), ((16, 11, 14, 17), (15, 12, 16, 10))
+    assert noise.run_guard(*map(list, clear)) == "agrees" and noise.run_guard(*map(list, near)) == "disagrees"
+    found, page, data = pair(tmp_path, runs(*clear[0]), runs(*clear[1], tag="b"), "clear")
+    assert "Ahead of Lower beyond noise" in found["upper"] and "Behind Upper beyond noise" in found["lower"]
+    assert "not clearly apart:" not in page and "Not clearly apart" not in page
+    assert data["groups"] == [] and "Ties and warnings" not in page
+    found, page, data = pair(tmp_path, runs(*near[0]), runs(*near[1], tag="b"), "near")
+    assert "Not clearly apart from Lower" in found["upper"] and "Not clearly apart from Upper" in found["lower"]
+    assert page.count("not clearly apart: the gap between the averages can be run-to-run noise") == 1 and "beyond noise" not in page
+    assert data["groups"] == [{"kind": "tie", "label": "Averages not clearly apart", "plan_ids": [row["plan_id"] for row in data["rows"]]}]
+    assert "Averages not clearly apart: Upper and Lower" in text_of(page.split("Ties and warnings")[1])
+    found, page, data = pair(tmp_path, runs(16, 17), runs(10, 11, 10, tag="b"), "few")
+    assert "Not enough runs to tell against Lower" in found["upper"] and "beyond noise" not in page and data["groups"] == []
+
+
+def test_two_models_that_pass_other_cases_are_not_apart_for_that(tmp_path):
+    """For two versions of one system the gate calls this worse, because cases broke. Two models always differ in their cases."""
+    from tallylock import noisecompare
+    first, last = ["pass"] * 10 + ["fail"] * 10, ["fail"] * 10 + ["pass"] * 10
+
+    def specs(verdict, tag, change):
+        made = [{"verdict": list(verdict), "exports": [f'{{"run": "{tag}{seq}"}}'.encode()]} for seq in range(5)]
+        made[0]["verdict"][change[0]] = change[1]
+        return made
+    upper, lower = specs(first, "a", (12, "pass")), specs(last, "b", (15, "fail"))
+    files = [shared(plan(lock_of(), item, title=str(number))) for number, item in enumerate((upper, lower))]
+    assert noisecompare.compare(*files)["pass_rate"]["state"] == "worse"
+    found, page, _ = pair(tmp_path, upper, lower)
+    assert "0.510" in found["upper"] and "0.490" in found["lower"]
+    assert "Not clearly apart from Lower" in found["upper"] and "beyond noise" not in page
+    # Nobody may read that as "they behave alike": no case that Upper always passes is ever passed by Lower.
+    assert page.count(COMPARED) == 1 and page.index(COMPARED) < page.index('<ol class="ladder">')
+
+
+def test_equal_numbers_on_the_page_are_still_ranked_by_the_exact_average(tmp_path):
+    cases = [f"case-{number:04d}" for number in range(3000)]
+    lock, reg = lock_of(cases), tmp_path/"reg"
+    for title, passed in (("A lower", (1500, 1500, 1500)), ("B higher", (1501, 1501, 1501))):
+        put(reg, plan(lock, runs(*passed, cases=3000, tag=title), title=title))
+    _, page, data = built(reg, tmp_path/"site")
+    assert [row["score"] for row in data["rows"]] == ["0.500", "0.500"]
+    assert list(cards(page)) == ["b-higher", "a-lower"] and "Ahead of A lower beyond noise" in page
+
+
+def test_groups_can_be_given_and_replace_the_ties_of_locked_plans_too(tmp_path):
+    lock, reg = lock_of(), tmp_path/"reg"
+    ids = [plan(lock, runs(14, 15, 14, tag=title), title=title) for title in ("A", "B")]
+    for doc in ids:
+        put(reg, doc)
+    assert len(built(reg, tmp_path/"site")[2]["groups"]) == 1
+    assert built(reg, tmp_path/"site", groups=[])[2]["groups"] == []
+
+
+def test_a_folder_entry_gives_the_card_of_the_receipt_entry(tmp_path):
+    doc = plan(lock_of(**FULL), runs(12, KILLED, 14), setup=SETUP)
+    repo = repo_of(tmp_path/"repo", doc)
+    found = []
+    for folder in (False, True):
+        reg = tmp_path/f"reg-{folder}"
+        registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+        _, page, data = built(reg, tmp_path/f"site-{folder}")
+        found.append((page, data, (tmp_path/f"site-{folder}"/"receipts"/f"{doc['plan_id'][:8]}.tallylock.json").read_bytes()))
+    (page, data, receipt_file), (folder_page, folder_data, folder_receipt) = found
+    command = folder_data["rows"][0].pop("recheck")
+    assert command.endswith(f"tallylock check '{doc['claim']}'")
+    page = page.replace(data["rows"][0].pop("recheck"), html.escape(command, quote=True)).replace(
+        "This file holds all 3 attempts this plan allows.", "This plan holds all 3 attempts that it allows.")
+    assert (page, data, receipt_file) == (folder_page, folder_data, folder_receipt)
+
+
+def test_plain_entries_look_the_same_next_to_plans_with_a_lock(tmp_path):
+    from test_board import FIXTURE
+    reg = tmp_path/"reg"
+    shutil.copytree(FIXTURE/"registry", reg)
+    lock = lock_of()
+    for title in ("A", "B"):
+        put(reg, plan(lock, runs(2, 3, 4, tag=title), title=title))
+    _, page, data = built(reg, tmp_path/"site")
+    before, old = (FIXTURE/"live.html").read_text(), json.loads((FIXTURE/"live.json").read_text())
+    assert len(cards(before)) == 4 and cards(before).items() <= cards(page).items() and len(cards(page)) == 6
+    assert [item for item in data["rows"] if "lock" not in item] == old["rows"]
+    assert [item for item in data["groups"] if item not in old["groups"]] == [
+        {"kind": "tie", "label": "Averages not clearly apart", "plan_ids": [row["plan_id"] for row in data["rows"] if "lock" in row]}]
+    assert "Some entries have a lock." in page and "best single run" in page and "one run</span>" in page
+
+
+def test_a_page_of_plans_with_a_lock_is_static_and_small(tmp_path):
+    """12 plans of 20 runs. The page has the one script it always had and loads nothing."""
+    cases, reg = [f"case-{number:03d}" for number in range(100)], tmp_path/"reg"
+    for name in ("first test", "second test"):
+        lock = LOCKS.build("cases-jsonl-v1", cases, name, {"conditions": [{"name": "pass", "source": "any", "test": "==", "value": "1"}]})
+        for number in range(6):
+            passed = [40 + 6 * number + seq % 5 for seq in range(20)]
+            put(reg, plan(lock, runs(*passed, cases=100, tag=f"{name}{number}"), title=f"Model {number} on the {name}", setup=SETUP))
+    result, page, _ = built(reg, tmp_path/"site")
+    assert result["rows"] == 12 and len(marks(page)) == 240 and len(page.encode()) < 100_000
+    assert page.lower().count("<script") == 1 and board._SCRIPT in page and page.count("</head>") == 1 and page.count("<main>\n") == 1
+    assert not re.search(r"""(src|href)=["']https?://|url\(|@import""", page) and "—" not in page and "–" not in page
+    assert "These entries have a lock." in page and "best single run" not in page
+    assert page.count("A case passes when the score <bdi>pass</bdi> is 1.") == 14
+
+
+# Text from strangers.
+
+MARKUP = """"><img src=x onerror=alert(1)></details><script>alert(2)</script>'&amp;<b>"""
+UNSEEN = "\u202e\n\0\u200b\ufeff"
+
+
+class Tags(HTMLParser):
+    """The tags of a page with the names of their attributes."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.found = []
+        self.feed(page)
+
+    def handle_starttag(self, tag, attributes):
+        self.found.append((tag, [name for name, _ in attributes]))
+
+    def handle_endtag(self, tag):
+        self.found.append(tag)
+
+
+def stranger(name, any_text):
+    """A plan with the text in every field that its maker is free to choose: name where a lock allows no unseen character."""
+    conditions = [{"name": f"{name} score", "source": "any", "test": ">=", "value": "1"},
+                  {"name": f"{name} label", "source": "human", "label_in": [any_text, f"{any_text} 2"]}]
+    lock = LOCKS.build("inspect-log-v1", [f"{name[:60]} {number}" for number in range(3)], name, {"conditions": conditions}, tool_ref=name)
+    setup = {"format": ledger.SETUP_FORMAT, "dataset": {"name": any_text, "version": any_text}, "harness": {"name": any_text, "version": any_text},
+             "model": {"name": any_text}, "decoding": {any_text[:64]: any_text}, "notes": any_text}
+    docs = []
+    for title in ("A", "B"):
+        manifest = GENERATOR.plan(lock, 2, argv=["python", any_text, title])
+        manifest["metadata"]["tallylock_plan"].update(setup=setup, head=any_text)
+        specs = [{"verdict": ["pass", "fail", "pass"], "exports": [f"{title}{seq}".encode()], "run_ref": f"{title}{seq}"} for seq in range(2)]
+        doc = GENERATOR.doc(lock, specs, manifest=manifest, outputs=True)
+        docs.append({**doc, "claim": claim_of(doc), "label": {"title": f"{title} {name}", "submitted_by": name, "links": []}})
+    return docs
+
+
+def test_text_from_a_stranger_adds_no_tag_and_hides_nothing(tmp_path):
+    """The page has the same tags with hostile text as with plain text of the same shape."""
+    pages = {}
+    for kind, change in (("hostile", lambda text: text), ("plain", lambda text: re.sub(r"[^\w ]", "x", text))):
+        for doc in stranger(change(MARKUP), change(MARKUP + UNSEEN)):
+            put(tmp_path/kind, doc, source=change("<b>x</b>"))
+        result, pages[kind], data = built(tmp_path/kind, tmp_path/f"site-{kind}")
+        assert (result["rows"], result["excluded"]) == (2, 0), data["could_not_verify"]
+        assert data["rows"][0]["lock"]["name"] == change(MARKUP) and change(MARKUP + UNSEEN) in data["rows"][0]["argv"]
+    page = pages["hostile"]
+    assert Tags(page).found == Tags(pages["plain"]).found and len(cards(page)) == 2
+    assert "<img" not in page and page.lower().count("<script") == 1 and "&lt;script&gt;alert(2)&lt;/script&gt;" in page
+    assert gatewords.visible(page.replace("\n", "")) == page.replace("\n", "")
+    assert r"\u{202E}\u{000A}\u{0000}\u{200B}\u{FEFF}" in page
+
+
+def test_a_long_pass_rule_is_cut_short_and_says_so():
+    condition = {"name": "acc", "source": "any", "test": "<", "value": "0.5"}
+    label = {"name": "grade", "source": "human", "label_in": ["good", "fine", "ok", "<b>", "a", "b"]}
+    words = [boardlock.passes_when({"pass_rule": {"conditions": rule}}) for rule in (
+        [condition], [condition, label], [{**label, "label_in": ["good"]}], [condition] * 5, [condition] * 16)]
+    assert [html.unescape(re.sub("</?bdi>", "", text)) for text in words] == [
+        "A case passes when the score acc is below 0.5.",
+        "A case passes when the score acc is below 0.5 and the human label grade is good, fine, ok, <b> or 2 more.",
+        "A case passes when the human label grade is good.",
+        "A case passes when " + ", ".join(["the score acc is below 0.5"] * 4) + " and 1 more condition holds.",
+        "A case passes when " + ", ".join(["the score acc is below 0.5"] * 4) + " and 12 more conditions hold."]
+    assert "&lt;b&gt;" in words[1]
+
+
+@pytest.mark.parametrize("edit, words", [({"head": 7}, "the commit of the plan is not text"), ({"setup": [1]}, "must hold a JSON object"),
+                                         ({"setup": {"\u202e##[error]": 1}}, r"unknown field '\u202e##[error]'")])
+@pytest.mark.parametrize("folder", [False, True])
+def test_a_plan_that_the_board_cannot_read_is_left_out_and_the_rest_is_built(tmp_path, folder, edit, words):
+    lock, reg = lock_of(), tmp_path/"reg"
+    manifest = GENERATOR.plan(lock, 2)
+    manifest["metadata"]["tallylock_plan"].update(edit)
+    doc = GENERATOR.doc(lock, runs(12, 13), manifest=manifest, outputs=True)
+    doc["claim"] = claim_of(doc)
+    repo = repo_of(tmp_path/"repo", doc)
+    with pytest.raises(TallyLockError, match=re.escape(words)):
+        registry.add_entry(reg, repo, doc["plan_id"], META, folder=folder)
+    put(reg, doc)
+    put(reg, plan(lock, runs(12, 14), title="Good"))
+    result, page, _ = built(reg, tmp_path/"site")
+    assert (result["rows"], result["excluded"]) == (1, 1) and list(cards(page)) == ["good"]
+    assert html.escape(words) in page.split("Could not verify")[1]
+
+
+@pytest.mark.parametrize("name", EVIL)
+def test_the_registry_and_board_commands_print_hostile_text_without_its_effect(tmp_path, capfd, name):
+    from test_terminal import SHOWN
+    manifest = GENERATOR.plan(lock_of(), 2, argv=["python", name])
+    manifest["metadata"]["tallylock_plan"].update(setup={"decoding": {name[:64]: name}}, head=name)
+    doc = GENERATOR.doc(lock_of(), runs(12, 13), manifest=manifest, outputs=True)
+    doc["claim"] = claim_of(doc)
+    # A folder with a control character in its name is refused, in clean words too.
+    repo, site = repo_of(tmp_path/"repo", doc), tmp_path/(f"{name} site" if name.isprintable() else "site")
+    reg, title = tmp_path/(name if name.isprintable() else "reg"), "##[error]x ::error::y"
+    code, text = shown(capfd, "registry", "add", reg, repo, doc["plan_id"], "--title", title, "--trust", "declared", "--submitted-by", "x")
+    assert code == 0 and doc["claim"] in text and "Added" in text, text
+    for argv in (["registry", "verify", reg], ["registry", "migrate", reg, "--dry-run"], ["board", reg, "--out", site]):
+        assert shown(capfd, *argv)[0] == 0, argv
+    unreadable = copy.deepcopy(manifest)
+    unreadable["metadata"]["tallylock_plan"]["setup"] = {name: 1}
+    bad = GENERATOR.doc(lock_of(), runs(12, 13), manifest=unreadable, outputs=True)
+    put(reg, {**bad, "claim": claim_of(bad)})
+    code, text = shown(capfd, "registry", "verify", reg)
+    assert code == 3 and "1 entries checked, 1 failed" in text and "unknown field" in text
+    assert SHOWN[name].split("x", 1)[1][:12] in text.replace("\\\\", "\\")

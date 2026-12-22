@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 
-from . import ledger, started, tally
+from . import canonical, claims, ledger, started, tally
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
 from .stamps import PENDING_FILE
@@ -112,10 +112,48 @@ def _meta(meta: dict) -> dict:
     return clean
 
 
+def place_in_repo(claim: str) -> tuple[int, int]:
+    """(number of the plan, plans in its repository) as a claim line or claim set says it."""
+    groups = claims.parse_set(claim)[0][1]
+    return int(groups["plan_number"]), int(groups["plans"])
+
+
+def _locked(root: Path, plan_id: str) -> bool:
+    return "lock" in ledger.load_plan(root, plan_id)["metadata"]["tallylock_plan"]
+
+
+def _claim_set(plan_id: str, manifest: dict, row: dict, data: claims.Attempts | None, plans: int) -> str:
+    """The whole claim set of a plan with a lock at its latest ledger head, as export writes it."""
+    _require(data is not None, f"the case results do not match the lock: {row['reason']}")
+    number, head = manifest["metadata"]["tallylock_plan"]["plan_number"], claims.ledger_head(canonical.dumps(data.entries[-1]))
+    return claims.claim_set(data, data.tail(plan_id, number, plans, head))
+
+
+def _own_claim(source: Path, plan_id: str) -> str:
+    """The claim that a receipt file of the plan carries: one classic line, or the claim set of a plan with a lock."""
+    if not _locked(source, plan_id):
+        return tally.format_claim(tally.plan_summary(source, plan_id), tally.repo_summary(source))
+    entries = ledger.verify_ledger(source, plan_id)["ledger"]
+    _require(entries, "this plan has no attempts yet", code=3)
+    return _claim_set(plan_id, *claims.repo_attempts(source, plan_id, entries), len(ledger.list_plans(source)))
+
+
+def _check_lock(plan_id: str, claim: str, manifest: dict, row: dict, data: claims.Attempts | None) -> None:
+    """What the board needs of a plan with a lock beyond a claim that is true: every line of its claim set, all at the
+    latest ledger head, and a commit and a setup it can read, because a receipt file passes its checks with any."""
+    _require(claim == _claim_set(plan_id, manifest, row, data, place_in_repo(claim)[1]),
+             "the claim of a plan with a lock must be its whole claim set at the latest ledger head, as in its receipt file", code=3)
+    info = manifest["metadata"]["tallylock_plan"]
+    _require(isinstance(info.get("head"), str | None), "the commit of the plan is not text", code=3)
+    if info.get("setup") is not None:
+        ledger.validate_setup(info["setup"])
+
+
 def _check_entry(root: Path, plan_id: str, claim: str) -> dict:
     """Verify the ledger and the claim; a bundle holds one plan, so the plan count is noted, not rechecked."""
     checked = ledger.verify_ledger(root, plan_id)
-    verdict = tally.check_claim(root, claim, bundle=True)
+    locked = _locked(root, plan_id)
+    verdict = (claims.check_set if locked else tally.check_claim)(root, claim, bundle=True)
     if verdict["plan_id"] != plan_id:
         return {"ok": False, "reason": "the claim names a different plan"}
     if verdict["verdict"] == "match" and verdict["seq"] != checked["entries"]:
@@ -123,7 +161,9 @@ def _check_entry(root: Path, plan_id: str, claim: str) -> dict:
         return {"ok": False, "reason": f"the claim covers {verdict['seq']} of {checked['entries']} runs; "
                                        "claim the latest ledger head"}
     if verdict["verdict"] == "match":
-        return {"ok": True, "other_plans_not_in_bundle": tally.parse_claim(claim)["plans"] > 1}
+        if locked:
+            _check_lock(plan_id, claim, *claims.repo_attempts(root, plan_id, checked["ledger"]))
+        return {"ok": True, "other_plans_not_in_bundle": place_in_repo(claim)[1] > 1}
     item = verdict["reasons"][0]
     return {"ok": False, "reason": f"the claim does not match the ledger: {item['field']} says {item['claimed']}, ledger says {item['actual']}"}
 
@@ -136,7 +176,7 @@ def _receipt_bytes(source: Path, plan_id: str, entry: dict) -> bytes:
     """The receipt file for an entry: the call the board makes, never with outputs. Raises code 4 when the plan
     cannot be one file."""
     from . import receipt
-    data, info = receipt.build(source, plan_id, label=_label(entry), plans=tally.parse_claim(entry["claim"])["plans"])
+    data, info = receipt.build(source, plan_id, label=_label(entry), plans=place_in_repo(entry["claim"])[1])
     _require(info["claim"] == entry["claim"], "the receipt file's claim differs from the entry claim", code=3)
     return data
 
@@ -164,13 +204,10 @@ def add_entry(registry: Path, bundle_or_repo: Path, plan_id: str, meta: dict, *,
     """
     clean = _meta(meta)
     source = Path(bundle_or_repo)
-    plan = ledger.load_plan(source, plan_id)["metadata"]["tallylock_plan"]
-    _require("lock" not in plan, "the Receipts Board cannot show a plan with a lock yet. Its receipt file works without the "
-                                 "board: tallylock export, verify and share", code=4)
     whole(source, plan_id)
     claim = clean.get("claim")
     if claim is None:
-        claim = tally.format_claim(tally.plan_summary(source, plan_id), tally.repo_summary(source))
+        claim = _text(_own_claim(source, plan_id), "claim")
     result = _check_entry(source, plan_id, claim)
     _require(result["ok"], result.get("reason", "the plan does not verify"), code=3)
     entries = Path(registry)/"entries"
@@ -229,27 +266,30 @@ def entry_kind(folder: Path) -> str:
 def _check_receipt_entry(folder: Path, plan_id: str, entry: dict) -> dict:
     """6.3: the receipt file verifies offline, matches its claim and the entry, and is for this plan."""
     from . import receipt
-    report = receipt.verify_file(folder/RECEIPT_FILE, check_proofs=True)
+    report, state = receipt.verify_state(receipt._read(folder/RECEIPT_FILE), check_proofs=True)
     if report["integrity"] != "intact":
         return {"ok": False, "reason": f"the receipt file is {report['integrity']}: {report['message']}"}
     if report.get("proof_mismatch"):
         return {"ok": False, "reason": f"a proof does not match: {report['proof_mismatch']}"}
     if report["plan_id"] != plan_id:
         return {"ok": False, "reason": "the receipt file is for a different plan"}
-    doc = json.loads((folder/RECEIPT_FILE).read_bytes())
+    if report["import"]["state"] == "inconsistent":
+        return {"ok": False, "reason": f"the case results do not match the lock: {report['import']['reason']}"}
+    doc = state["doc"]
     if doc["claim"] != entry["claim"]:
         return {"ok": False, "reason": "the receipt file's claim differs from entry.json"}
     if report["claim"]["state"] != "match":
         return {"ok": False, "reason": f"the claim does not match the receipt file ({report['claim']['state']})"}
     if doc["label"] != _label(entry):
         return {"ok": False, "reason": "the receipt file's label differs from entry.json"}
-    return {"ok": True, "other_plans_not_in_bundle": tally.parse_claim(entry["claim"])["plans"] > 1,
+    if "lock" in state["manifest"]["metadata"]["tallylock_plan"]:
+        _check_lock(plan_id, entry["claim"], *receipt.claim_inputs(state))
+    return {"ok": True, "other_plans_not_in_bundle": place_in_repo(entry["claim"])[1] > 1,
             "summary": receipt_summary(doc)}
 
 
 def receipt_summary(doc: dict) -> dict:
     """The tally summary of a receipt file's ledger, in the shape tally.plan_summary gives for a folder."""
-    from . import canonical
     entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
     manifest = canonical.loads(doc["plan"].encode("utf-8"))
     return tally._summary(doc["plan_id"], manifest["metadata"]["tallylock_plan"]["plan_number"], entries)

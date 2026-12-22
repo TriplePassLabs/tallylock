@@ -1,0 +1,299 @@
+"""Plans with a lock on the Receipts Board (0.3.1): one section for each lock, one card for each plan.
+
+A number on a card is a group of the plan's claim set, which the registry has checked, or the pass rate of one run in the
+ledger. Whether two average pass rates are clearly apart is an answer of the noise rule's code. Plans under different
+locks share no axis, no rank and no comparison. Names in a lock and in a setup come from strangers, so all of them go
+through _text.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import re
+
+from . import board, claims, gatewords, importrow, noise, receipt, tally
+from .imports import lock as locks
+
+
+STYLE = """
+.key.k-run::after { content: ""; position: absolute; top: 50%; left: 50%; width: 2px; height: 12px; background: var(--ink); opacity: 0.6; transform: translate(-50%, -50%); }
+.rule { margin: 0 0 12px; color: var(--muted); }
+.rule bdi { color: var(--ink); font-weight: 600; }
+.setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 22px 0 8px; font-size: 0.84rem; color: var(--muted); }
+.locked .axis, .locked details.entry > summary { grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 9.6rem 1.4rem; }
+.locked details.entry > summary { grid-template-areas: "rank title track nums chev" "rank count track nums chev"; gap: 2px 14px; }
+.locked summary > .rank { grid-area: rank; } .locked summary > .chev { grid-area: chev; } .locked summary > .track { grid-area: track; }
+.locked summary > .title { grid-area: title; align-self: end; min-width: 0; font-weight: 700; font-size: 1.02rem; line-height: 1.25; }
+.locked summary > .nums { grid-area: nums; white-space: normal; }
+.locked .nums .score { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.locked .nums .pm { display: inline-block; font-size: 0.9rem; white-space: nowrap; }
+.count { grid-area: count; align-self: start; color: var(--muted); font-size: 0.84rem; line-height: 1.4; }
+.bad { color: var(--bad); }
+.strip { height: 26px; }
+.strip i { position: absolute; top: 50%; width: 2px; height: 18px; margin-left: -1px; transform: translateY(-50%); border-radius: 1px; background: var(--ink); opacity: 0.55; }
+.strip .mean { width: 10px; height: 10px; margin-left: -5px; box-shadow: 0 0 0 2px var(--bg); }
+ol.each { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr)); gap: 2px 12px; font-size: 0.86rem; }
+ol.each b { display: inline-block; min-width: 1.6em; color: var(--faint); font-weight: 400; font-size: 0.76rem; }
+@media (max-width: 720px) {
+  .locked .axis { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; }
+  .locked details.entry > summary { grid-template-columns: 2rem minmax(0, 1fr) 1.2rem; gap: 2px 10px;
+    grid-template-areas: "rank title chev" ". nums nums" ". count count" "track track track"; }
+  .locked summary > .nums { text-align: left; }
+  .locked .nums .bestnum { display: inline-block; margin-left: 8px; }
+  .facts .wide { grid-column: 1 / -1; }
+}
+"""
+COMPARED = ('<p class="note">Entries are compared by the average of their runs, not case by case. Two that are not clearly apart can '
+            'still pass different cases.</p>\n')
+SHOWN = 4  # Conditions, and labels in one of them, that a card spells out. A lock may hold 16 with 32 labels each.
+_TESTS = {">=": "is at least", ">": "is above", "<=": "is at most", "<": "is below", "==": "is"}
+_OUTCOMES = {"failed": "failed", "aborted": "aborted", "budget_exceeded": "over budget"}
+
+
+def _text(value) -> str:
+    """Text from a file: escaped, and with every character that a reader cannot see written out."""
+    return board._cell(gatewords.visible(str(value)))
+
+
+def _number(digits: str) -> str:
+    return f"{int(digits):,}"
+
+
+def _counted(number: int, noun: str) -> str:
+    return f"{number:,} {noun}{'' if number == 1 else 's'}"
+
+
+def note(some: bool) -> str:
+    """What a visitor needs to know to read the cards of plans with a lock. some: there are plain plans on the page too."""
+    return (f'<p class="note">{"Some" if some else "These"} entries have a lock. It fixes the test cases and what counts as a pass '
+            'before the first recorded run. Their score is the pass rate: the share of cases that passed. Each thin mark is one '
+            'run.</p>\n')
+
+
+def figures(claim: str, summary: dict) -> dict:
+    """The pass-rate line of a claim set under the names that tally.parse_claim gives a classic line."""
+    rate = dict(claims.parse_set(claim))["pass_rate"]
+    return {"best": summary["best_display"], "mean": "unscored" if rate["mean"] == "none" else rate["mean"], "half": rate["half"],
+            **{name: int(rate[name]) for name in ("runs", "completed", "failed")}, "unscored": 0}
+
+
+def details(claim: str, info: dict, kind: str) -> dict:
+    """What the row of a plan with a lock has beyond a plain one. Names with an underscore stay out of entries.json."""
+    lock, groups = info["lock"], dict(claims.parse_set(claim))
+    holds = receipt.completeness if kind == "receipt" else receipt.plan_holds
+    return {"lock": {"sha256": locks.digest(lock), "profile": lock["profile"], "pass_rule": lock["pass_rule"],
+                     **{name: lock["set"][name] for name in ("name", "case_count", "tool_ref", "content_sha256")}},
+            "_claims": groups, "_holds": holds(int(groups["pass_rate"]["runs"]), info["max_attempts"])}
+
+
+# What is ranked against what.
+
+def _groups(rows: list[dict]) -> list[list[dict]]:
+    """The rows of one lock by their recorded settings, as the board groups plain plans, each group best first."""
+    found = {}
+    for row in rows:
+        found.setdefault(board._benchmark_key(row["setup"]), []).append(row)
+    return [sorted(group, key=_mean, reverse=True) for group in found.values()]
+
+
+def _mean(row: dict):
+    """The exact average pass rate; a plan without a completed run comes last."""
+    mean = tally.statistics(row["_scores"])["mean"]
+    return -1 if mean is None else mean
+
+
+def _between(upper: dict, lower: dict) -> str:
+    """apart, close or few: is the gap between two average pass rates, the higher one first, more than run-to-run noise?
+
+    The run guard of the noise rule answers that from the pass rates of the runs. The rule's tests on single cases ask
+    something else: did any case get worse? That is right for two versions of one system. Two different models never pass
+    the same cases, so those tests call them apart even when they are equally good (measured in docs/METHODS.md)."""
+    return {"agrees": "apart", "disagrees": "close", "not_possible": "few"}[noise.run_guard(upper["_scores"], lower["_scores"])]
+
+
+def compare(rows: list[dict]) -> list[dict]:
+    """Rank the rows with a lock in their groups, and give every pair that is not clearly apart for entries.json."""
+    close = []
+    for section in board._sections([row for row in rows if "lock" in row]):
+        for group in _groups(section):
+            for place, row in enumerate(group):
+                row["_rank"], row["_against"] = place + 1, {}
+                for upper in group[:place]:
+                    found = _between(upper, row)
+                    upper["_against"][row["plan_id"]] = row["_against"][upper["plan_id"]] = found
+                    if found == "close":
+                        close.append({"kind": "tie", "label": "Averages not clearly apart", "plan_ids": [upper["plan_id"], row["plan_id"]]})
+    return close
+
+
+# One section.
+
+def _listed(parts: list[str], word: str) -> str:
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
+
+
+def _condition(item: dict) -> str:
+    source = "" if item["source"] == "any" else f"{item['source']} "
+    if "test" in item:
+        return f'the {source}score <bdi>{_text(item["name"])}</bdi> {_TESTS[item["test"]]} {_text(item["value"])}'
+    labels = [f"<bdi>{_text(label)}</bdi>" for label in item["label_in"][:SHOWN]]
+    if len(item["label_in"]) > SHOWN:
+        labels.append(f"{len(item['label_in']) - SHOWN} more")
+    return f'the {source}label <bdi>{_text(item["name"])}</bdi> is {_listed(labels, "or")}'
+
+
+def passes_when(lock: dict) -> str:
+    """The pass rule of a lock in words."""
+    conditions = lock["pass_rule"]["conditions"]
+    parts = [_condition(item) for item in conditions[:SHOWN]]
+    if len(conditions) > SHOWN:
+        parts.append(f"{_counted(len(conditions) - SHOWN, 'more condition')} {'holds' if len(conditions) == SHOWN + 1 else 'hold'}")
+    return f"A case passes when {_listed(parts, 'and')}."
+
+
+def _settings(setup: dict | None) -> list[tuple[str, str]]:
+    """The recorded settings that decide what is ranked together (board._benchmark_key), a digest by its first 12 characters."""
+    setup = setup or {}
+    harness, dataset = setup.get("harness") or {}, setup.get("dataset") or {}
+    data = [("Dataset", dataset["sha256"])] if "sha256" in dataset else [("Dataset", dataset.get("name")), ("Dataset version", dataset.get("version"))]
+    facts = [("Harness", harness.get("name")), ("Harness version", harness.get("version")), ("Prompt template", setup.get("prompt_template_sha256")),
+             *data, *sorted((setup.get("decoding") or {}).items())]
+    return [(name, str(value)[:12] if re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", str(value)) else str(value))
+            for name, value in facts if value is not None]
+
+
+def _chips(facts) -> str:
+    return "".join(f'<span class="chip">{_text(name)} <b>{_text(value)}</b></span>' for name, value in facts)
+
+
+def _axis(rows: list[dict]):
+    """The board's axis, at least 0.02 wide and inside the range that a pass rate can have."""
+    axis = board._axis(rows)
+    if axis is None:
+        return None
+    low, high = axis
+    spare = max(0.0, 0.01 - (high - low) / 2)
+    return max(0.0, low - spare), min(1.0, high + spare)
+
+
+def section(index: int, rows: list[dict], used: set) -> str:
+    """One lock: its cases and pass rule, and on one axis a ladder for each group of equal recorded settings."""
+    lock, axis, groups = rows[0]["lock"], _axis(rows), _groups(rows)
+    facts = [_settings(group[0]["setup"]) for group in groups]
+    common = [fact for fact in facts[0] if all(fact in other for other in facts)]
+    parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n'
+             f'<p class="rule">{passes_when(lock)}</p>\n<div class="setup">'
+             + _chips([("Lock", lock["sha256"][:8]), ("Cases", f"{lock['case_count']:,}"), *common]) + '</div>\n'
+             + (COMPARED if any(len(group) > 1 for group in groups) else "")]
+    for group, own in zip(groups, facts):
+        if len(groups) > 1:
+            other = "not recorded" if group[0]["setup"] is None else "differ in a detail that is not shown"
+            parts.append(f'<p class="setting">Settings: {_chips(fact for fact in own if fact not in common) or other}</p>\n')
+        elif group[0]["setup"] is None:
+            parts.append('<p class="note">No setup file was recorded here, so the prompt and the model settings are not known.</p>\n')
+        parts.append(board._scale(axis))
+        parts.append('<ol class="ladder">\n')
+        names = board._short_titles(group)
+        for place, row in enumerate(group):
+            if place:
+                parts.append({"apart": '<li class="gap" aria-hidden="true"></li>\n',
+                              "close": '<li class="tie-link">not clearly apart: the gap between the averages can be run-to-run noise</li>\n',
+                              "few": '<li class="tie-link">not enough runs to tell these two apart</li>\n'}[
+                                  row["_against"][group[place - 1]["plan_id"]]])
+            parts.append(f'<li>{_card(row, group, axis, names, board._slug(row["title"], used))}</li>\n')
+        parts.append('</ol>\n')
+    return "".join(parts) + '</section>\n'
+
+
+# One card.
+
+def _strip(row: dict, axis) -> str:
+    """The 95% range, one thin mark for every run with a pass rate, and their average."""
+    if axis is None or row["score"] is None:
+        return '<span class="track strip"></span>'
+    band = "" if row["range"] is None else board._band(row, axis)
+    marks = "".join(f'<i style="left:{board._at(axis, attempt["score"])}"></i>' for attempt in row["attempts"] if attempt["score"] is not None)
+    return (f'<span class="track strip" role="img" aria-label="Runs from {_worst(row)} to {row["best"]}">{band}{marks}'
+            f'<span class="mean" style="left:{board._at(axis, row["score"])}"></span></span>')
+
+
+def _worst(row: dict) -> str:
+    return row["_claims"]["pass_rate"]["worst"]
+
+
+def _every_run(row: dict) -> str:
+    """Each run by its number: its pass rate, or how it ended."""
+    items = "".join(
+        f'<li><b>{attempt["seq"]}</b>{attempt["score"]}</li>' if attempt["outcome"] == "completed" else
+        f'<li class="bad"><b>{attempt["seq"]}</b>✕ {_OUTCOMES[attempt["outcome"]]}</li>' for attempt in row["attempts"])
+    failed = (f'<div class="fails">{_counted(row["failed"], "run")} without a result: counted in the claim as failed, never averaged in.</div>'
+              if row["failed"] else "")
+    return f'<div><h3>Every run</h3><ol class="each num">{items}</ol>{failed}<p class="note">{_text(row["_holds"])}</p></div>'
+
+
+def _money(groups: dict) -> str:
+    """Cost per finished task as the claim says it."""
+    if groups["pernone"]:
+        return 'none <span class="by">(no task was finished)</span>'
+    worst = ("one run finished no task" if groups["wnone"] else f'worst run {groups["wbound"] or ""}{groups["worst"]}')
+    unknown = f', {_counted(int(groups["unknown"]), "case run")} with unknown cost' if int(groups["unknown"]) else ""
+    return (f'{groups["pbound"] or ""}{groups["per"]} {groups["currency"]} <span class="by">({worst}{unknown}; '
+            f'{"the task and its eval" if groups["scope"] == "task and eval" else "the task alone"})</span>')
+
+
+def _human(groups: dict) -> str:
+    """Human intervention rate as the claim says it."""
+    missing = f', {_number(groups["missing"])} of them missing' if int(groups["missing"]) else ""
+    return (f'{groups["rate"]} <span class="by">({_number(groups["needed"])} of {_number(groups["slots"])} case runs needed a '
+            f'human{missing}; worst run {groups["worst"]})</span>')
+
+
+def _facts(row: dict) -> str:
+    found, rate = row["_claims"], row["_claims"]["pass_rate"]
+    model = ((row["setup"] or {}).get("model") or {}).get("name")
+    wide = [("Cost per finished task", _money(found["cost"]))] if "cost" in found else []
+    if "intervention" in found:
+        wide.append(("Human intervention rate", _human(found["intervention"])))
+    facts = [("Case runs", f'{_number(rate["passed"])} of {_number(rate["slots"])} passed <span class="by">({_counted(int(rate["errors"]), "error")}, '
+                            f'{_number(rate["missing"])} missing)</span>'),
+              ("Lowest and highest run", f'{_worst(row)} and {row["best"]} <span class="by">(not the score)</span>' if row["score"] else "none"),
+              ("Model", _text(model or "not recorded")), *board._origin(row)]
+    return ('<dl class="facts">' + "".join(f'<div class="wide"><dt>{name}</dt><dd>{value}</dd></div>' for name, value in wide)
+            + "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in facts) + "</dl>")
+
+
+def _record(row: dict) -> str:
+    """The board's time line. The command of a plan may hold any character, so those that a reader cannot see are written out."""
+    return board._timeline({**row, "head": gatewords.visible(row["head"] or ""), "argv": [gatewords.visible(word) for word in row["argv"]]})
+
+
+def _versus(row: dict, group: list[dict], names: dict) -> str:
+    chips = []
+    for other in group:
+        if other is row:
+            continue
+        name, found = board._cell(names[other["plan_id"]]), row["_against"][other["plan_id"]]
+        ahead = row["_rank"] < other["_rank"]
+        css, text = {"apart": ("ahead", f"Ahead of {name} beyond noise") if ahead else ("", f"Behind {name} beyond noise"),
+                     "close": ("tied", f"Not clearly apart from {name}"), "few": ("", f"Not enough runs to tell against {name}")}[found]
+        chips.append(f'<span class="chip {css}">{text}</span>')
+    return f'<div><h3>Average pass rate against the others here</h3><div class="versus">{"".join(chips)}</div></div>' if chips else ""
+
+
+def _card(row: dict, group: list[dict], axis, names: dict, slug: str) -> str:
+    """The card of one plan: what it is, its pass rate, its runs, and behind them all that stands behind the number."""
+    lock, shown = row["lock"], names[row["plan_id"]]
+    if row["score"] is None:
+        nums = '<span class="score">none</span><span class="bestnum">pass rate</span>'
+    else:
+        spread = "one run, no range" if row["range"] is None else f"± {row['range']}"
+        nums = f'<span class="score">{row["score"]}</span><span class="pm">{spread}</span><span class="bestnum">pass rate</span>'
+    ends = Counter(attempt["outcome"] for attempt in row["attempts"])
+    failed = "".join(f', <span class="bad">✕ {ends[name]:,} {word}</span>' for name, word in _OUTCOMES.items() if ends[name])
+    count = f'{_counted(row["runs"], "run")} of {_counted(lock["case_count"], "case")}{failed}'
+    panel = [f'<p class="fulltitle">{board._cell(row["title"])}</p>' if shown != row["title"] else "", _every_run(row), _facts(row),
+             f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:8]}</span>, format {lock["profile"]}. '
+             f'{passes_when(lock)}</p><p class="note">{" ".join(importrow.trust(lock, True)[:2])}</p></div>',
+             f'<div><h3>Record</h3>{_record(row)}</div>', _versus(row, group, names), *board._to_check(row, "Claim set")]
+    return (f'<details class="entry" id="{slug}"><summary><span class="rank">{row["_rank"]}</span><span class="title">{board._cell(shown)}</span>'
+            f'<span class="nums num">{nums}</span><span class="count">{count}</span>{_strip(row, axis)}<span class="chev" aria-hidden="true"></span>'
+            f'</summary><div class="panel"><div class="panel-in">{"".join(panel)}</div></div></details>')

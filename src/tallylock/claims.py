@@ -307,8 +307,10 @@ def repo_attempts(repo, plan_id: str, entries: list):
     return manifest, row, data
 
 
-def check_set(repo, text: str) -> dict:
-    """tallylock check for a claim set: every segment against the repository (3.5)."""
+def check_set(repo, text: str, *, bundle: bool = False) -> dict:
+    """tallylock check for a claim set: every segment against the repository (3.5).
+
+    As in tally.check_claim, a bundle holds one plan, so with bundle=True the claimed plan count is not checked."""
     from . import ledger
     from .errors import TallyLockError
     segments = parse_set(text)
@@ -319,12 +321,12 @@ def check_set(repo, text: str) -> dict:
     out, reasons, first = [], [], None
     for number, (kind, claimed) in enumerate(segments, 1):
         if kind == "classic":
-            verdict = tally.check_claim(repo, text.split(SEPARATOR)[number - 1])
+            verdict = tally.check_claim(repo, text.split(SEPARATOR)[number - 1], bundle=bundle)
             found = verdict["reasons"]
             state = verdict["verdict"]
             where = (verdict["plan_id"], verdict["seq"])
         else:
-            state, found, where = _check_segment(repo, kind, claimed, plans, numbers)
+            state, found, where = _check_segment(repo, kind, claimed, plans, numbers, bundle)
         first = first or where
         out.append({"segment": number, "type": kind, "verdict": state, "reasons": found})
         reasons.extend({"segment": number, **item} for item in found)
@@ -334,7 +336,7 @@ def check_set(repo, text: str) -> dict:
             "plan_id": first[0] if first else None, "seq": first[1] if first else None, "segments": out}
 
 
-def _check_segment(repo, kind, claimed, plans, numbers):
+def _check_segment(repo, kind, claimed, plans, numbers, bundle):
     from . import ledger
     matches = [plan for plan in plans if plan.startswith(claimed["plan"])]
     if len(matches) != 1:
@@ -363,6 +365,6 @@ def _check_segment(repo, kind, claimed, plans, numbers):
     tail = data.tail(plan_id, numbers[plan_id], len(plans), ledger_head(lines[seq - 1]))
     found = compare(kind, claimed, actual(kind, data, tail))
     earlier = sum(1 for value in numbers.values() if value <= int(claimed["plans"]))
-    if earlier != int(claimed["plans"]):
+    if earlier != int(claimed["plans"]) and not bundle:
         found.append({"field": "plans", "claimed": claimed["plans"], "actual": str(earlier)})
     return ("mismatch" if found else "match"), found, (plan_id, seq)

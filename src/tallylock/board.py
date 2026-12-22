@@ -252,8 +252,10 @@ def _receipt_facts(path: Path) -> dict:
 
 
 def _row(item: dict, root: Path) -> dict:
+    from . import boardlock
     entry = item["entry"]
-    claim = tally.parse_claim(entry["claim"])
+    locked = tally.claim_fields(entry["claim"]) is None
+    claim = boardlock.figures(entry["claim"], item["summary"]) if locked else tally.parse_claim(entry["claim"])
     scored = claim["mean"] != "unscored"
     folder = root/"entries"/entry["plan_id"]
     if item.get("kind") == "receipt":
@@ -279,7 +281,8 @@ def _row(item: dict, root: Path) -> dict:
             "recheck": recheck,
             "attempts": attempts, "setup": info.get("setup"), "head": info.get("head"), "argv": info.get("argv"),
             "instant_timestamps": facts["instant_timestamps"], "bitcoin": facts["bitcoin"],
-            "_kind": item.get("kind", "folder"),
+            **(boardlock.details(entry["claim"], info, item["kind"]) if locked else {}),
+            "_kind": item.get("kind", "folder"), "_number": registry_module.place_in_repo(entry["claim"])[0],
             "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None]}
 
 
@@ -297,9 +300,10 @@ def _benchmark_key(setup):
 
 
 def _sections(rows):
+    """Rows of one benchmark each. Plans under one lock share its cases and its pass rule, whatever their setups say."""
     order, sections = [], {}
     for row in rows:
-        key = _benchmark_key(row["setup"])
+        key = row["lock"]["sha256"] if "lock" in row else _benchmark_key(row["setup"])
         if key not in sections:
             sections[key] = []
             order.append(key)
@@ -325,6 +329,22 @@ def _at(axis, value):
     return f"{max(0.0, min(100.0, (float(value) - low) / (high - low) * 100)):.2f}%"
 
 
+def _band(row, axis):
+    low = float(row["score"]) - float(row["range"])
+    high = float(row["score"]) + float(row["range"])
+    width = float(_at(axis, high)[:-1]) - float(_at(axis, low)[:-1])
+    return f'<span class="band" style="left:{_at(axis, low)};width:{width:.2f}%"></span>'
+
+
+def _scale(axis):
+    """The numbers above a ladder."""
+    if axis is None:
+        return ""
+    low, high = axis
+    return (f'<div class="axis" aria-hidden="true"><span class="scale num"><span>{low:.3f}</span>'
+            f'<span>{(low + high) / 2:.3f}</span><span>{high:.3f}</span></span></div>\n')
+
+
 def _track(row, axis, runs=False):
     if axis is None:
         return '<span class="track"></span>'
@@ -335,10 +355,7 @@ def _track(row, axis, runs=False):
                 parts.append(f'<span class="run" style="left:{_at(axis, attempt["score"])}" title="run {attempt["seq"]}: {attempt["score"]}"></span>')
     else:
         if row["score"] is not None and row["range"] is not None:
-            low = float(row["score"]) - float(row["range"])
-            high = float(row["score"]) + float(row["range"])
-            width = float(_at(axis, high)[:-1]) - float(_at(axis, low)[:-1])
-            parts.append(f'<span class="band" style="left:{_at(axis, low)};width:{width:.2f}%"></span>')
+            parts.append(_band(row, axis))
         if row["best"] not in (None, "unscored"):
             parts.append(f'<span class="best" style="left:{_at(axis, row["best"])}" title="best run {row["best"]}"></span>')
         if row["score"] is not None:
@@ -427,17 +444,36 @@ def _timeline(row):
                                                for css, title, text in steps) + '</ol>')
 
 
+def _origin(row):
+    """Who gave the entry, and what they say about it."""
+    return [("Trust", f'<span class="tag">{_cell(row["trust"])}</span> <span class="by">(as the submitter declared it)</span>'),
+            ("Source", f'{_cell(row["source"])}, by {_cell(row["submitted_by"])}')]
+
+
+def _to_check(row, name):
+    """The end of every card: the claim to copy, the command that checks it, and the receipt file."""
+    short = row["plan_id"][:12]
+    links = " ".join(f'<a href="{_cell(link)}" rel="noopener nofollow">{_cell(link)}</a>' for link in row["links"])
+    # The locked plan number proves earlier plans exist; a larger claimed count alone is not checked.
+    warning = (f'<p class="warn">Plan {row["_number"]} in its repo. Only this plan is part of this entry; '
+               'the earlier plans stay in the repo.</p>' if row["_number"] > 1 else "")
+    parts = [f'<div class="block"><div class="bar"><h3>{name}</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
+             f'<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
+             f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
+             f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
+             f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
+             f'{" Links: " + links if links else ""}</p></div>']
+    if row["_receipt"]:
+        parts.append(f'<p class="note"><a href="receipts/{row["_receipt"]}" download>Receipt file</a> · '
+                     '<a href="../verify/">Check it in your browser</a></p>')
+    return parts
+
+
 def _entry(row, rank, axis, peers, slug, names):
     shown = names[row["plan_id"]]
-    short = row["plan_id"][:12]
     setup = row["setup"] or {}
     model = (setup.get("model") or {}).get("name")
     sub = model or f"by {row['submitted_by']}"
-    links = " ".join(f'<a href="{_cell(link)}" rel="noopener nofollow">{_cell(link)}</a>' for link in row["links"])
-    number = tally.parse_claim(row["claim"])["plan_number"]
-    # The locked plan number proves earlier plans exist; a larger claimed count alone is not checked.
-    warning = (f'<p class="warn">Plan {number} in its repo. Only this plan is part of this entry; '
-               'the earlier plans stay in the repo.</p>' if number > 1 else "")
     if row["score"] is None:
         nums = '<span class="score">unscored</span>'
     else:
@@ -452,24 +488,14 @@ def _entry(row, rank, axis, peers, slug, names):
                  'counted in the claim, never averaged in.</div>')
     versus = "".join(f'<span class="chip {css}">{text}</span>' for css, text in (_verdict(row, other, names) for other in peers))
     facts = [("Score", _cell(_score(row))), ("Best run", f'{_cell(row["best"])} <span class="by">(not the score)</span>'),
-             ("Runs", f'{row["runs"]} recorded, {row["failed"]} failed'), ("Model", _cell(model or "not recorded")),
-             ("Trust", f'<span class="tag">{_cell(row["trust"])}</span> <span class="by">(as the submitter declared it)</span>'),
-             ("Source", f'{_cell(row["source"])}, by {_cell(row["submitted_by"])}')]
+             ("Runs", f'{row["runs"]} recorded, {row["failed"]} failed'), ("Model", _cell(model or "not recorded")), *_origin(row)]
     panel = [f'<p class="fulltitle">{_cell(row["title"])}</p>' if shown != row["title"] else "",
              f'<div class="runs"><h3>Every run</h3>{_track(row, axis, runs=True)}{fails}</div>',
              '<dl class="facts">' + "".join(f'<div><dt>{name}</dt><dd>{value}</dd></div>' for name, value in facts) + '</dl>',
              f'<div><h3>Record</h3>{_timeline(row)}</div>']
     if versus:
         panel.append(f'<div><h3>Against the others here</h3><div class="versus">{versus}</div></div>')
-    panel.append(f'<div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
-                 f'<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>')
-    panel.append(f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
-                 f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
-                 f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
-                 f'{" Links: " + links if links else ""}</p></div>')
-    if row["_receipt"]:
-        panel.append(f'<p class="note"><a href="receipts/{row["_receipt"]}" download>Receipt file</a> · '
-                     '<a href="../verify/">Check it in your browser</a></p>')
+    panel += _to_check(row, "Claim line")
     return (f'<details class="entry" id="{slug}"><summary><span class="rank">{rank}</span>'
             f'<span class="who"><span class="title">{_cell(shown)}</span><span class="sub">{_cell(sub)}</span></span>'
             f'{_track(row, axis)}<span class="nums num">{nums}</span><span class="chev" aria-hidden="true"></span></summary>'
@@ -512,36 +538,42 @@ def _setup_chips(setup):
 
 
 def _html(rows, excluded, groups) -> str:
+    from . import boardlock
     titles = {row["plan_id"]: row["title"] for row in rows}
     sections = _sections(rows)
+    locked = any("lock" in row for row in rows)
+    plain = not locked or any("lock" not in row for row in rows)
     parts = ['<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
              '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-             '<title>TallyLock Receipts Board</title>\n<style>' + _STYLE + '</style>\n</head>\n<body>\n<main>\n'
+             '<title>TallyLock Receipts Board</title>\n<style>' + _STYLE + (boardlock.STYLE if locked else "")
+             + '</style>\n</head>\n<body>\n<main>\n'
              '<header>\n<h1>Receipts Board</h1>\n'
              '<p class="lead">Every entry below was re-checked from its recorded runs when this page was built. '
              'The score is the average over completed runs with its 95% range, not the best run, and failed runs are counted. '
              'Tap an entry to see every run.</p>\n'
              '<p class="note">Each entry has a receipt file you can check yourself, in your browser at '
              '<a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>\n'
+             + (boardlock.note(plain) if locked else "") +
              '<dl class="stats">'
              f'<div><dt>Entries</dt><dd class="num">{len(rows)}</dd></div>'
              f'<div><dt>Runs recorded</dt><dd class="num">{sum(row["runs"] for row in rows)}</dd></div>'
              f'<div><dt>Failed runs counted</dt><dd class="num">{sum(row["failed"] for row in rows)}</dd></div>'
              f'<div><dt>Benchmarks</dt><dd class="num">{len(sections)}</dd></div></dl>\n'
              '<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span>'
-             '<span><i class="key k-tick"></i>best single run</span></p>\n</header>\n']
+             + ('<span><i class="key k-tick"></i>best single run</span>' if plain else "")
+             + ('<span><i class="key k-run"></i>one run</span>' if locked else "") + '</p>\n</header>\n']
     used, short_names = set(), {}
     for index, section in enumerate(sections, 1):
+        if "lock" in section[0]:
+            parts.append(boardlock.section(index, section, used))
+            continue
         setup = section[0]["setup"]
         dataset = (setup or {}).get("dataset") or {} if isinstance(setup, dict) else {}
         name = dataset.get("name") or ("No setup recorded" if not isinstance(setup, dict) else "Unnamed dataset")
         axis = _axis(section)
         parts.append(f'<section class="bench">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_cell(name)}</p>\n'
                      f'{_setup_chips(setup)}\n')
-        if axis is not None:
-            low, high = axis
-            parts.append(f'<div class="axis" aria-hidden="true"><span class="scale num"><span>{low:.3f}</span>'
-                         f'<span>{(low + high) / 2:.3f}</span><span>{high:.3f}</span></span></div>\n')
+        parts.append(_scale(axis))
         names = _short_titles(section)
         short_names.update(names)
         parts.append('<ol class="ladder">\n')
@@ -569,11 +601,12 @@ def _html(rows, excluded, groups) -> str:
             parts.append(f'<li><code>{_cell(item["plan_id"][:12])}</code>: {_cell(item["reason"])}</li>\n')
         parts.append('</ul>\n</section>\n')
     parts.append('<footer>\n')
-    if any(row["other_plans_not_in_bundle"] and tally.parse_claim(row["claim"])["plan_number"] == 1 for row in rows):
+    if any(row["other_plans_not_in_bundle"] and row["_number"] == 1 for row in rows):
         parts.append('<p class="note">Some claims count other plans in the same repo. A board entry holds one plan, '
                      'so those plans are not part of it and were not checked here.</p>\n')
     parts.append('<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and '
-                 f'decoding settings. Built with TallyLock {_cell(__version__)}. The data is in '
+                 f'decoding settings. {"With a lock, that is the same lock and the same recorded settings. " if locked else ""}'
+                 f'Built with TallyLock {_cell(__version__)}. The data is in '
                  '<a href="entries.json">entries.json</a>.</p>\n</footer>\n'
                  '</main>\n<script>' + _SCRIPT + '</script>\n</body>\n</html>\n')
     return "".join(parts)
@@ -581,12 +614,14 @@ def _html(rows, excluded, groups) -> str:
 
 def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) -> dict:
     """Write index.html, entries.json and receipts/; groups overrides the tie groups and warnings from compare."""
+    from . import boardlock
     registry = Path(registry)
     report = registry_module.verify_registry(registry)
     rows = sorted((_row(item, registry) for item in report["entries"] if item["ok"]), key=_sort_key)
     excluded = [{"plan_id": item["plan_id"], "reason": item["reason"]} for item in report["entries"] if not item["ok"]]
+    close = boardlock.compare(rows)
     if groups is None:
-        groups = compare.groups_for_board(registry, report=report)
+        groups = compare.groups_for_board(registry, report=report) + close
     groups = [{"kind": group.get("kind", "tie"), "label": str(group["label"]), "plan_ids": list(group["plan_ids"])}
               for group in groups]
     out_dir = Path(out_dir)
@@ -604,7 +639,7 @@ def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) ->
             label = receipt.make_label(row["title"], row["submitted_by"], row["links"])
             data, _ = receipt.build(registry/"entries"/row["plan_id"], row["plan_id"],
                                     label=None if receipt.label_problem(label) else label,
-                                    plans=tally.parse_claim(row["claim"])["plans"])
+                                    plans=registry_module.place_in_repo(row["claim"])[1])
         except TallyLockError as error:
             if error.code != 4:
                 raise

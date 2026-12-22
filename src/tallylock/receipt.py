@@ -351,6 +351,13 @@ def import_row(state: dict) -> dict:
                            artifacts)
 
 
+def claim_inputs(state: dict) -> tuple[dict, dict, claims.Attempts | None]:
+    """What claims.repo_attempts gives for a plan folder, from an intact receipt file of a plan with a lock."""
+    manifest, row = state["manifest"], state["import"]
+    lock = manifest["metadata"]["tallylock_plan"]["lock"]
+    return manifest, row, (claims.Attempts(lock, state["entries"], row["case_results"]) if row["state"] == "consistent" else None)
+
+
 def completeness(m: int, n: int) -> str:
     if m < n:
         return (f"This file holds {m} of the {n} attempts this plan allows. "
