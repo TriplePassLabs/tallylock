@@ -17,12 +17,12 @@ Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.c
 
 ```sh
 pipx install tallylock      # or: uv tool install tallylock
-tallylock demo              # the whole flow on a toy eval, offline, in under half a minute
+tallylock demo              # the whole flow on a toy eval, offline, in a few seconds
 ```
 
 ## Use it on your eval
 
-Put `tallylock run` in front of your eval command, inside a git repository. Your eval prints a line like `tallylock: score=0.74`.
+Put `tallylock run` in front of your eval command, inside a git repository. Your eval prints a line like `tallylock: score=0.74`. All runs of one version of your code, command and config form a plan.
 
 ```sh
 tallylock run --repeat 5 -- python eval.py --seed {seed}   # records every attempt, failures included
@@ -30,17 +30,31 @@ tallylock score                                            # the real score, its
 tallylock check "<that line>"                              # anyone can recompute it from the record
 ```
 
-The line says how many tries are behind the number, so a lucky best run cannot pass for the usual one:
+`run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps; `--no-anchor` turns that off.
+
+This claim line says how many tries are behind the number, so a lucky best run cannot pass for the usual one:
 
 ```text
 0.776 best of 5 runs; adjusted 0.735 ± 0.034 (95% CI, 5 completed, 0 failed); plan 2e43b0bd (1 of 1 in repo); ledger bd6a468b; tallylock check
 ```
 
-If your eval can say which cases passed, write one JSON object per case and TallyLock can name what broke. It also reads results from Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
+## See which cases broke
+
+Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. Then lock the cases, so that every version answers the same questions:
+
+```sh
+python eval.py                                             # writes results.jsonl once, to name the cases
+tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
+tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
+tallylock export PLAN_ID --format receipt --out new.json   # tallylock score shows the plan ID
+tallylock gate new.json --baseline old.json                # old.json comes from the version before
+```
+
+A line can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
 
 ## Check every pull request
 
-The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment: better, worse, no clear change, or not enough runs, with the cases that broke. The same check can hold back a release. See [Check a release or a pull request](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
+The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. It can also hold back a release. See [Check a release or a pull request](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
 How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. When there are too few runs or cases to tell, it says that instead of passing. How the test works, and what it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
@@ -51,7 +65,7 @@ tallylock export PLAN_ID --format receipt      # one file with the plan, every a
 tallylock share FILE --badge badge.svg         # a link and a badge that open it, already checked
 ```
 
-The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own phone, tablet or computer and uploads nothing. It works offline too. [See results published this way](https://triplepasslabs.com/tallylock/board/).
+The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/).
 
 ## What a receipt shows, and what it does not
 
@@ -61,12 +75,10 @@ It does not show that the eval ran honestly, that it measures the right thing, w
 
 ## Learn more
 
-- [Quickstart](https://github.com/TriplePassLabs/tallylock/blob/main/docs/QUICKSTART.md), including offline installs from a wheel
-- [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md): the score, its range and the noise test
+- [Quickstart](https://github.com/TriplePassLabs/tallylock/blob/main/docs/QUICKSTART.md), with offline installs from a wheel, and the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md)
 - [Receipt files](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RECEIPT_FILES.md) and [signed labels](https://github.com/TriplePassLabs/tallylock/blob/main/docs/SIGNED_LABELS.md)
-- [Protocol](https://github.com/TriplePassLabs/tallylock/blob/main/docs/PROTOCOL.md) and [threat model](https://github.com/TriplePassLabs/tallylock/blob/main/docs/THREAT_MODEL.md)
-- [How it compares with other tools](https://github.com/TriplePassLabs/tallylock/blob/main/docs/COMPARISON.md)
+- [Protocol](https://github.com/TriplePassLabs/tallylock/blob/main/docs/PROTOCOL.md), [threat model](https://github.com/TriplePassLabs/tallylock/blob/main/docs/THREAT_MODEL.md) and [other tools](https://github.com/TriplePassLabs/tallylock/blob/main/docs/COMPARISON.md)
 - For AI assistants: `tallylock capabilities --json` and `tallylock agent-guide`
 - [Changelog](https://github.com/TriplePassLabs/tallylock/blob/main/CHANGELOG.md), [contributing](https://github.com/TriplePassLabs/tallylock/blob/main/CONTRIBUTING.md) and [security](https://github.com/TriplePassLabs/tallylock/blob/main/SECURITY.md)
 
-TallyLock was named Prove until 2026-11-07. Some file formats keep the old `prove.` prefix so that old receipts stay valid. Created and maintained by [Christopher Ayers](https://github.com/BrianBoitano). Licensed under [Apache-2.0](https://github.com/TriplePassLabs/tallylock/blob/main/LICENSE).
+TallyLock was named Prove until 2026-11-07. Some file formats keep the old `prove.` prefix so that old receipts stay valid. Created and maintained by [Christopher Ayers](https://github.com/BrianBoitano). [License](https://github.com/TriplePassLabs/tallylock/blob/main/LICENSE).
