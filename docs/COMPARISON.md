@@ -1,6 +1,6 @@
 # How TallyLock compares
 
-Checked 2026-11-07 against each project's own repository, package page or documentation. Star counts and versions change fast. Where a claim comes from a project's own words, it is quoted or tied to a file. Anything we could not read is marked as unread.
+Checked 2026-11-07 against each project's own repository, package page or documentation, and on 2026-12-22 for the pull request checks. Star counts and versions change fast. Where a claim comes from a project's own words, it is quoted or tied to a file. Anything we could not read is marked as unread.
 
 The short version: several small projects now cover parts of "lock the claim, seal the result". TallyLock's own piece is the complete record of attempts. It locks one plan before the first run, records every attempt (failed ones too) in an append-only ledger, and anchors the ledger head to an outside clock. It is meant to sit beside these tools, and to read their records, not to replace them.
 
@@ -16,6 +16,30 @@ The short version: several small projects now cover parts of "lock the claim, se
 | Sigstore | Signing any file or statement with an identity and a public log | No | Public log time | Sigstore, the identity provider, the log |
 | OSF, AsPredicted | Human pre-registration of a study plan | Partly (withdrawals show) | Their own records | The service |
 | W&B, MLflow | Tracking runs day to day | No, runs can be deleted | None | Whoever runs the server |
+
+## Checking a pull request or a release
+
+Checked 2026-12-22 from each project's own docs and code. No tool was run. "Not found" means not found in what we read.
+
+| Tool | What fails the check | Repeats | PR comment | Account |
+|---|---|---|---|---|
+| TallyLock | Worse than main beyond run-to-run noise, or too few runs | Yes, with a test | Yes | None |
+| [promptfoo](https://github.com/promptfoo/promptfoo-action) | A failed test or a pass rate floor | Yes, N of M | Yes | None to run |
+| [Braintrust](https://github.com/braintrustdata/eval-action) | Any score regression, if turned on | Trials | Yes | Required |
+| [LangSmith](https://docs.langchain.com/langsmith/pytest) | Your assertions | Repetitions | Not found | To store results |
+| [DeepEval](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd) | Metric thresholds; hosted gate: average drop over a tolerance | Yes | Check run | For the gate |
+| [Langfuse](https://github.com/langfuse/experiment-action) | Rules you write | Not found | Yes | Required |
+| [Phoenix](https://arize.com/docs/phoenix/datasets-and-experiments/how-to-experiments/eval-ci-with-pytest) | Your assertions | Repetitions | Not found | Your own server |
+
+Several of these tools do more than TallyLock. Braintrust and LangSmith show outputs side by side and keep a hosted history. DeepEval and promptfoo ship many ready graders. promptfoo can require each test to pass N of M runs, which is easy to explain. Braintrust and Confident AI find a baseline for you.
+
+[Inspect AI](https://inspect.aisi.org.uk/metrics.html) reports confidence intervals over repeated epochs. We found no pull request check in it. Its [tamper-evident logs](https://inspect.aisi.org.uk/tamper-evident-logs.html), still experimental, record events while the eval runs. TallyLock does not do that. The OpenAI Evals API and dashboard [shut down](https://developers.openai.com/api/docs/guides/evals) on November 30, 2026, and OpenAI points to promptfoo.
+
+What TallyLock adds: a statistical test for whether a drop is more than noise, an answer that says when there are too few runs, and a receipt file anyone can recheck offline without an account. We found no built-in version of that test in the pull request checks above. You can script your own rules in several of them.
+
+TallyLock has limits here. It needs a baseline and at least three runs a side, better five, which costs more model calls. Its test assumes runs do not affect each other.
+
+It reads results from Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith and Braintrust, so it can run beside them.
 
 ## K-Veritas
 
@@ -101,7 +125,7 @@ Every profile names the tool version it was written against. A change in a tool'
 
 | Direction | Function | What it gives you |
 |---|---|---|
-| In | `import_inspect(log_path)` | Attempts from an Inspect AI `.json` or `.eval` log, labeled "declared". These are unsigned logs, so TallyLock records what they say and nothing more. To count an Inspect log under a lock, use `inspect-log-v1` above |
+| In | `import_inspect(log_path)` | Attempts from an Inspect AI `.json` or `.eval` log, labeled "declared". TallyLock records what the log says and nothing more: it does not check Inspect's experimental tamper-evident record. To count an Inspect log under a lock, use `inspect-log-v1` above |
 | In | `verify_proofbundle(path)` | A proofbundle receipt checked for signature and inclusion. Result is "signed", or "anchored" once you confirm an anchor |
 | Out | `to_intoto(repo, plan_id)` | An in-toto Statement for cosign |
 
