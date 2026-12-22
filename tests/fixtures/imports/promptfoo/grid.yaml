@@ -1,0 +1,12 @@
+# Two providers and two prompts, and tests with no description.
+description: arith grid
+prompts:
+  - { label: short, raw: '{{question}}' }
+  - { label: polite, raw: 'Please work out {{question}}.' }
+providers:
+  - { id: file://provider.js, label: table-a }
+  - { id: file://provider.js, label: table-b, config: { wrong: ['2+2'] } }
+sharing: false
+tests:
+  - { vars: { question: '2+2' }, assert: [{ type: equals, value: '4' }] }
+  - { vars: { question: '3*3' }, assert: [{ type: equals, value: '9' }] }

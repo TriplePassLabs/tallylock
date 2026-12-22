@@ -11,7 +11,8 @@ from .engine import Analysis, ImportFailure, analyze  # noqa: F401
 
 
 _MODULES = {"phoenix-experiment-v1": "phoenix", "langsmith-runs-v1": "langsmith",
-            "braintrust-events-v1": "braintrust", "deepeval-test-run-v1": "deepeval", "otlp-json-v1": "otlp"}
+            "braintrust-events-v1": "braintrust", "deepeval-test-run-v1": "deepeval", "otlp-json-v1": "otlp",
+            "cases-jsonl-v1": "cases_jsonl", "inspect-log-v1": "inspect_log", "promptfoo-results-v1": "promptfoo"}
 
 
 def profile(profile_id: str):
@@ -47,6 +48,12 @@ def check_files(lock: dict, count: int) -> None:
         raise TallyLockError(f"{lock['profile']} takes {'one or two files' if second else 'one file'}", code=2)
 
 
+def _message(module, failure: ImportFailure, data: bytes) -> str:
+    """The failure's message, with the profile's own way out where it has one."""
+    found = getattr(module, "hint", lambda reason, data: "")(failure.reason, data)
+    return f"{failure.message}{'' if failure.message.endswith(('.', '?')) else '.'} {found}" if found else failure.message
+
+
 def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
     """The ordered checks of 1.10 with the plan's earlier completed attempts: 3, then the pure importer, then 12
     and 13. Check 1 (reading the files) belongs to the caller."""
@@ -71,34 +78,83 @@ def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
         if analysis.no_rows:
             raise ImportFailure("import_no_rows", "no row in this export names a locked case. Is it the right file?")
     except ImportFailure as failure:
-        return Outcome(None, failure.reason, failure.message, [])
+        return Outcome(None, failure.reason, _message(module, failure, files[0]), [])
     return Outcome(analysis.case_results, None, None, analysis.json_lines, analysis.normalized_sha256)
+
+
+def name_run(lock: dict, data: bytes, run: str) -> bytes:
+    """The bytes `run --import` commits for the first file: a cases file that names no run gets a header line that does
+    (0.3 import profiles, 2.4). Every other file is committed as it is."""
+    module = profile(lock["profile"])
+    return module.name_run(data, run) if hasattr(module, "name_run") else data
 
 
 def normalized_sha256(lock: dict, data: bytes) -> str | None:
     """The normalized-form digest of an earlier attempt's primary export, read again from its receipt."""
-    from .engine import parse_file
+    from .engine import read_file
     try:
-        return hashlib.sha256(parse_file(data, lines=profile(lock["profile"]).JSON_LINES)[2]).hexdigest()
+        return hashlib.sha256(read_file(profile(lock["profile"]), data)[2]).hexdigest()
     except ImportFailure:
         return None
 
 
-def case_ids_from(profile_id: str, data: bytes, options=None) -> list[str]:
-    """The case IDs of a reference export under a profile's row rules (`lock new --cases-from`); never the network."""
-    from .engine import parse_file
+def reference(profile_id: str, data: bytes, options=None):
+    """The parsed model of a reference export under a profile's row rules; never the network."""
+    from .engine import read_file
     module = profile(profile_id)
     stub = {"options": options if options is not None else {}, "profile": profile_id}
     if profile_id == "otlp-json-v1" and not isinstance(stub["options"].get("case_id_attribute"), str):
         raise TallyLockError("--cases-from with otlp-json-v1 needs --options with case_id_attribute", code=2)
     try:
-        values, _, _ = parse_file(data, lines=module.JSON_LINES)
-        model = module.parse([values], stub)
+        values, _, _ = read_file(module, data)
+        return module.parse([values], stub)
     except ImportFailure as failure:
-        raise TallyLockError(f"the reference export cannot be read: {failure.reason}: {failure.message}", code=2) from None
+        raise TallyLockError(f"the reference export cannot be read: {failure.reason}: {_message(module, failure, data)}",
+                             code=2) from None
+
+
+def case_ids_from(profile_id: str, data: bytes, options=None) -> list[str]:
+    """The case IDs of a reference export (`lock new --cases-from`)."""
+    return case_ids(profile_id, reference(profile_id, data, options))
+
+
+def case_ids(profile_id: str, model) -> list[str]:
+    """The case IDs of a parsed reference export, each once and each a valid case ID."""
+    module = profile(profile_id)
+
+    def refuse(reason, message):
+        raise TallyLockError(_message(module, ImportFailure(reason, message), b""), code=2)
     found = [row.case_id for row in model.rows if row.case_id is not None]
     if not all(locks.case_id_ok(value) for value in found):
-        raise TallyLockError("the reference export has a case ID that fails the case ID rule", code=2)
+        refuse("import_bad_case_id", "the reference export has a case ID that fails the case ID rule")
     if len(set(found)) != len(found):
-        raise TallyLockError("the reference export names a case twice; run repeated cases as separate attempts", code=2)
+        refuse("import_duplicate_case", "the reference export names a case twice; run repeated cases as separate attempts")
+    if not found:
+        refuse("import_no_rows", "the reference export names no case")
     return found
+
+
+def default_pass_rule(profile_id: str, model=None) -> dict:
+    """The pass rule `lock new` writes when none is given (0.3 import profiles, 1.8), or an error that shows one."""
+    from ._common import shown
+    names = None if model is None or not hasattr(profile(profile_id), "advice") else {
+        name for row in model.rows for name in row.names()}
+    default = locks.DEFAULT_PASS_SCORE.get(profile_id)
+    if default is not None and (names is None or default in names):
+        return {"conditions": [{"name": default, "source": "any", "test": "==", "value": "1"}]}
+    example = '{"conditions": [{"name": "SCORE", "source": "any", "test": ">=", "value": "1"}]}'
+    why = f'no row has "{default}"' if default is not None else f"{profile_id} has no default pass rule"
+    raise TallyLockError(f"{why}. Say what a pass is: write rule.json with {example} and give --pass-rule rule.json."
+                         + (f" Scores in this file: {shown(names)}." if names is not None else ""), code=2)
+
+
+def advice(lock: dict, model) -> list[str]:
+    """Warnings of `lock new` about the reference file of a 0.3 profile: what would go wrong on the first import."""
+    from ._common import shown
+    module = profile(lock["profile"])
+    if not hasattr(module, "advice"):
+        return []
+    names = {name for row in model.rows for name in row.names()}
+    found = [f"No row of the reference file has a score named {shown([condition['name']])}. Scores in it: {shown(names)}."
+             for condition in lock["pass_rule"]["conditions"] if condition["name"] not in names]
+    return found + [f"An import of the reference file would fail: {text}." for text in model.value_errors] + module.advice(model)

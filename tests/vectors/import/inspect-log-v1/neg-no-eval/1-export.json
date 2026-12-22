@@ -1,0 +1,54 @@
+{
+ "version": 2,
+ "status": "success",
+ "samples": [
+  {
+   "id": "c1",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "c2",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "c3",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  }
+ ]
+}

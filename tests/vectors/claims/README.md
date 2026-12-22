@@ -20,6 +20,8 @@ Every field of `tests/vectors/receipt-file/README.md` (1A and 1B: `integrity`, `
 | `import_field` | the field of that failure (build note 17): a path inside the lock for I1 (`lock.set.name`, `lock.pass_rule.conditions`), inside the case results for I3 to I8 (`source`, `source.files`, `source.declared.run_ref`), or `score_artifact` for I2 and I7; null when consistent |
 | `claim_segments` | one entry per claim segment, in order: `{segment, type, state, fields}`; `type` is `classic`, `pass_rate`, `cost` or `intervention`; `state` is `match`, `mismatch` or `not_checked`; `fields` names the fields that differ, in the order of the grammar's groups |
 | `identical_case_results` | spec 5.3: `{seq, same_as}` for each completed attempt whose verdict, cost and interventions columns equal an earlier one's |
+| `reimport` | `reimport-...` cases only: `{seq, state}` for each completed attempt when the importer runs again on the export bytes in the file; `state` is `matches`, `differs` or `not_re_derived` (the bytes are not in the file) |
+| `reimport_exit_code` | `reimport-...` cases only: the exit code of `tallylock verify FILE --reimport` |
 
 `claim_fields` keeps its 1A meaning (field names) when the claim is one classic line. For any other claim it lists
 `{segment, field}` objects, every segment's differing fields in segment order.

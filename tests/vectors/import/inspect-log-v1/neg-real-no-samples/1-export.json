@@ -1,0 +1,389 @@
+{
+  "version": 2,
+  "status": "success",
+  "eval": {
+    "eval_id": "H3S5iM7SVJ7Kicb7Y7sLVY",
+    "run_id": "EdMMUfo85wvXMH2wotw4th",
+    "created": "2026-12-22T05:14:18+00:00",
+    "task": "arith",
+    "task_id": "GQirTi4xeBjboy5Eie9LMg",
+    "task_version": 0,
+    "task_file": "~/tl03/fixtures/rec/inspect/arith.py",
+    "task_display_name": "arith",
+    "task_registry_name": "arith",
+    "task_attribs": {},
+    "task_args": {},
+    "task_args_passed": {},
+    "tags": [
+      "nightly"
+    ],
+    "dataset": {
+      "name": "arith-regression-set",
+      "samples": 8,
+      "sample_ids": [
+        "arith-1",
+        "arith-2",
+        "arith-3",
+        "arith-4",
+        "arith-5",
+        "arith-6",
+        "arith-7",
+        "arith-8"
+      ],
+      "shuffled": false
+    },
+    "model": "mockllm/model",
+    "model_generate_config": {},
+    "model_args": {
+      "custom_outputs": null
+    },
+    "config": {
+      "epochs": 1,
+      "approval": {
+        "approvers": [
+          {
+            "name": "auto",
+            "tools": "*",
+            "params": {}
+          }
+        ]
+      },
+      "fail_on_error": false,
+      "continue_on_fail": false,
+      "score_on_error": false,
+      "sandbox_cleanup": true,
+      "sandbox_prebuilt": false,
+      "log_samples": false,
+      "log_realtime": true,
+      "log_images": true,
+      "score_display": true
+    },
+    "packages": {
+      "inspect_ai": "0.3.298"
+    },
+    "scorers": [
+      {
+        "name": "exact",
+        "options": {},
+        "metrics": [
+          {
+            "name": "inspect_ai/accuracy",
+            "options": {}
+          },
+          {
+            "name": "inspect_ai/stderr",
+            "options": {}
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "name": "concise",
+        "options": {},
+        "metrics": [
+          {
+            "name": "inspect_ai/mean",
+            "options": {}
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "name": "rubric",
+        "options": {},
+        "metrics": {
+          "tone": [
+            {
+              "name": "inspect_ai/mean",
+              "options": {}
+            }
+          ],
+          "facts": [
+            {
+              "name": "inspect_ai/accuracy",
+              "options": {}
+            }
+          ]
+        },
+        "metadata": {}
+      }
+    ]
+  },
+  "plan": {
+    "name": "plan",
+    "steps": [
+      {
+        "solver": "steps",
+        "params": {},
+        "params_passed": {}
+      },
+      {
+        "solver": "use_tools",
+        "params": {
+          "tools": [
+            {
+              "type": "tool",
+              "name": "add",
+              "params": {}
+            }
+          ],
+          "tool_choice": "auto",
+          "append": false
+        },
+        "params_passed": {
+          "tools": [
+            {
+              "type": "tool",
+              "name": "add",
+              "params": {}
+            }
+          ]
+        }
+      },
+      {
+        "solver": "generate",
+        "params": {
+          "tool_calls": "loop"
+        },
+        "params_passed": {}
+      }
+    ],
+    "config": {}
+  },
+  "results": {
+    "total_samples": 8,
+    "completed_samples": 7,
+    "scores": [
+      {
+        "name": "exact",
+        "scorer": "exact",
+        "scored_samples": 7,
+        "unscored_samples": 0,
+        "params": {},
+        "metrics": {
+          "accuracy": {
+            "name": "accuracy",
+            "value": 0.7857142857142857,
+            "params": {}
+          },
+          "stderr": {
+            "name": "stderr",
+            "value": 0.1486904285332952,
+            "params": {}
+          }
+        }
+      },
+      {
+        "name": "concise",
+        "scorer": "concise",
+        "scored_samples": 5,
+        "unscored_samples": 1,
+        "params": {},
+        "metrics": {
+          "mean": {
+            "name": "mean",
+            "value": 0.7285714285714285,
+            "params": {}
+          }
+        }
+      },
+      {
+        "name": "tone",
+        "scorer": "rubric",
+        "scored_samples": 6,
+        "unscored_samples": 0,
+        "params": {},
+        "metrics": {
+          "mean": {
+            "name": "mean",
+            "value": 0.5,
+            "params": {}
+          }
+        }
+      },
+      {
+        "name": "facts",
+        "scorer": "rubric",
+        "scored_samples": 6,
+        "unscored_samples": 0,
+        "params": {},
+        "metrics": {
+          "accuracy": {
+            "name": "accuracy",
+            "value": 1.0,
+            "params": {}
+          }
+        }
+      }
+    ],
+    "headline": {
+      "scorer": "exact",
+      "score": "exact",
+      "metric": "accuracy"
+    }
+  },
+  "stats": {
+    "started_at": "2026-12-22T05:14:18+00:00",
+    "completed_at": "2026-12-22T05:14:18+00:00",
+    "model_usage": {
+      "mockllm/model": {
+        "input_tokens": 56,
+        "output_tokens": 24,
+        "total_tokens": 80,
+        "total_cost": 0.0000228
+      },
+      "mockllm/unpriced": {
+        "input_tokens": 3,
+        "output_tokens": 33,
+        "total_tokens": 36
+      }
+    },
+    "role_usage": {},
+    "connection_limit_history": []
+  },
+  "invalidated": false,
+  "total_samples": 8,
+  "tags": [
+    "nightly"
+  ],
+  "metadata": {},
+  "reductions": [
+    {
+      "scorer": "exact",
+      "samples": [
+        {
+          "value": 1.0,
+          "answer": "4",
+          "history": [],
+          "sample_id": "arith-1"
+        },
+        {
+          "value": 1.0,
+          "answer": "9",
+          "history": [],
+          "sample_id": "arith-2"
+        },
+        {
+          "value": 1.0,
+          "answer": "3",
+          "history": [],
+          "sample_id": "arith-3"
+        },
+        {
+          "value": 0.5,
+          "answer": "about 4",
+          "explanation": "right number, extra words",
+          "history": [],
+          "sample_id": "arith-4"
+        },
+        {
+          "value": 1.0,
+          "answer": "10",
+          "history": [],
+          "sample_id": "arith-5"
+        },
+        {
+          "value": 0.0,
+          "history": [],
+          "sample_id": "arith-6"
+        },
+        {
+          "value": 1.0,
+          "answer": "42",
+          "history": [],
+          "sample_id": "arith-7"
+        }
+      ]
+    },
+    {
+      "scorer": "concise",
+      "samples": [
+        {
+          "value": 1.0,
+          "history": [],
+          "sample_id": "arith-1"
+        },
+        {
+          "value": 1.0,
+          "history": [],
+          "sample_id": "arith-2"
+        },
+        {
+          "value": NaN,
+          "explanation": "the grader gave no verdict",
+          "reason": "grader_failed",
+          "history": [],
+          "sample_id": "arith-3"
+        },
+        {
+          "value": 0.14285714285714285,
+          "history": [],
+          "sample_id": "arith-4"
+        },
+        {
+          "value": 0.5,
+          "history": [],
+          "sample_id": "arith-5"
+        },
+        {
+          "value": 1.0,
+          "history": [],
+          "sample_id": "arith-6"
+        }
+      ]
+    },
+    {
+      "scorer": "rubric",
+      "samples": [
+        {
+          "value": {
+            "tone": 0.5,
+            "facts": 1.0
+          },
+          "history": [],
+          "sample_id": "arith-1"
+        },
+        {
+          "value": {
+            "tone": 0.5,
+            "facts": 1.0
+          },
+          "history": [],
+          "sample_id": "arith-2"
+        },
+        {
+          "value": {
+            "tone": 0.5,
+            "facts": 1.0
+          },
+          "history": [],
+          "sample_id": "arith-3"
+        },
+        {
+          "value": {
+            "tone": 0.5,
+            "facts": 1.0
+          },
+          "history": [],
+          "sample_id": "arith-4"
+        },
+        {
+          "value": {
+            "tone": 0.5,
+            "facts": 1.0
+          },
+          "history": [],
+          "sample_id": "arith-5"
+        },
+        {
+          "value": {
+            "tone": 0.5,
+            "facts": 1.0
+          },
+          "history": [],
+          "sample_id": "arith-6"
+        }
+      ]
+    }
+  ]
+}

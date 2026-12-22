@@ -1,0 +1,29 @@
+# One provider, one prompt.
+description: arith regression set
+prompts: ['What is {{question}}? Answer with the number only.']
+providers: [file://provider.js]
+sharing: false
+defaultTest:
+  options: { provider: file://grader.js }
+tests:
+  - { description: arith-1, vars: { question: '2+2' }, assert: [{ type: equals, value: '4', metric: exact }] }
+  - { description: arith-2, vars: { question: '3*3' }, assert: [{ type: equals, value: '9', metric: exact }] }
+  - description: arith-3
+    vars: { question: '10-7' }
+    assert:
+      - { type: equals, value: '3', metric: exact }
+      - { type: llm-rubric, value: GARBLE the verdict, metric: rubric }
+  - description: arith-4
+    vars: { question: '8/2' }
+    assert:
+      - { type: equals, value: '4', metric: exact }
+      - type: assert-set
+        assert: [{ type: llm-rubric, value: is a number, metric: rubric }, { type: icontains, value: '4', metric: digits }]
+  - description: arith-5
+    vars: { question: '5+5' }
+    assert:
+      - { type: equals, value: '10', metric: exact }
+      - { type: javascript, value: file://broken.js, metric: concise }
+  - { description: arith-6, vars: { question: '9-9' }, metadata: { level: 2 }, assert: [{ type: equals, value: '0', metric: exact }] }
+  - { description: arith-7, vars: { question: '6*7' }, assert: [{ type: equals, value: '42', metric: exact }] }
+  - { description: arith-8, vars: { question: '1/0' }, assert: [{ type: equals, value: none, metric: exact }] }

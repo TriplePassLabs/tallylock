@@ -1,0 +1,128 @@
+[
+ {
+  "cost": 0,
+  "id": "row-0",
+  "latencyMs": 1,
+  "namedScores": {},
+  "prompt": {
+   "raw": "2+2",
+   "label": "{{q}}"
+  },
+  "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+  "promptIdx": 0,
+  "provider": {
+   "id": "table",
+   "label": ""
+  },
+  "response": {
+   "output": "4"
+  },
+  "score": 1,
+  "success": true,
+  "testCase": {
+   "vars": {
+    "q": "0+2"
+   },
+   "assert": [],
+   "options": {},
+   "metadata": {},
+   "description": "c1"
+  },
+  "testIdx": 0,
+  "vars": {
+   "q": "2+2"
+  },
+  "metadata": {},
+  "failureReason": 0,
+  "gradingResult": {
+   "pass": true,
+   "score": 1,
+   "reason": "r",
+   "componentResults": []
+  }
+ },
+ {
+  "cost": 0,
+  "id": "row-1",
+  "latencyMs": 1,
+  "namedScores": {},
+  "prompt": {
+   "raw": "2+2",
+   "label": "{{q}}"
+  },
+  "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+  "promptIdx": 0,
+  "provider": {
+   "id": "table",
+   "label": ""
+  },
+  "response": {
+   "output": "4"
+  },
+  "score": 1,
+  "success": true,
+  "testCase": {
+   "vars": {
+    "q": "1+2"
+   },
+   "assert": [],
+   "options": {},
+   "metadata": {},
+   "description": "c2"
+  },
+  "testIdx": 1,
+  "vars": {
+   "q": "2+2"
+  },
+  "metadata": {},
+  "failureReason": 0,
+  "gradingResult": {
+   "pass": true,
+   "score": 1,
+   "reason": "r",
+   "componentResults": []
+  }
+ },
+ {
+  "cost": 0,
+  "id": "row-2",
+  "latencyMs": 1,
+  "namedScores": {},
+  "prompt": {
+   "raw": "2+2",
+   "label": "{{q}}"
+  },
+  "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+  "promptIdx": 0,
+  "provider": {
+   "id": "table",
+   "label": ""
+  },
+  "response": {
+   "output": "4"
+  },
+  "score": 1,
+  "success": true,
+  "testCase": {
+   "vars": {
+    "q": "2+2"
+   },
+   "assert": [],
+   "options": {},
+   "metadata": {},
+   "description": "c3"
+  },
+  "testIdx": 2,
+  "vars": {
+   "q": "2+2"
+  },
+  "metadata": {},
+  "failureReason": 0,
+  "gradingResult": {
+   "pass": true,
+   "score": 1,
+   "reason": "r",
+   "componentResults": []
+  }
+ }
+]

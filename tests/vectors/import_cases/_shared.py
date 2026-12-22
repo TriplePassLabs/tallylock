@@ -125,5 +125,5 @@ def many_keys(row: dict, count: int = 70) -> dict:
     return {**row, **{f"zz-extra-{index:03d}": index for index in range(count)}}
 
 
-__all__ = ["Case", "cost", "dumps", "json_negatives", "label", "lock", "many_keys", "mark", "matchers", "raw_lock",
-           "replay", "score", "text"]
+__all__ = ["Case", "cost", "dumps", "json_negatives", "label", "lock", "many_keys", "mark", "matchers", "normalized_sha",
+           "raw_lock", "reorder", "replay", "score", "text"]

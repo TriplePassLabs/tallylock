@@ -1,0 +1,3 @@
+{"case": "arith-1", "pass": true, "scores": {"exact": 1}, "cost_usd": 0.0003, "run": "2026-12-21T09:00:00Z"}
+{"case": "arith-2", "pass": false, "human": true, "tags": ["slow"], "metadata": {"topic": "sums"}}
+{"case": "arith-3", "error": "the tool call timed out", "tags": ["escalated"], "human": 2}

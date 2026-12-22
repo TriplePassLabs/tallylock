@@ -24,16 +24,10 @@ FORMAT = "tallylock.demo.v1"
 CASES = 40
 RUNS = 5
 TOPICS = ("sums", "dates", "units", "spelling")
-# FINISH AFTER THE 0.3 MERGE: once cases-jsonl-v1 is in cli.PROFILES, delete the DeepEval row and _DEEPEVAL_WRITER.
-_DEEPEVAL_WRITER = """\
-json.dump({"identifier": "run " + run, "testCases": [
-    {"name": case, "metricsData": [{"name": "pass", "score": int(ok)}]} for case, ok in results.items()]},
-    open("results.json", "w"))"""
-_CASES_WRITER = """\
+_WRITER = """\
 with open("results.jsonl", "w") as file:
     for case, ok in results.items():
         print(json.dumps({"case": case, "pass": ok, "run": run}), file=file)"""
-_WRITERS = (("cases-jsonl-v1", "results.jsonl", _CASES_WRITER), ("deepeval-test-run-v1", "results.json", _DEEPEVAL_WRITER))
 _EVAL = '''\
 """A toy eval: a made-up model answers {cases} made-up questions. No network and no API key."""
 import json, os, random
@@ -49,11 +43,6 @@ for case in json.load(open("cases.json")):
 print(f"model {{version}}: {{sum(results.values())}} of {{len(results)}} right")
 {writer}
 '''
-
-
-def _writer():
-    from .cli import PROFILES
-    return next(item for item in _WRITERS if item[0] in PROFILES)
 
 
 @contextmanager
@@ -120,9 +109,9 @@ class _Demo:
 
 
 def _story(demo: _Demo, repo: Path) -> None:
-    profile, results, writer = _writer()
+    profile, results = "cases-jsonl-v1", "results.jsonl"
     cases = [f"{topic}-{number:02}" for topic in TOPICS for number in range(1, CASES // len(TOPICS) + 1)]
-    (repo/"eval.py").write_text(_EVAL.format(cases=CASES, writer=writer))
+    (repo/"eval.py").write_text(_EVAL.format(cases=CASES, writer=_WRITER))
     (repo/"cases.json").write_text(json.dumps(cases))
     (repo/"pass-rule.json").write_text(json.dumps({"conditions": [{"name": "pass", "source": "any", "test": "==",
                                                                    "value": "1"}]}))

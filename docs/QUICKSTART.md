@@ -142,9 +142,36 @@ Once your command has run, its attempt goes on record. If the `--outputs` folder
 - Some Mac programs write accented names in a split form (NFD). TallyLock refuses such a name instead of renaming it. Rename the file, or let your eval write plain names.
 - To pass a run to someone else, send the single file from `tallylock export PLAN --format receipt`, not a folder. Mac archives can add hidden `._` files, and a folder with extra files does not verify.
 
+## Gate any eval
+
+Have your eval write one line for each test case:
+
+```python
+import json
+
+with open("results.jsonl", "w") as out:
+    for case in cases:
+        answer = ask_my_model(case["question"])
+        out.write(json.dumps({"case": case["id"], "pass": answer == case["expected"]}) + "\n")
+```
+
+Run it once, lock the case names, commit, then record five runs. Do the same at the next version, and compare the two receipt files:
+
+```sh
+python eval.py
+tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
+git add eval.py lock.json && git commit -m "Lock the cases"          # put results.jsonl in .gitignore
+tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 -- python eval.py
+tallylock score                                                      # shows the plan ID
+tallylock export PLAN --format receipt --with-outputs --out before.tallylock.json
+tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: not worse; exit 3: blocked
+```
+
+The gate says which cases broke, and whether the change is more than run-to-run noise. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+
 ## Import results from your eval tool
 
-Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
+Inspect AI, promptfoo, Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
 
 ```sh
 tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
