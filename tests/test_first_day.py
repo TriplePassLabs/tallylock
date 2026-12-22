@@ -185,12 +185,20 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
     receipt(capsys, "new.json", 14, "lock2.json")
     code, report, _ = call(capsys, "gate", "new.json", "--baseline", "old.json", "--no-require-timestamp", "--json", "--comment-md",
                            "comment2.md")
+    said = ("2 cases are new in the candidate's lock and passed 6 of 6 times. The baseline does not have them, so they were not "
+            "compared.")
+    assert code == 0 and report["claims"]["pass_rate"] == "not_worse" and report["compare"]["added_cases"] == 2
+    assert [r["detail"] for r in report["reasons"] if r["code"] == "cases_added"] == [said]
+    assert f"3 baseline runs and 3 candidate runs of 12 cases. {said}" in (locked/"comment2.md").read_text()
+    assert cli.main(["compare", "--claims", "old.json", "new.json", "--human"]) == 0
+    assert "2 cases are new in the candidate. The baseline does not have them" in capsys.readouterr().out
+    # A case that is gone could hide a drop, so that still needs a person.
+    code, report, _ = call(capsys, "gate", "old.json", "--baseline", "new.json", "--no-require-timestamp", "--json", "--comment-md",
+                           "comment3.md")
     detail, = [r["detail"] for r in report["reasons"] if r["code"] == "lock_changed"]
-    assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are new), so nothing was compared.")
+    assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are gone), so nothing was compared.")
     assert "set on-lock-change to accept for this change, or record the baseline again with the new lock" in detail
-    assert detail in (locked/"comment2.md").read_text().replace("\\", "")
-    code, report, _ = call(capsys, "gate", "old.json", "--baseline", "new.json", "--no-require-timestamp", "--json")
-    assert "(2 cases are gone)" in str(report["reasons"])
+    assert detail in (locked/"comment3.md").read_text().replace("\\", "")
 
 
 @pytest.mark.parametrize("change, said", [

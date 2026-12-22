@@ -44,7 +44,7 @@ So the best run scored 0.776, but the average is 0.735. `plan` and `ledger` are 
 
 ## See which cases broke
 
-Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code.
+Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code. You can add cases later with a new lock: the old ones are still compared.
 
 ```sh
 # Once: name the cases, and record the version you have now.

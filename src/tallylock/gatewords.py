@@ -446,8 +446,9 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
             out.append("| " + " | ".join(cells) + " |")
         runs = compare["pass_rate"] or compare["score"]
         cases = f" of {counted(runs['cases'], 'case')}" if "cases" in runs else ""
+        added = [f" {item['detail']}" for item in report["reasons"] if item["code"] == "cases_added"]
         out += ["", f"{counted(runs['runs']['baseline'], 'baseline run')} and "
-                    f"{counted(runs['runs']['candidate'], 'candidate run')}{cases}.", ""]
+                    f"{counted(runs['runs']['candidate'], 'candidate run')}{cases}.{''.join(added)}", ""]
     for block in evidence_lines(compare, code, COMMENT_CASES, name_fixed=False):
         out += [*([" ".join(block)] if not block[-1].startswith("- ") else [block[0], "", *block[1:]]), ""]
     rest = [item for item in report["reasons"] if item not in main and item["severity"] != "note"]
@@ -516,6 +517,10 @@ def compare_lines(report: dict, plain) -> list[str]:
         for code, text in notes(name, item, "baseline"):
             lines.append(f"{'Note' if code == 'drop_within_tolerance' else 'Warning'}: {text}")
     lines += [line for block in evidence_lines(report, plain, COMMENT_CASES) for line in block]
+    if report["added_cases"]:
+        one = report["added_cases"] == 1
+        lines.append(f"{counted(report['added_cases'], 'case')} {'is' if one else 'are'} new in the candidate. The baseline does not "
+                     f"have {'it, so it was' if one else 'them, so they were'} not compared.")
     for side in ("baseline", "candidate"):
         counts = report[side]
         lines.append(f"{side.capitalize()}: {counted(counts['runs'], 'run')}, {counts['completed']} completed, "

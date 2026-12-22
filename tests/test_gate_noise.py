@@ -94,7 +94,7 @@ def test_the_report_is_closed_and_names_the_new_policy(tmp_path):
                             "identical_to_baseline", "identical_case_results", "context", "no_baseline", "trust",
                             "earlier_verdicts"]
     assert report["format"] == "tallylock.release-gate.v2"
-    assert list(report["compare"]) == ["format", "reason", "same_plan", "baseline", "candidate", "min_detectable",
+    assert list(report["compare"]) == ["format", "reason", "same_plan", "added_cases", "baseline", "candidate", "min_detectable",
                                        "pass_rate", "cost", "interventions", "score", "setup"]
     policy = report["policy"]
     assert (policy["rule"], policy["min_detectable"], policy["on_unclear"]) == ("noise", "0.10", "warn")

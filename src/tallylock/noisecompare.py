@@ -40,17 +40,26 @@ def is_earlier(base: dict, cand: dict) -> bool:
     return [item.encode("utf-8") for item in lines[:len(earlier)]] == [item.encode("utf-8") for item in earlier]
 
 
-def _empty(reason: str | None, same_plan: bool = False, base: dict | None = None, cand: dict | None = None) -> dict:
+def _empty(reason: str | None, same_plan: bool = False, base: dict | None = None, cand: dict | None = None,
+           added: int = 0) -> dict:
     states = {name: None if reason is None else {"state": "not_comparable"} for name in CLAIMS[:3]}
-    return {"format": FORMAT, "reason": reason, "same_plan": same_plan,
+    return {"format": FORMAT, "reason": reason, "same_plan": same_plan, "added_cases": added,
             "baseline": None if base is None else _counts(base["entries"]),
             "candidate": None if cand is None else {**_counts(cand["entries"]), "compared": 0},
             "min_detectable": None, **states, "score": None, "setup": None}
 
 
-def attempts(state: dict, after: int = 0) -> claims.Attempts:
-    """The claim inputs of a locked plan's completed attempts after ledger line `after`."""
-    data = claims.Attempts(_info(state)["lock"], state["entries"], state["import"]["case_results"])
+def attempts(state: dict, after: int = 0, lock: dict | None = None) -> claims.Attempts:
+    """The claim inputs of a locked plan's completed attempts after ledger line `after`. With a lock that lists fewer cases,
+    as if the attempts had been recorded with that one (r3.6)."""
+    own, results = _info(state)["lock"], state["import"]["case_results"]
+    if lock is not None:
+        places = {case: place for place, case in enumerate(own["set"]["case_ids"])}
+        kept = [places[case] for case in lock["set"]["case_ids"]]
+        results = {seq: {**result, **{name: [result[name][place] for place in kept]  # None: the lock has no such rule.
+                                      for name in ("verdict", "cost", "interventions") if result[name] is not None}}
+                   for seq, result in results.items()}
+    data = claims.Attempts(lock or own, state["entries"], results)
     data.completed = [seq for seq in data.completed if seq > after]
     return data
 
@@ -83,12 +92,13 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     """The locked claims of two states that passed their checks. Tolerances are the baseline's."""
     lock, other = _info(base)["lock"], _info(cand)["lock"]
     same = base["doc"]["plan_id"] == cand["doc"]["plan_id"]
-    if locks.comparison_key(lock) != locks.comparison_key(other):
+    added = locks.added_cases(lock, other)
+    if added is None:
         return _empty("different_lock", same, base, cand)
     if same and not is_earlier(base, cand):
         return _empty("forked_ledger", same, base, cand)
-    left, right = attempts(base), attempts(cand, len(base["entries"]) if same else 0)  # N-1
-    out = _empty(None, same, base, cand)
+    left, right = attempts(base), attempts(cand, len(base["entries"]) if same else 0, lock if added else None)  # N-1
+    out = _empty(None, same, base, cand, len(added))
     out["candidate"]["compared"] = len(right.completed)
     tolerance = lock["tolerance"]
 

@@ -452,6 +452,16 @@ HIDDEN = rows(*["11111/00000"] * 3, *["00000/11111"] * 2, *FLAKY * 2, *["11111/1
 MIXED = rows(*["11111/00000"] * 3, *["00000/11111"] * 10, *["11111/11111"] * 17)
 
 
+def grown(side, *new):
+    """A pair whose candidate has more cases, each given as its verdicts by run, and the names of both sides."""
+    names = [f"case-{index + 1:03d}" for index in range(len(side[0][0]))]
+    more = ["case-0015", *(f"new-{index:02d}" for index in range(1, len(new)))]
+    columns = {**{name: [run[place] for run in side[1]] for place, name in enumerate(names)}, **dict(zip(more, new))}
+    order = sorted(columns)  # A lock lists its cases in byte order, and a run gives its verdicts in the order of the lock.
+    runs = ["".join(columns[name][place] for name in order) for place in range(len(side[1]))]
+    return (side[0], runs), {"b_names": names, "c_names": order}
+
+
 def compare_pairs(files: Files):
     """(name, baseline, candidate) of the locked comparisons; the gate cases use the same files."""
     b, c = gates.BASE_HEAD, gates.CAND_HEAD
@@ -461,6 +471,10 @@ def compare_pairs(files: Files):
         left, right = ({key[2:]: value for key, value in options.items() if key.startswith(mark)}
                        for mark in ("b_", "c_"))
         return files.imports(side[0], b, **shared, **left), files.imports(side[1], c, tag="c", **shared, **right)
+
+    def grown_pair(side, *new, **options):
+        sides, names = grown(side, *new)
+        return pair(sides, **names, **options)
 
     yield "worse", *pair(WORSE)
     yield "broken-cases-only", *pair(HIDDEN)
@@ -515,6 +529,18 @@ def compare_pairs(files: Files):
     loud = [[int(case < 30 and case % 5 == run) for case in range(40)] for run in range(5)]
     calm[1] = [int(case < 30) for case in range(40)]
     yield "baseline-run-far-above", *pair(rows(*["11111/11111"] * 40), b_counts=calm, c_counts=loud)
+    # A lock that only adds cases, spec r3.6. The first new ID sorts between the old ones, so the places shift.
+    yield "added-cases", *grown_pair(QUIET, "01010", "00000")
+    yield "added-cases-worse", *grown_pair(WORSE, "11111", "11111")
+    yield "added-cases-that-would-hide-a-drop", *grown_pair(WORSE, *["11111"] * 60)
+    yield "added-cases-and-a-wider-tolerance", *grown_pair(QUIET, "11111", c_tolerance=pairs.tol("0.05"))
+    yield "added-cases-that-cost-more", *grown_pair(twenty, "1111", b_costs=cheap,
+                                                    c_costs=[[prices[0], "9", *prices[1:]] for prices in cheap])
+    yield "added-cases-that-need-a-human", *grown_pair(rows(*["111/111"] * 30), "111", "111",
+                                                       c_counts=[[0, 1, *[0] * 29, 1]] * 3)
+    names = [f"case-{index + 1:03d}" for index in range(len(QUIET[0][0]))]
+    yield "case-gone", *pair((QUIET[0], [run[1:] for run in QUIET[1]]), b_names=names, c_names=names[1:])
+    yield "case-renamed", *pair(QUIET, b_names=names, c_names=["case-000", *names[1:]])
     files.builder.forge.serial = serial
 
 
@@ -571,6 +597,20 @@ def gate_cases(files: Files):
                                              gates.ANCHOR_HEAD, "--anchor-ancestor", "--baseline-commit",
                                              gates.ANCHOR_HEAD, "--comment-md", "./comment.md"],
                                 **{"anchor.tallylock.json": better}), "blocked"
+
+    # Spec r3.6. As above, no older file changes.
+    serial = files.builder.forge.serial
+    for name, intent in (("added-cases", "pass"), ("added-cases-worse", "blocked"), ("case-gone", "blocked"),
+                         ("added-cases-that-would-hide-a-drop", "blocked"), ("added-cases-that-cost-more", "pass")):
+        yield name, *case(*found[name], both), intent
+    sides, names = grown(QUIET, "11111")
+    old = files.imports(sides[0], gates.ANCHOR_HEAD, tag="a", names=names["b_names"])
+    before = files.imports([run[0] + "1" + run[1:] for run in sides[0]], b, names=names["c_names"])
+    now = files.imports(sides[1], c, tag="c", names=names["c_names"])
+    yield "anchor-with-fewer-cases", *case(before, now, [*both, "--anchor", "./anchor.tallylock.json", "--anchor-commit",
+                                                         gates.ANCHOR_HEAD, "--anchor-ancestor"],
+                                           **{"anchor.tallylock.json": old}), "pass"
+    files.builder.forge.serial = serial
 
     # Plain scores.
     high = [(90, 100), (91, 100), (89, 100), (90, 100)]

@@ -203,12 +203,12 @@ class _Side:
         return None if "proof_mismatch" in self.report or self.report["import"] is None or (
             self.report["import"]["state"] == "inconsistent") else self.state
 
-    def numbers(self, after: int = 0) -> dict:
+    def numbers(self, after: int = 0, lock: dict | None = None) -> dict:
         """Headline and worst of each enabled claim in the claim-line spellings (G-S3). after leaves out the ledger
         lines the baseline already holds (0.3 N-1)."""
         if self.attempts is None:
             return {}
-        data = noisecompare.attempts(self.state, after) if after else self.attempts
+        data = noisecompare.attempts(self.state, after, lock) if after or lock is not None else self.attempts
         shown = claims.pass_rate(data)[0]
         out = {"pass_rate": (shown["mean"] or "none", shown["worst"] or "none")}
         if self.lock["cost"] is not None:
@@ -228,10 +228,11 @@ class _Side:
         worst = min(scores) if direction == "higher" else max(scores)
         return {"score": (tally._display(tally.statistics(scores)["mean"]), tally._display(worst))}
 
-    def completed_results(self) -> list[tuple[int, dict]]:
+    def completed_results(self, lock: dict | None = None) -> list[tuple[int, dict]]:
         if self.attempts is None:
             return []
-        return [(seq, self.attempts.results[seq]) for seq in self.attempts.completed]
+        data = self.attempts if lock is None else noisecompare.attempts(self.state, 0, lock)
+        return [(seq, data.results[seq]) for seq in data.completed]
 
 
 def _enabled(name: str, lock) -> bool:
@@ -277,6 +278,7 @@ def _detail(code: str, values: dict) -> str:
                                   "{commit8}.",
         "candidate_dirty": "The candidate plan was recorded with uncommitted changes to tracked files.",
         "cases_not_locked": "{text}",
+        "cases_added": "{text}",
         "no_timestamp": "The candidate's newest ledger head has no checked RFC 3161 timestamp (time row: {time}).",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
@@ -368,6 +370,20 @@ def _lock_changed(old: dict, new: dict, side: str) -> str:
         parts = ["the test data changed"]
     return (f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so nothing was compared. Is that "
             "intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.")
+
+
+def _cases_added(old: dict, cand: _Side, side: str) -> str:
+    """Spec r3.6: the new cases have no runs to compare with, and the reader must not take them for passed."""
+    known, listed = set(old["set"]["case_ids"]), cand.lock["set"]["case_ids"]
+    found = [verdict for _, value in cand.completed_results() for case, verdict in zip(listed, value["verdict"]) if case not in known]
+    one = len(listed) - len(known) == 1
+    text = (f"{gatewords.counted(len(listed) - len(known), 'case')} {'is' if one else 'are'} new in the candidate's lock and passed "
+            f"{found.count('pass')} of {gatewords.counted(len(found), 'time')}. The {side} does not have "
+            f"{'it, so it was' if one else 'them, so they were'} not compared.")
+    digests = [lock["set"]["content_sha256"] for lock in (old, cand.lock)]
+    if None not in digests and digests[0] != digests[1]:
+        text += " The test data changed with it. This check cannot see whether the old cases are still the same there."
+    return text
 
 
 class _Reasons:
@@ -507,6 +523,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         out["claims"] = _states(compare, cand.lock, options.rule)
         out["stopped"] = compare["reason"] is not None
         return out
+    if compare.get("added_cases"):
+        add("cases_added", "note", text=_cases_added(other.lock, cand, prefix.rstrip("_") or "baseline"))
     # G-13
     tolerance = {"baseline": dict(other.lock["tolerance"]), "candidate": dict(cand.lock["tolerance"]),
                  "widened": [], "narrowed": []}
@@ -534,7 +552,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     columns = [(seq, (value["verdict"], value["cost"], value["interventions"]))
                for seq, value in other.completed_results()]
     same = []
-    for seq, value in cand.completed_results():
+    for seq, value in cand.completed_results(other.lock if compare.get("added_cases") else None):
         match = next((other_seq for other_seq, other_value in columns
                       if other_value == (value["verdict"], value["cost"], value["interventions"])
                       and not (own and other_seq == seq)), None)
@@ -867,6 +885,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     report["identical_to_baseline"] = main["identical_to_baseline"]
     if figures is not None and noisy and compared and main["compare"]["same_plan"]:
         figures["candidate"] = numbers(cand, base_side.counts()["runs"])
+    elif figures is not None and compared and main["compare"].get("added_cases"):
+        figures["candidate"] = cand.numbers(lock=base_side.lock)
     if noisy and cand.lock is None and store is not None and (changed := _policy_changed(store, options)):
         reasons.add("policy_changed", "warn", "score", **changed)
     if main["stopped"] and main["compare"] is None:

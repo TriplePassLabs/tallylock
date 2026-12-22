@@ -244,6 +244,18 @@ def comparison_key(lock) -> str:
     return canonical.digest({key: value for key, value in lock.items() if key != "tolerance"})
 
 
+def added_cases(old, new) -> list[str] | None:
+    """Spec r3.6: the cases that new has on top of old's. [] when the two are comparable as they stand; None when they are not:
+    something else differs than the set, or a case of old is gone, which could hide a drop."""
+    if comparison_key(old) == comparison_key(new):
+        return []
+    known = set(old["set"]["case_ids"])
+    added = [case for case in new["set"]["case_ids"] if case not in known]
+    rest = [canonical.digest({key: value for key, value in lock.items() if key not in ("tolerance", "set")})
+            for lock in (old, new)]
+    return added if added and rest[0] == rest[1] and len(added) + len(known) == len(new["set"]["case_ids"]) else None
+
+
 def rule(lock) -> str | None:
     """The intervention rule digest shown as `rule` in the intervention claim, or None without interventions."""
     return None if lock["interventions"] is None else canonical.digest(lock["interventions"])

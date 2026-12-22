@@ -870,7 +870,7 @@ def _not_locked(rows):
     if rows:
         _warn(f"tallylock: warning: {rows} {'case' if rows == 1 else 'cases'} in the results {'is' if rows == 1 else 'are'} not "
               f"in the lock, so {'it does' if rows == 1 else 'they do'} not count. To count {'it' if rows == 1 else 'them'}, "
-              "write a new lock with tallylock lock new, and record both versions with it.\n")
+              "write a new lock with tallylock lock new. A gate still compares the old cases then.\n")
 
 
 def _tally(command, args, phase):
@@ -1383,8 +1383,8 @@ def _lock_new(args, phase):
     from .imports import lock as locks
     if os.path.lexists(args.out):
         raise TallyLockError(f"{named(args.out.name)} exists already, and TallyLock never overwrites a lock. Give the new one "
-                             "another name, or delete the old one first. A gate compares only versions that were recorded with "
-                             "the same lock.", code=2)
+                             "another name, or delete the old one first. When it only adds cases, a gate still compares the old "
+                             "ones.", code=2)
     if args.cases is None and args.cases_from is None:
         raise TallyLockError("Give --cases FILE, a JSON array of case ID strings, or --cases-from EXPORT", code=2)
 

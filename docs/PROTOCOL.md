@@ -783,7 +783,7 @@ Unknown costs keep a cost `unknown` as in 0.2, with one change: a candidate whos
 
 #### `tallylock.claim-compare.v2` and `tallylock.release-gate.v2`
 
-`tallylock.claim-compare.v2` is `{format, reason, same_plan, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed. Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs. `tests/vectors/noise/README.md` lists every field. When the scores of both sides have a least common denominator of more than 8,192 bits, `reason` is `scores_too_long` and nothing is compared.
+`tallylock.claim-compare.v2` is `{format, reason, same_plan, added_cases, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed. Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs. `tests/vectors/noise/README.md` lists every field. When the scores of both sides have a least common denominator of more than 8,192 bits, `reason` is `scores_too_long` and nothing is compared.
 
 `tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Readers of stored gate reports accept v1 and v2. `identical_to_baseline` and `identical_case_results` are notes by default, because a steady eval gives equal results; `--on-identical` takes `note`, `warn` or `block`, and `--rule exact` keeps the default `warn`.
 
@@ -797,8 +797,15 @@ New reasons:
 | `cases_broken` | warn: test B is significant and the average did not move beyond tolerance |
 | `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant, and the headline moved the wrong way within tolerance |
 | `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared |
+| `cases_added` | note: the candidate's lock has cases that the baseline's does not have (see below). They were not compared |
 
-`lock_changed` between two locks says what differs, such as "2 cases are new", and what to do about it.
+`lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it.
+
+#### A lock that only adds cases
+
+Two locks are comparable when their canonical forms without `tolerance` are equal, or when they differ only in `set` and every case ID of the baseline's set is also in the candidate's, which has at least one more. Then the comparison runs on the baseline's cases only: from each candidate run it takes the verdict, the cost and the interventions of those cases, by case ID, and computes everything as if the run had been recorded with the baseline's lock. `added_cases` in the comparison is the number of the other cases, and 0 when the locks are equal. The gate names them in the note `cases_added`, with how often they passed. The anchor and earlier plans follow the same rule.
+
+A case that is gone or renamed, and any other difference, stays `different_lock`, because leaving a case out can hide a drop. When both sets carry a `content_sha256` and the two differ, the note says that this check cannot see whether the old cases are still the same in the changed test data. `--rule exact` does not know this rule.
 
 #### Plain scores
 

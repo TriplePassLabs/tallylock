@@ -19,6 +19,7 @@
   "format": "tallylock.claim-compare.v2",
   "reason": "different_lock",
   "same_plan": false,
+  "added_cases": 0,
   "baseline": {
    "runs": 4,
    "completed": 4,
