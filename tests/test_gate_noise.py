@@ -1,4 +1,5 @@
 """0.3 Parts 1 and 2.1 in tallylock gate and compare --claims: vectors, report shape, texts, options and the comment."""
+from fractions import Fraction
 import importlib.util
 import json
 from pathlib import Path
@@ -7,7 +8,7 @@ import sys
 
 import pytest
 
-from tallylock import canonical, cli, gate, gatewords, ledgerstore, noisecompare
+from tallylock import canonical, cli, gate, gatewords, ledgerstore, noise, noisecompare
 
 
 VECTORS = Path(__file__).parent/"vectors"
@@ -115,11 +116,14 @@ def test_the_report_is_closed_and_names_the_new_policy(tmp_path):
     ("tolerance-holds-a-real-drop", "drop_within_tolerance", "This is a real drop, more than chance explains, but"),
     ("tolerance-passed", "claim_worse", "beyond the tolerance of 0.1"),
     ("unclear", "claim_unclear", "This check cannot tell it from noise"),
-    ("run-guard-disagrees", "runs_disagree", "even without the candidate's worst run"),
+    ("run-guard-disagrees", "runs_disagree", "even without the candidate's worst runs. Something"),
     ("one-run-a-side", "too_few_runs", "the baseline has 1 completed run and the candidate has 1, and each side needs"),
     ("same-plan-no-later-run", "too_few_runs", "only its runs after the baseline's last one count"),
     ("too-few-cases", "too_few_runs", "notice only if 2 of 10 cases that always passed broke"),
+    ("too-few-cases", "too_few_runs", "Record at least 5 runs a side: for cases like these that should be enough."),
+    ("ten-flaky-cases", "too_few_runs", "Record at least 7 runs a side: for cases like these that should be enough."),
     ("plain-too-uneven", "too_few_runs", "a drop of 0.209 would look like noise"),
+    ("plain-one-huge-score", "too_few_runs", "The runs differ so much that a drop of"),
     ("plain-no-direction", "candidate_no_lock", "pass --score-direction higher or lower"),
     ("plain-policy-direction-changed", "policy_changed", "used the score direction lower with a tolerance of 0.02"),
     ("plain-policy-tolerance-widened", "policy_changed", "with a tolerance of 0.01. This check uses higher with 0.02"),
@@ -514,15 +518,16 @@ def test_runs_that_disagree_are_unclear_with_their_own_warning():
     held = expected("runs-disagree-within-tolerance")
     assert held["claims"]["pass_rate"] == "not_worse"
     assert not {item["code"] for item in held["reasons"]} & {"runs_disagree", "drop_within_tolerance"}
-    # One very bad last run does not hide the drop.
+    # One very bad last run does not hide the drop, and neither do two of five.
     assert expected("one-very-bad-run")["claims"]["pass_rate"] == "worse"
+    assert expected("two-very-bad-runs")["claims"]["pass_rate"] == "worse"
 
 
 def claim(state="not_worse", *, better=False, significant=False, guard="disagrees", broken=0, real=False,
-          name="pass_rate"):
+          name="pass_rate", worse_by="1/50"):
     """The parts of a claim object that the headline reads."""
     out = {"state": state, "reason": None, "better": better, "runs": {"baseline": 5, "candidate": 5},
-           "test": {"significant": significant}}
+           "observed": {"worse_by": worse_by}, "test": {"significant": significant}}
     if name in ("pass_rate", "interventions"):
         out["test"]["run_guard"], out["broken"] = guard, {"count": broken, "significant": real}
     return out
@@ -555,6 +560,18 @@ def test_the_headline_says_the_most_important_thing():
     assert first_answer(pass_rate=claim(broken=3, real=True)) == "no clear change overall, but 3 cases broke"
     assert first_answer(pass_rate=good, interventions=claim(broken=2, real=True, name="interventions")) == (
         "better overall, but 2 cases now always need a human")
+
+
+@pytest.mark.parametrize("tolerance", ["0", "0.5"])
+def test_a_mean_that_did_not_get_worse_is_no_real_rise(tolerance):
+    """One run with 100 tasks pulls the cost per finished task down, and nine runs with one task each cost more."""
+    evidence = noise.cost([(Fraction("1.16"), 1, 0)] * 5, [(Fraction("1.2"), 1, 0)] * 9 + [(Fraction(115), 100, 0)],
+                          tolerance)
+    assert evidence["test"]["significant"] and Fraction(evidence["observed"]["worse_by"]) < 0
+    assert evidence["state"] == "not_worse" and evidence["better"] is False
+    assert gatewords.notes("cost", evidence, "baseline") == []
+    assert first_answer(cost=evidence) == "no clear change"
+    assert first_answer(cost=claim(significant=True, name="cost", worse_by="0")) == "no clear change"
 
 
 @pytest.mark.parametrize("name, answer", [
