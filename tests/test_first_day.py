@@ -155,8 +155,12 @@ def test_a_command_in_quotes_and_a_script_that_may_not_run(repo, capsys):
     assert code == 5 and "Write the command without quotes around all of it" in out
     (repo/"go.sh").write_text("#!/bin/sh\n")
     code, out, _ = run(capsys, "--", "./go.sh")
-    assert code == 5 and "chmod +x" in out
+    assert code == 5 and "./go.sh may not be run (permission denied)" in out and "chmod +x" in out
     assert not (repo/".tallylock").exists()
+    (repo/"plain").write_text("echo hi\n")
+    (repo/"plain").chmod(0o755)
+    code, out, _ = run(capsys, "--", "./plain")
+    assert code == 5 and "./plain does not say which program reads it" in out
 
 
 def receipt(capsys, name, count, lock="lock.json"):

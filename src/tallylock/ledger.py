@@ -1222,8 +1222,7 @@ def find_program(repo: Path, argv) -> None:
     places = [os.path.join(repo, name) for name in names]
     if any(os.path.isfile(place) and os.access(place, os.X_OK) for place in places):
         return
-    reason = (errno.EISDIR if any(map(os.path.isdir, places)) else
-              errno.EACCES if any(map(os.path.exists, places)) else errno.ENOENT)
+    reason = errno.EACCES if any(map(os.path.exists, places)) else errno.ENOENT
     raise TallyLockError(f"cannot start the command: {_why(argv[0], OSError(reason, os.strerror(reason)))}", code=5)
 
 
@@ -1232,11 +1231,9 @@ _VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 def _why(program: str, error: OSError) -> str:
     """Name the program that is missing; many Macs have python3 and no python."""
-    if isinstance(error, IsADirectoryError):
-        return f"{named(program)} is a folder, not a program"
     if isinstance(error, PermissionError):
-        return (f"{named(program)} may not be run. Allow it with chmod +x, or start it with the program that reads it, such "
-                "as python or sh")
+        return (f"{named(program)} may not be run (permission denied). If it is a script, allow it with chmod +x, or start it "
+                "with the program that reads it, such as python or sh")
     if error.errno == errno.ENOEXEC:
         return (f"{named(program)} does not say which program reads it. Start it with that program, such as python or sh, or "
                 "give it a first line such as #!/bin/sh")

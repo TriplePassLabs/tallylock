@@ -134,16 +134,17 @@ def test_the_look_for_the_program_finds_what_the_start_finds(tmp_path, monkeypat
         try:
             start()
         except OSError as error:
-            return type(error), error.strerror
+            return error
         except TallyLockError as error:
             assert error.code == 5
             return error.message
         return None
     started = outcome(lambda: subprocess.run([name], cwd=tmp_path, env=dict(os.environ), capture_output=True))
     looked = outcome(lambda: ledger.find_program(tmp_path, [name]))
-    assert (started and started[0]) == found
-    assert looked == (None if found is None else f"cannot start the command: there is no program named {name!r}."
-                      if found is FileNotFoundError else f"cannot start the command: {started[1]}")
+    assert (None if started is None else type(started)) == found
+    assert looked == (None if found is None else f"cannot start the command: {ledger._why(name, started)}")
+    words = {None: "", FileNotFoundError: f"there is no program named {name!r}.", PermissionError: "may not be run"}
+    assert words[found] in (looked or "")
 
 
 def test_a_program_name_with_the_seed_in_it_is_looked_for_at_the_start(repo):
