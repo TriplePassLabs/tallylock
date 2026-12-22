@@ -139,6 +139,7 @@ def _parser():
     run.add_argument('--no-anchor', action='store_true')
     run.add_argument('--repeat', type=_positive, default=1)
     run.add_argument('--setup', type=_path)
+    run.add_argument('--dataset', type=_path)
     run.add_argument('--no-tsa', action='store_true')
     run.add_argument('--tsa', action='append', default=[])
     run.add_argument('--lock', type=_path)
@@ -784,9 +785,10 @@ def _tally(command, args, phase):
             if importing is None:
                 raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
             return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
-                                 configs=tuple(configs), setup=args.setup)
+                                 configs=tuple(configs), setup=args.setup, dataset=args.dataset)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
-                                 setup=args.setup, lock=None if importing is None else importing.lock)
+                                 setup=args.setup, dataset=args.dataset,
+                                 lock=None if importing is None else importing.lock)
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = False if args.no_tsa else None
         results = [ledger.run_attempt(plan, outputs=args.outputs, score_file=args.score_file, stdout=stdout,
@@ -1038,13 +1040,13 @@ def _check_count(lock, paths):
     check_files(lock, len(paths))
 
 
-def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None):
+def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None, dataset=None):
     """Parse and print the case results without recording anything; replay checks use the plan the real import
     would use (`import` or `run --import` with the same command, configs, setup and budget) if it exists."""
     from . import canonical, imports, ledger
     _check_count(lock, paths)
     identity = ledger.plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, lock=lock,
-                                    setup=None if setup is None else ledger.read_setup(setup))
+                                    setup=ledger.plan_setup(setup, dataset))
     prior = []
     for plan_id in ledger.list_plans(repo):
         if ledger.load_plan(repo, plan_id)['metadata']['tallylock_plan']['key'] == identity['key']:

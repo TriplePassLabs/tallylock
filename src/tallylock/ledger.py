@@ -287,6 +287,19 @@ def read_setup(path) -> dict:
     return validate_setup(value)
 
 
+def plan_setup(setup=None, dataset=None) -> dict | None:
+    """The setup a plan records: the setup file, with the name and SHA-256 of a dataset file added when one is given."""
+    value = None if setup is None else read_setup(setup)
+    if dataset is None:
+        return value
+    path = Path(dataset)
+    _require(value is None or "dataset" not in value, "the setup file already names a dataset, so --dataset cannot")
+    _require(path.is_file(), f"dataset file {str(path)!r} was not found")
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    return validate_setup({**(value or {}), "dataset": {"name": path.name, "sha256": digest}})
+
+
 def plan_identity(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup: dict | None = None,
                   git=None, lock: dict | None = None) -> dict:
     """Digest the commit, tracked changes, command, declared configs, setup, attempt budget and any import lock."""
@@ -357,10 +370,11 @@ def list_plans(repo: Path) -> list[str]:
     return [plan_id for _, plan_id in sorted(found)]
 
 
-def start_plan(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup=None, git=None, lock=None) -> Plan:
+def start_plan(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup=None, git=None, lock=None,
+               dataset=None) -> Plan:
     """Resolve the plan for this exact setup, freezing a new one when the key changed."""
     repo = Path(repo)
-    setup = None if setup is None else read_setup(setup)
+    setup = plan_setup(setup, dataset)
     identity = plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, setup=setup, git=git, lock=lock)
     existing = list_plans(repo)
     for plan_id in existing:

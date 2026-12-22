@@ -143,6 +143,7 @@ _COMMANDS = [
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
                       _opt("--repeat", "Number of attempts to run"),
                       _opt("--setup", "Setup file: dataset, harness, model and decoding settings"),
+                      _opt("--dataset", "Test set file: its name and SHA-256 are recorded in the plan's setup"),
                       _opt("--no-tsa", "Skip the instant timestamp services", value=False),
                       _opt("--tsa", "Timestamp service URL; repeat for more"),
                       _opt("--lock", "Lock file of an import plan (tallylock lock new)"),

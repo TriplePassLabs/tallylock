@@ -542,6 +542,27 @@ def test_setup_file_rejections_are_clear(tmp_path, text, words):
     assert not (project.repo/".tallylock").exists()
 
 
+def test_a_dataset_file_is_recorded_by_name_and_digest(tmp_path):
+    ledger = api()
+    project = Project(tmp_path, [])
+    data = tmp_path/"golden.jsonl"
+    data.write_bytes(b'{"case": 1}\n')
+    wanted = {"name": "golden.jsonl", "sha256": hashlib.sha256(b'{"case": 1}\n').hexdigest()}
+    plan = project.plan(dataset=data)
+    assert plan_info(plan)["setup"] == {"format": "tallylock.setup.v1", "dataset": wanted}
+    # A setup file keeps its other fields; the same dataset is the same plan and another content is a new one.
+    path = write_setup(project, {"model": {"name": "small"}})
+    both = project.plan(setup=path, dataset=data)
+    assert plan_info(both)["setup"] == {"format": "tallylock.setup.v1", "model": {"name": "small"}, "dataset": wanted}
+    assert project.plan(setup=path, dataset=data).created is False
+    data.write_bytes(b'{"case": 2}\n')
+    assert project.plan(setup=path, dataset=data).created is True
+    with pytest.raises(TallyLockError, match="already names a dataset"):
+        project.plan(setup=write_setup(project, SETUP), dataset=data)
+    with pytest.raises(TallyLockError, match="was not found"):
+        project.plan(dataset=tmp_path/"absent.jsonl")
+
+
 def test_missing_setup_file(tmp_path):
     project = Project(tmp_path, [])
     with pytest.raises(TallyLockError) as error:
