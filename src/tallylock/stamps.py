@@ -23,6 +23,7 @@ from .filesystem import write_file
 FINAL_WAIT = 30     # Seconds a run waits, in all, for the stamps still on the way after its last attempt.
 REFRESH_WAIT = 120  # The same for one plan of `refresh`.
 REQUEST_LIMIT = 30  # Seconds for one request, retries included.
+GIVE_WAY = 5        # Seconds of that wait after which a request for an older head makes room for the newest head.
 PENDING_FILE = "stamps-pending.json"
 PENDING_FORMAT = "tallylock.stamps-pending.v1"
 _PENDING_LIMIT = 4 * 1024 * 1024
@@ -102,8 +103,20 @@ class _Head:
 
 @dataclass
 class _Request:
-    ask: object    # Called by the service's own thread; may take long.
+    seq: int
+    ask: object    # Called by the service's own thread with the lane's cancel; may take long.
     store: object  # Called by the writer thread with the answer or a TallyLockError.
+
+
+@dataclass
+class _Lane:
+    """One service: the requests it has not got yet, the one under way, and what stops that one."""
+    waiting: list = field(default_factory=list)
+    busy: _Request | None = None
+    cancel: _http.Cancel = field(default_factory=_http.Cancel)
+
+    def newest(self) -> _Request:
+        return max(self.waiting, key=lambda request: request.seq)
 
 
 class Stamper:
@@ -111,11 +124,9 @@ class Stamper:
 
     def __init__(self, directory: Path, *, submit=None, post=None, limit: float = FINAL_WAIT):
         self.directory, self.limit = Path(directory), limit
-        self._cancel = _http.Cancel()
-        self._submit = partial(transport.submit, cancel=self._cancel) if submit is None else submit
-        self._post = partial(rfc3161._post, cancel=self._cancel) if post is None else post
+        self._submit, self._post = submit, post
         self._changed = threading.Condition()
-        self._lanes: dict[str, list[_Request]] = {}
+        self._lanes: dict[str, _Lane] = {}
         self._threads: list[threading.Thread] = []
         self._answers = queue.SimpleQueue()
         self._writer = None
@@ -139,23 +150,23 @@ class Stamper:
         head.waiting.update(origins)
         _, commitment = timestamping._fresh_stamp(digest, head.nonce)
         for origin in origins:
-            self._queue(origin, _Request(partial(self._ask_calendar, origin, commitment),
+            self._queue(origin, _Request(seq, partial(self._ask_calendar, origin, commitment),
                                          partial(self._store_calendar, head, origin, commitment)))
         for url, host in services:
             item = {"url": url, "tsa": host, "state": "pending", "token": None, "time": None, "signer": None,
                     "reason": None}
             head.tokens.append(item)
-            self._queue(host, _Request(partial(self._ask_service, url, bytes.fromhex(digest)),
+            self._queue(host, _Request(seq, partial(self._ask_service, url, bytes.fromhex(digest)),
                                        partial(self._store_token, head, item)))
 
     def _queue(self, service: str, request: _Request) -> None:
         with self._changed:
             if service not in self._lanes:
-                self._lanes[service] = []
+                self._lanes[service] = _Lane()
                 self._start(partial(self._serve, self._lanes[service]))
             if self._writer is None:
                 self._writer = self._start(self._write_answers)
-            self._lanes[service].append(request)
+            self._lanes[service].waiting.append(request)
             self._open += 1
             self._changed.notify_all()
 
@@ -165,24 +176,34 @@ class Stamper:
         thread.start()
         return thread
 
-    def _serve(self, lane: list[_Request]) -> None:
+    def _serve(self, lane: _Lane) -> None:
         while True:
             with self._changed:
-                self._changed.wait_for(lambda: lane or self._stopping)
+                self._changed.wait_for(lambda: lane.waiting or self._stopping)
                 if self._stopping:
                     return
-                request = lane.pop()
+                request = lane.busy = lane.newest()
+                lane.waiting.remove(request)
             try:
-                answer = request.ask()
+                answer = request.ask(lane.cancel)
             except TallyLockError as error:
                 answer = error
             except Exception:
                 answer = TallyLockError("the timestamp request failed", code=5)
             with self._changed:
-                if self._finishing and isinstance(answer, TallyLockError):
-                    # The run is only waiting now. Do not wait again on a service that just failed.
-                    self._open -= len(lane)
-                    lane.clear()
+                lane.busy = None
+                if isinstance(answer, _http.Cancelled) and not self._stopping:
+                    # It made room for a newer head and gets another turn after that.
+                    lane.cancel.close()
+                    lane.cancel = _http.Cancel()
+                    lane.waiting.append(request)
+                    continue
+                if self._finishing and isinstance(answer, TallyLockError) and lane.waiting:
+                    # The run is only waiting now. Do not wait again on a service that just failed, except for the
+                    # newest head, which covers every other.
+                    keep = [newest] if (newest := lane.newest()).seq > request.seq else []
+                    self._open -= len(lane.waiting) - len(keep)
+                    lane.waiting = keep
             self._answers.put((request, answer))
 
     def _write_answers(self) -> None:
@@ -196,8 +217,9 @@ class Stamper:
                 self._open -= 1
                 self._changed.notify_all()
 
-    def _ask_calendar(self, origin: str, commitment: bytes) -> bytes:
-        return self._submit(origin, commitment, deadline=time.monotonic() + REQUEST_LIMIT)
+    def _ask_calendar(self, origin: str, commitment: bytes, cancel) -> bytes:
+        submit = partial(transport.submit, cancel=cancel) if self._submit is None else self._submit
+        return submit(origin, commitment, deadline=time.monotonic() + REQUEST_LIMIT)
 
     def _store_calendar(self, head: _Head, origin: str, commitment: bytes, answer) -> None:
         if isinstance(answer, _http.Cancelled):
@@ -217,9 +239,10 @@ class Stamper:
             write_file(proof_path(self.directory, head.seq), head.proof, replace=False)
             head.stored = True
 
-    def _ask_service(self, url: str, digest: bytes) -> tuple[bytes, dict]:
+    def _ask_service(self, url: str, digest: bytes, cancel) -> tuple[bytes, dict]:
         # The reply is checked in full before it is returned.
-        return rfc3161.request(url, digest, post=self._post, deadline=time.monotonic() + REQUEST_LIMIT)
+        post = partial(rfc3161._post, cancel=cancel) if self._post is None else self._post
+        return rfc3161.request(url, digest, post=post, deadline=time.monotonic() + REQUEST_LIMIT)
 
     def _store_token(self, head: _Head, item: dict, answer) -> None:
         if isinstance(answer, _http.Cancelled):
@@ -241,14 +264,21 @@ class Stamper:
         """Wait until every answer is written, but no longer than the limit."""
         with self._changed:
             self._finishing = True
-            self._changed.wait_for(lambda: self._open <= 0, timeout=self.limit)
+            first = min(GIVE_WAY, self.limit)
+            if self._changed.wait_for(lambda: self._open <= 0, timeout=first) or self.limit <= first:
+                return
+            for lane in self._lanes.values():
+                if lane.busy is not None and lane.waiting and lane.newest().seq > lane.busy.seq:
+                    lane.cancel.set()
+            self._changed.wait_for(lambda: self._open <= 0, timeout=self.limit - first)
 
     def close(self) -> None:
         """Stop every request now and write what had already arrived."""
         with self._changed:
             self._stopping = True
+            for lane in self._lanes.values():
+                lane.cancel.set()
             self._changed.notify_all()
-        self._cancel.set()
         end = time.monotonic() + 2
         for thread in self._threads:
             if thread is not self._writer:
@@ -262,7 +292,8 @@ class Stamper:
             except (TallyLockError, OSError):
                 pass
         if not any(thread.is_alive() for thread in self._threads):
-            self._cancel.close()
+            for lane in self._lanes.values():
+                lane.cancel.close()
 
     def anchor_report(self, seq: int) -> dict:
         """The `anchor` part of a run report. Call it after close."""

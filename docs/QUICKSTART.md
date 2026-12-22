@@ -122,15 +122,19 @@ A stamp that did not arrive is pending. The JSON report says `pending`, and the 
 
 ### Stopping a run
 
-Press Ctrl-C, or send TallyLock SIGTERM or SIGHUP. Your command and everything it started get the same signal and 5 seconds to finish. Then what is left is killed. A second signal skips the wait.
+Press Ctrl-C, or send TallyLock SIGTERM or SIGHUP. Your command and everything it started get the same signal and 5 seconds to finish. Then what is left is killed. A second signal skips the wait if it comes at least one second after the first. The first one is acted on at once, so pressing Ctrl-C twice quickly does no harm.
 
 The attempt is recorded as `aborted`, with what it printed so far. It counts like a failed run. An `--outputs` folder is not stored for it. The exit code is 128 plus the signal number: 130 for Ctrl-C, 143 for SIGTERM. If the signal comes while a finished run is being recorded, TallyLock records it first and then stops.
 
-In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. `kill -9` on TallyLock cannot be passed on, so your command keeps running. The attempt still counts: the next `tallylock run` of the plan, or `tallylock refresh`, records it as `aborted`. Until then `tallylock score` says that it is missing, and `tallylock export` refuses to write the plan out.
+In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. If the command changed the settings of the terminal, for example switched the echo off, TallyLock puts them back.
+
+A program that your command started may outlive it and hold its output open. TallyLock waits for that program, and says so after about 10 seconds. Ctrl-C ends the wait and records the run as `aborted`.
+
+`kill -9` on TallyLock cannot be passed on, so your command keeps running. The attempt still counts: the next `tallylock run` of the plan, or `tallylock refresh`, records it as `aborted`. Until then `tallylock score` says that it is missing, and `tallylock export` refuses to write the plan out.
 
 ### When something cannot be stored
 
-Once your command has run, its attempt goes on record. If the `--outputs` folder holds something a receipt cannot hold, the attempt is recorded as failed with the reason `outputs refused`, the report says which file and why, and `run` exits with 3. A link, an unreadable file and a name with a backslash or a colon are examples. What the command printed is kept, and nothing from the folder is. If a full disk or a similar failure stops even that, the error says so, and the next run records the attempt as `aborted`.
+Once your command has run, its attempt goes on record. If the `--outputs` folder holds something a receipt cannot hold, the attempt is recorded as failed with the reason `outputs refused`, the report says which file and why, and `run` exits with 3. A link, an unreadable file, a name with a backslash or a colon, and a name whose accents are separate characters (Unicode NFD) are examples. What the command printed is kept, and nothing from the folder is. If a full disk or a similar failure stops even that, the error says so, and the next run records the attempt as `aborted`.
 
 ### On a Mac
 

@@ -22,7 +22,7 @@ Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`.
 - `broken` holds test B and up to 50 case IDs in UTF-8 byte order, with the rest counted in `left_out`. For the interventions a broken case needed a human in no baseline run and in every candidate run. `fixed` is the other way round and has no p.
 - `compared_runs` of a cost counts the runs that the Welch test compares: the usable ones, and for a candidate whose cost is a lower bound every run that finished a task.
 
-`test` of `pass_rate` and `interventions` is test D: `level`, `p`, `significant` (the tail alone, without the guard), `method` (`exact` or `normal`), `informative_cases`, `run_guard` (`agrees`, also when it does so only without the candidate's lowest run, `disagrees`, or `not_possible` under 3 runs on a side) and `would_notice`, the `c` of N-6a, or null.
+`test` of `pass_rate` and `interventions` is test D: `level`, `p`, `significant` (the tail alone, without the guard), `method` (`exact` or `normal`), `informative_cases`, `run_guard` (`agrees`, also when it does so only without some of the candidate's lowest runs, at most half of them, `disagrees`, or `not_possible` under 3 runs on a side) and `would_notice`, the `c` of N-6a, or null.
 
 The warning `runs_disagree` of N-8b has no field of its own. It holds when the state is `unclear`, `test.significant` is true and `test.run_guard` is `disagrees`.
 
@@ -36,14 +36,15 @@ The warning `runs_disagree` of N-8b has no field of its own. It holds when the s
 2. Costs only. The baseline finished nothing or has unknown costs: `unknown`, `cost_unknown`. The candidate finished nothing: `worse`. Fewer than 3 usable baseline runs: `unknown`, `too_few_runs`. The candidate has unknown costs: every run that finished a task counts with its known cost; `worse` when at least 3 such runs are significantly dearer and the headline is beyond tolerance, else `unknown`, `cost_unknown`. Fewer than 3 usable candidate runs: `unknown`, `too_few_runs`.
 3. A test is significant (test D only when its guard agrees) and the move is beyond tolerance: `worse`.
 4. Better by A-6: `not_worse`, `better`.
-5. The power floor is not met: `unknown`, `too_few_runs`. For the pass rate and the interventions that is `would_notice` null or over `ceil(k * max(min_detectable, tolerance))`, in whole cases and exact fractions (N-8a). For a cost it is a half width over `max(1/4, tolerance)` of the baseline headline, for a score one over the larger of the tolerance and `min_detectable` times the largest absolute score (C-3).
+5. The power floor is not met: `unknown`, `too_few_runs`. For the pass rate and the interventions that is `would_notice` null or over `ceil(k * max(min_detectable, tolerance))`, in whole cases and exact fractions (N-8a). For a cost it is a half width over `max(1/4, tolerance)` of the baseline headline, for a score one over the larger of the tolerance and `min_detectable` times the largest absolute score of the baseline (C-3).
 6. The move is beyond tolerance: `unclear`, with `runs_disagree` when test D is significant. Otherwise `not_worse`.
 
 ## Choices these files pin
 
 - `would_notice` is the smallest `c` from 1 to the number of cases for which test B, at the level of the claim, is significant with `c` broken cases among `J0 + c`. One more broken case never raises p, so the search may halve.
-- For "better" the sides are swapped as a whole, in tests D, B and Welch. The guard may then leave out the baseline's lowest run.
+- For "better" the sides are swapped as a whole, in tests D, B and Welch. The guard may then leave out the baseline's lowest runs.
+- The guard tries every number of left out runs from 0 to `floor(nB / 2)`, the lowest totals first. One of them is enough. `guard-leaves-out-one-of-six-only`, `guard-leaves-out-two-of-six-only` and `guard-leaves-out-no-more-than-half` pin this.
 - The guard is at 2.5% in both claims.
-- The power floor of a cost is skipped when the baseline headline is 0. The power floor of a score is a share of the largest absolute score of either side and is skipped when every score is 0.
+- The power floor of a cost is skipped when the baseline headline is 0. The power floor of a score is a share of the largest absolute score of the baseline, so a candidate cannot widen it. When every baseline score is 0 it is the tolerance.
 - When the least common denominator of all scores of both sides has more than 8,192 bits, the claim is only `{"state": "not_comparable"}`: the exact mean may be too long to write down.
 - The table holds 2.1098156 for 17 degrees of freedom at 2.5%. The 0.2 table holds 2.1098155, one last digit that was cut and not rounded. The 0.2 table is unchanged.

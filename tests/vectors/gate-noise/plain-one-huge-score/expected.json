@@ -1,0 +1,85 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "setup_differs",
+   "severity": "note",
+   "claim": "score",
+   "detail": "Also different, and taken as the change under test: code version."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "block",
+   "claim": "score",
+   "detail": "This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 426.029 would look like noise. Record more runs."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "unknown"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 3,
+   "completed": 3,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 5
+  },
+  "min_detectable": "0.10",
+  "pass_rate": null,
+  "cost": null,
+  "interventions": null,
+  "score": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 5
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "9/10",
+    "candidate": "5016/25",
+    "worse_by": "-9987/50"
+   },
+   "worst": {
+    "baseline": "9/10",
+    "candidate": "4/5"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "0.8130",
+    "significant": false,
+    "method": "welch",
+    "df": 4,
+    "half_width": "426.028265"
+   },
+   "unscored": {
+    "baseline": 0,
+    "candidate": 0
+   }
+  },
+  "setup": {
+   "command_changed": false,
+   "blocking": [],
+   "baseline_only": [],
+   "changed": [
+    "code version"
+   ],
+   "dataset_known": true
+  }
+ }
+}

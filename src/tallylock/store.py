@@ -11,7 +11,7 @@ import stat
 
 from . import canonical, records, schema
 from .errors import TallyLockError
-from .filesystem import Directory, WriterLock, _Descriptors, _contains_directory, _directory_names, _problem, _same
+from .filesystem import FINDER_FILE, Directory, WriterLock, _Descriptors, _contains_directory, _directory_names, _problem, _same
 from .paths import validate_path, validate_paths
 
 
@@ -85,6 +85,8 @@ def _root(directory: Directory, *, allow_pending: bool = False) -> set[str]:
     try:
         names = set(_directory_names(directory.fd))
         pending = _pending(directory) if allow_pending and ".prove" in names else None
+        if FINDER_FILE in names and stat.S_ISREG(os.stat(FINDER_FILE, dir_fd=directory.fd, follow_symlinks=False).st_mode):
+            names.remove(FINDER_FILE)  # The macOS Finder writes it into any folder it shows, at any moment.
         for name in names:
             allowed = name in _ROOT_FILES | _ROOT_DIRS
             allowed = allowed or (pending is not None and pending["parent"] == "" and name == pending["temp"])

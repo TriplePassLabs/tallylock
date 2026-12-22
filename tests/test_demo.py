@@ -91,6 +91,26 @@ def test_keep_leaves_a_working_repository_and_refuses_a_used_folder(user):
     assert tree(root) == before
 
 
+def test_a_later_version_can_be_compared_with_the_first(user):
+    root, _, play = user
+    play("--keep", str(root/"kept"))
+    environment = {name: value for name, value in play.environment.items() if not name.startswith("GIT_")}
+    environment["GIT_CONFIG_GLOBAL"] = os.devnull
+
+    def tallylock(*arguments):
+        return subprocess.run([sys.executable, "-c", OFFLINE, *arguments], cwd=root/"kept", env=environment,
+                              capture_output=True, text=True, timeout=HANG)
+    (root/"kept/model.json").write_text('{"version": "C"}\n')
+    subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qam", "Model C"],
+                   cwd=root/"kept", env=environment, check=True)
+    done = tallylock("run", "--json", "--repeat", "5", "--no-anchor", "--lock", "lock.json", "--import",
+                     "cases-jsonl-v1:results.jsonl", "--", sys.executable, "eval.py")
+    assert done.returncode == 0, done.stdout
+    assert tallylock("export", ledger.list_plans(root/"kept")[-1][:8], "--format", "receipt", "--out", "version-c.json").returncode == 0
+    gate = tallylock("gate", "version-c.json", "--baseline", "version-a.json", "--no-require-timestamp", "--json")
+    assert "replayed" not in gate.stdout and json.loads(gate.stdout)["verdict"] == "pass", gate.stdout
+
+
 def test_a_failed_demo_puts_everything_back(tmp_path, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setattr(demo.tempfile, "tempdir", None)

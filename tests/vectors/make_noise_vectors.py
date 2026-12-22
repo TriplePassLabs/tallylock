@@ -52,12 +52,19 @@ def drawn(seed, cases, na, nb, *, hard=0.0, soft=0.0, mix=MIX):
                  for chances, runs in ((rates, na), (after, nb)))
 
 
-def masked(seed, cases, runs, last):
-    """Steady cases of which 30 now pass 70%, and a last candidate run that passes only `last` of everything."""
+def masked(seed, cases, runs, last, bad=1):
+    """Steady cases of which 30 now pass 70%, and `bad` last candidate runs that pass only `last` of everything."""
     rng = random.Random(seed)
     after = ["".join(str(int(rng.random() < (.7 if case < 30 else 1))) for case in range(cases))
-             for _ in range(runs - 1)]
-    return ["1" * cases] * runs, [*after, "".join(str(int(rng.random() < last)) for _ in range(cases))]
+             for _ in range(runs - bad)]
+    return ["1" * cases] * runs, [*after, *["".join(str(int(rng.random() < last)) for _ in range(cases))
+                                            for _ in range(bad)]]
+
+
+def counts(before, after):
+    """Runs that pass so many of their cases: the first ones."""
+    cases = max(*before, *after)
+    return tuple(["1" * passed + "0" * (cases - passed) for passed in side] for side in (before, after))
 
 
 def flags(runs):
@@ -92,12 +99,19 @@ def pass_rate_cases():
     yield "clear-gain-on-ten-cases", rows(*["000/111"] * 4, *["111/111"] * 6), "0", {}
     yield "small-gain-on-ten-cases", rows("000/111", "000/001", *["111/111"] * 7, "001/010"), "0", {}
     yield "exactly-at-the-level", rows("111/000", "100/000", *SAME3), "0", {}
-    # N-5: the guard may leave out the candidate's lowest run, or for better the baseline's.
+    # N-5: the guard may leave out up to half of the candidate's runs, the lowest ones, or for better the baseline's.
     yield "run-guard-agrees-without-spread", rows(*["111/100", "111/010", "111/001"] * 4, *SAME3), "0", {}
     yield "one-very-bad-run-of-five", masked("five", 100, 5, .3), "0", {}
     yield "one-very-bad-run-of-three", masked("three", 100, 3, .3), "0", {}
     yield "one-bad-run-of-five", masked("mild", 100, 5, .6), "0", {}
     yield "one-very-bad-baseline-run", masked("five", 100, 5, .3)[::-1], "0", {}
+    for bad, runs in ((2, 4), (2, 5), (2, 6), (3, 6), (5, 10), (6, 10)):
+        yield f"{bad}-very-bad-runs-of-{runs}", masked(f"{bad} of {runs}", 100, runs, .3, bad), "0", {}
+    yield "2-very-bad-baseline-runs-of-5", masked("2 of 5", 100, 5, .3, 2)[::-1], "0", {}
+    # Run totals of 20 each, then: 3 of 5 runs are bad and only 2 may be left out; one or two of 6 must be, not 3.
+    yield "guard-leaves-out-no-more-than-half", counts([20] * 3, [0, 0, 0, 18, 18]), "0", {}
+    yield "guard-leaves-out-one-of-six-only", counts([100] * 6, [0, 93, 93, 93, 100, 100]), "0", {}
+    yield "guard-leaves-out-two-of-six-only", counts([100] * 8, [0, 0, 92, 92, 100, 100]), "0", {}
     # N-8b: the runs still disagree. The order is: worse, better, the power floor, runs_disagree, unclear, not worse.
     yield "runs-disagree-by-one-run", rows(*["11111/11110"] * 20, *SAME5), "0", {}
     yield "runs-disagree-by-two-runs", rows(*["11111/11100"] * 20, *SAME5), "0", {}
@@ -218,6 +232,9 @@ def cost_cases():
     yield "candidate-finished-nothing", steady, runs(("0.1", 0, 0)) * 3, "0"
     yield "one-candidate-run-finished-nothing", steady, [*runs(("0.1", 0, 0)), *dear], "0"
     yield "no-candidate-runs", steady, [], "0"
+    # The runs are dearer and the headline is not: one run finished 100 tasks.
+    yield "dearer-runs-and-a-lower-headline", runs(("1.16", 1, 0)) * 5, [*runs(("1.2", 1, 0)) * 9,
+                                                                        *runs(("115", 100, 0))], "0.5"
 
 
 def score_cases():
@@ -239,7 +256,10 @@ def score_cases():
     yield "no-candidate-runs", high, [], "higher", "0", {}
     yield "no-spread", ["1/2", "1/2", "1/2"], ["1/3", "1/3", "1/3"], "higher", "0", {}
     yield "one-side-without-spread", ["1/2", "1/2", "1/2"], ["1/3", "2/5", "3/8"], "higher", "0", {}
-    # C-3: the floor is a share of the largest absolute score of either side.
+    # C-3: the floor is a share of the largest absolute score of the baseline. The candidate cannot widen it.
+    yield "one-huge-candidate-score", ["9/10"] * 5, [*["4/5"] * 20, "1000"], "higher", "0", {}
+    yield "one-huge-baseline-score", [*["9/10"] * 4, "1000"], ["4/5"] * 5, "higher", "0", {"min_detectable": "0.7"}
+    yield "baseline-of-zeros-and-a-tolerance", ["0", "0", "0"], ["0", "1/2", "0"], "lower", "2", {}
     yield "baseline-mean-of-zero", ["0", "0", "0"], ["0", "1/2", "0"], "lower", "0", {}
     yield "around-zero", ["-1/100", "1/100", "0", "1/100"], ["1/100", "-1/100", "0", "0"], "higher", "0", {}
     yield "around-zero-with-one-large-score", ["-1/100", "1/100", "0", "1/100", "1/2"], \
@@ -374,10 +394,12 @@ def compare_pairs(files: Files):
     yield "one-run-a-side", *pair(rows(*["1/0"] * 3, "0/1", *["1/1"] * 16))
     yield "too-few-cases", *pair(rows(*["111/111"] * 10))
     yield "eight-cases-and-five-runs", *pair(rows(*["11111/11111"] * 8))
+
     yield "run-guard-disagrees", *pair(rows(*["11111/11110"] * 20, *["11111/11111"] * 20))
     yield "runs-disagree-within-tolerance", *pair(rows(*["11111/11100"] * 20, *["11111/11111"] * 20),
                                                   tolerance=pairs.tol("0.25", "0.5"))
     yield "one-very-bad-run", *pair(masked("five", 100, 5, .3))
+
     yield "work-bound-normal-form", *pair(drawn("receipt normal", 470, 5, 5, mix=(.8, .5, .2)))
     cheap, dear = ([[price] * 20 for price in prices] for prices in (("0.001", "0.0011", "0.0009", "0.001"),
                                                                      ("0.002", "0.0021", "0.0019", "0.002")))
@@ -397,6 +419,11 @@ def compare_pairs(files: Files):
     yield "same-plan-no-later-run", first, first
     yield "same-plan-one-later-run", first, files.imports([*WORSE[0], WORSE[1][0]], c, tag="l", manifest=plan, n=10)
     yield "same-plan-forked", first, files.imports(WORSE[1], c, tag="f", manifest=plan, n=10)
+    # Added with spec r3.4. The serial number of the test tokens goes back, so no older file changes.
+    serial = files.builder.forge.serial
+    yield "two-very-bad-runs", *pair(masked("2 of 5", 100, 5, .3, 2))
+    yield "ten-flaky-cases", *pair(rows(*["11010/10100", "01010/01101"] * 5))
+    files.builder.forge.serial = serial
 
 
 def gate_cases(files: Files):
@@ -415,9 +442,10 @@ def gate_cases(files: Files):
                          ("unclear", "pass"), ("not-worse", "pass"), ("better", "pass"),
                          ("better-with-broken-cases", "pass"), ("tolerance-holds", "pass"),
                          ("runs-disagree-within-tolerance", "blocked"), ("one-very-bad-run", "blocked"),
+                         ("two-very-bad-runs", "blocked"),
                          ("tolerance-hides-broken-cases", "pass"), ("tolerance-holds-a-real-drop", "pass"),
                          ("tolerance-passed", "blocked"), ("one-run-a-side", "blocked"), ("too-few-cases", "blocked"),
-                         ("eight-cases-and-five-runs", "pass"),
+                         ("eight-cases-and-five-runs", "pass"), ("ten-flaky-cases", "blocked"),
                          ("run-guard-disagrees", "blocked"), ("work-bound-normal-form", "pass"),
                          ("cost-worse", "blocked"), ("cost-baseline-lower-bound-unknown", "blocked"),
                          ("interventions-worse", "blocked")):
@@ -468,6 +496,7 @@ def gate_cases(files: Files):
     yield "plain-lower-not-worse", *plain(high, low, ["--score-direction", "lower"]), "pass"
     yield "plain-unclear", *plain(high, near, [*up, *both]), "pass"
     yield "plain-too-uneven", *plain(high, noisy, [*up, *both]), "blocked"
+
     yield "plain-too-uneven-with-a-wider-floor", *plain(high, noisy, [*up, "--min-detectable", "0.3"]), "pass"
     yield "plain-within-tolerance", *plain(high, low, [*up, "--score-tolerance", "0.2"]), "pass"
     yield "plain-no-direction", *plain(high, low, both), "blocked"
@@ -512,6 +541,7 @@ def gate_cases(files: Files):
     sides = rows(*["1111/0000"] * len(names))
     yield "hostile-case-names", *case(files.imports(sides[0], b, names=names),
                                       files.imports(sides[1], c, tag="c", names=names), both), "blocked"
+    yield "plain-one-huge-score", *plain([(90, 100)] * 3, [*[(80, 100)] * 4, (1000, 1)], [*up, *both]), "blocked"
 
 
 def expected_gate(report: dict) -> dict:

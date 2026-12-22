@@ -12,21 +12,21 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 3 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
-- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record more runs.
-- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record more runs.
+- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record at least 5 runs a side: for cases like these that should be enough.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case \(10% of the set\). Record at least 5 runs a side: for cases like these that should be enough.
 
 What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 edd16c5fa55b9929d1f2f360919468e773e6e14abb52dade28490b2e9ce20584; plan bc079808 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 edd16c5fa55b9929d1f2f360919468e773e6e14abb52dade28490b2e9ce20584; plan bc079808 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
-Candidate: plan b97e5bc8 at commit c0c0c0c0, set golden set, lock dbb2868f; 3 runs, 3 completed, 0 failed; file SHA-256 12f688988fa4b52612cfe1f335c6a545722cef6a036835f309e0878b62558ab0.
+Candidate: plan b97e5bc8 at commit c0c0c0c0, set `golden set`, lock dbb2868f; 3 runs, 3 completed, 0 failed; file SHA-256 12f688988fa4b52612cfe1f335c6a545722cef6a036835f309e0878b62558ab0.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.

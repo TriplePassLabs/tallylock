@@ -24,15 +24,15 @@ Broken cases (7). They passed every baseline run and no candidate run:
 - `case-008`
 - `case-010`
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 25dd2b9b0600ff77bd2a8a8c1b47ffa211750bf4130f47cdde7383c9d849f1f4; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 25dd2b9b0600ff77bd2a8a8c1b47ffa211750bf4130f47cdde7383c9d849f1f4; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 6 runs, 6 completed, 0 failed; file SHA-256 f00a42edb77c75b289af476b3ac462abbaa4f840a56ba63517e8e9bfcf72d499.
+Candidate: plan 137cb9af at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 6 runs, 6 completed, 0 failed; file SHA-256 f00a42edb77c75b289af476b3ac462abbaa4f840a56ba63517e8e9bfcf72d499.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.

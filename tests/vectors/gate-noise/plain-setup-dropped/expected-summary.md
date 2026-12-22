@@ -12,15 +12,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `dataset_unknown`. TallyLock was not told which test set was used, so it cannot see if it changed. Record it with tallylock run --dataset FILE.
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e1be123f39b7446def0ca13e14c68e30169d77c4aaa849be89da5254dcd4721f; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 e1be123f39b7446def0ca13e14c68e30169d77c4aaa849be89da5254dcd4721f; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
 Candidate: plan d9887b6a at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 c962e8f0b5e7ed8f5d8c6d686625213aa93cb6210e1d6e68fd7b9083f7864721.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 Candidate claim set:
 

@@ -182,21 +182,32 @@ class _Table:
         return "exact", _share(tail, total), tail * _odds(self.level) <= total
 
 
-def _totals_agree(base: list[int], cand: list[int]) -> bool:
-    """A pooled t test that the candidate's run totals are lower. With no spread any lower mean agrees."""
-    na, nb = len(base), len(cand)
-    gap = Fraction(sum(base), na) - Fraction(sum(cand), nb)
-    squares = sum(sum(value * value for value in side) - Fraction(sum(side)**2, len(side)) for side in (base, cand))
+def _sums(totals: list[int]) -> tuple[int, int, int]:
+    return len(totals), sum(totals), sum(total * total for total in totals)
+
+
+def _totals_agree(base: tuple[int, int, int], cand: tuple[int, int, int]) -> bool:
+    """A pooled t test that the candidate's run totals are lower, from the runs, sum and sum of squares of each side.
+    With no spread any lower mean agrees."""
+    (na, left, left2), (nb, right, right2) = base, cand
+    gap = Fraction(left, na) - Fraction(right, nb)
+    squares = left2 - Fraction(left**2, na) + right2 - Fraction(right**2, nb)
     pooled = squares / (na + nb - 2) * (Fraction(1, na) + Fraction(1, nb))
     return gap > 0 and gap * gap >= t_quantile(GUARD, na + nb - 2)[1]**2 * pooled
 
 
 def run_guard(base: list[int], cand: list[int]) -> str:
-    """N-5: do the run totals, taken as single numbers, also say the candidate is lower? The candidate's lowest run may
-    be left out, so that one very bad run cannot hide a real drop by widening the spread."""
+    """N-5: do the run totals, taken as single numbers, also say the candidate is lower? Up to half of the candidate's
+    runs may be left out, the lowest first, so that a few very bad runs cannot hide a real drop by widening the
+    spread."""
     if min(len(base), len(cand)) < FEWEST_RUNS:
         return "not_possible"
-    return "agrees" if _totals_agree(base, cand) or _totals_agree(base, sorted(cand)[1:]) else "disagrees"
+    left, (runs, total, squares) = _sums(base), _sums(cand)
+    for lowest in sorted(cand)[:len(cand) // 2 + 1]:
+        if _totals_agree(left, (runs, total, squares)):
+            return "agrees"
+        runs, total, squares = runs - 1, total - lowest, squares - lowest * lowest
+    return "disagrees"
 
 
 def drop_test(base: list, cand: list, level: str) -> dict:
@@ -238,6 +249,15 @@ def would_notice(settled: int, cases: int, ways: int, level: str) -> int | None:
         middle = (low + high) // 2
         low, high = (low, middle) if seen(middle) else (middle + 1, high)
     return low
+
+
+def runs_needed(settled: int, most: int, level: str) -> int:
+    """The smallest equal number of runs a side with which test B would notice `most` broken cases next to `settled`
+    others."""
+    runs = FEWEST_RUNS
+    while would_notice(settled, most, comb(2 * runs, runs), level) is None:
+        runs += 1
+    return runs
 
 
 def _broken(base: list, cand: list, level: str) -> tuple[dict, list[int]]:
@@ -406,6 +426,5 @@ def score(base: list, cand: list, direction: str, tolerance: str, min_detectable
     (out["test"], square), beyond = welch(low, high, SCORE), fall > Fraction(tolerance)
     few = min(len(base), len(cand)) < FEWEST_RUNS
     better = not few and fall < 0 and welch(high, low, SCORE)[0]["significant"]
-    largest = max(abs(value) for value in (*base, *cand))
-    weak = largest > 0 and square > max(Fraction(tolerance), Fraction(min_detectable) * largest)**2
+    weak = square > max(Fraction(tolerance), Fraction(min_detectable) * max(abs(value) for value in base))**2
     return {**out, **_verdict(few, beyond and out["test"]["significant"], better, weak, beyond)}

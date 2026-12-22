@@ -26,15 +26,15 @@ Cases that now always need a human (9). They needed one in no baseline run and i
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 456180bca699c7cf7acfb493d3918f1080edd9e315f1dafe8d996cb3aa33b3f5; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 456180bca699c7cf7acfb493d3918f1080edd9e315f1dafe8d996cb3aa33b3f5; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
-Candidate: plan b651717f at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 42e13487f90c1e31551c1c7c17a52a0e55346233808ca3f575d38796cc698c22.
+Candidate: plan b651717f at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 42e13487f90c1e31551c1c7c17a52a0e55346233808ca3f575d38796cc698c22.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.
