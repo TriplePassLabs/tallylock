@@ -6,6 +6,7 @@ from .engine import Model, cost_sum, cost_value
 
 
 JSON_LINES = True
+LINE_ROWS = True
 BOOLEANS = True
 RUN_REF = False
 _KNOWN = ("case", "pass", "scores", "error", "cost_usd", "human", "tags", "metadata", "run")

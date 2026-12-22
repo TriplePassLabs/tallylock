@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 from fractions import Fraction
 import hashlib
+import io
 
 from .. import __version__, canonical
 from ..adapters import _json
@@ -109,12 +110,15 @@ def cost_sum(values) -> Decimal | None:
     return total
 
 
-def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[list, bool, bytes]:
+def parse_file(data: bytes, *, lines: bool, constants: bool = False, line_rows: bool = False) -> tuple[list, bool, bytes]:
     """Check 4: one strict JSON value, or for profiles that take JSON Lines, one value per nonempty line.
     Returns the values, whether the input was JSON Lines, and its normalized form. With constants (Inspect AI), NaN and
-    the infinities are read too."""
+    the infinities are read too. With line_rows (cases JSONL, one row a line) the row limit is checked before reading."""
+    found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n")) if lines else 1
+    if line_rows and found > MAX_ITEMS:
+        fail("import_too_large", "the file holds more than 1,000,000 lines")
     try:
-        if not lines or len([line for line in data.split(b"\n") if line.strip(b" \t\r")]) <= 1:
+        if found <= 1:
             value = _json.loads(data, constants=constants)
             return [value], False, _json.normalized(value)
         try:
@@ -129,7 +133,8 @@ def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[li
 
 def reading(profile) -> dict:
     """How a profile's files are read."""
-    return {"lines": profile.JSON_LINES, "constants": getattr(profile, "CONSTANTS", False)}
+    return {"lines": profile.JSON_LINES, "constants": getattr(profile, "CONSTANTS", False),
+            "line_rows": getattr(profile, "LINE_ROWS", False)}
 
 
 def _decide(row, conditions, booleans: bool) -> tuple[str, str | None, bool]:

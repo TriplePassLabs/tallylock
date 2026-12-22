@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+import io
 import json
 from pathlib import Path
 import re
@@ -102,8 +103,8 @@ def loads_lines(data: bytes) -> list:
     if data.startswith(_BOM):
         _fail("JSON must not start with a byte order mark")
     values = []
-    for line in data.split(b"\n"):
-        if line.strip(b" \t\r"):
+    for line in io.BytesIO(data):
+        if line.strip(b" \t\r\n"):
             values.append(loads(line))
     return values
 

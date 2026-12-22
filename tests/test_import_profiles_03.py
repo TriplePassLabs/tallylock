@@ -277,3 +277,11 @@ def test_from_a_run_to_the_gate(repo, capsys, monkeypatch, name, scope, matcher,
     code, report = call(capsys, "gate", str(receipts[1]), "--baseline", str(receipts[0]), "--no-require-timestamp",
                         "--allow-unknown", "cost")
     assert code == 3 and {item["code"] for item in report["reasons"] if item["severity"] == "block"} == {"claim_worse"}
+
+
+def test_the_line_limit_comes_before_any_line_is_read(monkeypatch):
+    lock = locks.build("cases-jsonl-v1", ["a"], "set", PASS)
+    monkeypatch.setattr(engine, "MAX_ITEMS", 3)
+    assert run(lock, [b"not json\n" * 4]).reason == "import_too_large"
+    assert run(lock, [b"not json\n" * 3]).reason == "import_malformed_json"
+    assert run(lock, [b"\n \r\n" * 9 + lines(*({"case": name, "pass": True} for name in "abc"))]).reason is None
