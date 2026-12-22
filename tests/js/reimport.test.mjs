@@ -396,6 +396,27 @@ async function receiptWith(texts, { drop = [], edit } = {}) {
 }
 const three = (tag) => [1, 2, 3].map((i) => lines({ case: 'a', pass: true, run: `${tag}${i}` }, { case: 'b', pass: true }, { case: 'c', pass: false }));
 
+test('1.4.5: a file with more than 10 million values is refused before it is parsed', () => {
+  const [lock, MAX] = [lockOf('inspect-log-v1', ['a']), 10000000];
+  for (const c of [',', '[', '{']) {
+    assert.equal(reasonOf(lock, c.repeat(MAX)), 'import_malformed_json', c);
+    assert.equal(reasonOf(lock, c.repeat(MAX + 1)), 'import_too_large', c);
+  }
+  const many = ','.repeat(MAX + 1);
+  // Inside a string they are text. A string without an end runs to the end of the file.
+  assert.equal(reasonOf(lock, `"${many}"`), 'import_wrong_shape');
+  assert.equal(reasonOf(lock, `"${many}`), 'import_malformed_json');
+  // An escaped quote does not end a string, an escaped backslash before the quote does.
+  assert.equal(reasonOf(lock, `"\\"${many}"`), 'import_wrong_shape');
+  assert.equal(reasonOf(lock, `"\\\\"${many}`), 'import_too_large');
+  assert.equal(reasonOf(lock, `"\\\\\\"${many}"`), 'import_wrong_shape');
+  // It comes after the size of the file and before the line limit of a cases file.
+  const lines = lockOf('cases-jsonl-v1', ['a']);
+  assert.equal(reasonOf(lines, `${many}\n`), 'import_too_large');
+  assert.equal(reasonOf(lines, '[,]\n'.repeat(MAX / 2)), 'import_too_large', 'too many lines');
+  assert.equal(reasonOf(lines, `${',,,,,,,,,,,,,,,,,,,,'}\n`.repeat(MAX / 20 + 1)), 'import_too_large');
+});
+
 test('P-5: the page derives the case results again, and a file that does not follow from its exports earns nothing', async () => {
   const good = await receiptWith(three('r'));
   assert.deepEqual([good.integrity, good.import.state, good.reimport], ['intact', 'consistent', [1, 2, 3].map((seq) => ({ seq, state: 'matches', reason: null }))]);

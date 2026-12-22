@@ -14,6 +14,7 @@ const EXPORT = 'import/1-export.json';
 const FILE_MAX = 64 * 1024 * 1024;
 const ITEMS_MAX = 1000000;
 const STRING_MAX = 1024 * 1024;
+const VALUES_MAX = 10000000;
 const E18 = 10n ** 18n;
 const COST_MAX = 10n ** 27n;
 
@@ -344,12 +345,25 @@ function judge(P, row, conditions) {
   return { verdict: pass ? 'pass' : 'fail', error: null, human };
 }
 
+// 1.4.5: every value but the first has a comma or a bracket before it, so they are counted before parsing.
+function tooManyValues(bytes) {
+  if (bytes.length <= VALUES_MAX) return false;
+  let [count, inString] = [0, false];
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0x22) inString = !inString;
+    else if (inString) i += b === 0x5c ? 1 : 0;
+    else if (b === 0x2c || b === 0x5b || b === 0x7b) count += 1;
+  }
+  return count > VALUES_MAX;
+}
+
 // The case results a file gives under a lock, as {results} without format, lock and importer fields, or
 // {reason} with the first check of 1.3 that fails. Checks 1, 3 and 12 need the plan's other attempts.
 export function importCases(lock, bytes) {
   const P = PROFILES[lock.profile];
   try {
-    need(bytes.length <= FILE_MAX, 'import_too_large');
+    need(bytes.length <= FILE_MAX && !tooManyValues(bytes), 'import_too_large');
     let doc;
     try {
       doc = P.read(bytes);

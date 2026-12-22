@@ -50,6 +50,8 @@ async function device(type) {
   try {
     console.log(type, capabilities['safari:deviceName'] ?? '', capabilities['safari:platformVersion'] ?? '', capabilities.browserVersion);
     await call('POST', `${at}/url`, { url: base });
+    // In a Simulator that has just started, the driver answers before the page is there.
+    for (let i = 0; i < 100 && !(await run('() => document.readyState === "complete" && document.getElementById("sample") !== null')); i++) await wait(200);
     await tap('#sample');
     await until('result-title', 'The file is intact and its claim matches its data.');
     await tap('#tamper');

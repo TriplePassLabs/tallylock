@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { compareReceipts, tValue, welch, PASS, HUMAN, RUNS_MIN } from '../../web/verify/noise.js';
 import { atto, tRowFor } from '../../web/verify/claim.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { compareHeadline } from '../../web/verify/words.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors');
 const read = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
@@ -146,6 +147,24 @@ for (const [family, name] of FILES) {
       }
     }
     ran.files[family] += 1;
+  });
+}
+
+// One comparison has one headline: the first line of the gate's comment holds the words. Left out are the
+// options the page does not have: an anchor, waived claims, another floor, and plain scores.
+ran.headlines = 0;
+for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-comment.md')))) {
+  const args = read(family, name, 'args.json');
+  if (['--anchor', '--allow-unknown', '--min-detectable', '--score-direction'].some((a) => args.includes(a))) continue;
+  test(`the gate's headline of ${name}`, async () => {
+    const [a, b] = await Promise.all(['baseline', 'candidate'].map((side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))))));
+    if (a.evidence?.lock === null && b.evidence?.lock === null) return;
+    const [, words] = /^### TallyLock \([^)]*\): (.*), (?:check passed|check blocked|nothing blocked)$/m.exec(readFileSync(join(ROOT, family, name, 'expected-comment.md'), 'utf8'));
+    const [said, cls] = compareHeadline(compareReceipts(a, b));
+    assert.equal(said, words[0].toUpperCase() + words.slice(1));
+    // Broken cases are never good news, whatever the rest did.
+    if (/broke|human/.test(said)) assert.equal(cls, 'state-warn');
+    ran.headlines += 1;
   });
 }
 

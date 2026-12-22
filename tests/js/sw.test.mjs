@@ -129,6 +129,31 @@ test('offline: a visit goes to the saved copy, whose address names its version',
   assert.equal(await b.request(`${HOME}verify.js`), 'network');
 });
 
+test('offline, the saved page has one address: only there does it know that it is the saved copy', async () => {
+  const b = browser();
+  await b.update();
+  b.online = false;
+  for (const tail of [`${VERSION}/index.html`, VERSION, `${VERSION}//`, `${VERSION}//index.html`, `${VERSION}/./index.html/`, `${VERSION}/ui.js`, `${VERSION}/x/`, '', '000000000000/', '000000000000/index.html']) {
+    const [path, reply] = await b.visit(`${HOME}saved/${tail}`);
+    assert.deepEqual([path, reply.status], [SAVED, 200], tail);
+    // Without a visit there is no page under any other address, and no file under a second one.
+    if (!tail.endsWith('/ui.js') && tail !== '') assert.equal((await b.request(`${HOME}saved/${tail}`)).status, 404, tail);
+  }
+  assert.equal((await b.request(`${SAVED}/ui.js`)).status, 404);
+});
+
+test('a saved page has the headers that the site gives it', async () => {
+  const b = browser();
+  await b.update();
+  b.online = false;
+  const [, page] = await b.visit(HOME);
+  const want = { 'content-security-policy': CSP, 'cross-origin-opener-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' };
+  for (const [name, value] of Object.entries(want)) assert.equal(page.headers.get(name), value, name);
+  assert.match(CSP, /frame-ancestors 'none'$/);
+  assert.doesNotMatch(CSP, /data:|unsafe/);
+});
+
 test('back online, a visit to the saved copy goes to the current page', async () => {
   const b = browser();
   await b.update();

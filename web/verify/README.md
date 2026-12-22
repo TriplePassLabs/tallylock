@@ -70,16 +70,16 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 309 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 308,035 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 314 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 313,814 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The 0.3 part is about 88 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The 0.3 part is about 94 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (20 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
-`index.html` holds this policy, and `sw.js` repeats it, with `frame-ancestors 'none'`, on the pages it serves:
+`index.html` holds this policy. `sw.js` repeats it on the pages it serves, with `frame-ancestors 'none'` and the site's own `Cross-Origin-Opener-Policy` and `Permissions-Policy`. When the site changes one of those, change it in `sw.js` too:
 
 ```
-default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none';
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none';
 connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com;
 media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self';
 base-uri 'none'; form-action 'none'
@@ -90,11 +90,11 @@ A browser applies this policy and the one in the server's header together, so th
 ```
 /tallylock/verify/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cache-Control: no-cache, no-transform
 ```
 
-Keep the other headers of that block as they are. `no-transform` matters: a changed byte fails the digest check of the offline copy. With the old header the page still checks files, but share links, the worker, the icons and the offline copy do not work.
+Keep the other headers of that block as they are. The page loads no `data:` address, so `img-src` no longer allows any. `no-transform` matters: a changed byte fails the digest check of the offline copy. With the old header the page still checks files, but share links, the worker, the icons and the offline copy do not work.
 
 ## What a share link sends
 
@@ -143,7 +143,7 @@ Dropping a file and checking it makes no request. "Try a sample" makes one reque
 
 The button appears when the file passed its checks and its proofs name Bitcoin blocks. Before anything is sent, the page lists the block heights and the most requests it will make. It then asks `https://blockstream.info/api` and `https://mempool.space/api`, one request at a time, for their tip heights and hashes, block hashes at those heights, and block headers. A request path holds only a block height from the proofs, or a block hash the same server returned. No part of your file is sent: no digest, plan ID, file name or file byte. The servers do see your IP address and the heights, and the heights show roughly when the proof was made.
 
-The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. The check fails at once, sending nothing, when the proofs name more than 16 blocks or need more than 303 headers. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. When a block contradicts a proof, the heading at the top changes too, and the file leaves the comparison below. The check fails at once, sending nothing, when the proofs name more than 16 blocks or need more than 303 headers. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
 
 ## The sample
 
@@ -181,5 +181,9 @@ Choices where the spec was silent, for 0.3:
 7. A file whose case results do not follow from its own export keeps the exit code of `tallylock verify`, but its headline is red and it cannot be compared.
 8. N-8b needs a drop over the tolerance, and the power floor of N-8a comes first.
 9. "Better overall, but N cases broke" is said when test B is significant. Otherwise the headline says better, and the list calls the cases possibly broken.
-10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out the baseline's lowest run.
+10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out up to half of the baseline's runs, the lowest ones.
 11. Text from a file shows invisible characters as `\u{...}`. The list is `tests/vectors/display/invisible.json`.
+12. A file decides how long its lists are, and a browser stands still over very many rows. The page shows the first 200 fields, attempts and lines, 50 numbers in a sentence and 20 copied runs, each with the number of the rest.
+13. Text from a file stands in a `<bdi>` element, so that letters written from right to left cannot move the digits and words beside it. Copied text holds no extra characters.
+14. The comparison has the same headline as the pull request comment. The rows below it say which claim it is about.
+15. When an online check contradicts a proof, the heading changes with the rows, and the file leaves the comparison. When only a server fails, the heading stays, because that says nothing about the file.

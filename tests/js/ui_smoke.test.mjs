@@ -20,9 +20,13 @@ class Node {
     Object.assign(this, { tag, children: [], text: '', className: '', hidden: false, disabled: false, handlers: {}, id: '' });
   }
   set textContent(v) { this.children = []; this.text = String(v); }
-  get textContent() { return this.text + this.children.map((c) => c.textContent).join(' '); }
-  append(...c) { this.children.push(...c); }
-  replaceChildren(...c) { this.children = c; this.text = ''; }
+  // Blocks are set apart by a space here; text and <bdi> run on.
+  get textContent() {
+    const inline = (c) => ['#text', 'bdi'].includes(c.tag);
+    return this.children.reduce((s, c, i, all) => s + (i > 0 && !inline(c) && !inline(all[i - 1]) ? ' ' : '') + c.textContent, this.text);
+  }
+  append(...c) { this.children.push(...c.map((x) => (typeof x === 'string' ? Object.assign(new Node('#text'), { text: x }) : x))); }
+  replaceChildren(...c) { this.children = []; this.text = ''; this.append(...c); }
   addEventListener(type, fn) { (this.handlers[type] ??= []).push(fn); }
   click() { return Promise.all((this.handlers.click ?? []).map((fn) => fn({ preventDefault() {} }))); }
   focus() { doc.focused = this; }
@@ -34,9 +38,10 @@ class Node {
 
 const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'file-name', 'row-integrity', 'row-completeness', 'import-row', 'row-import', 'row-claim',
   'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title', 'signed-label',
-  'offline', 'link', 'open', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
+  'offline', 'link', 'open', 'stop', 'compare-status', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
   ...['base', 'cand'].flatMap((side) => ['slot', 'pick', 'use', 'file', 'state'].map((part) => `${part}-${side}`))];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
+nodes.stop.hidden = true;
 nodes.attempts.tBodies = [new Node('tbody')];
 const doc = {
   focused: null,
@@ -77,7 +82,9 @@ test('ui.js: sample, rows, button, online failure, Stop', async () => {
   // An online run whose first reply is a 404: the row fails, one request was sent.
   providerFetch = async () => new Response('', { status: 404 });
   await doc.getElementById('online').click();
-  await until(() => nodes.status.textContent.startsWith('Online check done'));
+  await until(() => nodes.status.textContent.startsWith('The online check failed'));
+  assert.equal(nodes.status.textContent, 'The online check failed: https://blockstream.info/api returned HTTP 404');
+  assert.equal(nodes['result-title'].textContent, 'The file is intact and its claim matches its data.', 'a server that fails says nothing about the file');
   assert.match(nodes['row-bitcoin'].textContent, /The online check failed: https:\/\/blockstream\.info\/api returned HTTP 404/);
   assert.match(nodes['row-bitcoin'].textContent, /Difficulty table: built 2026-11-07T21:57:45Z/);
   assert.deepEqual(fetches.slice(1), ['https://blockstream.info/api/blocks/tip/height']);
@@ -281,6 +288,69 @@ test('S-3: a slow link never replaces the file a reader chose after it', async (
   assert.equal(location.hash, '');
 });
 
+test('S-3: Stop ends the download of a share link, for one file and for two', async () => {
+  let ended = 0;
+  const hang = (opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => { ended += 1; reject(new DOMException('aborted', 'AbortError')); }));
+  for (const name of ['wait-a.json', 'wait-b.json']) put(name, hang);
+  assert.equal(nodes.stop.hidden, true, 'no download, no button');
+  go(`#gh=${at('wait-a.json')}`);
+  await until(() => !nodes.stop.hidden);
+  await nodes.stop.click();
+  await until(() => nodes.status.textContent === 'This page could not check the linked file: you stopped the download.');
+  assert.deepEqual([ended, nodes.stop.hidden, nodes.result.hidden, doc.focused], [1, true, true, nodes.pick]);
+  go(`#gh=${at('wait-a.json')}&base=${at('wait-b.json')}`);
+  await until(() => !nodes.stop.hidden);
+  await nodes.stop.click();
+  await until(() => ['base', 'cand'].every((s) => nodes[`state-${s}`].textContent === 'This page could not check the file: you stopped the download.'));
+  assert.deepEqual([ended, nodes.stop.hidden, nodes.comparison.hidden], [3, true, true]);
+  go('');
+});
+
+test('a changed copy has no address and is never what "Use the receipt above" takes', async () => {
+  go(`#gh=${at('sample.json')}`);
+  await until(() => nodes.status.textContent.startsWith('Checked the linked file'));
+  assert.deepEqual([location.hash !== '', nodes['use-base'].disabled, nodes['use-cand'].disabled], [true, false, false]);
+  await nodes.tamper.click();
+  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
+  assert.deepEqual([nodes['result-title'].textContent, location.hash, nodes['use-base'].disabled, nodes['use-cand'].disabled], ['This receipt is broken.', '', true, true]);
+  await nodes.sample.click();
+  await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled], [false, false]);
+});
+
+test('an online check that contradicts a proof takes the good heading away, here and in the comparison', async () => {
+  const dir = join(WEB, '..', '..', 'tests', 'vectors', 'receipt-file', 'proofs-ots-wrong-recorded-header-online');
+  const replies = JSON.parse(readFileSync(join(dir, 'replies.json'), 'utf8'));
+  await pickFile('file', readFileSync(join(dir, 'receipt.tallylock.json')), 'wrong.json');
+  await until(() => nodes.status.textContent.startsWith('Checked the file'));
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The file is intact and its claim matches its data.', 'state-ok']);
+  await nodes['use-base'].click();
+  await until(() => nodes['state-base'].textContent.startsWith('The file is intact and its claim matches its data.'));
+  providerFetch = async (url) => new Response(replies[url][0].body, { status: replies[url][0].status });
+  await doc.getElementById('online').click();
+  await until(() => !nodes.status.textContent.startsWith('Checked the file'));
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], ['The file is intact, but a timestamp proof in it does not match.', 'state-bad']);
+  assert.equal(nodes.status.textContent, 'Online check done. The file is intact, but a timestamp proof in it does not match.');
+  assert.match(nodes['row-time'].textContent, /^The proof check stopped: the OpenTimestamps proof on head 3 could not be checked: a checked Bitcoin header contradicts the proof\./);
+  assert.equal(doc.focused, nodes['result-title'], 'the button is gone, so the new verdict takes the focus');
+  // The comparison would only repeat the check without a network, so the file leaves it.
+  assert.match(nodes['state-base'].textContent, /^The file is intact, but a timestamp proof in it does not match\./);
+  assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled, nodes.comparison.hidden], [true, true, true]);
+  assert.ok(!nodes['state-base'].textContent.includes('claim matches'));
+  providerFetch = answer;
+});
+
+test('a link that names no file also takes away the comparison that an earlier link made', async () => {
+  put('base.json', await side('PPPPP', 'base'));
+  put('cand.json', await side('PPPPP', 'cand'));
+  go(`#gh=${at('cand.json')}&base=${at('base.json')}`);
+  await until(() => !nodes.comparison.hidden && nodes['comparison-title'].textContent === 'Not enough runs');
+  go('#gh=nothing');
+  assert.match(nodes.status.textContent, /^This is not a valid share link, so nothing was loaded\./);
+  assert.deepEqual([nodes.comparison.hidden, nodes['state-base'].textContent, nodes['state-cand'].textContent], [true, 'No file yet.', 'No file yet.']);
+  go('');
+});
+
 test('checking many files leaves the address alone, because browsers limit how often it may change', async () => {
   const before = replaced;
   for (let i = 0; i < 3; i++) {
@@ -320,6 +390,40 @@ async function side(text, tag) {
   return toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict: v, exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
 }
 
+test('a file with very many entries fills no list without end, and hides none of its names', async () => {
+  const [lock, verdict] = [baseLock(4), verdicts({ pass: 4 })];
+  const attempts = Array.from({ length: 260 }, (_, i) => ({ verdict, exportText: `{"n":${i}}` }));
+  const file = await makeImportReceipt({ lock, N: 260, attempts, editPlan: (p) => {
+    const tp = p.metadata.tallylock_plan;
+    for (let i = 0; i < 5000; i++) tp[`field-${String(i).padStart(4, '0')}`] = i;
+    Object.defineProperty(tp, '__proto__', { value: { hidden: 'here' }, enumerable: true });
+  } });
+  await pickFile('file', toBytes(file), 'crowd.json');
+  await until(() => nodes['file-name'].textContent.includes('crowd.json'));
+  const facts = nodes.facts.children.map((row) => row.children.map((n) => n.textContent));
+  assert.ok(facts.some(([k, v]) => k === '__proto__' && v === '{"hidden":"here"}'), 'a field named __proto__ is a field like any other');
+  assert.equal(facts.filter(([k]) => /^field-|^__proto__$/.test(k)).length, 200);
+  const all = Object.keys(JSON.parse(file.plan).metadata.tallylock_plan).filter((k) => !['format', 'plan_number', 'max_attempts', 'argv', 'lock'].includes(k)).length;
+  assert.ok(all > 5000);
+  assert.deepEqual(facts.find(([k]) => k === 'More fields'), ['More fields', `and ${all - 200} more, not shown here`]);
+  // Rows that say how many more there are, and not one element for each.
+  const rows = nodes.attempts.tBodies[0].children;
+  assert.deepEqual([rows.length, rows.at(-1).textContent], [201, 'and 60 more attempts, not shown here']);
+  assert.match(nodes['row-import'].textContent, /Attempts 2, 3, .*, 51 and 209 more have the same case results as earlier attempts \(2 as 1, .*, 51 as 1 and 209 more\)/);
+  assert.ok(nodes.result.all().length < 5000);
+});
+
+test('F-1: a run whose TallyLock was killed is in the list with plain words', async () => {
+  const lock = baseLock(4);
+  const verdict = verdicts({ pass: 3, fail: 1 });
+  await pickFile('file', toBytes(await makeImportReceipt({ lock, N: 5, attempts: [{ verdict }, { killed: true }, { verdict, exportText: '{"later":1}' }] })), 'killed.json');
+  await until(() => nodes['file-name'].textContent.includes('killed.json'));
+  assert.match(nodes['result-title'].textContent, /^The file is intact/);
+  const rows = nodes.attempts.tBodies[0].children.map((tr) => tr.children.map((td) => td.textContent));
+  assert.deepEqual(rows.map((r) => r[1]), ['completed', 'aborted (recovered after a crash): TallyLock stopped before it could record this run, so its result is not known and no file was kept', 'completed']);
+  assert.deepEqual(rows[1], ['2', rows[1][1], 'none', 'none']);
+});
+
 test('I-4: two files give the comparison, with hostile case names as plain text', async () => {
   await pickFile('file-base', await side('PPPPP', 'base'), 'base.json');
   await until(() => nodes['state-base'].textContent !== 'Checking…' && nodes['state-base'].textContent !== '');
@@ -327,7 +431,7 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   assert.equal(nodes.comparison.hidden, true);
   await pickFile('file-cand', await side('FFFFP', 'cand'), 'cand.json');
   await until(() => nodes['comparison-title'].textContent !== 'Comparing…' && !nodes.comparison.hidden);
-  assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse: pass rate', 'state-bad']);
+  assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
   assert.equal(doc.focused, nodes['comparison-title']);
   assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 1\.000 to 0\.200\. If nothing had changed, that would happen by chance in at most 0\.01% of comparisons\. 4 cases passed every baseline run and no candidate run\./);
   const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
@@ -355,4 +459,55 @@ test('I-4: a comparison link names the candidate first', async () => {
   await nodes['use-base'].click();
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
   assert.match(nodes['comparison-notes'].textContent, /^The baseline has no locked case list/);
+});
+
+test('file text stands in an element of its own, so its letters cannot move the digits beside it', async () => {
+  const name = '\u05d0\u05d1 12.json';
+  await pickFile('file', await side('PPPPP', 'rtl'), name);
+  await until(() => nodes['file-name'].textContent.includes('12.json'));
+  assert.deepEqual(nodes['file-name'].children.map((c) => [c.tag, c.textContent]).slice(0, 2), [['#text', 'File: '], ['bdi', name]]);
+  assert.match(nodes['file-name'].textContent, /^File: \u05d0\u05d1 12\.json \(\d+ bytes\)$/, 'copied text holds no extra characters');
+  await pickFile('file-base', await side('PPPPP', 'rtl-2'), name);
+  await until(() => nodes['state-base'].textContent.includes('12.json'));
+  assert.equal(nodes['state-base'].children.find((c) => c.tag === 'bdi').textContent, name);
+  // Facts, case names and errors from the file too; a mark inside the text cannot end its element.
+  const crowd = await makeImportReceipt({ lock: baseLock(4), attempts: [{ verdict: verdicts({ pass: 4 }) }], editPlan: (p) => {
+    p.model = { ...p.model, id: 'a\u2069b\u05d0' };
+    p.metadata.tallylock_plan['\u05d0 key'] = 5;
+  } });
+  await pickFile('file', toBytes(crowd), 'facts.json');
+  await until(() => nodes['file-name'].textContent.includes('facts.json'));
+  const row = (key) => nodes.facts.children.map((r) => r.children).find(([dt]) => dt.textContent === key);
+  assert.deepEqual(row('Model')[1].children.map((c) => c.tag).slice(0, 2), ['bdi', '#text']);
+  assert.equal(row('Model')[1].children[0].textContent, 'a\\u{2069}b\u05d0');
+  assert.deepEqual(row('\u05d0 key').map((n) => n.children[0].tag), ['bdi', 'bdi']);
+  for (const node of Object.values(nodes)) assert.doesNotMatch(node.textContent, /[\u2066-\u2069]/, node.id);
+});
+
+test('a comparison that runs or fails is said in a live region', async () => {
+  const { JOBS } = await import('../../web/verify/jobs.js');
+  const { compare } = JOBS;
+  let during = null;
+  JOBS.compare = (...args) => { during = [nodes['compare-status'].textContent, nodes.comparison.hidden]; return compare(...args); };
+  await pickFile('file-base', await side('PPPPP', 'live-a'), 'a.json');
+  await pickFile('file-cand', await side('PPPPP', 'live-b'), 'b.json');
+  await until(() => !nodes.comparison.hidden);
+  assert.deepEqual([during, nodes['compare-status'].textContent, doc.focused], [['Comparing…', true], '', nodes['comparison-title']]);
+  JOBS.compare = async () => { throw new RangeError('too big'); };
+  await pickFile('file-cand', await side('PPPPP', 'live-c'), 'c.json');
+  await until(() => nodes['compare-status'].textContent.startsWith('This browser could not finish'));
+  assert.equal(nodes['compare-status'].textContent, 'This browser could not finish the comparison (too big). Run tallylock compare BASELINE CANDIDATE --claims instead.');
+  assert.equal(nodes.comparison.hidden, true, 'no heading without a result');
+  JOBS.compare = compare;
+});
+
+// Last, because every import wires the page once more.
+test('I-5: any address under saved/ says that this is the saved copy', async () => {
+  for (const tail of ['0123456789ab/', '0123456789ab/index.html', '0123456789ab//']) {
+    nodes.offline.hidden = true;
+    location.pathname = `/tallylock/verify/saved/${tail}`;
+    await import(`../../web/verify/ui.js?saved=${tail}`);
+    assert.equal(nodes.offline.hidden, false, tail);
+    assert.match(nodes.offline.textContent, /^You are offline\. This is the saved copy of this page, version 0123456789ab\./);
+  }
 });
