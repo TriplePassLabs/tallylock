@@ -12,13 +12,13 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 36% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
 
-What this check could see: it would notice if about 1 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000236 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 cea816d9c092cdcc51a80e7c03a2020f4570ed72bc293f16e9a6c86d04352632; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 4371c4503694fbe77c95899c0d18766dc89fdf59ce5f6d5f1e69ae323acb0d99; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan dcf5e445 at commit c0c0c0c0, set golden set, lock 2a6a1d6e; 5 runs, 5 completed, 0 failed; file SHA-256 6e10fc67f40a09cccccea220aa91f7fbc743beaa80ad2eb19632e3865e508be5.
+Candidate: plan dcf5e445 at commit c0c0c0c0, set golden set, lock 2a6a1d6e; 5 runs, 5 completed, 0 failed; file SHA-256 e9ce610c8bf206ba35069d0601c4b887ef2709773fdd15e31d358ffeb307e5b2.
 
 0 earlier plans since the baseline, 0 blocked.
 

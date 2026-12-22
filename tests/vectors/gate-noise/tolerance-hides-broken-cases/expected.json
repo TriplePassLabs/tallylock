@@ -18,7 +18,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "cost",
-   "detail": "The cost per finished task rose from 0.001190 to 0.001240 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 15% of the time."
+   "detail": "The cost per finished task rose from 0.001190 to 0.001240 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time."
   }
  ],
  "claims": {

@@ -1,4 +1,4 @@
-## TallyLock release check: passed, no clear change.
+## TallyLock release check: passed, no clear change overall, but 3 cases broke.
 
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
@@ -12,22 +12,22 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Warning: `cases_broken`. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.05, so this is a warning and not a block. Look at these cases.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001190 to 0.001240 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001190 to 0.001240 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
 
 Broken cases (3). They passed every baseline run and no candidate run:
-- case-001
-- case-002
-- case-003
+- `case-001`
+- `case-002`
+- `case-003`
 
 2 cases failed every baseline run and passed every candidate run:
-- case-004
-- case-005
+- `case-004`
+- `case-005`
 
-What this check could see: it would notice if about 2 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000170 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 678b63ab5b06564783b037dffb96c11bdfb17eae7aada943a66d63ed3afe9be0; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 51e1dd36d91307c9ab9309831a272dee8170755cd37c18941774db3afbc97d4f; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan dcf5e445 at commit c0c0c0c0, set golden set, lock 2a6a1d6e; 5 runs, 5 completed, 0 failed; file SHA-256 b7b2031385536eed313aac9fc0fd241814a3ba65d12a83787b4d852bf7ae9ef4.
+Candidate: plan dcf5e445 at commit c0c0c0c0, set golden set, lock 2a6a1d6e; 5 runs, 5 completed, 0 failed; file SHA-256 dbdd0132b29eb400c26495b409120897dbd14e62cff4902d2b5792bab4baa116.
 
 0 earlier plans since the baseline, 0 blocked.
 

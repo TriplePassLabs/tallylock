@@ -12,15 +12,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 3 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
-- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would only notice if about 2 of 12 cases that always passed broke, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
-- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 12 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
+- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 12 cases that always passed broke, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 12 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
 
-What this check could see: it would notice if about 2 of 12 cases that always passed broke, or if about 2 of 12 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 12 cases that always passed broke, or if 2 of 12 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 db06e19d554ab7534f93e28850d00ecfed7a6529af6890cd19e4a498c24a4f4f; plan 5a8105e3 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 d56d12f187ed544ec9793fde7695522785aef6fd0b3236bc44e4adc6ba56bed5; plan 5a8105e3 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
-Candidate: plan cc1fe784 at commit c0c0c0c0, set golden set, lock cbd3207b; 3 runs, 3 completed, 0 failed; file SHA-256 9fac28078507c17ce81895f1cbbdf95f1f5832fdb5141dae819dd64846cc3ed2.
+Candidate: plan cc1fe784 at commit c0c0c0c0, set golden set, lock cbd3207b; 3 runs, 3 completed, 0 failed; file SHA-256 e4328ce1ac245539e8a46b3fed18f6ab17667314788a2e3c038194e9ad48c371.
 
 0 earlier plans since the baseline, 0 blocked.
 

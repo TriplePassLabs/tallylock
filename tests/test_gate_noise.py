@@ -112,13 +112,13 @@ def test_the_report_is_closed_and_names_the_new_policy(tmp_path):
     ("broken-cases-only", "claim_worse", "passed every baseline run and no candidate run, more than chance explains"),
     ("broken-cases-hidden", "cases_broken", "did not fall, because other cases improved"),
     ("tolerance-hides-broken-cases", "cases_broken", "fell by no more than the tolerance of 0.05"),
-    ("tolerance-holds-a-real-drop", "drop_within_tolerance", "inside the tolerance of 0.25"),
+    ("tolerance-holds-a-real-drop", "drop_within_tolerance", "This is a real drop, more than chance explains, but"),
     ("tolerance-passed", "claim_worse", "beyond the tolerance of 0.1"),
-    ("unclear", "claim_unclear", "within run-to-run noise"),
-    ("run-guard-disagrees", "claim_unclear", "One bad run can do this."),
+    ("unclear", "claim_unclear", "This check cannot tell it from noise"),
+    ("run-guard-disagrees", "runs_disagree", "even without the candidate's worst run"),
     ("one-run-a-side", "too_few_runs", "the baseline has 1 completed run and the candidate has 1, and each side needs"),
     ("same-plan-no-later-run", "too_few_runs", "only its runs after the baseline's last one count"),
-    ("too-few-cases", "too_few_runs", "about 2 of 12 cases that always passed broke"),
+    ("too-few-cases", "too_few_runs", "usually notice only if 2 of 12 cases that always passed broke"),
     ("plain-too-uneven", "too_few_runs", "a drop of 0.209 would look like noise"),
     ("plain-no-direction", "candidate_no_lock", "pass --score-direction higher or lower"),
     ("plain-policy-direction-changed", "policy_changed", "used the score direction lower with a tolerance of 0.02"),
@@ -133,9 +133,9 @@ def test_reason_sentences_say_what_happened(name, code, words):
 
 
 def test_an_unknown_claim_can_be_allowed_and_an_unclear_one_can_block():
-    allowed = expected("too-few-runs-allowed")
+    allowed = expected("cost-baseline-lower-bound-allowed")
     assert allowed["verdict"] == "pass"
-    assert {item["severity"] for item in allowed["reasons"] if item["code"] == "too_few_runs"} == {"warn"}
+    assert {item["severity"] for item in allowed["reasons"] if item["code"] == "claim_unknown"} == {"warn"}
     assert [item["severity"] for item in expected("unclear-blocks")["reasons"] if item["code"] == "claim_unclear"] == [
         "block", "block"]
 
@@ -196,7 +196,7 @@ def test_a_slow_drift_against_the_anchor_is_named_first():
     assert re.search(r"· anchor plan [0-9a-f]{8}$", text.strip())
 
 
-def test_equal_results_are_a_note_and_stay_out_of_the_comment(tmp_path):
+def test_equal_results_are_a_note_and_stay_out_of_the_comment():
     """A steady eval that passes gives equal results on every run, so they are no warning."""
     wanted = expected("not-worse")
     assert [(item["code"], item["severity"]) for item in wanted["reasons"]] == [
@@ -204,10 +204,6 @@ def test_equal_results_are_a_note_and_stay_out_of_the_comment(tmp_path):
     text = (CASES/"not-worse"/"expected-comment.md").read_text()
     assert "same case results" not in text and "Warning" not in text
     assert "Note: `identical_to_baseline`" in (CASES/"not-worse"/"expected-summary.md").read_text()
-    # A real drop inside the tolerance is a note too: the summary has it, the comment does not.
-    held = CASES/"tolerance-holds-a-real-drop"
-    assert "drop_within_tolerance" in (held/"expected-summary.md").read_text()
-    assert "inside the tolerance" not in (held/"expected-comment.md").read_text()
 
 
 @pytest.mark.parametrize("extra, severity, code", [([], "note", 0), (["--on-identical", "note"], "note", 0),
@@ -249,7 +245,7 @@ def test_a_cost_that_alone_cannot_be_judged_names_the_way_out():
     assert [item["detail"].endswith(way) for item in blocked["reasons"] if item["code"] == "too_few_runs"] == [True]
     assert way in (CASES/"run-guard-disagrees"/"expected-comment.md").read_text()
     # Allowed already, or not alone: no such advice.
-    allowed = expected("cost-too-uneven-allowed")
+    allowed = expected("run-guard-disagrees-cost-allowed")
     assert allowed["verdict"] == "pass"
     for case in (allowed, expected("one-run-a-side"), expected("too-few-cases")):
         details = [item["detail"] for item in case["reasons"] if item["code"] == "too_few_runs"]
@@ -264,8 +260,12 @@ def test_one_of_a_thing_is_written_in_the_singular(tmp_path):
     assert summary.count("; 1 run, 1 completed, 0 failed") == 2
     assert "This file holds the 1 attempt this plan allows." in summary
     broken = {"count": 1, "cases": ["a"], "left_out": 0, "significant": True}
-    assert gatewords.broken_title(broken) == "Broken case (1). It passed every baseline run and no candidate run:"
-    assert gatewords.broken_title({**broken, "significant": False}).startswith("Possibly broken case (1). It passed ")
+    assert gatewords.broken_title("pass_rate", broken) == (
+        "Broken case (1). It passed every baseline run and no candidate run:")
+    assert gatewords.broken_title("pass_rate", {**broken, "significant": False}).startswith(
+        "Possibly broken case (1). It passed ")
+    assert gatewords.broken_title("interventions", broken) == (
+        "Case that now always needs a human (1). It needed one in no baseline run and in every candidate run:")
     assert gate._detail("unscored_runs", {"base": 1, "cand": 2}).startswith(
         "1 completed baseline run and 2 completed candidate runs carry no score")
     for case in CASE_DIRS:
@@ -278,7 +278,7 @@ def test_the_first_line_of_the_comment_stands_alone():
     """The action puts its own headline there when a pull request changes the check itself (0.3 A-2)."""
     for path in CASES.glob("*/expected-comment.md"):
         lines = path.read_text().splitlines()
-        assert re.fullmatch(r"### TallyLock \([a-z0-9-]+\): [a-z ,]+, check (passed|blocked)", lines[0])
+        assert re.fullmatch(r"### TallyLock \([a-z0-9-]+\): [a-z0-9 ,]+, check (passed|blocked)", lines[0])
         assert lines[1] == "" and lines[2] != "" and not any(line.startswith("#") for line in lines[1:]), path
 
 
@@ -434,3 +434,293 @@ def test_the_exact_rule_still_refuses_a_context_key_that_0_2_did_not_know(tmp_pa
     capsys.readouterr()
     assert cli.main([*args, "--rule", "exact"]) == 2
     assert "receipt_url" not in capsys.readouterr().out
+
+
+# The code review of the first build (spec r3 to r3.2).
+
+def plain_states(base_setup, cand_setup, name="plain-higher-not-worse"):
+    states = [gate._Side((CASES/name/f"{side}.tallylock.json").read_bytes()).state
+              for side in ("baseline", "candidate")]
+    for state, setup in zip(states, (base_setup, cand_setup)):
+        info = state["manifest"]["metadata"]["tallylock_plan"]
+        info.pop("setup", None)
+        if setup is not None:
+            info["setup"] = setup
+    return states
+
+
+FULL_SETUP = {"dataset": {"name": "golden.jsonl", "version": "3", "sha256": "d1" * 32}, "harness": {"name": "eval"},
+              "prompt_template_sha256": "e2" * 32, "decoding": {"temperature": "0", "top_k": 1},
+              "model": {"name": "small"}}
+
+
+@pytest.mark.parametrize("missing, field, shown", [
+    (lambda value: value.pop("dataset"), "dataset", "dataset"),
+    (lambda value: value["dataset"].pop("sha256"), "dataset", "dataset"),
+    (lambda value: value.pop("harness"), "harness", "harness"),
+    (lambda value: value.pop("prompt_template_sha256"), "prompt template", "prompt template"),
+    (lambda value: value["decoding"].pop("top_k"), "decoding", "decoding"),
+    (lambda value: value.pop("decoding"), "decoding", "decoding")])
+def test_a_setting_only_the_baseline_recorded_blocks(missing, field, shown):
+    """C-2: dropping a setting from the record is no way around the setup check."""
+    less = json.loads(json.dumps(FULL_SETUP))
+    missing(less)
+    out = noisecompare.compare_sides(*plain_states(FULL_SETUP, less), "higher", "0", "0.10")
+    assert out["reason"] == "different_setup" and out["setup"]["baseline_only"] == [field]
+    assert out["setup"]["blocking"] == [] and out["score"] == {"state": "not_comparable"}
+    reasons = gate._Reasons()
+    gate._against_scores(out, gate.Options(score_direction="higher"), reasons.add, "baseline")
+    first = reasons.items[0]
+    assert (first["code"], first["severity"]) == ("setup_changed", "block")
+    assert first["detail"] == (f"The baseline recorded its {shown} and the candidate did not, so their scores cannot "
+                               "be compared.")
+    # A candidate that records more than the baseline did is fine.
+    out = noisecompare.compare_sides(*plain_states(less, FULL_SETUP), "higher", "0", "0.10")
+    assert out["reason"] is None and out["setup"]["baseline_only"] == []
+
+
+def test_the_settings_that_block_are_those_of_the_0_2_comparison():
+    from tallylock import compare
+    rows = compare._fields({"setup": FULL_SETUP, "argv": ["x"], "configs": [], "head": "h"}, {})
+    assert {name.partition(".")[0] for name, blocks, *_ in rows if blocks} == set(noisecompare.BLOCKING)
+
+
+def test_a_setting_that_only_the_baseline_recorded_is_blocked_in_a_vector():
+    case = expected("plain-setup-dropped")
+    assert case["verdict"] == "blocked" and case["reasons"][0]["code"] == "setup_changed"
+
+
+def test_plain_scores_of_a_forked_ledger_are_not_compared():
+    first, later = [gate._Side((CASES/"plain-same-plan-later-runs"/f"{side}.tallylock.json").read_bytes()).state
+                    for side in ("baseline", "candidate")]
+    assert noisecompare.compare_scores(first, later, "higher", "0", "0.10")["reason"] is None
+    # The candidate's file with other lines at the start: not a later copy of the baseline's ledger.
+    lines = later["doc"]["ledger"]
+    later["doc"]["ledger"] = [lines[1], lines[0], *lines[2:]]
+    out = noisecompare.compare_scores(first, later, "higher", "0", "0.10")
+    assert out["reason"] == "forked_ledger" and out["score"] == {"state": "not_comparable"}
+    assert noisecompare.compare_scores(later, first, "higher", "0", "0.10")["reason"] == "forked_ledger"
+
+
+def test_runs_that_disagree_are_unclear_with_their_own_warning():
+    case = expected("run-guard-disagrees")
+    found = {item["code"]: item for item in case["reasons"] if item["claim"] == "pass_rate"}
+    assert set(found) == {"claim_unclear", "runs_disagree"} and found["runs_disagree"]["severity"] == "warn"
+    assert "more than case noise explains" in found["claim_unclear"]["detail"]
+    assert "cannot tell it from noise" not in found["claim_unclear"]["detail"]
+    assert found["runs_disagree"]["detail"].endswith("such as an outage may have hit some of them. Run it again.")
+    text = (CASES/"run-guard-disagrees-cost-allowed"/"expected-comment.md").read_text()
+    assert text.splitlines()[0] == "### TallyLock (release): the runs disagree with each other, check passed"
+    held = expected("runs-disagree-within-tolerance")
+    assert held["claims"]["pass_rate"] == "not_worse"
+    assert not {item["code"] for item in held["reasons"]} & {"runs_disagree", "drop_within_tolerance"}
+    # One very bad last run does not hide the drop.
+    assert expected("one-very-bad-run")["claims"]["pass_rate"] == "worse"
+
+
+def claim(state="not_worse", *, better=False, significant=False, guard="disagrees", broken=0, real=False,
+          name="pass_rate"):
+    """The parts of a claim object that the headline reads."""
+    out = {"state": state, "reason": None, "better": better, "runs": {"baseline": 5, "candidate": 5},
+           "test": {"significant": significant}}
+    if name in ("pass_rate", "interventions"):
+        out["test"]["run_guard"], out["broken"] = guard, {"count": broken, "significant": real}
+    return out
+
+
+def first_answer(**claims):
+    compare = {"reason": None, **{name: claims.get(name) for name in noisecompare.CLAIMS}}
+    return gatewords.headline({"compare": compare, "verdict": "pass", "reasons": [], "claims": {
+        name: item["state"] for name, item in claims.items()}})
+
+
+def test_the_headline_says_the_most_important_thing():
+    good = claim(better=True)
+    assert first_answer(pass_rate=good) == "better"
+    # Better, but another claim is unclear: not better as a whole.
+    assert first_answer(pass_rate=good, cost=claim("unclear", name="cost")) == "no clear change"
+    assert first_answer(pass_rate=claim(), cost=claim(name="cost")) == "no clear change"
+    held = claim(significant=True, guard="agrees")
+    assert first_answer(pass_rate=held) == "a real drop, inside your tolerance"
+    human = claim(significant=True, guard="agrees", name="interventions")
+    assert first_answer(pass_rate=good, interventions=human) == "a real rise, inside your tolerance"
+    assert first_answer(pass_rate=good, cost=claim(significant=True, name="cost")) == (
+        "a real rise, inside your tolerance")
+    assert first_answer(pass_rate=claim("unclear", significant=True)) == "the runs disagree with each other"
+    assert first_answer(pass_rate=claim(significant=True)) == "no clear change"
+    # Broken cases: only when test B is significant.
+    assert first_answer(pass_rate=claim(better=True, broken=3, real=True)) == "better overall, but 3 cases broke"
+    assert first_answer(pass_rate=claim(better=True, broken=1, real=True)) == "better overall, but 1 case broke"
+    assert first_answer(pass_rate=claim(better=True, broken=3)) == "better"
+    assert first_answer(pass_rate=claim(broken=3, real=True)) == "no clear change overall, but 3 cases broke"
+    assert first_answer(pass_rate=good, interventions=claim(broken=2, real=True, name="interventions")) == (
+        "better overall, but 2 cases now always need a human")
+
+
+@pytest.mark.parametrize("name, answer", [
+    ("tolerance-holds-a-real-drop", "a real drop, inside your tolerance, check passed"),
+    ("tolerance-hides-broken-cases", "no clear change overall, but 3 cases broke, check passed"),
+    ("broken-cases-hidden", "no clear change overall, but 3 cases broke, check passed"),
+    ("better-with-broken-cases", "better overall, but 3 cases broke, check passed"),
+    ("cost-baseline-lower-bound-unknown", "the cost is not known, check blocked")])
+def test_the_first_line_never_hides_something_real(name, answer):
+    text = (CASES/name/"expected-comment.md").read_text()
+    assert text.splitlines()[0] == f"### TallyLock (release): {answer}"
+    if name == "tolerance-holds-a-real-drop":
+        assert "This is a real drop, more than chance explains, but inside the tolerance of 0.25." in text
+
+
+def test_a_result_near_its_bar_is_not_called_noise():
+    texts = [path.read_text() for path in CASES.glob("*/expected*") if path.is_file()]
+    assert not any("within run-to-run noise" in text for text in texts)
+    details = [item["detail"] for item in expected("unclear")["reasons"] if item["code"] == "claim_unclear"]
+    assert details[0] == ("The pass rate fell from 0.860 to 0.847. This check cannot tell it from noise: with nothing "
+                          "changed, a drop this large shows up as much as 42% of the time.")
+
+
+def test_what_the_check_could_see_is_not_overstated():
+    text = (CASES/"not-worse"/"expected-comment.md").read_text()
+    seen = next(line for line in text.splitlines() if line.startswith("What this check could see: "))
+    assert "it would usually notice if" in seen and "would look like noise" in seen
+    # Nothing is said about a cost that is not known.
+    text = (CASES/"cost-baseline-lower-bound-unknown"/"expected-comment.md").read_text()
+    seen = next(line for line in text.splitlines() if line.startswith("What this check could see: "))
+    assert "cost" not in seen and "always passed broke" in seen
+
+
+def test_interventions_name_their_cases():
+    text = (CASES/"interventions-worse"/"expected-comment.md").read_text()
+    assert "Cases that now always need a human (9). They needed one in no baseline run and in every candidate run:" in (
+        text)
+
+
+def test_the_summary_shows_case_ids_in_code_spans(tmp_path):
+    text = (CASES/"hostile-case-names"/"expected-summary.md").read_text()
+    assert "- `@org/team`" in text and "- ``` `` ```" in text
+    bare = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", text)
+    assert "@org" not in bare and "https://example.com/x" not in bare
+
+
+DISPLAY = json.loads((VECTORS/"display"/"invisible.json").read_text())
+
+
+def test_every_invisible_code_point_is_shown_as_an_escape():
+    hidden = {code for first, last in DISPLAY["escape"] for code in range(int(first, 16), int(last, 16) + 1)}
+    for code in range(0x110000):
+        shown = f"\\u{{{code:04X}}}" if code in hidden else chr(code)
+        assert gatewords.visible(chr(code)) == shown, hex(code)
+    for item in DISPLAY["examples"]:
+        assert gatewords.visible(item["text"]) == item["shown"]
+    plain, escape = gate._writers({"format": gate.NOISE_FORMAT})
+    for code in (0x200b, 0x200c, 0x200d):
+        assert plain(f"a{chr(code)}b") == f"a\\u{{{code:04X}}}b"
+        assert escape(f"a{chr(code)}b") == f"a\\\\u{{{code:04X}}}b"
+
+
+def test_the_protocol_lists_the_same_code_points():
+    text = (VECTORS.parent.parent/"docs"/"PROTOCOL.md").read_text()
+    ranges = ", ".join(f"U+{first}" if first == last else f"U+{first} to U+{last}"
+                       for first, last in DISPLAY["escape"])
+    assert ranges in text and "tests/vectors/display/invisible.json" in text
+
+
+def test_the_exact_rule_keeps_the_0_2_escapes(tmp_path, capsys):
+    case, context = GATES.OUT/"pass-equal", tmp_path/"context.json"
+    context.write_text(json.dumps({"ledger_store": "a\u3164b\u200bc"}))
+    for rule, shown in (("exact", "a\u3164b\\u200bc"), ("noise", "a\\u{3164}b\\u{200B}c")):
+        cli.main(["gate", str(case/"candidate.tallylock.json"), "--no-baseline", "not_requested", "--context",
+                  str(context), "--rule", rule, "--summary-md", str(tmp_path/f"{rule}.md"), "--human"])
+        assert f"Ledger store (declared): {shown}." in capsys.readouterr().out
+        assert shown.replace("\\", "\\\\") in (tmp_path/f"{rule}.md").read_text()
+
+
+def test_each_file_is_checked_once_and_its_plan_is_validated_once(monkeypatch, capsys):
+    from tallylock import receipt, schema
+    seen = {"files": 0, "plans": 0}
+    integrity, validate = receipt._integrity, schema.validate_manifest
+
+    def count(key, function):
+        def counted(*args):
+            seen[key] += 1
+            return function(*args)
+        return counted
+    monkeypatch.setattr(receipt, "_integrity", count("files", integrity))
+    monkeypatch.setattr(schema, "validate_manifest", count("plans", validate))
+    for name in ("not-worse", "one-run-a-side"):
+        case = CASES/name
+        seen.update(files=0, plans=0)
+        cli.main(["gate", str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json"),
+                  "--no-require-timestamp", "--json"])
+        # Two for each file: the plan itself, and once for all of its attempts together.
+        assert seen == {"files": 2, "plans": 4}
+    capsys.readouterr()
+
+
+def test_scores_too_long_to_average_block_cleanly():
+    states = plain_states(None, None)
+    long = noisecompare.noise.score
+    try:
+        noisecompare.noise.score = lambda *_: {"state": "not_comparable"}
+        out = noisecompare.compare_sides(*states, "higher", "0", "0.10")
+    finally:
+        noisecompare.noise.score = long
+    assert out["reason"] == "scores_too_long" and out["score"] == {"state": "not_comparable"}
+    reasons = gate._Reasons()
+    gate._against_scores(out, gate.Options(score_direction="higher"), reasons.add, "baseline")
+    assert ("scores_too_long", "block") in [(item["code"], item["severity"]) for item in reasons.items]
+
+
+def test_the_policy_is_compared_with_the_newest_report_that_has_one(monkeypatch):
+    def stored(*policies):
+        monkeypatch.setattr(gate, "stored_reports", lambda store, name: [{"policy": item} for item in policies])
+        return gate._policy_changed(Path("."), gate.Options(score_direction="higher", score_tolerance="0.02"))
+    loose = {"score_direction": "higher", "score_tolerance": "0.01"}
+    same = {"score_direction": "higher", "score_tolerance": "0.020"}
+    assert stored(loose)["tolerance"] == "0.01"
+    # A change that a later report already used is not a change of this check.
+    assert stored(loose, same) is None and stored(same, loose)["tolerance"] == "0.01"
+    # Reports of locked plans have no score policy and are passed over.
+    assert stored(loose, {"score_direction": None, "score_tolerance": "0"}, None)["tolerance"] == "0.01"
+    assert stored({"score_direction": "lower", "score_tolerance": "0.02"})["direction"] == "lower"
+
+
+def test_allow_unknown_never_waives_the_three_run_minimum():
+    blocked = expected("too-few-runs-are-never-allowed")
+    assert blocked["verdict"] == "blocked"
+    assert {item["severity"] for item in blocked["reasons"] if item["code"] == "too_few_runs"} == {"block"}
+    allowed = expected("too-few-cases-allowed")
+    assert allowed["verdict"] == "pass"
+    assert {item["severity"] for item in allowed["reasons"] if item["code"] == "too_few_runs"} == {"warn"}
+
+
+def test_decimals_with_trailing_zeros_are_accepted(capsys):
+    case = CASES/"plain-higher-not-worse"
+    files = [str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json")]
+    assert cli.main(["gate", *files, "--score-direction", "higher", "--score-tolerance", "0.010", "--min-detectable",
+                     "0.10", "--no-require-timestamp", "--json"]) == 0
+    policy = json.loads(capsys.readouterr().out)["policy"]
+    assert (policy["min_detectable"], policy["score_tolerance"]) == ("0.10", "0.010")
+    case = VECTORS/"compare-noise"/"not-worse"
+    assert cli.main(["compare", str(case/"baseline.tallylock.json"), str(case/"candidate.tallylock.json"), "--claims",
+                     "--min-detectable", "0.10", "--json"]) == 0
+    capsys.readouterr()
+    for value in ("0.0", "1.01", ".5", "00.1", "1.", "0.1 ", "\u0660.1", "0." + "0" * 40 + "1"):
+        assert cli.main(["gate", *files, "--min-detectable", value, "--json"]) == 2, value
+
+
+def test_a_check_that_gave_no_answer_has_its_line(tmp_path):
+    text = (CASES/"earlier-verdicts"/"expected-comment.md").read_text()
+    assert "- run 100, attempt 1: no answer, the check did not complete\n" in text
+    assert gate.parse_verdicts([{"run_id": 1, "run_attempt": 1, "verdict": "no_answer"}])
+
+
+def test_a_branch_baseline_is_named_as_what_it_is():
+    where = "the receipt recorded by this repository's own run on `main` at b0b0b0b0"
+    summary, comment = ((CASES/"branch-baseline"/f"expected-{name}.md").read_text() for name in ("summary", "comment"))
+    assert "Baseline: the receipt recorded by this repository's own run on main at b0b0b0b0; file SHA-256" in summary
+    assert "The baseline is the receipt recorded by this repository's own run on main at b0b0b0b0." in summary
+    line = summary.partition("Baseline: ")[2].partition("\n")[0]
+    assert "chosen by the team" not in summary and "release" not in line
+    assert f"baseline: {where}" in comment
+    codes = [item["code"] for item in expected("branch-baseline")["reasons"]]
+    assert "baseline_mutable" not in codes

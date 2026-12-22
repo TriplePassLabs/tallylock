@@ -790,6 +790,10 @@ A plan without a lock is compared by its plain score when `--score-direction hig
 | `unscored_runs` | a completed run carries no score | block |
 | `policy_changed` | with `--store`, an earlier gate report of this name used another direction or a smaller tolerance | warn |
 
+#### Text a reader cannot see
+
+Text from a file or from the context is shown with these code points as escapes, `\u{202E}` for U+202E: U+0000 to U+001F, U+007F to U+00A0, U+00AD, U+034F, U+061C, U+115F to U+1160, U+1680, U+17B4 to U+17B5, U+180B to U+180F, U+2000 to U+200F, U+2028 to U+202F, U+205F to U+206F, U+2800, U+3000, U+3164, U+D800 to U+DFFF, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. The list is fixed. It is the text rule of 0.2, every `Default_Ignorable_Code_Point` of Unicode and the blank Braille pattern. `tests/vectors/display/invisible.json` holds it for the gate and for the verify page, and both are tested on every code point. `--rule exact` keeps the escapes of 0.2.
+
 #### The pull request comment
 
 `--comment-md PATH` writes one screen of Markdown: the verdict (`worse`, `worse than the anchor`, `better`, `no clear change`, `not enough runs`, `not compared`), a table, up to 10 broken cases, what the check could have seen, and links from the declared `receipt_url` and `run_url`. Text from a file or the context stands only inside code spans, with control and bidi characters escaped, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit; the comment keeps one line for each.

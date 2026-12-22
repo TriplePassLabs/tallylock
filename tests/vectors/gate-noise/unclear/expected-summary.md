@@ -12,14 +12,14 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
-- Warning: `claim_unclear`. The pass rate fell from 0.860 to 0.847. That is within run-to-run noise: with nothing changed, a drop this large shows up as much as 42% of the time.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. That is within run-to-run noise: with nothing changed, a rise this large shows up as much as 36% of the time.
+- Warning: `claim_unclear`. The pass rate fell from 0.860 to 0.847. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 42% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
 
-What this check could see: it would notice if about 1 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000236 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 57e33717408d275b00e7ffb0cd7bdd61242c1b6ddf85044c8114b579e2146c03; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 64aec18e28fe8fd1b4d35402487fb6e87c3df5cf2b44f2a16e38611617d1060b; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 b5afdf4aa92e20dadf7e8de30b9ecb6c95987db8cf857c450153a0dd04384f39.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 eebe15c85f9f311f0bd1e19ab03fabdce4eb594ce9ef0c7d39df8b3931bdaefd.
 
 0 earlier plans since the baseline, 0 blocked.
 

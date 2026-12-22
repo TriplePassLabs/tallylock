@@ -12,9 +12,9 @@ The baseline is the receipt attached to release v1.3.0. It did not pass its own 
 
 - Blocked: `baseline_not_valid`. The baseline's ledger is not an earlier copy of the candidate's ledger for the same plan, so nothing was compared with it.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 9e4d97f53490aa32b178a2e20d1b1fed487b3b5659c6ba59741d732daef0b7ee; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 6215538ecf21e1efba54a30502257c30d7574011b6196485598e9e2d3794091f.
+Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 a2c017231a0fb8cfc363f0a1f96a38e05c1695939952a6407d547a17cbdbc156.
 
 0 earlier plans since the baseline, 0 blocked.
 

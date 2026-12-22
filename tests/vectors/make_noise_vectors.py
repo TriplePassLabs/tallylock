@@ -341,6 +341,7 @@ UNCLEAR = rows("11111/11110", "11111/10111", *FLAKY * 3, *["11111/11111"] * 16)
 BETTER = rows(*["00000/11111"] * 4, *FLAKY * 2, *["11111/11111"] * 18)
 SWAPPED = rows(*["11111/00000"] * 3, *["00000/11111"] * 3, *FLAKY * 2, *["11111/11111"] * 16)
 HIDDEN = rows(*["11111/00000"] * 3, *["00000/11111"] * 2, *FLAKY * 2, *["11111/11111"] * 17)
+MIXED = rows(*["11111/00000"] * 3, *["00000/11111"] * 10, *["11111/11111"] * 17)
 
 
 def compare_pairs(files: Files):
@@ -359,6 +360,7 @@ def compare_pairs(files: Files):
     yield "unclear", *pair(UNCLEAR)
     yield "not-worse", *pair(QUIET)
     yield "better", *pair(BETTER)
+    yield "better-with-broken-cases", *pair(MIXED)
     yield "tolerance-holds", *pair(UNCLEAR, tolerance=pairs.tol("0.05"))
     yield "tolerance-hides-broken-cases", *pair(HIDDEN, tolerance=pairs.tol("0.05"))
     yield "tolerance-holds-a-real-drop", *pair(WORSE, tolerance=pairs.tol("0.25", "0.5"))
@@ -366,6 +368,9 @@ def compare_pairs(files: Files):
     yield "one-run-a-side", *pair(rows(*["1/0"] * 3, "0/1", *["1/1"] * 16))
     yield "too-few-cases", *pair(rows(*["111/111"] * 12))
     yield "run-guard-disagrees", *pair(rows(*["11111/11110"] * 20, *["11111/11111"] * 20))
+    yield "runs-disagree-within-tolerance", *pair(rows(*["11111/11100"] * 20, *["11111/11111"] * 20),
+                                                  tolerance=pairs.tol("0.25", "0.5"))
+    yield "one-very-bad-run", *pair(masked("five", 100, 5, .3))
     yield "work-bound-normal-form", *pair(drawn("receipt normal", 470, 5, 5, mix=(.8, .5, .2)))
     cheap, dear = ([[price] * 20 for price in prices] for prices in (("0.001", "0.0011", "0.0009", "0.001"),
                                                                      ("0.002", "0.0021", "0.0019", "0.002")))
@@ -400,7 +405,9 @@ def gate_cases(files: Files):
     same = [*gates.RELEASE_ARGS[:5], "--baseline-commit", c, *gates.RELEASE_ARGS[7:]]
     found = {name: (left, right) for name, left, right in compare_pairs(files)}
     for name, intent in (("worse", "blocked"), ("broken-cases-only", "blocked"), ("broken-cases-hidden", "pass"),
-                         ("unclear", "pass"), ("not-worse", "pass"), ("better", "pass"), ("tolerance-holds", "pass"),
+                         ("unclear", "pass"), ("not-worse", "pass"), ("better", "pass"),
+                         ("better-with-broken-cases", "pass"), ("tolerance-holds", "pass"),
+                         ("runs-disagree-within-tolerance", "blocked"), ("one-very-bad-run", "blocked"),
                          ("tolerance-hides-broken-cases", "pass"), ("tolerance-holds-a-real-drop", "pass"),
                          ("tolerance-passed", "blocked"), ("one-run-a-side", "blocked"), ("too-few-cases", "blocked"),
                          ("run-guard-disagrees", "blocked"), ("work-bound-normal-form", "pass"),
@@ -408,13 +415,21 @@ def gate_cases(files: Files):
                          ("interventions-worse", "blocked")):
         yield name, *case(*found[name], both), intent
     yield "unclear-blocks", *case(*found["unclear"], ["--on-unclear", "block"]), "blocked"
-    yield "too-few-runs-allowed", *case(*found["one-run-a-side"], ["--allow-unknown",
-                                                                   "pass_rate,cost,interventions"]), "pass"
+    every = ["--allow-unknown", "pass_rate,cost,interventions"]
+    yield "too-few-runs-are-never-allowed", *case(*found["one-run-a-side"], every), "blocked"
+    yield "too-few-cases-allowed", *case(*found["too-few-cases"], every), "pass"
     yield "too-few-cases-with-a-wider-floor", *case(*found["too-few-cases"], ["--min-detectable", "0.2"]), "pass"
-    yield "cost-too-uneven-allowed", *case(*found["run-guard-disagrees"], [*both, "--allow-unknown", "cost"]), "pass"
+    yield "run-guard-disagrees-cost-allowed", *case(*found["run-guard-disagrees"],
+                                                    [*both, "--allow-unknown", "cost"]), "pass"
+    yield "cost-baseline-lower-bound-allowed", *case(*found["cost-baseline-lower-bound-unknown"],
+                                                     [*both, "--allow-unknown", "cost"]), "pass"
     yield "earlier-verdicts", *case(*found["not-worse"], [*both, "--earlier-verdicts", "./earlier-verdicts.json"], **{
         "earlier-verdicts.json": [{"run_id": 99, "run_attempt": 1, "verdict": "blocked"},
-                                  {"run_id": 99, "run_attempt": 2, "verdict": "pass"}]}), "pass"
+                                  {"run_id": 99, "run_attempt": 2, "verdict": "pass"},
+                                  {"run_id": 100, "run_attempt": 1, "verdict": "no_answer"}]}), "pass"
+    branch = {key: value for key, value in context.items() if not key.startswith("baseline_")}
+    yield "branch-baseline", *case(*found["unclear"], both, **{
+        "context.json": {**branch, "baseline_branch": "main"}}), "pass"
     for name, intent in (("same-plan-later-runs-worse", "blocked"), ("same-plan-no-later-run", "blocked"),
                          ("same-plan-one-later-run", "blocked"), ("same-plan-forked", "blocked")):
         yield name, case(*found[name])[0], [*same, *both], intent
@@ -455,9 +470,11 @@ def gate_cases(files: Files):
     yield "plain-command-changed-accepted", *plain(high, high, [*up, "--on-command-change", "accept"], c_=other), "pass"
     changed = {**setup, "dataset": {"name": "golden.jsonl", "sha256": "d2" * 32}}
     yield "plain-setup-changed", *plain(high, high, up, c_={"setup": changed}), "blocked"
+    dropped = {"dataset": {"name": "golden.jsonl"}, "model": {"name": "small"}}
+    yield "plain-setup-dropped", *plain(high, high, [*up, *both], c_={"setup": dropped}), "blocked"
     swapped = {**setup, "model": {"name": "large"}}
     yield "plain-model-changed", *plain(high, high, up, c_={"setup": swapped}), "pass"
-    yield "plain-dataset-unknown", *plain(high, high, [*up, *both], c_={}), "pass"
+    yield "plain-dataset-unknown", *plain(high, high, [*up, *both], b_={}), "pass"
     yield "plain-dataset-unknown-blocks", *plain(high, high, [*up, "--on-dataset-unknown", "block"], b_={}, c_={}), \
         "blocked"
     first = files.plain(high, gates.EARLIER_HEAD, outputs=True)

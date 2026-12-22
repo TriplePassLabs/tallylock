@@ -1,22 +1,22 @@
 {
- "verdict": "pass",
- "code": 0,
+ "verdict": "blocked",
+ "code": 3,
  "reasons": [
   {
    "code": "too_few_runs",
-   "severity": "warn",
+   "severity": "block",
    "claim": "pass_rate",
    "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
   },
   {
    "code": "too_few_runs",
-   "severity": "warn",
+   "severity": "block",
    "claim": "cost",
    "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
   },
   {
    "code": "too_few_runs",
-   "severity": "warn",
+   "severity": "block",
    "claim": "interventions",
    "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
   }

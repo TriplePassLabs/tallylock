@@ -10,12 +10,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
-What this check could see: it would notice if the score fell by more than 0.012.
+What this check could see: a drop of the score under 0.012 would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 559522ed086008c74e179f745ab75996a441a6864988e3234fa7e9449caf6d03; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 388f4df3297a259faee026587bce8ae38b5dfabe7af548a9518b552c99c00c88; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 a6ec4f29d3df5794bd9b54823e49bd8d710ece24df3abadc4afc1e9d7123214d.
+Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 bf6b539a923e298b0fcb0fe49a4cc6befdb02411db246abd976dffd816bfcb6f.
 
 0 earlier plans since the baseline, 0 blocked.
 

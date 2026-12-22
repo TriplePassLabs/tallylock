@@ -183,13 +183,13 @@ def _integrity(data: bytes) -> dict:
         _check(item["attempt_id"] == entries[seq - 1]["attempt_id"], 14, "malformed",
                f"attempt {seq} differs from its ledger line", seq=seq, field="attempt_id")
 
-    results = []
+    results, registration = [], schema.Registration(manifest)
     for seq, item in enumerate(items, 1):
         result, result_bytes = _core(item["result"])
         _check(result is not None, 15, "receipt_invalid", f"attempt {seq} result is not canonical JSON",
                seq=seq, field="result")
         try:
-            records.check(manifest, result, item["records"].encode("utf-8"))
+            records.check(manifest, result, item["records"].encode("utf-8"), registration)
         except (TallyLockError, KeyError, TypeError, ValueError) as error:
             detail = error.message if isinstance(error, TallyLockError) else "invalid result"
             raise _Broken(15, "receipt_invalid", f"attempt {seq} result fails protocol v1 checks: {detail}",
@@ -631,13 +631,22 @@ def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | 
                 reimport_exports: bool = False) -> dict:
     """verify_file for bytes already read. roots replaces the pinned TSA roots and observe_options go to the
     online header check; both exist for conformance vectors only."""
+    return verify_state(data, check_proofs=check_proofs, chain_cache=chain_cache, online=online,
+                        minimum_confirmations=minimum_confirmations, roots=roots, observe_options=observe_options,
+                        reimport_exports=reimport_exports)[0]
+
+
+def verify_state(data: bytes, *, check_proofs: bool = False, chain_cache: dict | None = None, online: bool = False,
+                 minimum_confirmations: int = 6, roots=None, observe_options: dict | None = None,
+                 reimport_exports: bool = False) -> tuple[dict, dict | None]:
+    """verify_data's report and the parsed state behind it, None unless the integrity is intact."""
     report, state = _inspect(data)
     if state is not None and reimport_exports and report["import"]["state"] == "consistent":
         report["reimport"] = reimport(state)
         if any(row["state"] == "differs" for row in report["reimport"]):
             report["code"] = 2
     if state is None or not check_proofs:
-        return report
+        return report, state
     inconsistent = report["code"] == 2
     heads, m = _heads(state), report["attempts_in_file"]
     try:
@@ -646,7 +655,7 @@ def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | 
     except _Mismatch as error:
         report.update(code=2, time={"state": "mismatch", "text": str(error)}, bitcoin={"state": "not_checked"})
         report.update(proof_mismatch=str(error), proof_mismatch_kind=error.kind, proof_mismatch_seq=error.seq)
-        return report
+        return report, state
     # Precedence (1B): a mismatch wins; then an unsupported row (a budget stop) makes the code at least 4.
     if "unsupported" in (report["time"]["state"], report["bitcoin"]["state"]):
         report["code"] = max(report["code"], 4)
@@ -659,7 +668,7 @@ def verify_data(data: bytes, *, check_proofs: bool = False, chain_cache: dict | 
     if inconsistent:
         # Precedence (5.3): an inconsistent import row or a re-derivation difference stays exit 2.
         report["code"] = 2
-    return report
+    return report, state
 
 
 def make_label(title: str | None, submitted_by: str | None, links=()) -> dict:

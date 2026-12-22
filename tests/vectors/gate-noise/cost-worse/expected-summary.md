@@ -13,12 +13,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time.
 
-What this check could see: it would notice if about 2 of 20 cases that always passed broke, or if the cost per finished task rose by more than 0.000215 USD, or if about 2 of 20 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e4c32c18883854663e223d97f9a0958ed65422d872c9eae9c3bc9da7369a9ac6; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 eae178b1e10929c6e98ae2f8a7a915523d812c3f1270805c6b33e5ab4cabeec3; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan 3ff0b35a at commit c0c0c0c0, set golden set, lock afd1da46; 4 runs, 4 completed, 0 failed; file SHA-256 b58200a36030a897ea2d57e4dd7c55170bf177e7392de0852ecc1bcddc36b3dd.
+Candidate: plan 3ff0b35a at commit c0c0c0c0, set golden set, lock afd1da46; 4 runs, 4 completed, 0 failed; file SHA-256 ec59c34967489c7e5e43f5d15b8422bace2326936b76415bebe6d0579598447b.
 
 0 earlier plans since the baseline, 0 blocked.
 

@@ -9,14 +9,14 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | score | unclear | 0.892, worst 0.880 | 0.900, worst 0.890 | 0 |
 
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
-- Warning: `claim_unclear`. The score fell from 0.900 to 0.892. That is within run-to-run noise: with nothing changed, a drop this large shows up as much as 15% of the time.
+- Warning: `claim_unclear`. The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 15% of the time.
 
-What this check could see: it would notice if the score fell by more than 0.013.
+What this check could see: a drop of the score under 0.013 would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e41be9daa4c7bed9ec3e0fe14a94458a20c39211ca6aa32e68cee6a470ae0b62; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 d73f146a2cfc7053d779d8a24835fa10a0a96c01c60e50136922e883afa5ab21; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 3fa73d9d71f509eb6ce4b3b8077fd300dfb3cf3b7411c67ce19ab345d4bea4d5.
+Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 af9b06de52c69a5ebad67ce45c1e07a2d2939bea90cd6d01ac9a98158a2a3beb.
 
 0 earlier plans since the baseline, 0 blocked.
 

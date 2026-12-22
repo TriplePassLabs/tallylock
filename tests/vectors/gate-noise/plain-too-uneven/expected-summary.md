@@ -11,12 +11,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `too_few_runs`. This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 0.209 would look like noise. Record more runs.
 
-What this check could see: it would notice if the score fell by more than 0.209.
+What this check could see: a drop of the score under 0.209 would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 884fae9dac818213feb522d12043de040f7bab46db74d432403787981f97fa66; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 8b2739eb0643fa3900f34765e27e6fb5edc0f66fda484588f5a50cc9fce8ed1f; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 532abe27f23070961a2935bb1915e587eaeb281e7a8e75ff56aa9a5c6fbe44d0.
+Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 dd75baa6325d1154928f49efd5a147f3d130656e326f75000e9ffaa709dd5e09.
 
 0 earlier plans since the baseline, 0 blocked.
 

@@ -1,4 +1,4 @@
-## TallyLock release check: passed, no clear change.
+## TallyLock release check: passed, no clear change overall, but 3 cases broke.
 
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
@@ -14,20 +14,20 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `cases_broken`. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases.
 
 Broken cases (3). They passed every baseline run and no candidate run:
-- case-001
-- case-002
-- case-003
+- `case-001`
+- `case-002`
+- `case-003`
 
 3 cases failed every baseline run and passed every candidate run:
-- case-004
-- case-005
-- case-006
+- `case-004`
+- `case-005`
+- `case-006`
 
-What this check could see: it would notice if about 2 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000174 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000174 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 09f50126057407336d8548e3010a12b271faa59720426c8fc0cd1b4c3c5bb3ea; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 82d77f5255b70b6432bf46e04a82cb8c334a2e5a857a07b6b2d623a9e21144b6; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 9f107558ea6bbcd18ed83a1f18728f93b32627336c763abcf98198b1f27e174a.
+Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 337b0140fadada554ceef9bfab850c9fec6fa4c1b99a38e08ad89c3c6d440b42.
 
 0 earlier plans since the baseline, 0 blocked.
 

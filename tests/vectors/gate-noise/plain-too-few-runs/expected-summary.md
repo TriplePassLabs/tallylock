@@ -11,9 +11,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 4 scored runs and the candidate has 1, and each side needs at least 3. Record 5 runs a side.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 737b6b37222943d16a09e03c8d63ba3a8b684c0fc67ae78709854619370c714d; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 10b31d1afe4b943647a2b04822baca7022036a205db980afc0e8c119a410d2c1; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan 5493a733 at commit c0c0c0c0, no lock; 1 run, 1 completed, 0 failed; file SHA-256 eb578dfc45f9aed44d79303e53bc9c4711b39d40c926c49e1b9e6e698b355f66.
+Candidate: plan 5493a733 at commit c0c0c0c0, no lock; 1 run, 1 completed, 0 failed; file SHA-256 9160953b63e7d198f1be63e56bc0ee59da69dde1676550a8b034128cbe896af1.
 
 0 earlier plans since the baseline, 0 blocked.
 

@@ -827,7 +827,7 @@ def _tally(command, args, phase):
         tsa = False if args.no_tsa else None
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
-                                      importing=importing)
+                                      importing=importing, dataset=args.dataset)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
@@ -997,8 +997,8 @@ def _claims_compare(args, phase):
 def _detectable(text):
     """N-8a: the share of cases a check must be able to notice, over 0 and at most 1."""
     from decimal import Decimal
-    from .imports import lock as locks
-    if not locks.unsigned(text) or not 0 < Decimal(text) <= 1:
+    from .gate import decimal
+    if not decimal(text) or not 0 < Decimal(text) <= 1:
         raise _Shown("--min-detectable must be a decimal over 0 and at most 1, such as 0.10", code=2)
     return text
 
@@ -1006,7 +1006,6 @@ def _detectable(text):
 def _gate(args, phase):
     """0.2 step 3, Part 5: the release gate over receipt files; it reads files only."""
     from . import canonical, gate, receipt
-    from .imports import lock as locks
     options = gate.Options()
     if not gate.NAME.fullmatch(args.name):
         raise _Shown("--name must be 1 to 32 of a-z, 0-9 and -, starting with a letter or digit", code=2)
@@ -1049,7 +1048,7 @@ def _gate(args, phase):
         raise _Shown("--score-tolerance, --on-command-change and --on-dataset-unknown need --score-direction", code=2)
     if args.min_detectable is not None:
         _detectable(args.min_detectable)
-    if args.score_tolerance is not None and not locks.unsigned(args.score_tolerance):
+    if args.score_tolerance is not None and not gate.decimal(args.score_tolerance):
         raise _Shown("--score-tolerance must be a decimal such as 0.02", code=2)
     for name, value in noise_only.items():
         setattr(options, name, value)

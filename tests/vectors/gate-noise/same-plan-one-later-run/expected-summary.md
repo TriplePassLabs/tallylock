@@ -16,17 +16,17 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 1, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
 
 Broken cases (7). They passed every baseline run and no candidate run:
-- case-001
-- case-002
-- case-003
-- case-004
-- case-006
-- case-008
-- case-010
+- `case-001`
+- `case-002`
+- `case-003`
+- `case-004`
+- `case-006`
+- `case-008`
+- `case-010`
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 9e4d97f53490aa32b178a2e20d1b1fed487b3b5659c6ba59741d732daef0b7ee; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 6 runs, 6 completed, 0 failed; file SHA-256 0ab25748eb134a89668baf0f209cbb5c64450f38abe4d16e77a7a20d958feb5f.
+Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 6 runs, 6 completed, 0 failed; file SHA-256 1c598a50c19e33af7bfd20e0e01cd0fac2196a6707b378c071c5a191ff5c4c5a.
 
 0 earlier plans since the baseline, 0 blocked.
 

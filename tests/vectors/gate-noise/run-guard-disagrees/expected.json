@@ -18,7 +18,13 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 1.000 to 0.900, but the runs on each side differ from each other too much to call the drop real. One bad run can do this."
+   "detail": "The pass rate fell from 1.000 to 0.900. The drop is more than case noise explains, but only some of the runs show it."
+  },
+  {
+   "code": "runs_disagree",
+   "severity": "warn",
+   "claim": "pass_rate",
+   "detail": "The runs disagree with each other about the pass rate, even without the candidate's worst run. Something such as an outage may have hit some of them. Run it again."
   },
   {
    "code": "too_few_runs",

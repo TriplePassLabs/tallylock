@@ -11,12 +11,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `dataset_unknown`. TallyLock was not told which test set was used, so it cannot see if it changed. Record it with tallylock run --dataset FILE.
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
-What this check could see: it would notice if the score fell by more than 0.012.
+What this check could see: a drop of the score under 0.012 would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 10b31d1afe4b943647a2b04822baca7022036a205db980afc0e8c119a410d2c1; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 20ff325372da1becccf6689c707fb8176ef25553d2ec2f192d5553da2f98ee32; plan 0be8bd31 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan 8002fa33 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 4f28870f704584ad89adb7c82c2d4f13f3cefc29c544d67d07b8b2f8f69c75c5.
+Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 52d7ba6816096c98646d34b5a476f0af027792c32be1d0afe7218f21b9fcd94b.
 
 0 earlier plans since the baseline, 0 blocked.
 
@@ -27,5 +27,5 @@ Run 101, attempt 1 (declared).
 Candidate claim set:
 
 ```text
-0.910 best of 4 runs; adjusted 0.900 ± 0.013 (95% CI, 4 completed, 0 failed); plan 8002fa33 (1 of 1 in repo); ledger 84b38fc9; tallylock check
+0.910 best of 4 runs; adjusted 0.900 ± 0.013 (95% CI, 4 completed, 0 failed); plan afb5e1c6 (1 of 1 in repo); ledger 619a3324; tallylock check
 ```

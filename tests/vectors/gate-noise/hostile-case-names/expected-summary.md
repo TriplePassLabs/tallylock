@@ -13,26 +13,26 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 1.000 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 10 cases passed every baseline run and no candidate run.
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
-- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would only notice if about 2 of 10 cases that never needed a human started to need one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 10%. Record more runs or add cases.
 
 Broken cases (10). They passed every baseline run and no candidate run:
-- \#1
-- \<img src=x\>
-- @org/team
-- \[x\]\(http://e\)
-- \`\`
-- \`tick\`
-- a\|b
-- https://example.com/x
-- plain name
-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+- `#1`
+- `<img src=x>`
+- `@org/team`
+- `[x](http://e)`
+- ``` `` ```
+- `` `tick` ``
+- `a|b`
+- `https://example.com/x`
+- `plain name`
+- `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-What this check could see: it would notice if about 2 of 10 cases that always passed broke, or if about 2 of 10 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 e09f97306cfe82b8561f4f1f914ee64c1e1fd942c851c0fb17f983b77f2c8c37; plan c495b642 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 8dd83eb6bd50c822f9323b6f504c1520b280edc843d7b10062fa1a0a922afc38; plan c495b642 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
-Candidate: plan 4f51cebf at commit c0c0c0c0, set golden set, lock 3313002c; 4 runs, 4 completed, 0 failed; file SHA-256 bb21332112acd4fd9b5862dd92c693755d6f3c4a2f325025c20a1f466810ef97.
+Candidate: plan 4f51cebf at commit c0c0c0c0, set golden set, lock 3313002c; 4 runs, 4 completed, 0 failed; file SHA-256 bc0623740dd2e69201729e42892ed59053a239938a530ebcd476040dfa9a24e9.
 
 0 earlier plans since the baseline, 0 blocked.
 

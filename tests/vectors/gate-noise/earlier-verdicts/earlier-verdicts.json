@@ -8,5 +8,10 @@
     "run_id": 99,
     "run_attempt": 2,
     "verdict": "pass"
+  },
+  {
+    "run_id": 100,
+    "run_attempt": 1,
+    "verdict": "no_answer"
   }
 ]
