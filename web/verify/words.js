@@ -17,7 +17,6 @@ export function headline(res) {
   if (res.claim === 'mismatch') return but('its claim does not match its data.');
   if (res.claim === 'not_a_claim') return but('its claim is not a TallyLock claim line.');
   if ([p.time.state, p.bitcoin.state].some((s) => s === 'unsupported' || s === 'roots_damaged')) return but('some of its proofs could not be checked.', 'state-warn');
-  if ((p.time.tokens ?? []).some((t) => t.state !== 'verified')) return but('a timestamp in it does not check out.', 'state-warn');
   if (res.claim === 'no_claim') return ['The file is intact. It makes no claim.', 'state-ok'];
   return ['The file is intact and its claim matches its data.', 'state-ok'];
 }

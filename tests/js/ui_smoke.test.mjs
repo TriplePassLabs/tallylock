@@ -108,13 +108,14 @@ test('ui.js: sample, rows, button, online failure, Stop', async () => {
   assert.equal(doc.getElementById('online').textContent, 'Check Bitcoin online');
 });
 
-test('ui.js: a timestamp that does not check out is the first thing in its row, and the headline says so', async () => {
+test('ui.js: a timestamp that does not check out is the first thing in its row', async () => {
   const outer = JSON.parse(SAMPLE);
   outer.heads[4].tsr[0] = `N${outer.heads[4].tsr[0].slice(1)}`;
   nodes.file.files = [new File([JSON.stringify(outer)], 'damaged.tallylock.json')];
   await Promise.all(nodes.file.handlers.change.map((fn) => fn()));
   await until(() => nodes.status.textContent.startsWith('Checked the file'));
-  assert.equal(nodes['result-title'].textContent, 'The file is intact, but a timestamp in it does not check out.');
+  // The other rows decide the exit code and the headline, as PROTOCOL.md says.
+  assert.equal(nodes['result-title'].className, 'state-ok');
   assert.match(nodes['row-time'].textContent, /^A timestamp in this file does not check out: timestamp 1 of attempt 5 is not a readable timestamp reply \(malformed\)\. The time below comes from another timestamp, and that one checks out\. Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by DigiCert/);
 });
 
