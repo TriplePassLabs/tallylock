@@ -2364,5 +2364,123 @@
    },
    "test": null
   }
+ },
+ {
+  "name": "dearer-runs-and-a-lower-headline",
+  "baseline": [
+   {
+    "cost_usd": "1.16",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.16",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.16",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.16",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.16",
+    "finished": 1,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "1.2",
+    "finished": 1,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "115",
+    "finished": 100,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0.5",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0.5",
+   "runs": {
+    "baseline": 5,
+    "candidate": 10
+   },
+   "compared_runs": {
+    "baseline": 5,
+    "candidate": 10
+   },
+   "observed": {
+    "baseline": "29/25",
+    "candidate": "629/545",
+    "worse_by": "-16/2725"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "29/25",
+    "candidate": "6/5"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 9,
+    "half_width": "0.016250"
+   }
+  }
  }
 ]

@@ -742,7 +742,7 @@ Both sides share one lock. `nA` and `nB` are the completed runs of the baseline 
 
 | Claim | Test | Level |
 |---|---|---|
-| Pass rate, test D | Given `m_i`, `y_i` is hypergeometric. The p value is the exact lower tail of the sum of `y_i` over cases with `0 < m_i < n`. The run guard must agree: a one-sided pooled t test on passes per run at 2.5%, over all runs or without the candidate's lowest one | 2.5% |
+| Pass rate, test D | Given `m_i`, `y_i` is hypergeometric. The p value is the exact lower tail of the sum of `y_i` over cases with `0 < m_i < n`. The run guard must agree: a one-sided pooled t test on passes per run at 2.5%, over all runs or without the candidate's `j` lowest ones, for any `j` from 1 to `floor(nB / 2)` | 2.5% |
 | Pass rate, test B | Among the cases with `m_i = nA`, the binomial tail of the cases that passed every baseline run and no candidate run, each with chance `1 / C(n, nB)` | 1% |
 | Human intervention rate | Tests D and B, where a case that needed a human or is missing takes the place of one that did not pass. The guard stays at 2.5% | 0.5% each |
 | Cost per finished task | One-sided Welch test on the cost per finished task of each usable run | 0.5% |
@@ -755,7 +755,7 @@ A claim is, in this order:
 1. `unknown`, `too_few_runs`, with fewer than 3 completed runs on a side.
 2. `worse`, when a test is significant (test D only when its guard agrees) and the headline moved the wrong way beyond the baseline's tolerance.
 3. `not_worse` and `better`, when the headline moved the right way and a test with the sides swapped is significant.
-4. `unknown`, `too_few_runs`, when the check is too weak. `would_notice` is the smallest number `c` of broken cases that test B calls significant among `c` plus the cases with `m_i = nA` that did not break. The check is too weak when there is no such `c`, or when it is over `ceil(k * d)` for the `k` cases of the lock, where `d` is `--min-detectable` (default 0.10) or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, or the tolerance when that is larger; it does not apply when the baseline cost is 0. For a score it is the tolerance or `--min-detectable` times the largest absolute score of either side, whichever is larger.
+4. `unknown`, `too_few_runs`, when the check is too weak. `would_notice` is the smallest number `c` of broken cases that test B calls significant among `c` plus the cases with `m_i = nA` that did not break. The check is too weak when there is no such `c`, or when it is over `ceil(k * d)` for the `k` cases of the lock, where `d` is `--min-detectable` (default 0.10) or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, or the tolerance when that is larger; it does not apply when the baseline cost is 0. For a score it is the tolerance or `--min-detectable` times the largest absolute score of the baseline, whichever is larger: a candidate cannot widen the bound it is judged by. For the first two claims the sentence of `too_few_runs` names the smallest equal number of runs a side that would do with the same cases.
 5. `unclear` with the warning `runs_disagree`, when test D is significant, its guard does not agree and the headline moved beyond tolerance.
 6. `unclear`, when the headline moved the wrong way beyond tolerance.
 7. `not_worse`.
@@ -776,7 +776,7 @@ New reasons:
 | `claim_unclear` | warn, or block with `--on-unclear block` |
 | `runs_disagree` | warn, next to `claim_unclear`: test D is significant and its guard does not agree |
 | `cases_broken` | warn: test B is significant and the average did not move beyond tolerance |
-| `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant and the move is within tolerance |
+| `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant, and the headline moved the wrong way within tolerance |
 
 #### Plain scores
 
