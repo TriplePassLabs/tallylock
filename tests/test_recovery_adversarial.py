@@ -8,6 +8,7 @@ import pytest
 
 from tallylock import canonical, filesystem, schema, store, verify
 from tallylock.errors import TallyLockError
+from portable import HANG
 
 
 @pytest.mark.parametrize("phase", ["registration", "records", "result", "nested-artifact", "before-parent"])
@@ -51,7 +52,7 @@ else:
     store.seal(receipt, source)
 '''
     child = subprocess.run([sys.executable, "-I", "-c", program, str(receipt), str(source),
-                            str(manifest_file), phase], capture_output=True, timeout=20)
+                            str(manifest_file), phase], capture_output=True, timeout=HANG)
     assert child.returncode == (93 if phase == "before-parent" else 92), (child.stdout, child.stderr)
     owner = canonical.loads((receipt / ".prove/pending-write.json").read_bytes())
     saved_stage = None if phase == "registration" else (receipt / ".prove/seal.json").read_bytes()

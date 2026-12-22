@@ -2,13 +2,15 @@
 import json
 
 from tallylock import ledger
+from portable import HANG
 from test_every_attempt import intact, program  # noqa: F401 - program is a fixture
 
 
 # Every process finds no plan before the first one writes its own.
 SLOW = """
 import time
-from tallylock import schema
+from tallylock import ledger, schema
+ledger.PLAN_WAIT = 300
 real = schema.default_manifest
 def slow(*a):
     time.sleep(1)
@@ -20,7 +22,7 @@ schema.default_manifest = slow
 def ended(children):
     found = []
     for child in children:
-        out, err = child.communicate(timeout=60)
+        out, err = child.communicate(timeout=HANG)
         found.append((child.returncode, json.loads(out), err.decode()))
     return found
 

@@ -65,9 +65,10 @@ def test_constructed_requests_retry_limit_and_pending(monkeypatch):
 def test_retry_after_defers_and_bad_response_is_operational(monkeypatch):
     client = api()
     monkeypatch.setattr(client._http, "request", lambda *a, **k: client._http.Response(429, b"secret", "600"))
+    before = int(time.time())
     with pytest.raises(client.RetryDeferred) as error:
         client.submit(ORIGIN, COMMITMENT)
-    assert error.value.next_retry_at >= int(time.time())+599
+    assert before+599 <= error.value.next_retry_at <= time.time()+601
     monkeypatch.setattr(client._http, "request", lambda *a, **k: client._http.Response(200, b"bad", None))
     with pytest.raises(TallyLockError) as error:
         client.submit(ORIGIN, COMMITMENT)

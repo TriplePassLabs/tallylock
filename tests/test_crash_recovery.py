@@ -7,6 +7,7 @@ import pytest
 
 from tallylock import canonical, filesystem, schema, store, verify
 from tallylock.errors import TallyLockError
+from portable import HANG
 
 
 @pytest.mark.parametrize("phase", ["registration", "final-core", "final-artifact"])
@@ -53,7 +54,7 @@ else:
     run = subprocess.run(
         [sys.executable, "-I", "-c", child, str(receipt), str(source), str(manifest_path), phase],
         capture_output=True,
-        timeout=15,
+        timeout=HANG,
     )
     assert run.returncode == 91, (run.stdout, run.stderr)
     if phase != "registration":

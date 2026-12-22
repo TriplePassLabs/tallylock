@@ -12,6 +12,18 @@ import pytest
 
 
 _FULL = 1024 * 1024
+HANG = 300  # Seconds. No result depends on it: it only ends what would never end. A busy machine may need long for anything.
+LONG = 3600  # Seconds. For a wait that must not be waited out: whoever does is caught by HANG.
+
+
+def patiently(attempt, reached):
+    """Give attempt more and more seconds until reached says that it got to the point of the test. On a quiet machine the
+    first try does; a busy one may need that long only to start a process."""
+    for seconds in (.6, 3, 15, 75):
+        attempt(seconds)
+        if reached():
+            return
+    pytest.fail("it never got to the point of the test")
 
 
 def open_fds():
@@ -33,7 +45,7 @@ def full_stdout(folder):
         yield {"stdout": sink, "preexec_fn": lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (_FULL, _FULL))}
 
 
-def run_on_tty(command, *, timeout=30, **options):
+def run_on_tty(command, *, timeout=HANG, **options):
     """Run a command with a terminal as its standard output; return the finished process and what it printed.
 
     macOS throws away what is still in the terminal when its last user closes it, so this reads while the child runs."""

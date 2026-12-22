@@ -17,6 +17,7 @@ import sys
 import pytest
 
 from tallylock import cli, label
+from portable import HANG
 
 
 VECTORS = Path(__file__).parent/"vectors"
@@ -863,7 +864,7 @@ for argv in (["label", "verify", {str(case/GENERATOR.RECEIPT)!r}, {str(case/GENE
     out.append((code, json.loads(buffer.getvalue())))
 print(json.dumps(out))
 """
-    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=HANG,
                           env={**os.environ, "PYTHONPATH": str(SOURCE)})
     assert done.returncode == 0, done.stderr
     (verify_code, verify), (receipt_code, receipt_report), (sign_code, sign) = json.loads(done.stdout)
@@ -876,7 +877,7 @@ print(json.dumps(out))
 
 def test_label_module_imports_nothing_from_the_extra_at_import_time():
     script = BLOCK + "import tallylock.label, tallylock.cli, tallylock.render\nprint('ok')\n"
-    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60,
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=HANG,
                           env={**os.environ, "PYTHONPATH": str(SOURCE)})
     assert done.returncode == 0 and done.stdout == "ok\n", done.stderr
 

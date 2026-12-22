@@ -13,12 +13,16 @@ import pytest
 from tallylock import canonical, ledger, started
 from tallylock.errors import TallyLockError
 from tallylock.imports import lock as locks
+from portable import HANG
 from test_import_cli import deepeval_run
 from test_every_attempt import ENVIRONMENT, Eval, intact, program, tallylock  # noqa: F401 - program is a fixture
 from test_stamps import lines, until
 
 
-SLOW = ["--", "sh", "-c", 'echo "tallylock: score=0.1"; echo x >> ran; sleep ${WAIT:-60}']
+# The command runs until the file `go` is there, so no test depends on how long a step takes. If a test fails, it ends by
+# itself after a while.
+WAIT = f"n=0; until [ -e go ] || [ $n -gt {HANG * 10} ]; do n=$((n+1)); sleep .05; done"
+SLOW = ["--", "sh", "-c", f'echo "tallylock: score=0.1"; echo x >> ran; {WAIT}']
 
 
 def plan_of(repo):
@@ -26,7 +30,7 @@ def plan_of(repo):
 
 
 def finish(child, code=None):
-    out, err = child.communicate(timeout=60)
+    out, err = child.communicate(timeout=HANG)
     assert code is None or child.returncode == code, (child.returncode, out, err)
     return out, err.decode()
 
@@ -36,15 +40,10 @@ def kill_during_the_command(repo, start):
     until(lambda: (repo/"ran").exists() and (repo/"ran").read_text())
     child.kill()
     finish(child, -signal.SIGKILL)
+    (repo/"go").touch()
 
 
-@pytest.fixture
-def quick(monkeypatch):
-    """A command that outlives its TallyLock ends by itself soon."""
-    monkeypatch.setitem(ENVIRONMENT, "WAIT", "3")
-
-
-def test_a_killed_run_is_counted_under_its_own_number_by_the_next_run(program, quick):
+def test_a_killed_run_is_counted_under_its_own_number_by_the_next_run(program):
     repo, start = program
     kill_during_the_command(repo, start)
     assert lines(repo) == 0
@@ -64,7 +63,7 @@ def test_a_killed_run_is_counted_under_its_own_number_by_the_next_run(program, q
     intact(repo, plan_of(repo).name, 2)
 
 
-def test_reading_commands_name_it_and_write_nothing(program, quick):
+def test_reading_commands_name_it_and_write_nothing(program):
     repo, start = program
     finish(start("run", "--json", "--no-anchor", "--", "true"), 0)
     kill_during_the_command(repo, start)
@@ -85,7 +84,7 @@ def test_reading_commands_name_it_and_write_nothing(program, quick):
     assert {path: path.stat().st_mtime_ns for path in (repo/".tallylock").rglob("*")} == before
 
 
-def test_a_run_in_progress_is_called_that(program, quick):
+def test_a_run_in_progress_is_called_that(program):
     repo, start = program
     child = start("run", "--json", "--no-anchor", *SLOW)
     until(lambda: (repo/"ran").exists() and (repo/"ran").read_text())
@@ -93,29 +92,31 @@ def test_a_run_in_progress_is_called_that(program, quick):
     assert text in finish(start("score", "--json"), 0)[1]
     out, _ = finish(start("export", "--json", plan_of(repo).name[:8], "--format", "receipt", "--out", "r.json"), 3)
     assert text in json.loads(out)["errors"][0]["message"]
+    (repo/"go").touch()
     finish(child, 0)
     assert "Attempt" not in finish(start("score", "--json"), 0)[1]
 
 
-def test_a_killed_import_run_is_counted_and_the_import_row_stays_consistent(program, quick):
+def test_a_killed_import_run_is_counted_and_the_import_row_stays_consistent(program):
     repo, start = program
     lock = locks.build("deepeval-test-run-v1", ["c1"], "golden", {"conditions": [
         {"name": "Exact Match", "source": "any", "test": ">=", "value": "1"}]})
     (repo/"lock.json").write_bytes(canonical.dumps(lock))
     (repo/"ready.json").write_bytes(deepeval_run({"c1": 1}))
     run = ["run", "--json", "--no-anchor", "--lock", "lock.json", "--import", "deepeval-test-run-v1:export.json", "--", "sh",
-           "-c", "cat ready.json > export.json; echo x >> ran; exec sleep ${WAIT:-60}"]
+           "-c", f"cat ready.json > export.json; echo x >> ran; {WAIT}"]
     child = start(*run)
     until(lambda: (repo/"ran").exists())
     child.kill()
     finish(child)
+    (repo/"go").touch()
     report = json.loads(finish(start(*run), 0)[0])
     assert (report["seq"], report["recovered"], report["outcome"]) == (2, [1], "completed")
     checked = intact(repo, report["plan_id"], 2)
     assert (checked["import"]["state"], checked["claim"]["state"]) == ("consistent", "match")
 
 
-def test_refresh_records_it_too(program, quick):
+def test_refresh_records_it_too(program):
     repo, start = program
     kill_during_the_command(repo, start)
     finish(start("refresh", "--json"))
@@ -134,7 +135,6 @@ def test_random_kills_never_make_a_run_vanish(program):
         child.kill()
         finish(child)
     finish(start("refresh", "--json"))
-    time.sleep(.5)
     ran = count()
     # A kill between the note and the start of the command counts a run that never began. None is missing.
     assert ran <= lines(repo) <= ran + 8 and ran >= 8
@@ -261,7 +261,7 @@ def test_the_note_is_in_the_git_folder_that_git_names(tmp_path, monkeypatch):
 
 
 @needs_git
-def test_a_commit_in_the_middle_of_a_run_does_not_carry_the_note_into_a_clone(program, quick):
+def test_a_commit_in_the_middle_of_a_run_does_not_carry_the_note_into_a_clone(program):
     repo, start = program
     git(repo, "init", "-q")
     child = start("run", "--json", "--no-anchor", *SLOW)
@@ -273,9 +273,11 @@ def test_a_commit_in_the_middle_of_a_run_does_not_carry_the_note_into_a_clone(pr
     git(repo.parent, "clone", "-q", str(repo), "clone")
     clone = repo.parent/"clone"
     assert started.notice(clone/".tallylock/plans"/name) is None
+    (clone/"go").touch()
     done = subprocess.run(tallylock(repo, "run", "--json", "--no-anchor", *SLOW), cwd=clone, env=ENVIRONMENT, capture_output=True)
     report = json.loads(done.stdout)
     assert (done.returncode, report["seq"], report["recovered"], report["outcome"]) == (0, 1, [], "completed")
+    (repo/"go").touch()
     finish(child, 0)
     assert lines(repo) == lines(clone) == 1 and not list((repo/".git/tallylock").iterdir())
     intact(clone, name, 1)
@@ -283,7 +285,7 @@ def test_a_commit_in_the_middle_of_a_run_does_not_carry_the_note_into_a_clone(pr
 
 @needs_git
 @pytest.mark.skipif(os.getuid() == 0, reason="root may write everywhere")
-def test_a_git_folder_that_cannot_be_written_does_not_stop_the_run(program, quick):
+def test_a_git_folder_that_cannot_be_written_does_not_stop_the_run(program):
     repo, start = program
     git(repo, "init", "-q")
     (repo/".git").chmod(0o555)

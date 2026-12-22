@@ -10,6 +10,7 @@ import sys
 import pytest
 
 from tallylock import canonical, merkle, verify
+from portable import HANG
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +47,7 @@ def reference_module():
 
 def invoke(path):
     result = subprocess.run([sys.executable, "-I", "-c", ISOLATED, str(ROOT / "tools/reference_verify.py"), str(path)],
-                            capture_output=True, check=False, timeout=15, cwd=path.parent,
+                            capture_output=True, check=False, timeout=HANG, cwd=path.parent,
                             env={"PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1"})
     assert not result.stderr, result.stderr
     report = json.loads(result.stdout)

@@ -311,10 +311,10 @@ def test_the_guard_leaves_out_up_to_half_of_the_candidate_runs(base, cand, guard
 
 
 def test_a_guard_over_thousands_of_runs_is_quick():
-    started = time.monotonic()
+    started = time.process_time()  # Of this process only, so other programs do not count.
     assert noise.run_guard([100] * 10**4, [100, 50] * (10**4 // 2)) == "agrees"
     assert noise.run_guard([100] * 10**4, [100] * 5000 + [101] * 5000) == "disagrees"
-    assert time.monotonic() - started < 10
+    assert time.process_time() - started < 10
 
 
 def test_exactly_the_level_is_significant():

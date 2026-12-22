@@ -15,6 +15,7 @@ import pytest
 
 from tallylock import _http, canonical, command, ledger, ledgerstore, registry, rfc3161, stamps
 from tallylock.errors import TallyLockError
+from portable import HANG, LONG
 from test_ledger import Project
 from test_rfc3161 import Forge
 from test_transport import reply
@@ -59,7 +60,7 @@ class Service:
 
     def answer(self, handler, behavior, body):
         if behavior == "hang":
-            self.released.wait(60)
+            self.released.wait(2 * HANG)
         if behavior == "slow":
             time.sleep(.6)
         if behavior in ("hang", "refuse"):
@@ -111,7 +112,7 @@ def test_the_next_attempt_does_not_wait_for_stamps_and_every_head_gets_its_own(t
 
     def after_the_last_attempt(origin, commitment, **_):
         # A run that waits for its stamps before the next attempt can never get past this.
-        assert recorded.wait(20)
+        assert recorded.wait(HANG)
         return reply(commitment, origin)
 
     def watch():
@@ -132,7 +133,7 @@ def test_the_next_attempt_does_not_wait_for_stamps_and_every_head_gets_its_own(t
 def test_services_are_asked_together_but_each_has_one_request_at_a_time(tmp_path, monkeypatch):
     project = Project(tmp_path, [SCORE] * 3)
     plan = project.plan()
-    together, state, most = threading.Barrier(4, timeout=20), {}, {}
+    together, state, most = threading.Barrier(4, timeout=HANG), {}, {}
     lock, order = threading.Lock(), []
 
     def submit(origin, commitment, **_):
@@ -162,7 +163,7 @@ def test_the_newest_head_goes_first_because_it_covers_the_others(tmp_path):
 
     def submit(origin, commitment, **_):
         asked.append(commitment)
-        first.wait(20)
+        first.wait(HANG)
         return reply(commitment, origin)
     with stamps.Stamper(tmp_path, submit=submit) as stamper:
         stamper.ask(1, "11" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
@@ -176,14 +177,20 @@ def test_the_newest_head_goes_first_because_it_covers_the_others(tmp_path):
 
 
 def test_the_wait_ends_and_a_hanging_service_stays_pending_until_refresh(tmp_path, service, monkeypatch):
-    monkeypatch.setattr(stamps.Stamper.__init__, "__kwdefaults__", {"submit": None, "post": None, "limit": 1})
-    project = Project(tmp_path, [SCORE] * 3)
-    plan = project.plan()
+    monkeypatch.setattr(stamps, "REQUEST_LIMIT", 2 * HANG)
     urls = [service.url("ok"), service.url("sometimes", "localhost")]
     service.behavior["sometimes"] = "hang"
-    started = time.monotonic()
-    report = attempts(project, plan, 3, tsas=urls)[-1]
-    assert time.monotonic() - started < 15
+    for limit in (1, 5, 25, 125):
+        monkeypatch.setattr(stamps.Stamper.__init__, "__kwdefaults__", {"submit": None, "post": None, "limit": limit})
+        (tmp_path/str(limit)).mkdir()
+        project = Project(tmp_path/str(limit), [SCORE] * 3)
+        plan = project.plan()
+        started = time.monotonic()
+        report = attempts(project, plan, 3, tsas=urls)[-1]
+        # The silent service is silent for much longer than that.
+        assert time.monotonic() - started < limit + HANG / 3
+        if len(tokens(project, plan)) == 3:
+            break  # A busy machine may need longer for the service that does answer.
     assert report["outcome"] == "completed" and report["instant"]["state"] == "pending"
     assert [(item["tsa"], item["state"], item["reason"]) for item in report["instant"]["tsas"]] == [
         ("127.0.0.1", "stamped", None), ("localhost", "pending", None)]
@@ -216,36 +223,53 @@ def test_a_wrong_or_refused_stamp_is_never_stored_and_can_be_finished(tmp_path, 
     assert tokens(project, plan) == [(1, "127.0.0.1", "verified")]
 
 
+@pytest.mark.parametrize("limit", [3, 30, 120])
+def test_the_final_wait_is_never_longer_than_its_limit(tmp_path, monkeypatch, limit):
+    assert stamps.Stamper.__init__.__kwdefaults__["limit"] == stamps.FINAL_WAIT == 30
+    release = threading.Event()
+    stamper = stamps.Stamper(tmp_path, submit=lambda *_, **__: release.wait(HANG), limit=limit)
+    stamper.ask(1, "11" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+    waited, wait_for = [], stamper._changed.wait_for
+
+    def at_once(condition, timeout=None):
+        if timeout is None:
+            return wait_for(condition)
+        waited.append(timeout)
+        return condition()
+    monkeypatch.setattr(stamper._changed, "wait_for", at_once)
+    stamper._wait()
+    release.set()
+    stamper.close()
+    assert sum(waited) == limit
+
+
 def test_a_service_that_fails_while_the_run_waits_is_not_asked_for_every_older_head(tmp_path):
-    asked, finishing = [], threading.Event()
+    asked = []
 
     def post(url, body, **_):
         asked.append(url)
-        finishing.wait(20)
+        until(lambda: stamper._finishing)
         raise TallyLockError("down", code=5)
     stamper = stamps.Stamper(tmp_path, post=post)
     for seq in range(1, 6):
         stamper.ask(seq, f"{seq:064x}", services=[("http://one.test", "one.test")])
         until(lambda: asked)
-    threading.Timer(.3, finishing.set).start()
-    started = time.monotonic()
     stamper.__exit__(None, None, None)
     # The first head was under way already. The newest covers it and the others, so only that one is still asked for.
-    assert time.monotonic() - started < 10 and len(asked) == 2
+    assert len(asked) == 2
     assert [stamper.heads[seq].tokens[0]["state"] for seq in range(1, 6)] == ["failed", "pending", "pending", "pending", "failed"]
 
 
 def test_a_silent_request_for_an_older_head_gives_way_to_the_newest(tmp_path, service, monkeypatch):
     monkeypatch.setattr(stamps, "GIVE_WAY", .5)
     service.behavior["one"] = "hang"
-    started = time.monotonic()
-    with stamps.Stamper(tmp_path, limit=25) as stamper:
+    with stamps.Stamper(tmp_path, limit=HANG) as stamper:
         for seq in (1, 2, 3):
             stamper.ask(seq, f"{seq:064x}", services=[(service.url("one"), "127.0.0.1")])
             while not service.calls:
                 time.sleep(.01)
         service.behavior["one"] = "ok"
-    assert time.monotonic() - started < 20
+    # A request that does not give way fails in the end, and then the oldest head has no stamp.
     assert [stamper.heads[seq].tokens[0]["state"] for seq in (1, 2, 3)] == ["stamped"] * 3
     assert len(service.calls) == 4
     times = [stamps.token_path(tmp_path, seq, "127.0.0.1").stat().st_mtime_ns for seq in (3, 2, 1)]
@@ -290,16 +314,18 @@ def test_a_stop_does_not_wait_for_the_stamps_but_an_error_does(tmp_path):
     release = threading.Event()
 
     def submit(origin, commitment, **_):
-        release.wait(60)
+        release.wait(2 * HANG)
         return reply(commitment, origin)
     began = time.monotonic()
-    with pytest.raises(command.Interrupted), stamps.Stamper(tmp_path, submit=submit, limit=300) as stamper:
+    with pytest.raises(command.Interrupted), stamps.Stamper(tmp_path, submit=submit, limit=HANG) as stamper:
         stamper.ask(1, "11" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
         raise command.Interrupted(signal.SIGINT)
-    assert time.monotonic() - began < 30 and not stamps.proof_path(tmp_path, 1).exists()
-    threading.Timer(.3, release.set).start()
-    with pytest.raises(TallyLockError), stamps.Stamper(tmp_path, submit=submit, limit=300) as stamper:
+    assert time.monotonic() - began < HANG / 3 and not stamps.proof_path(tmp_path, 1).exists()
+    release.clear()
+    with pytest.raises(TallyLockError), stamps.Stamper(tmp_path, submit=submit, limit=HANG) as stamper:
         stamper.ask(2, "22" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        # The answer comes only when the wait has begun.
+        threading.Thread(target=lambda: (until(lambda: stamper._finishing), release.set()), daemon=True).start()
         raise TallyLockError("another attempt failed")
     assert stamps.proof_path(tmp_path, 2).exists()
 
@@ -402,15 +428,17 @@ def test_the_note_stays_home(tmp_path):
 
 
 def test_cancel_ends_a_request_and_a_pause_at_once(service):
-    for wait in (lambda cancel: _http.request("POST", service.url("hang"), body=b"x" * 60, headers={},
-                                              response_limit=100, timeout_seconds=30, cancel=cancel),
-                 lambda cancel: _http.pause(30, cancel)):
+    pausing = threading.Event()
+    for wait, begun in ((lambda cancel: _http.request("POST", service.url("hang"), body=b"x" * 60, headers={},
+                                                      response_limit=100, timeout_seconds=HANG, cancel=cancel),
+                         lambda: "hang" in service.calls),
+                        (lambda cancel: (pausing.set(), _http.pause(HANG, cancel)), pausing.is_set)):
         cancel = _http.Cancel()
-        threading.Timer(.3, cancel.set).start()
+        threading.Thread(target=lambda: (until(begun), cancel.set()), daemon=True).start()
         started = time.monotonic()
         with pytest.raises(_http.Cancelled):
             wait(cancel)
-        assert time.monotonic() - started < 5
+        assert time.monotonic() - started < HANG / 3
         with pytest.raises(_http.Cancelled):
             wait(cancel)
         cancel.close()
@@ -419,18 +447,22 @@ def test_cancel_ends_a_request_and_a_pause_at_once(service):
 CHILD = r'''
 import base64, sys
 from pathlib import Path
-from tallylock import cli, ledger, rfc3161, _http
+from tallylock import cli, ledger, rfc3161, stamps, _http
 from test_transport import reply
 port, root, repo = int(sys.argv[1]), base64.b64decode(sys.argv[2]), Path(sys.argv[3])
 rfc3161.trusted_roots = lambda: (root,)
 rfc3161.DEFAULT_TSAS = tuple(f"http://{host}:{port}/{name}" for name, host in (("one", "127.0.0.1"), ("two", "localhost")))
 ledger.transport.submit = lambda origin, commitment, **_: reply(commitment, origin)
+ledger.transport.upgrade = lambda *_, **__: None  # Or refresh would ask the real calendars.
+if sys.argv[4] == "run":
+    # No test can wait for a silent service that long, so a run that ends did not wait.
+    stamps.REQUEST_LIMIT = stamps.Stamper.__init__.__kwdefaults__["limit"] = LONG
 cli._repo = lambda: repo
 def git(repo, args):
     return {"rev-parse --is-inside-work-tree": b"true\n", "rev-parse --verify HEAD": b"a1" * 20 + b"\n"}.get(" ".join(args), b"")
 ledger._git = git
 raise SystemExit(cli.main(sys.argv[4:]))
-'''
+'''.replace("LONG", str(LONG))
 
 
 @pytest.fixture
@@ -462,7 +494,7 @@ def lines(repo):
     return found[0].read_bytes().count(b"\n") if found else 0
 
 
-def until(condition, limit=30):
+def until(condition, limit=HANG):
     end = time.monotonic() + limit
     while not condition():
         assert time.monotonic() < end, "it did not happen in time"
@@ -476,13 +508,11 @@ def test_stopped_in_the_middle_leaves_a_valid_ledger_that_refresh_completes(prog
     child = start("run", "--json", "--repeat", "3", "--", sys.executable, "-c", "print('tallylock: score=0.5')")
     # Every attempt is recorded and one service is still silent, so the run is waiting when the stop comes.
     until(lambda: lines(repo) == 3 and "two" in service.calls)
-    started = time.monotonic()
     child.send_signal(stop)
-    out, _ = child.communicate(timeout=10)
-    assert time.monotonic() - started < 3
+    out, _ = child.communicate(timeout=HANG)
     if stop == signal.SIGINT:
         assert child.returncode == 130 and json.loads(out)["code"] == 130
-        until(lambda: service.active["one"] == 0, 5)
+        until(lambda: service.active["one"] == 0)
     plan_id = next(repo.glob(".tallylock/plans/*")).name
     assert ledger.verify_ledger(repo, plan_id)["entries"] == 3
     note = json.loads((repo/".tallylock/plans"/plan_id/stamps.PENDING_FILE).read_bytes())["heads"]
@@ -490,7 +520,7 @@ def test_stopped_in_the_middle_leaves_a_valid_ledger_that_refresh_completes(prog
     service.behavior.update(one="ok", two="ok")
     service.released.set()
     refresh = start("refresh", "--json")
-    out, err = refresh.communicate(timeout=60)
+    out, err = refresh.communicate(timeout=HANG)
     assert refresh.returncode == 0, (out, err)
     assert json.loads(out)["plans"][0]["instant"]["state"] == "stamped"
     checked = ledger.verify_ledger(repo, plan_id)["instant_timestamps"]
@@ -503,9 +533,9 @@ def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, s
     repo, start = program
     service.behavior.update(one="ok", two="refuse")
     child = start("run", "--human", "--repeat", "2", "--", sys.executable, "-c", "print('tallylock: score=0.5')")
-    out, _ = child.communicate(timeout=60)
+    out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 0 and b"2 recorded runs still wait for a timestamp" in out and b"tallylock refresh" in out
     service.behavior.update(two="ok")
     child = start("refresh", "--human")
-    out, _ = child.communicate(timeout=60)
+    out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 0 and b"still wait" not in out
