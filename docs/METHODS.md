@@ -49,9 +49,9 @@ Use 5 runs a side. With steady cases that is enough for a set of any size; 3 run
 
 Costs need the runs more than anything else. In a simulation where half of the cases are flaky and nothing changed, 3 runs a side were too few to judge the cost 7 to 9 times in 10, and 5 runs a side at most 1 time in 10.
 
-**How often it is wrong.** When nothing changed and the runs are independent, one comparison of pass rate, cost and interventions says `worse` at most 5% of the time, and 1.3 to 2.1% in simulation. With 100 cases and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 76% at 5 runs a side. `tests/test_noise.py` checks these numbers with a margin.
+**How often it is wrong.** When nothing changed and the runs are independent, the tests of the pass rate and of the interventions, which are exact, say `worse` at most 4.5% of the time together. The cost adds about 0.5% when both sides have equally many runs. So one comparison of all three stays under 5%, and it was 1.3 to 2.1% in simulation. With 100 cases and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 76% at 5 runs a side. `tests/test_noise.py` checks these numbers with a margin.
 
-For a plain score the limit is about 5%, because Welch's test is an approximation. In simulation with equally many runs on both sides, 3 to 20 of them, it called an unchanged version worse 3 to 5% of the time. With 3 to 5 runs in the baseline and 10 to 30 in the candidate it was up to 7%. So record as many runs of one version as of the other.
+Welch's test, for costs and plain scores, is an approximation. With 3 runs on one side and 10 or 30 on the other, the cost alone was called worse in 0.9 to 1.5% of unchanged pairs. For a plain score the limit is about 5%. In simulation with equally many runs on both sides, 3 to 20 of them, it called an unchanged version worse 3 to 5% of the time. With 3 to 5 runs in the baseline and 10 to 30 in the candidate it was up to 7%. So record as many runs of one version as of the other.
 
 `tallylock compare` looks both ways, for better and for worse, with a 95% range. Two equal versions looked different 4 to 6% of the time with 5 or more runs a side, but 6 to 8% with 3 runs against 10 or 30, and 9 to 13% with 2 runs against 10 or 30. It warns when a side has fewer than 5.
 

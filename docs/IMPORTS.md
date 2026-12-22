@@ -319,7 +319,7 @@ Here the two files come from the test vectors (`tests/vectors/compare-noise/wors
 ```text
 $ tallylock compare v1.4.0.tallylock.json v1.5.0.tallylock.json --claims --human
 Pass rate: worse. The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run.
-Cost per finished task: worse. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.07% of the time.
+Cost per finished task: worse. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.07% of the time.
 Human intervention rate: not worse. 0.000 before, 0.000 after.
 Broken cases (4). They passed every baseline run and no candidate run:
 - case-001

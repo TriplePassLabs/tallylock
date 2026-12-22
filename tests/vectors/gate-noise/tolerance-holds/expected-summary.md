@@ -12,7 +12,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 36% of the time.
 
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
 

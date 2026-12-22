@@ -2,7 +2,7 @@
 
 The pass rate fell from 0.840 to 0.807. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.01% of the time.
 
-The cost per finished task rose from 0.001190 to 0.001240 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+The cost per finished task rose from 0.001190 to 0.001240 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 15% of the time.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|

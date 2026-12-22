@@ -1,6 +1,6 @@
 ### TallyLock (release): no clear change, check passed
 
-The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 15% of the time.
+The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up about 15% of the time.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|

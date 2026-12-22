@@ -98,7 +98,10 @@ def _behind(name: str, evidence: dict, side: str) -> str:
 
 
 def _often(test: dict, real: bool) -> str:
-    """How often chance alone gives this result: from p, or from the level when the normal form decided."""
+    """How often chance alone gives this result: from p, or from the level when the normal form decided. Welch's p is an
+    estimate, which is too small when one side has few runs and the other many; the other tests are exact."""
+    if test["method"] == "welch":
+        return f"about {chance(test['p'])} of the time"
     if test["p"] is None:
         return f"{'less' if real else 'more'} than {chance(test['level'])} of the time"
     return f"{'at most' if real else 'as much as'} {chance(test['p'])} of the time"

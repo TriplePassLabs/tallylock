@@ -1,6 +1,6 @@
 ### TallyLock (release): no clear change, check passed
 
-The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 36% of the time.
+The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 36% of the time.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|

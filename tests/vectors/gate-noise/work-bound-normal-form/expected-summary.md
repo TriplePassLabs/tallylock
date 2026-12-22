@@ -11,7 +11,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Warning: `claim_unclear`. The pass rate fell from 0.507 to 0.494. This check cannot tell it from noise: with nothing changed, a drop this large shows up more than 2.5% of the time.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 15% of the time.
 
 No case broke. 66 of 470 cases passed every baseline run, and each of them passed at least one candidate run.
 

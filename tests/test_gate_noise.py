@@ -514,6 +514,17 @@ def test_the_cases_that_fell_are_named_by_state_and_place():
     assert "- h: 0 of 5 runs before, 3 of 5 now" in said()
 
 
+def test_an_estimated_chance_is_not_called_a_limit():
+    """The tests of cases are exact. Welch's, for costs and plain scores, is an approximation (docs/METHODS.md)."""
+    rate, cost = (blocks("worse")[name] for name in ("pass_rate", "cost"))
+    assert "shows up at most 0.01% of the time" in gatewords.worse("pass_rate", rate, "baseline")
+    assert "a rise this large shows up about 0.07% of the time." in gatewords.worse("cost", cost, "baseline")
+    assert "a rise this large shows up about 36% of the time." in gatewords.unclear("cost", blocks("unclear")["cost"], "baseline")
+    assert "shows up as much as 42% of the time" in gatewords.unclear("pass_rate", blocks("unclear")["pass_rate"], "baseline")
+    score = (CASES/"plain-higher-worse"/"expected-comment.md").read_text()
+    assert " of the time" in score and "at most" not in score and "shows up about" in score
+
+
 def test_a_worse_rate_says_how_many_cases_are_behind_it():
     item = blocks("worse")["pass_rate"]
     assert gatewords.worse("pass_rate", item, "baseline").endswith(

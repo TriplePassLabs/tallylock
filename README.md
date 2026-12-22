@@ -84,7 +84,7 @@ A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human
 
 ## How sure is it?
 
-If nothing changed and your runs do not affect each other, a check of your cases calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. For a score without cases it was 3% to 5%, with equally many runs on both sides.
+If nothing changed, your runs do not affect each other and both versions ran equally often, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2% with cases and 3% to 5% for a score without cases, against 44% to 57% for a rule that blocks on any drop.
 
 A small drop can still hide in the noise. Each answer says how small a drop it could have seen, and more runs or more cases make it sharper. The details are in the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 

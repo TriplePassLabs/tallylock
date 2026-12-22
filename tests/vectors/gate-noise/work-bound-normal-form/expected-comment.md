@@ -2,7 +2,7 @@
 
 The pass rate fell from 0.507 to 0.494. This check cannot tell it from noise: with nothing changed, a drop this large shows up more than 2.5% of the time.
 
-The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time.
+The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 15% of the time.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|

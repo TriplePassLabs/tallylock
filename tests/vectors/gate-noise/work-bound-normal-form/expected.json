@@ -12,7 +12,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "cost",
-   "detail": "The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 15% of the time."
+   "detail": "The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 15% of the time."
   }
  ],
  "claims": {

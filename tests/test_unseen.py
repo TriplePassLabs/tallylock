@@ -12,6 +12,7 @@ import time
 import pytest
 
 from tallylock import cli, command, ledger, started, unseen
+from tallylock.errors import TallyLockError
 from portable import HANG, patiently
 from test_cli_tally import call
 
@@ -458,6 +459,23 @@ def test_nobody_waits_for_a_program_that_git_started_and_that_goes_on(repo, othe
     assert alive(int(pid.read_text()))
     os.kill(int(pid.read_text()), 9)
     assert found == {**NOTHING, "changed": ["prompt.yaml"], "changed_count": 1}
+
+
+def test_reading_the_commit_and_the_changes_does_not_wait_for_it_either(repo, tmp_path, monkeypatch):
+    real, tools, pid = shutil.which("git"), tmp_path/"tools", tmp_path/"pid"
+    tools.mkdir()
+    (tools/"git").write_text(f"#!/bin/sh\n'{sys.executable}' -c 'import os, time; os.setsid(); time.sleep(30)' & echo $! > '{pid}'\n"
+                             f"exec '{real}' \"$@\"\n")
+    (tools/"git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    for args, said in ((["rev-parse", "HEAD"], None), (["no-such-command"], "no-such-command")):
+        if said is None:
+            assert len(ledger._git(repo, args).strip()) == 40
+        else:
+            with pytest.raises(TallyLockError, match=said):
+                ledger._git(repo, args)
+        assert alive(int(pid.read_text()))
+        os.kill(int(pid.read_text()), 9)
 
 
 def test_the_words_for_several_files_are_grammatical():

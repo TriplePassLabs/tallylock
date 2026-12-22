@@ -17,6 +17,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -95,12 +96,18 @@ def _require(condition, message, code=2):
 
 
 def _git(repo: Path, args: list[str]) -> bytes:
+    """What git prints. It goes into files and not into pipes: a program that git starts and that goes on, such as a file
+    monitor, could hold a pipe open for good."""
     try:
-        done = subprocess.run(["git", *args], cwd=repo, stdin=subprocess.DEVNULL, capture_output=True)
+        with tempfile.TemporaryFile() as printed, tempfile.TemporaryFile() as said:
+            code = subprocess.run(["git", *args], cwd=repo, stdin=subprocess.DEVNULL, stdout=printed, stderr=said).returncode
+            printed.seek(0)
+            said.seek(0)
+            data, message = printed.read(), said.read()
     except OSError as error:
         raise TallyLockError(f"cannot run git: {error.strerror}", code=5) from error
-    _require(done.returncode == 0, done.stderr.decode(errors="replace").strip() or "git failed", code=5)
-    return done.stdout
+    _require(code == 0, message.decode(errors="replace").strip() or "git failed", code=5)
+    return data
 
 
 def _decimal(digits: int, places: int) -> dict:
