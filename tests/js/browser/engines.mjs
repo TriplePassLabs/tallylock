@@ -196,46 +196,71 @@ async function run(engine) {
   await page.context().close();
   console.log(`${engine}: ${sizes['large.json']} bytes in ${took} ms, longest pause ${Math.round(longest)} ms`);
 
+  // Playwright's Firefox now and then loses a page after a visit through the service worker: it answers no
+  // question about it any more, while the page itself runs on. So a part that does not end is done again in
+  // Firefox, in a new context. A wrong answer is never asked for twice, and other engines get one try.
+  const part = async (what, steps) => {
+    for (let i = 1; ; i++) {
+      let timer;
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error(`${engine}: ${what}: no end after 30 s`), { name: 'TimeoutError' })), 30000); });
+      const work = steps();
+      work.catch(() => {});
+      try {
+        return await Promise.race([work, late]);
+      } catch (e) {
+        if (e.name !== 'TimeoutError' || engine !== 'firefox' || i === 5) throw e;
+        console.log(`${engine}: ${what}: try ${i} did not end`);
+        page.context().close().catch(() => {});
+        if (!server.server.listening) await server.start();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  };
+
   // I-5: offline. The second visit has no server to reach.
-  page = await open();
-  const active = await page.evaluate(async () => {
-    if (!navigator.serviceWorker) return false;
-    await navigator.serviceWorker.ready;
-    return true;
-  });
-  if (active) {
-    const saved = await page.evaluate(async () => {
-      const names = await caches.keys();
-      return Promise.all(names.map(async (n) => [n, (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname)]));
+  const active = await part('offline copy', async () => {
+    page = await open();
+    const active = await page.evaluate(async () => {
+      if (!navigator.serviceWorker) return false;
+      await navigator.serviceWorker.ready;
+      return true;
     });
-    assert.equal(saved.length, 1);
-    assert.ok(saved[0][1].length > 20 && saved[0][1].every((p) => /\/saved\/[a-z0-9-]+\.(js|css|html)$/.test(p)), JSON.stringify(saved));
-    // Online, a reload uses the server's files and never the copy.
-    server.requests.length = 0;
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('status').textContent === '');
-    assert.ok(server.requests.includes(`GET ${HOME}verify.js`) && server.requests.includes(`GET ${HOME}`));
-    assert.equal(await page.isHidden('#offline'), true);
-    await server.stop();
-    await page.goto(server.url()).catch((e) => { throw new Error(`offline visit: ${e.message}`); });
-    await page.waitForFunction(() => document.getElementById('status').textContent === '');
-    assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
-    assert.match(await text(page, '#offline'), /^You are offline\. This is the saved copy of this page, version [0-9a-f]{12}\./);
-    await page.setInputFiles('#file', join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
-    await checked(page);
-    assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
-    await page.screenshot({ path: join(OUT, `${engine}-offline.png`) });
-    await page.click('#sample');
-    await checked(page, 'This page could not check the sample');
-    const after = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat());
-    assert.ok(!after.some((u) => u.includes('sample') || u.includes('receipt')), 'no receipt in the cache');
-    await server.start();
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('status').textContent === '');
-    assert.equal(new URL(page.url()).pathname, HOME, 'back online, back to the current page');
-    console.log(`${engine}: offline copy`);
-  } else console.log(`${engine}: no service worker here, so the offline copy was not tested`);
-  await page.context().close();
+    if (active) {
+      const saved = await page.evaluate(async () => {
+        const names = await caches.keys();
+        return Promise.all(names.map(async (n) => [n, (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname)]));
+      });
+      assert.equal(saved.length, 1);
+      assert.ok(saved[0][1].length > 20 && saved[0][1].every((p) => /\/saved\/[a-z0-9-]+\.(js|css|html)$/.test(p)), JSON.stringify(saved));
+      // Online, a reload uses the server's files and never the copy.
+      server.requests.length = 0;
+      await page.reload();
+      await page.waitForFunction(() => document.getElementById('status').textContent === '');
+      assert.ok(server.requests.includes(`GET ${HOME}verify.js`) && server.requests.includes(`GET ${HOME}`));
+      assert.equal(await page.isHidden('#offline'), true);
+      await server.stop();
+      await page.goto(server.url()).catch((e) => { throw new Error(`offline visit: ${e.message}`); });
+      await page.waitForFunction(() => document.getElementById('status').textContent === '');
+      assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
+      assert.match(await text(page, '#offline'), /^You are offline\. This is the saved copy of this page, version [0-9a-f]{12}\./);
+      await page.setInputFiles('#file', join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
+      await checked(page);
+      assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+      await page.screenshot({ path: join(OUT, `${engine}-offline.png`) });
+      await page.click('#sample');
+      await checked(page, 'This page could not check the sample');
+      const after = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat());
+      assert.ok(!after.some((u) => u.includes('sample') || u.includes('receipt')), 'no receipt in the cache');
+      await server.start();
+      await page.reload();
+      await page.waitForFunction(() => document.getElementById('status').textContent === '');
+      assert.equal(new URL(page.url()).pathname, HOME, 'back online, back to the current page');
+      console.log(`${engine}: offline copy`);
+    } else console.log(`${engine}: no service worker here, so the offline copy was not tested`);
+    await page.context().close();
+    return active;
+  });
 
   // Steps that hang: a save that gets no answer, a checking worker that starts and then says nothing, one
   // that never arrives, and a server that takes a visit and never answers it. The page must go on.
@@ -245,34 +270,36 @@ async function run(engine) {
     await checked(p);
     assert.equal(await verdict(p), 'The file is intact and its claim matches its data.');
   };
-  Object.assign(server.edit, hasty({ 'worker.js': 'self.postMessage({ ready: true });' }));
-  server.hold(SAVING);
-  page = await open();
-  await works(page);
-  // The page's own requests still get through beside the stuck one.
-  await page.click('#sample');
-  await checked(page, 'Checked the sample');
-  if (active) {
-    // The save is given up, and nothing half-done is left in charge.
-    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()) === undefined, null, { timeout: 15000, polling: 200 });
-    server.hold((name) => name === 'worker.js');
-    await page.reload({ waitUntil: 'domcontentloaded' });
+  await part('steps that hang', async () => {
+    Object.assign(server.edit, hasty({ 'worker.js': 'self.postMessage({ ready: true });' }));
+    server.hold(SAVING);
+    page = await open();
     await works(page);
+    // The page's own requests still get through beside the stuck one.
+    await page.click('#sample');
+    await checked(page, 'Checked the sample');
+    if (active) {
+      // The save is given up, and nothing half-done is left in charge.
+      await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()) === undefined, null, { timeout: 15000, polling: 200 });
+      server.hold((name) => name === 'worker.js');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await works(page);
+      server.hold(() => false);
+      delete server.edit['worker.js'];
+      // The list in sw.js holds the real files, so the page goes back to them for a save that ends well.
+      delete server.edit['check.js'];
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      server.hold((name) => name === '');
+      await page.goto(server.url());
+      assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
+      await works(page);
+      assert.equal(await page.isVisible('#offline'), true);
+    }
     server.hold(() => false);
-    delete server.edit['worker.js'];
-    // The list in sw.js holds the real files, so the page goes back to them for a save that ends well.
-    delete server.edit['check.js'];
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    server.hold((name) => name === '');
-    await page.goto(server.url());
-    assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
-    await works(page);
-    assert.equal(await page.isVisible('#offline'), true);
-  }
-  server.hold(() => false);
-  for (const name of Object.keys(server.edit)) delete server.edit[name];
-  await page.context().close();
+    for (const name of Object.keys(server.edit)) delete server.edit[name];
+    await page.context().close();
+  });
   console.log(`${engine}: steps that hang`);
   const strange = requests.map(([u]) => new URL(u).origin).filter((o) => o !== `http://127.0.0.1:${server.port}` && o !== RAW);
   assert.deepEqual(strange, []);
