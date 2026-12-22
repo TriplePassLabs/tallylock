@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -59,12 +60,16 @@ def test_the_demo_plays_offline_and_leaves_no_trace(user):
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert done.stderr == "" and tree(root) == before
     text = done.stdout
-    for part in ("$ tallylock run --repeat 5", "-- python3 eval.py", "$ tallylock score", "Real score 0.900", "$ tallylock check",
-                 "every number matches", "claimed 1, recorded 5", "$ tallylock gate version-b.json", "blocked",
-                 "gone now"):
+    for part in ("$ tallylock run --repeat 5", "-- python3 eval.py", "$ tallylock score", "Real score 0.910", "$ tallylock check",
+                 "every number matches", "claimed 1, recorded 5", "$ tallylock gate version-b.json", "passed, no clear change",
+                 "$ tallylock gate version-c.json", "blocked, worse", "- dates-01", "gone now"):
         assert part in text, part
+    # The harmless version really scores a little lower, and it comes first.
+    assert "candidate 0.880" in text and "baseline 0.910" in text
+    assert text.index("passed, no clear change") < text.index("blocked, worse")
+    assert not re.search(r"\([12] more lines?\)", text)
     assert sys.executable not in text and "tallylock-demo-" not in text
-    assert len(text.splitlines()) <= 80
+    assert len(text.splitlines()) <= 100
 
 
 def test_the_json_report_is_one_line_with_every_step(user):
@@ -73,7 +78,7 @@ def test_the_json_report_is_one_line_with_every_step(user):
     assert done.returncode == 0 and done.stderr == "" and done.stdout.count("\n") == 1
     report = json.loads(done.stdout)
     assert report["format"] == demo.FORMAT and report["kept"] is None
-    assert [step["code"] for step in report["steps"]] == [0, 0, 0, 0, 3, 0, 0, 0, 3]
+    assert [step["code"] for step in report["steps"]] == [0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 3]
     assert report["steps"][-1]["command"].startswith("tallylock gate")
 
 
@@ -82,9 +87,9 @@ def test_keep_leaves_a_working_repository_and_refuses_a_used_folder(user):
     done = play("--human", "--keep", str(root/"kept"))
     assert done.returncode == 0 and str(root/"kept") in done.stdout
     plans = ledger.list_plans(root/"kept")
-    assert [ledger.verify_ledger(root/"kept", plan)["entries"] for plan in plans] == [5, 5]
+    assert [ledger.verify_ledger(root/"kept", plan)["entries"] for plan in plans] == [5, 5, 5]
     log = subprocess.run(["git", "-C", str(root/"kept"), "log", "--format=%an %s"], capture_output=True, text=True)
-    assert log.stdout.splitlines() == ["TallyLock demo Model B", "TallyLock demo Toy eval, model A"]
+    assert log.stdout.splitlines() == ["TallyLock demo Model C", "TallyLock demo Model B", "TallyLock demo Toy eval, model A"]
     before = tree(root)
     again = play("--json", "--keep", str(root/"kept"))
     assert again.returncode == 2 and "new or empty folder" in json.loads(again.stdout)["errors"][0]["message"]
@@ -100,14 +105,14 @@ def test_a_later_version_can_be_compared_with_the_first(user):
     def tallylock(*arguments):
         return subprocess.run([sys.executable, "-c", OFFLINE, *arguments], cwd=root/"kept", env=environment,
                               capture_output=True, text=True, timeout=HANG)
-    (root/"kept/model.json").write_text('{"version": "C"}\n')
-    subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qam", "Model C"],
+    (root/"kept/model.json").write_text('{"version": "D"}\n')
+    subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qam", "Model D"],
                    cwd=root/"kept", env=environment, check=True)
     done = tallylock("run", "--json", "--repeat", "5", "--no-anchor", "--lock", "lock.json", "--import",
                      "cases-jsonl-v1:results.jsonl", "--", sys.executable, "eval.py")
     assert done.returncode == 0, done.stdout
-    assert tallylock("export", ledger.list_plans(root/"kept")[-1][:8], "--format", "receipt", "--out", "version-c.json").returncode == 0
-    gate = tallylock("gate", "version-c.json", "--baseline", "version-a.json", "--no-require-timestamp", "--json")
+    assert tallylock("export", ledger.list_plans(root/"kept")[-1][:8], "--format", "receipt", "--out", "version-d.json").returncode == 0
+    gate = tallylock("gate", "version-d.json", "--baseline", "version-a.json", "--no-require-timestamp", "--json")
     assert "replayed" not in gate.stdout and json.loads(gate.stdout)["verdict"] == "pass", gate.stdout
 
 

@@ -157,11 +157,10 @@ def test_reason_sentences_say_what_happened(name, code, words):
     ("plain-setup-changed", "This check could not compare the two receipt files,"),
     ("same-plan-forked", "This check did not complete, because a receipt file could not be used."),
     ("plain-dataset-unknown-blocks", "Nothing it tested was shown to be worse. It blocks for another reason,")])
-def test_a_blocked_check_says_which_kind_of_answer_it_is(name, words):
-    wanted = expected(name)
-    first = wanted["trust"][0]
-    assert wanted["verdict"] == "blocked" and words in first and " or the check" not in first
-    assert first in (CASES/name/"expected-summary.md").read_text().replace("\\", "")
+def test_a_blocked_check_says_which_kind_of_answer_it_is(name, words, tmp_path):
+    report, _ = GATES.run(CASES/name, tmp_path, "noise")
+    first = report["trust"][0]
+    assert report["verdict"] == "blocked" and words in first and " or the check" not in first
 
 
 def test_without_a_baseline_a_blocked_check_does_not_say_that_it_compared():

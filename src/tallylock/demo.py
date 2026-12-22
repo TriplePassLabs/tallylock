@@ -36,9 +36,9 @@ run = os.environ["TALLYLOCK_ATTEMPT"]
 version = json.load(open("model.json"))["version"]
 results = {{}}
 for case in json.load(open("cases.json")):
-    luck = random.Random(f"{{run}} {{case}}").random()          # "spelling" is flaky: right 6 times in 10
-    results[case] = luck < .6 if case.startswith("spelling") else True
-    if version == "B" and case.startswith("dates"):         # the planted regression
+    luck = random.Random(f"{{version}}, {{run}}, {{case}}").random()
+    results[case] = luck < .6 if case.startswith("spelling") else True   # "spelling" is flaky: right 6 times in 10
+    if version == "C" and case.startswith("dates"):                      # the planted regression
         results[case] = False
 print(f"model {{version}}: {{sum(results.values())}} of {{len(results)}} right")
 {writer}
@@ -98,6 +98,8 @@ class _Demo:
         # The path of a temporary folder says nothing and is gone at the end.
         text = output.buffer.getvalue().decode("utf-8", "replace").replace(f"{Path.cwd()}{os.sep}", "")
         rows = text.splitlines(keepends=True)
+        if len(rows) <= lines + 2:
+            lines = len(rows)  # Two lines take no more room than a note about them.
         self.show("".join(rows[:lines]))
         if len(rows) > lines:
             self.show(f"  ({len(rows) - lines} more lines)\n")
@@ -120,7 +122,7 @@ def _story(demo: _Demo, repo: Path) -> None:
     _git("add", ".")
     _git("commit", "-qm", "Toy eval, model A")
 
-    def version(name):
+    def version():
         demo.run("run", "--repeat", str(RUNS), "--no-anchor", "--lock", "lock.json", "--import", f"{profile}:{results}",
                  "--", sys.executable, "eval.py")
         return ledger.list_plans(repo)[-1]
@@ -129,7 +131,7 @@ def _story(demo: _Demo, repo: Path) -> None:
     demo.run("lock", "new", "--profile", profile, "--cases", "cases.json", "--pass-rule", "pass-rule.json", "--name",
              "toy questions", "--out", "lock.json", lines=2)
     demo.say(f"2. Run it {RUNS} times. The model is a little random, so no single run is the real score.")
-    first = version("A")
+    first = version()
     demo.say("3. The real score is the average with its range, not the best run.")
     demo.run("score", lines=4)
     claim = tally.format_claim(tally.plan_summary(repo, first), tally.repo_summary(repo))
@@ -137,13 +139,22 @@ def _story(demo: _Demo, repo: Path) -> None:
     demo.run("check", claim)
     demo.run("check", claim.replace(f"best of {RUNS} runs", "best of 1 runs"), expect=3)
     demo.run("export", first[:8], "--format", "receipt", "--out", "version-a.json", lines=1)
-    demo.say("5. Now the model changes, and the new version gets every question about dates wrong.")
-    (repo/"model.json").write_text('{"version": "B"}\n')
-    _git("commit", "-qam", "Model B")
-    second = version("B")
-    demo.run("export", second[:8], "--format", "receipt", "--out", "version-b.json", lines=1)
-    demo.say("6. The gate compares the two versions, and stops the release.")
-    demo.run("gate", "version-b.json", "--baseline", "version-a.json", "--no-require-timestamp", expect=3, lines=14)
+
+    def release(name, change, expect):
+        demo.say(change)
+        (repo/"model.json").write_text(json.dumps({"version": name}) + "\n")
+        _git("commit", "-qam", f"Model {name}")
+        plan, file = version(), f"version-{name.lower()}.json"
+        demo.run("export", plan[:8], "--format", "receipt", "--out", file, lines=1)
+        return lambda lines: demo.run("gate", file, "--baseline", "version-a.json", "--no-require-timestamp", expect=expect,
+                                      lines=lines)
+
+    gate = release("B", "5. Model B is as good as model A, only its luck is different. It scores a little lower.", 0)
+    demo.say("6. Is that a real drop, or noise? The gate says noise, and the release goes on.")
+    gate(5)
+    gate = release("C", "7. Model C gets every question about dates wrong.", 3)
+    demo.say("8. That is a real drop. The gate stops the release and names the cases that broke.")
+    gate(14)
 
 
 def run(keep: Path | None = None, show=lambda text: None) -> dict:

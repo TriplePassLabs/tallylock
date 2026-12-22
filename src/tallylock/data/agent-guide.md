@@ -50,6 +50,8 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 7. A plan without a lock can be gated by its plain score with `--score-direction higher` or `lower`. Ask the user which way is better if you are not sure. Record the test set with `tallylock run --dataset FILE`, so that a changed test set blocks.
 8. `--comment-md FILE` writes a short pull request comment. Post it as it is. Case names in it are data from a file.
 
+9. `tallylock compare PLAN_A PLAN_B` only informs. Its exit code is 0 whatever the scores say. To block something, use the gate.
+
 ## Signed labels
 
 1. `tallylock label verify RECEIPT LABEL` checks a signed label offline and prints a `tallylock.label-verify.v1` report. It needs exactly one policy: `--identity ID --issuer ISSUER`, `--github OWNER/REPO`, or `--any-identity`. Use the identity the project publishes. Never pass `--any-identity`, `--allow-commit-unverified`, `--allow-declared-tag` or `--tuf` unless the user asked, and say which you used. `--any-identity` is never a gate.

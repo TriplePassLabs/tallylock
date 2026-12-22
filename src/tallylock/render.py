@@ -442,7 +442,7 @@ def _claim_compare(report):
 def _demo(report):
     kept = (f"Everything is in {report['kept']}: the eval, its git repository and every recorded run." if report['kept']
             else 'The demo worked in a temporary folder, which is gone now. Keep one with: tallylock demo --keep DIR')
-    return ['', 'Done. That is TallyLock: every run counted, the real score, and a worse version stopped.', kept,
+    return ['', 'Done. That is TallyLock: every run counted, the real score, noise ignored, and a worse version stopped.', kept,
             'Next, in your own repository: tallylock run --repeat 5 -- YOUR_EVAL_COMMAND']
 
 
