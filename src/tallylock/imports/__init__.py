@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import hashlib
 from importlib import import_module
 
+from .. import canonical
+from ..adapters import _json
 from ..errors import TallyLockError
 from . import lock as locks
 from .engine import Analysis, ImportFailure, analyze  # noqa: F401
@@ -85,15 +87,23 @@ def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
 def name_run(lock: dict, data: bytes, run: str) -> bytes:
     """The bytes `run --import` commits for the first file: a cases file that names no run gets a header line that does
     (0.3 import profiles, 2.4). Every other file is committed as it is."""
+    from .engine import read_file
     module = profile(lock["profile"])
-    return module.name_run(data, run) if hasattr(module, "name_run") else data
+    if not hasattr(module, "names_run"):
+        return data
+    try:
+        values, _ = read_file(module, data)
+    except ImportFailure:
+        return data
+    return data if module.names_run(values) else canonical.dumps({"run": run}) + b"\n" + data
 
 
 def normalized_sha256(lock: dict, data: bytes) -> str | None:
     """The normalized-form digest of an earlier attempt's primary export, read again from its receipt."""
-    from .engine import read_file
+    from .engine import read_file, rules_03
+    module = profile(lock["profile"])
     try:
-        return hashlib.sha256(read_file(profile(lock["profile"]), data)[2]).hexdigest()
+        return _json.normalized_sha256(read_file(module, data)[0], exact=rules_03(module))
     except ImportFailure:
         return None
 
@@ -106,7 +116,7 @@ def reference(profile_id: str, data: bytes, options=None):
     if profile_id == "otlp-json-v1" and not isinstance(stub["options"].get("case_id_attribute"), str):
         raise TallyLockError("--cases-from with otlp-json-v1 needs --options with case_id_attribute", code=2)
     try:
-        values, _, _ = read_file(module, data)
+        values, _ = read_file(module, data)
         return module.parse([values], stub)
     except ImportFailure as failure:
         raise TallyLockError(f"the reference export cannot be read: {failure.reason}: {_message(module, failure, data)}",

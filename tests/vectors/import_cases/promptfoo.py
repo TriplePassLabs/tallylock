@@ -5,7 +5,8 @@ import copy
 import hashlib
 import json
 
-from _shared import Case, cost, json_negatives, lock, many_keys, matchers, raw_lock, replay, score, text
+from _shared import (Case, LONG, cost, json_negatives, lock, long_decimals, many_keys, matchers, many_separators,
+                     raw_lock, replay, score, text)
 from make_import_vectors import FIXTURES
 
 
@@ -188,6 +189,16 @@ def cases():
     yield Case("neg-file-over-64-mib", base, {E: text(good)}, "failed", "import_too_large",
                recipe={"file": E, "pad_spaces_to": 64 * 1024 * 1024 + 1})
     yield from replay(base, good, E)
+    yield from long_decimals(
+        (one, {E: text(output([row(0, name="c1", response={"cost": LONG})]))}),
+        (plock(["c1"], interventions=matchers({"field": "metadata", "key": "rate", "equals": "0.1"})),
+         {E: text(output([row(0, name="c1", metadata={"rate": LONG})]))}),
+        (base, {E: text(dict(good, config={"delay": LONG}))}), exact=True)
+    digits = "0.1" + "0" * 29 + "1"
+    named = text(output([dict(row(0), testCase={"vars": {"q": LONG}})])).replace(b"0.987654", digits.encode())
+    yield Case("pos-id-text-31-digits", plock(['{"q":%s}' % digits]), {E: named}, "completed",
+               notes=["the ID text keeps every digit of a variable"])
+    yield from many_separators(base, E, text(dict(good, config="@@MANY@@")))
     other = {"files": ["0" * 64], "run_refs": ["eval-4h1-2026-12-22T05:08:56"]}
     yield Case("replay-same-eval-id-exported-again", base, {E: text(output(ok[:2]))}, "failed", "import_duplicate_export",
                prior=other)

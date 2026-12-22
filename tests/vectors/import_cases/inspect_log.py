@@ -4,7 +4,8 @@ from __future__ import annotations
 import copy
 import json
 
-from _shared import Case, cost, json_negatives, label, lock, many_keys, matchers, raw_lock, replay, score, text
+from _shared import (Case, LONG, cost, json_negatives, label, lock, long_decimals, many_keys, matchers,
+                     many_separators, raw_lock, replay, score, text)
 from make_import_vectors import FIXTURES
 
 
@@ -155,6 +156,14 @@ def cases():
     yield Case("neg-file-over-64-mib", base, {E: text(good)}, "failed", "import_too_large",
                recipe={"file": E, "pad_spaces_to": 64 * 1024 * 1024 + 1})
     yield from replay(base, good, E)
+    costed = lock(PROFILE, ["c1"], [score("acc")], cost=TASK_COST)
+    yield from long_decimals(
+        (costed, {E: raw(log([sample("c1", {"acc": scored(1)}, model_usage={"m": {"total_cost": LONG}})]))}),
+        (dict(costed, cost=None, interventions=matchers({"field": "metadata", "key": "rate", "equals": "0.1"},
+                                                        {"field": "attribute", "key": "rate", "equals": "0.1"})),
+         {E: raw(log([sample("c1", {"acc": scored(1)}, metadata={"rate": LONG}, events=[{"event": "info", "rate": LONG}])]))}),
+        (base, {E: raw(dict(good, stats={"seconds": LONG}))}), exact=True)
+    yield from many_separators(base, E, raw(dict(good, stats="@@MANY@@")))
     other = {"files": ["0" * 64], "run_refs": ["SKWzJLUguXHT4wh7qSygEz"]}
     yield Case("replay-same-eval-id-scored-again", base, {E: text(log(ok[:2]))}, "failed", "import_duplicate_export",
                prior=other)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 
 from make_import_vectors import Case, dumps, normalized_sha
 from tallylock.imports import lock as locks
@@ -113,6 +114,67 @@ def replay(base_lock, value, name_of, other=None):
                    prior={"files": [hashlib.sha256(second).hexdigest()]})
 
 
+# This number stands for the long decimal of a case, because a Python float cannot hold one.
+LONG = 0.987654
+
+
+def _long(case: tuple, digits: str) -> tuple:
+    case_lock, files = case
+    return case_lock, {name: data.replace(b"0.987654", digits.encode()) for name, data in files.items()}
+
+
+def long_decimals(costed: tuple, counted: tuple, plain: tuple, *, exact: bool = False):
+    """How a profile writes a decimal of more than 28 digits. The five profiles of 0.2 round it to 28 significant
+    digits, half to even, before they look at it again, as 0.2.0 did; the three of 0.3 (exact) keep every digit. Each
+    argument is (lock, files) with LONG in it: as the cost of a locked case, as the value of a matcher that asks for
+    0.1, and anywhere."""
+    tenth = "0.1" + "0" * 29
+    yield Case("pos-cost-31-digits", *_long(costed, tenth + "1"), "completed", notes=["the cost is 0.1"])
+    yield Case("pos-cost-31-digits-near-18-places", *_long(costed, "0.1234567890123456779999999999999"), "completed",
+               notes=["the cost is 0.123456789012345678 either way"])
+    if exact:
+        yield Case("pos-cost-31-digits-over-18-places", *_long(costed, "0.1234567890123456785000000000001"), "completed",
+                   notes=["rounded once, from the exact value: 0.123456789012345679"])
+    else:
+        yield Case("neg-cost-28-digits-over-18-places", *_long(costed, "0.1234567890123456785000000000001"), "failed",
+                   "import_bad_cost", notes=["28 digits leave 0.1234567890123456785, which has 19 places"])
+    yield Case("pos-matcher-31-digits", *_long(counted, tenth + "1"), "completed",
+               notes=["the value is not 0.1, so nothing matches" if exact else "the value reads as 0.1, so the matcher counts it"])
+    yield Case("pos-matcher-31-digits-zeros", *_long(counted, tenth + "0"), "completed", notes=["the value is 0.1"])
+    (case_lock, first), (_, second) = _long(plain, tenth + "1"), _long(plain, tenth + "2")
+    prior = {"files": ["0" * 64], "normalized": [normalized_sha(case_lock, first["1-export.json"])]}
+    yield Case("replay-31st-digit-differs", case_lock, second, *(
+        ("completed",) if exact else ("failed", "import_duplicate_export")), prior=prior)
+    _, third = _long(plain, "0.1" + "0" * 26 + "1")
+    yield Case("replay-28th-digit-differs", case_lock, third, "completed", prior=prior)
+
+
+LIMIT = 10_000_000
+
+
+def separators(data: bytes) -> int:
+    """The commas and opening brackets outside strings, counted the plain way."""
+    return len(re.findall(rb"[,\[{]", re.sub(rb'"(?:[^"\\]|\\.)*"', b"", data)))
+
+
+def many_separators(base_lock, name_of, data: bytes):
+    """The limit on values of the 0.3 profiles (1.4.5 there), for a file that holds "@@MANY@@" where any value may be.
+    No case completes at the limit: such a file has 15 MB or more, and does not fit into a receipt file in base64."""
+    def fill(value: bytes, char: str, count: int):
+        return {name_of: data.replace(b'"@@MANY@@"', value)}, {"file": name_of, "expand": ["@@MANY@@", char, count]}
+    fixed = separators(data) + 1
+    files, recipe = fill(b"[@@MANY@@0]", "0,", LIMIT - fixed + 1)
+    yield Case("neg-over-10-million-separators", base_lock, files, "failed", "import_too_large", recipe=recipe)
+    yield Case("neg-over-10-million-separators-not-json", base_lock, {name_of: b"@@MANY@@"}, "failed",
+               "import_too_large", recipe={"file": name_of, "expand": ["@@MANY@@", "[", LIMIT + 1]},
+               notes=["the count comes before the file is read as JSON"])
+    yield Case("neg-10-million-separators-not-json", base_lock, {name_of: b"@@MANY@@"}, "failed",
+               "import_malformed_json", recipe={"file": name_of, "expand": ["@@MANY@@", "[", LIMIT]},
+               notes=["at the limit, so it is read, and it is not JSON"])
+    files, recipe = fill(rb'"\\\"@@MANY@@\\"', ",[{", LIMIT // 3 + 1)
+    yield Case("pos-separators-in-a-string", base_lock, files, "completed", recipe=recipe)
+
+
 def reorder(value):
     if isinstance(value, dict):
         return {key: reorder(value[key]) for key in sorted(value, reverse=True)}
@@ -125,5 +187,5 @@ def many_keys(row: dict, count: int = 70) -> dict:
     return {**row, **{f"zz-extra-{index:03d}": index for index in range(count)}}
 
 
-__all__ = ["Case", "cost", "dumps", "json_negatives", "label", "lock", "many_keys", "mark", "matchers", "normalized_sha",
-           "raw_lock", "reorder", "replay", "score", "text"]
+__all__ = ["Case", "LONG", "cost", "dumps", "json_negatives", "label", "lock", "long_decimals", "many_keys",
+           "many_separators", "mark", "matchers", "normalized_sha", "raw_lock", "reorder", "replay", "score", "text"]

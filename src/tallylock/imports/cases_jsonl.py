@@ -1,10 +1,8 @@
 """cases-jsonl-v1: one JSON object a line, one line a case (docs/roadmap/V0.3_IMPORT_PROFILES.md, section 2)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import io
 
-from .. import canonical
 from ..adapters import _json
 from ..errors import TallyLockError
 from . import engine
@@ -15,6 +13,7 @@ from .engine import Model, cost_sum, cost_value
 JSON_LINES = True
 BOOLEANS = True
 RUN_REF = False
+RULES_03 = True
 MAX_LINE_BYTES = 1024 * 1024
 _BLANK = b" \t\r\n"
 _KNOWN = ("case", "pass", "scores", "error", "cost_usd", "human", "tags", "metadata", "run")
@@ -33,10 +32,8 @@ def hint(reason: str, data: bytes) -> str:
     return ""
 
 
-@dataclass(frozen=True)
-class Header:
+class Header(dict):
     """The first line of a cases file when it only names the run: {"run": "..."}."""
-    run: str
 
 
 def _header(data: bytes) -> tuple[Header | None, int]:
@@ -50,7 +47,7 @@ def _header(data: bytes) -> tuple[Header | None, int]:
             except TallyLockError:
                 return None, 0
             if isinstance(value, dict) and list(value) == ["run"] and isinstance(value["run"], str) and value["run"]:
-                return Header(value["run"]), end
+                return Header(value), end
             return None, 0
     return None, 0
 
@@ -67,9 +64,9 @@ def _values(data: bytes, found: int) -> tuple[list, bool]:
     return [_json.loads(data)], False
 
 
-def read(data: bytes) -> tuple[list, bool, bytes]:
-    """Check 4 and the line limits (1.4.2): the header if there is one, then every row; whether they are JSON Lines;
-    and the normalized form."""
+def read(data: bytes) -> tuple[list, bool]:
+    """Check 4 and the line limits (1.4.2): the header if there is one, then every row; and whether they are JSON
+    Lines."""
     found = 0
     for line in io.BytesIO(data):
         if len(line) - line.endswith(b"\n") > MAX_LINE_BYTES:
@@ -82,22 +79,12 @@ def read(data: bytes) -> tuple[list, bool, bytes]:
         values, lines = _values(data[start:], found - (header is not None))
     except TallyLockError as error:
         fail("import_malformed_json", f"not strict JSON: {error.message}")
-    normalized = b"\n".join(_json.normalized(value) for value in values)
-    if header is None:
-        return values, lines, normalized
-    return [header, *values], True, _json.normalized({"run": header.run}) + b"\n" + normalized
+    return (values, lines) if header is None else ([header, *values], True)
 
 
-def name_run(data: bytes, run: str) -> bytes:
-    """The file after a new header line, or the file as it is when it cannot be read or already names its run (2.4)."""
-    try:
-        values, _, _ = read(data)
-    except engine.ImportFailure:
-        return data
-    if any(isinstance(value, Header) or isinstance(value, dict) and value.get("run") not in (None, "")
-           for value in values):
-        return data
-    return canonical.dumps({"run": run}) + b"\n" + data
+def names_run(values: list) -> bool:
+    """Whether the header or a row names the run, with whatever type (2.4)."""
+    return any(isinstance(value, dict) and value.get("run") not in (None, "") for value in values)
 
 
 class _Row:
@@ -125,7 +112,7 @@ class _Row:
     def interventions(self, matchers):
         line = self._line
         total = count(matchers, [({"tag": lambda m: tag_hit(line.get("tags"), m),
-                                   "metadata": lambda m: metadata_hit(line.get("metadata"), m)}, ())])
+                                   "metadata": lambda m: metadata_hit(line.get("metadata"), m, exact=True)}, ())])
         if any(m["field"] == "event_name" and m["equals"] == "human" for m in matchers):
             total += int(line.get("human") or 0)
         return total
@@ -145,7 +132,7 @@ def _check(line, row: int) -> None:
 
 def parse(values: list, lock: dict) -> Model:
     found = list(values[0])
-    runs = {found.pop(0).run} if isinstance(found[0], Header) else set()
+    runs = {found.pop(0)["run"]} if isinstance(found[0], Header) else set()
     rows = []
     shape(not isinstance(found[0], list), "this file is one JSON array. Write one JSON object a line instead")
     for index, line in enumerate(found, 1):
