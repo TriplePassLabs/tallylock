@@ -12,7 +12,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
-- Note: `anchor_cases_added`. 1 case is new in the candidate's lock and passed 5 of 5 times. The anchor does not have it, so it was not compared.
+- Note: `anchor_cases_added`. 1 case is new in the candidate's lock and passed 5 of 5 times. The anchor does not have it, so it was not compared, and the numbers here are those of the other 30 cases.
 - Note: `anchor_identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a anchor attempt.
 
 What this check could see: it would usually notice if 1 of 31 cases that always passed broke, or if 1 of 31 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000218 USD would look like noise.
@@ -24,8 +24,6 @@ Candidate: plan 1b2dae58 at commit c0c0c0c0, set `golden set`, lock 17dd3c78; 5 
 0 earlier plans since the baseline, 0 blocked.
 
 Anchor: the anchor release, plan e8d26778: pass rate not worse, cost per finished task not worse, human intervention rate not worse.
-
-The anchor the anchor release used lock 4bfa3ecc; the candidate uses 17dd3c78. A lock change blocks unless accepted.
 
 Ledger store (declared): `branch, redacted`.
 

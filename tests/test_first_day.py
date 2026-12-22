@@ -120,6 +120,36 @@ def test_from_a_folder_inside_the_repository(repo, capsys, monkeypatch):
     assert code == 0 and "top folder" not in out + err
 
 
+def test_from_a_folder_inside_only_a_script_that_is_not_found_stops_the_run(repo, capsys, monkeypatch):
+    """Commands that worked before still do: values of options, long arguments and files that exist in the top folder too."""
+    (repo/"evals"/"notes.txt").write_text("x")
+    (repo/"evals"/"closed").mkdir(mode=0)
+    monkeypatch.chdir(repo/"evals")
+    for argv in ([sys.executable, "evals/mine.py", "notes.txt"], [sys.executable, "-c", "print('tallylock: score=0.5')" + "#" * 300],
+                 [sys.executable, "-c", "print('tallylock: score=0.5')", "--note", "notes.txt"],
+                 [sys.executable, "evals/mine.py", "closed/x"], [sys.executable, "evals/mine.py", "a\nb"]):
+        code, out, err = run(capsys, "--", *argv)
+        assert code == 0, (argv, out)
+        assert ("notes.txt is only in evals" in err) == ("notes.txt" in argv)
+    for argv in (["env", "python3", "mine.py"], [sys.executable, "-u", "mine.py"]):
+        assert run(capsys, "--", *argv)[0] == 2
+    (repo/"my evals").mkdir()
+    (repo/"my evals"/"other.py").write_text("")
+    monkeypatch.chdir(repo/"my evals")
+    code, out, _ = run(capsys, "--", sys.executable, "other.py")
+    assert code == 2 and "sh -c 'cd \"my evals\" && YOUR COMMAND'" in out
+
+
+def test_from_a_folder_inside_the_place_of_the_results_file_is_named(locked, capsys, monkeypatch):
+    monkeypatch.chdir(locked/"evals")
+    code, _, err = run(capsys, "--lock", "../lock.json", "--import", "cases-jsonl-v1:../results.jsonl", "--", sys.executable,
+                       "cases.py", "results.jsonl", "12")
+    assert code == 0 and "The results are looked for at results.jsonl there." in err
+    code, _, err = run(capsys, "--lock", "../lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable,
+                       "cases.py", "results.jsonl", "12")
+    assert code == 3 and "The results are looked for at evals/results.jsonl there." in err
+
+
 def test_a_lock_is_never_overwritten_and_the_message_says_what_to_do(locked, capsys):
     before = (locked/"lock.json").read_bytes()
     code = cli.main(["lock", "new", "--human", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
@@ -186,7 +216,7 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
     code, report, _ = call(capsys, "gate", "new.json", "--baseline", "old.json", "--no-require-timestamp", "--json", "--comment-md",
                            "comment2.md")
     said = ("2 cases are new in the candidate's lock and passed 6 of 6 times. The baseline does not have them, so they were not "
-            "compared.")
+            "compared, and the numbers here are those of the other 12 cases.")
     assert code == 0 and report["claims"]["pass_rate"] == "not_worse" and report["compare"]["added_cases"] == 2
     assert [r["detail"] for r in report["reasons"] if r["code"] == "cases_added"] == [said]
     assert f"3 baseline runs and 3 candidate runs of 12 cases. {said}" in (locked/"comment2.md").read_text()

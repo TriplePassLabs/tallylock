@@ -10,7 +10,7 @@ The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than
 | cost per finished task | 0.001103 | 0.001485 | +0.000382 | worse |
 | human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
 
-5 baseline runs and 5 candidate runs of 30 cases. 60 cases are new in the candidate's lock and passed 300 of 300 times. The baseline does not have them, so they were not compared.
+5 baseline runs and 5 candidate runs of 30 cases. 60 cases are new in the candidate's lock and passed 300 of 300 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases.
 
 Broken cases (4). They passed every baseline run and no candidate run:
 

@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001163, worst 0.001250 | 0.001163, worst 0.001250 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `cases_added`. 2 cases are new in the candidate's lock and passed 2 of 10 times. The baseline does not have them, so they were not compared.
+- Note: `cases_added`. 2 cases are new in the candidate's lock and passed 2 of 10 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases.
 - Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise.

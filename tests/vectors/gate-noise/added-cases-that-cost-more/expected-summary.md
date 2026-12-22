@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001000, worst 0.001100 | 0.001000, worst 0.001100 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `cases_added`. 1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared.
+- Note: `cases_added`. 1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 20 cases.
 - Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 

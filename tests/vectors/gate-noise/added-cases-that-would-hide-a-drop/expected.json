@@ -6,7 +6,7 @@
    "code": "cases_added",
    "severity": "note",
    "claim": null,
-   "detail": "60 cases are new in the candidate's lock and passed 300 of 300 times. The baseline does not have them, so they were not compared."
+   "detail": "60 cases are new in the candidate's lock and passed 300 of 300 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases."
   },
   {
    "code": "claim_worse",

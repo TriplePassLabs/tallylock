@@ -379,7 +379,8 @@ def _cases_added(old: dict, cand: _Side, side: str) -> str:
     one = len(listed) - len(known) == 1
     text = (f"{gatewords.counted(len(listed) - len(known), 'case')} {'is' if one else 'are'} new in the candidate's lock and passed "
             f"{found.count('pass')} of {gatewords.counted(len(found), 'time')}. The {side} does not have "
-            f"{'it, so it was' if one else 'them, so they were'} not compared.")
+            f"{'it, so it was' if one else 'them, so they were'} not compared, and the numbers here are those of the other "
+            f"{gatewords.counted(len(known), 'case')}.")
     digests = [lock["set"]["content_sha256"] for lock in (old, cand.lock)]
     if None not in digests and digests[0] != digests[1]:
         text += " The test data changed with it. This check cannot see whether the old cases are still the same there."
@@ -1039,7 +1040,8 @@ def _lines(report: dict, numbers: dict, text) -> dict:
         listed = ", ".join(f"{_TITLES[name]} {word}" for name, word in
                            states(anchor["claims"], anchor["compare"]).items())
         out["anchor"].append(f"Anchor: {where}, plan {str(anchor['plan_id'])[:8]}: {listed}.")
-        if anchor["lock8"] is not None and cand["lock8"] is not None and anchor["lock8"] != cand["lock8"]:
+        if (None not in (anchor["lock8"], cand["lock8"]) and anchor["lock8"] != cand["lock8"]
+                and not (anchor["compare"] or {}).get("added_cases")):
             out["anchor"].append(f"The anchor {where} used lock {anchor['lock8']}; the candidate uses "
                                  f"{cand['lock8']}. A lock change blocks unless accepted.")
     store = context.get("ledger_store")

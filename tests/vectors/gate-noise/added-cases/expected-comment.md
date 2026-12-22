@@ -8,7 +8,7 @@ No claim got worse.
 | cost per finished task | 0.001163 | 0.001163 | 0.000000 | not worse |
 | human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
 
-5 baseline runs and 5 candidate runs of 30 cases. 2 cases are new in the candidate's lock and passed 2 of 10 times. The baseline does not have them, so they were not compared.
+5 baseline runs and 5 candidate runs of 30 cases. 2 cases are new in the candidate's lock and passed 2 of 10 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases.
 
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise.
 

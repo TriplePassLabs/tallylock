@@ -6,7 +6,7 @@
    "code": "cases_added",
    "severity": "note",
    "claim": null,
-   "detail": "1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared."
+   "detail": "1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 20 cases."
   },
   {
    "code": "identical_to_baseline",

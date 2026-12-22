@@ -18,7 +18,7 @@
    "code": "anchor_cases_added",
    "severity": "note",
    "claim": null,
-   "detail": "1 case is new in the candidate's lock and passed 5 of 5 times. The anchor does not have it, so it was not compared."
+   "detail": "1 case is new in the candidate's lock and passed 5 of 5 times. The anchor does not have it, so it was not compared, and the numbers here are those of the other 30 cases."
   },
   {
    "code": "anchor_identical_to_baseline",

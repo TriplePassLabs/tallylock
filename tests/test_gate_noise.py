@@ -181,6 +181,11 @@ def test_without_a_baseline_a_blocked_check_does_not_say_that_it_compared():
                          "as Blocked.")
 
 
+def test_an_anchor_with_fewer_cases_is_not_called_a_lock_change_that_blocks():
+    summary = (CASES/"anchor-with-fewer-cases"/"expected-summary.md").read_text()
+    assert "anchor_cases_added" in summary and "blocks unless accepted" not in summary
+
+
 def test_every_reason_that_can_block_the_noise_check_has_its_place():
     """A new code must be sorted in, or be about something else than the comparison."""
     sentences = Path(gate.__file__).read_text().split("sentences = {")[1].split("\n    }\n")[0]

@@ -849,21 +849,32 @@ def _tally_command(command, args, phase):
         raise _Shown(error.message, code=error.code) from None
 
 
-def _from_top(repo, argv):
-    """The command starts in the top folder of the repository, wherever the user stands. A file that is only here would not
+def _from_top(repo, argv, results=()):
+    """The command starts in the top folder of the repository, wherever the user stands. A script that is only here would not
     be found there, and the failed run would stay on record."""
-    here = Path.cwd()
-    if here.samefile(repo):
+    here = os.getcwd()
+    if os.path.samefile(here, repo):
         return
-    folder = Path(os.path.relpath(here, repo.resolve()))
-    only_here = [word for word in argv if not os.path.isabs(word) and (here/word).is_file() and not (repo/word).exists()]
-    if only_here:
-        inside = named(os.path.normpath(folder/only_here[0]))
-        raise TallyLockError(
-            f"{named(only_here[0])} is in {named(folder)}, but TallyLock starts your command in the top folder of the "
-            f"repository. Write {inside}, or, if your eval must run in its own folder, tallylock run -- sh -c "
-            f"'cd {named(folder)} && YOUR COMMAND'", code=2)
-    _warn(f"tallylock: note: your command starts in the top folder of the repository, not in {named(folder)}.\n")
+    folder = os.path.relpath(here, os.path.realpath(repo))
+    found, elsewhere = False, []  # found: the script, which is the first file in the command, is where the command looks.
+    for place, word in enumerate(argv):
+        # isfile and lexists are False for what cannot be a path, such as a long piece of code.
+        if os.path.isabs(word) or os.path.lexists(os.path.join(repo, word)):
+            found = found or os.path.isfile(os.path.join(repo, word)) and not (place == 0 and os.path.isabs(word))
+        elif os.path.isfile(word):
+            if not (found or elsewhere or argv[place - 1].startswith('--')):
+                quoted = folder if re.fullmatch(r'[\w./-]+', folder) else f'"{folder}"'
+                own = (f", or, if your eval must run in its own folder, tallylock run -- sh -c 'cd {quoted} && YOUR COMMAND'"
+                       if re.fullmatch(r'[\w ./-]+', folder) else '')
+                raise TallyLockError(f"{named(word)} is in {named(folder)}, but TallyLock starts your command in the top folder of "
+                                     f"the repository. Write {named(os.path.normpath(os.path.join(folder, word)))}{own}", code=2)
+            elsewhere.append(word)
+    text = f"tallylock: note: your command starts in the top folder of the repository, not in {named(folder)}."
+    if elsewhere:
+        text += f" {named(elsewhere[0])} is only in {named(folder)}."
+    if results:
+        text += f" The results are looked for at {named(os.path.relpath(results[0], os.path.realpath(repo)))} there."
+    _warn(text + '\n')
 
 
 def _not_locked(rows):
@@ -881,7 +892,6 @@ def _tally(command, args, phase):
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
             raise TallyLockError("Give the command to run after --", code=2)
-        _from_top(repo, argv)
         configs = []
         for config in args.config:
             try:
@@ -910,6 +920,7 @@ def _tally(command, args, phase):
                 raise TallyLockError("--check reads one file, so give its name with the number in place of {seed}", code=2)
             return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
                                  configs=tuple(configs), setup=args.setup, dataset=args.dataset, run=True)
+        _from_top(repo, argv, [*(importing.paths if importing is not None else ()), *filter(None, (args.score_file, args.outputs))])
         ledger.find_program(repo, argv)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
                                  setup=args.setup, dataset=args.dataset,
