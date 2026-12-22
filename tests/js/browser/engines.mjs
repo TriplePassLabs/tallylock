@@ -1,0 +1,239 @@
+// The page in Chromium, Firefox and WebKit, and in WebKit as an iPhone and an iPad: layout, share
+// links, comparison, offline copy, and the same verdict as Node for every shared receipt.
+// Not part of the Node suite. Needs Playwright 1.57 and its three browsers:
+//   cd tests/js && npm install --no-save playwright@1.57.0 && npx playwright install
+//   node browser/engines.mjs [OUT_DIR] [chromium|firefox|webkit ...]
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import * as playwright from 'playwright';
+import { pageServer, ROOT, HOME } from './server.mjs';
+import { makeFixtures, MADE, HOSTILE } from './fixtures.mjs';
+import { verifyReceiptBytes } from '../../../web/verify/verify.js';
+import { headline } from '../../../web/verify/words.js';
+
+const OUT = resolve(process.argv[2] || 'engine-screenshots');
+const ENGINES = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', 'firefox', 'webkit'];
+const SAMPLE = readFileSync(join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
+const COMMIT = 'c'.repeat(40);
+const RAW = 'https://raw.githubusercontent.com';
+const sizes = await makeFixtures();
+console.log('fixtures', JSON.stringify(sizes));
+mkdirSync(OUT, { recursive: true });
+
+const RECEIPTS = ['receipt-file', 'claims'].flatMap((family) => readdirSync(join(ROOT, 'tests', 'vectors', family))
+  .map((name) => join(ROOT, 'tests', 'vectors', family, name, 'receipt.tallylock.json')).filter(existsSync));
+const want = [];
+for (const file of RECEIPTS) {
+  const res = await verifyReceiptBytes(new Uint8Array(readFileSync(file)));
+  want.push([headline(res)[0], res.integrity_text, res.claim]);
+}
+
+const devices = playwright.devices;
+const VIEWS = {
+  chromium: [['320-light', { viewport: { width: 320, height: 800 } }], ['1440-dark', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }]],
+  firefox: [['320-dark', { viewport: { width: 320, height: 800 }, colorScheme: 'dark' }], ['1024-light', { viewport: { width: 1024, height: 768 } }]],
+  webkit: [['1280-light', { viewport: { width: 1280, height: 800 } }],
+    ['iphone-se-light', { ...devices['iPhone SE'] }], ['iphone-dark', { ...devices['iPhone 15'], colorScheme: 'dark' }],
+    ['iphone-landscape', { ...devices['iPhone 15 landscape'] }], ['ipad-light', { ...devices['iPad (gen 7)'] }],
+    ['ipad-pro-landscape-dark', { ...devices['iPad Pro 11 landscape'], colorScheme: 'dark' }]],
+};
+
+// Everything on the page fits its width, and every control is a 44 by 44 target with 16 px text.
+async function layout(page, name) {
+  const got = await page.evaluate(() => {
+    const seen = (e) => e.getClientRects().length > 0;
+    const width = document.documentElement.clientWidth;
+    const inWrap = (e) => e.closest('.table-wrap') !== null;
+    return {
+      scroll: document.documentElement.scrollWidth - width,
+      out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && e.getBoundingClientRect().right > width + 0.5).map((e) => e.id || e.tagName),
+      small: [...document.querySelectorAll('button, input:not([type=file])')].filter(seen).map((e) => [e.id, e.getBoundingClientRect()])
+        .filter(([, r]) => r.width < 44 || r.height < 44).map(([id, r]) => `${id} ${r.width}x${r.height}`),
+      text: [...document.querySelectorAll('input:not([type=file])')].filter(seen).map((e) => parseFloat(getComputedStyle(e).fontSize)),
+    };
+  });
+  assert.equal(got.scroll, 0, `${name}: sideways scroll ${got.scroll}`);
+  assert.deepEqual(got.out, [], `${name}: past the edge`);
+  assert.deepEqual(got.small, [], `${name}: small targets`);
+  assert.ok(got.text.every((n) => n >= 16), `${name}: ${got.text}`);
+}
+
+const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
+const verdict = async (page) => text(page, '#result-title');
+const checked = (page, words = 'Checked') => page.waitForFunction((w) => document.getElementById('status').textContent.startsWith(w), words, { timeout: 60000 });
+const compared = (page) => page.waitForFunction(() => !document.getElementById('comparison').hidden && document.getElementById('comparison-title').textContent !== 'Comparing…', null, { timeout: 60000 });
+
+async function run(engine) {
+  const server = await pageServer().start();
+  const browser = await playwright[engine].launch();
+  const requests = [];
+  const problems = [];
+  const open = async (view = {}, hash = '') => {
+    const context = await browser.newContext(view);
+    // The stand-in for GitHub: made files, the sample, and nothing else.
+    await context.route(`${RAW}/**`, (route) => {
+      const name = new URL(route.request().url()).pathname.split('/').pop();
+      const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
+      const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
+      return file === null ? route.fulfill({ status: 404, headers, body: '<b>no</b>' }) : route.fulfill({ status: 200, headers, body: Buffer.from(file) });
+    });
+    const page = await context.newPage();
+    page.on('request', (r) => requests.push([r.url(), r.headers()]));
+    page.on('pageerror', (e) => problems.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+    page.on('dialog', (d) => { problems.push(`dialog ${d.message()}`); d.dismiss(); });
+    await page.goto(server.url() + hash);
+    return page;
+  };
+  const { tamperOneByte } = await import('../../../web/verify/tamper.js');
+  const tampered = tamperOneByte(SAMPLE).bytes;
+
+  // Every shared receipt gives Node's verdict, checked in the worker.
+  let page = await open();
+  await page.waitForFunction(() => document.getElementById('status').textContent === '');
+  assert.equal(page.workers().length, 1, 'the check runs in a worker');
+  for (const [i, file] of RECEIPTS.entries()) {
+    await page.locator('#status').evaluate((e) => { e.textContent = ''; });
+    await page.setInputFiles('#file', file);
+    await checked(page);
+    const got = await page.evaluate(() => [document.getElementById('result-title').textContent, document.querySelector('#row-integrity span').textContent]);
+    assert.deepEqual(got, want[i].slice(0, 2), file);
+  }
+  console.log(`${engine}: ${RECEIPTS.length} receipts give Node's verdict`);
+  await page.context().close();
+
+  for (const [name, view] of VIEWS[engine]) {
+    page = await open(view);
+    await layout(page, `${name} start`);
+    await page.click('#sample');
+    await checked(page);
+    assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'result-title');
+    await layout(page, `${name} sample`);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}-sample.png`), fullPage: true });
+    await page.click('#tamper');
+    await checked(page, 'Changed one byte');
+    assert.equal(await verdict(page), 'This receipt is broken.');
+    await layout(page, `${name} tampered`);
+    await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
+    await page.setInputFiles('#file-cand', join(MADE, 'worse.json'));
+    await compared(page);
+    assert.equal(await text(page, '#comparison-title'), 'Worse: pass rate and cost per finished task');
+    const broken = await page.locator('#moved li').allInnerTexts();
+    assert.deepEqual([...broken].sort(), [...HOSTILE, 'case-0000'].sort());
+    assert.equal(await page.locator('#moved img, #moved script, #moved b, #moved a').count(), 0);
+    await layout(page, `${name} comparison`);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}-compare.png`), fullPage: true });
+    // Text at 200%: the root size doubles, as when a reader sets larger text.
+    await page.addStyleTag({ content: '' }).catch(() => {});
+    await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });
+    await layout(page, `${name} text at 200%`);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}-200.png`), fullPage: true });
+    await page.context().close();
+  }
+  console.log(`${engine}: layout holds in ${VIEWS[engine].length} views`);
+  assert.deepEqual(problems.filter((p) => !/Content.Security.Policy|content security/i.test(p)), []);
+  problems.length = 0;
+
+  // S-3: links.
+  const link = (path) => `octo/evals/${COMMIT}/${path}`;
+  requests.length = 0;
+  page = await open({}, `#gh=${link('r/sample.json')}`);
+  await checked(page);
+  assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+  assert.match(await text(page, '#file-name'), new RegExp(`^Loaded from GitHub: repository octo/evals, commit ${COMMIT}, file r/sample\\.json\\.`));
+  const outside = requests.filter(([u]) => new URL(u).origin !== new URL(server.url()).origin);
+  assert.deepEqual(outside.map(([u]) => u), [`${RAW}/${link('r/sample.json')}`]);
+  for (const h of ['cookie', 'referer', 'authorization']) assert.equal(outside[0][1][h], undefined, h);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('tampered.json')}`);
+  await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('tampered'));
+  assert.equal(await verdict(page), 'This receipt is broken.');
+  for (const bad of [`#gh=${link('../x.json')}`, `#gh=${link('a%2fx.json')}`, '#gh=<img src=x onerror=alert(1)>', '#x']) {
+    const before = requests.length;
+    await page.evaluate((h) => { location.hash = h; }, bad);
+    await checked(page, 'This is not a valid share link');
+    assert.equal(await page.isHidden('#result'), true, bad);
+    assert.equal(requests.length, before, bad);
+  }
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('none.json')}`);
+  await checked(page, 'This page could not check the linked file: GitHub has no public file');
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('over.json')}`);
+  await checked(page, 'This page could not check the linked file: The file is larger than 16 MB');
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('same.json')}&base=${link('baseline.json')}`);
+  await compared(page);
+  assert.equal(await text(page, '#comparison-title'), 'No clear change');
+  await page.context().close();
+  console.log(`${engine}: share links`);
+
+  // I-6: a large receipt, with the page answering while it is checked.
+  page = await open();
+  await page.evaluate(() => {
+    window.longest = 0;
+    let last = performance.now();
+    setInterval(() => { const now = performance.now(); window.longest = Math.max(window.longest, now - last); last = now; }, 20);
+    window.bars = new Set();
+    new MutationObserver(() => window.bars.add(document.getElementById('progress').value)).observe(document.getElementById('progress'), { attributes: true });
+  });
+  const start = Date.now();
+  await page.setInputFiles('#file', join(MADE, 'large.json'));
+  await checked(page);
+  const took = Date.now() - start;
+  const { longest, bars } = await page.evaluate(() => ({ longest: window.longest, bars: window.bars.size }));
+  assert.equal(await verdict(page), 'The file is intact. It makes no claim.');
+  assert.ok(longest < 500, `the page stood still for ${longest} ms`);
+  assert.ok(bars > 5, `${bars} progress steps`);
+  await page.setInputFiles('#file', join(MADE, 'over.json'));
+  await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('over.json'));
+  assert.equal(await verdict(page), 'This page cannot check this file.');
+  await page.context().close();
+  console.log(`${engine}: ${sizes['large.json']} bytes in ${took} ms, longest pause ${Math.round(longest)} ms`);
+
+  // I-5: offline. The second visit has no server to reach.
+  page = await open();
+  const active = await page.evaluate(async () => {
+    if (!navigator.serviceWorker) return false;
+    await navigator.serviceWorker.ready;
+    return true;
+  });
+  if (active) {
+    const saved = await page.evaluate(async () => {
+      const names = await caches.keys();
+      return Promise.all(names.map(async (n) => [n, (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname)]));
+    });
+    assert.equal(saved.length, 1);
+    assert.ok(saved[0][1].length > 20 && saved[0][1].every((p) => /\/saved\/[a-z0-9-]+\.(js|css|html)$/.test(p)), JSON.stringify(saved));
+    // Online, a reload uses the server's files and never the copy.
+    server.requests.length = 0;
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status').textContent === '');
+    assert.ok(server.requests.includes(`GET ${HOME}verify.js`) && server.requests.includes(`GET ${HOME}`));
+    assert.equal(await page.isHidden('#offline'), true);
+    await server.stop();
+    await page.goto(server.url()).catch((e) => { throw new Error(`offline visit: ${e.message}`); });
+    await page.waitForFunction(() => document.getElementById('status').textContent === '');
+    assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
+    assert.match(await text(page, '#offline'), /^You are offline\. This is the saved copy of this page, version [0-9a-f]{12}\./);
+    await page.setInputFiles('#file', join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
+    await checked(page);
+    assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+    await page.screenshot({ path: join(OUT, `${engine}-offline.png`) });
+    await page.click('#sample');
+    await checked(page, 'This page could not check the sample');
+    const after = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat());
+    assert.ok(!after.some((u) => u.includes('sample') || u.includes('receipt')), 'no receipt in the cache');
+    await server.start();
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status').textContent === '');
+    assert.equal(new URL(page.url()).pathname, HOME, 'back online, back to the current page');
+    console.log(`${engine}: offline copy`);
+  } else console.log(`${engine}: no service worker here, so the offline copy was not tested`);
+  await page.context().close();
+  const strange = requests.map(([u]) => new URL(u).origin).filter((o) => o !== `http://127.0.0.1:${server.port}` && o !== RAW);
+  assert.deepEqual(strange, []);
+  await browser.close();
+  await server.stop();
+}
+
+for (const engine of ENGINES) await run(engine);
+console.log('all engines passed');
