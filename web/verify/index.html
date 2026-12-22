@@ -79,13 +79,13 @@
     <div class="slots">
       <div id="slot-base" class="drop slot">
         <h3>Baseline</h3>
-        <p class="actions"><button type="button" id="pick-base">Choose baseline file</button> <button type="button" id="use-base" class="secondary" disabled>Use the receipt above</button></p>
+        <p class="actions"><button type="button" id="pick-base">Choose baseline file</button> <button type="button" id="use-base" class="secondary" disabled aria-label="Use the receipt above as the baseline">Use the receipt above</button></p>
         <input type="file" id="file-base" accept=".json,application/json" hidden>
         <p id="state-base" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>
       <div id="slot-cand" class="drop slot">
         <h3>Candidate</h3>
-        <p class="actions"><button type="button" id="pick-cand">Choose candidate file</button> <button type="button" id="use-cand" class="secondary" disabled>Use the receipt above</button></p>
+        <p class="actions"><button type="button" id="pick-cand">Choose candidate file</button> <button type="button" id="use-cand" class="secondary" disabled aria-label="Use the receipt above as the candidate">Use the receipt above</button></p>
         <input type="file" id="file-cand" accept=".json,application/json" hidden>
         <p id="state-cand" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>

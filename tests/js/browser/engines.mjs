@@ -69,10 +69,12 @@ const compared = (page) => page.waitForFunction(() => !document.getElementById('
 async function run(engine) {
   const server = await pageServer().start();
   const browser = await playwright[engine].launch();
+  // Playwright cannot set a dark theme in Firefox, so a second Firefox starts with one.
+  const dark = engine === 'firefox' ? await playwright.firefox.launch({ firefoxUserPrefs: { 'layout.css.prefers-color-scheme.content-override': 0 } }) : browser;
   const requests = [];
   const problems = [];
   const open = async (view = {}, hash = '') => {
-    const context = await browser.newContext(view);
+    const context = await (view.colorScheme === 'dark' ? dark : browser).newContext(view);
     // The stand-in for GitHub: made files, the sample, and nothing else. Only where a test uses a link:
     // Playwright's Firefox leaves a worker's requests hanging while a route is set.
     if (hash !== '') await context.route(`${RAW}/**`, (route) => {
@@ -108,6 +110,7 @@ async function run(engine) {
 
   for (const [name, view] of VIEWS[engine]) {
     page = await open(view);
+    assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), view.colorScheme === 'dark', `${name}: theme`);
     await layout(page, `${name} start`);
     await page.click('#sample');
     await checked(page);
@@ -236,6 +239,7 @@ async function run(engine) {
   const strange = requests.map(([u]) => new URL(u).origin).filter((o) => o !== `http://127.0.0.1:${server.port}` && o !== RAW);
   assert.deepEqual(strange, []);
   await browser.close();
+  if (dark !== browser) await dark.close();
   await server.stop();
 }
 
