@@ -8,6 +8,7 @@ too many values, and must do that before it is parsed."""
 import importlib.util
 import json
 from pathlib import Path
+import re
 import tracemalloc
 
 import pytest
@@ -86,6 +87,16 @@ def test_a_file_with_too_many_values_is_refused_before_it_is_parsed(name, monkey
         assert tracemalloc.get_traced_memory()[1] < len(files[0])
     finally:
         tracemalloc.stop()
+
+
+@pytest.mark.parametrize("name", ["cases", "named", "inspect", "promptfoo", "grid"])
+def test_a_file_at_the_limit_on_values_is_accepted_and_one_more_is_not(name, monkeypatch):
+    lock, files = TARGETS[name]
+    count = len(re.findall(rb"[,\[{]", re.sub(rb'"(?:[^"\\]|\\.)*"', b"", files[0])))
+    monkeypatch.setattr(engine, "MAX_SEPARATORS", count)
+    assert run(lock, files).reason is None
+    monkeypatch.setattr(engine, "MAX_SEPARATORS", count - 1)
+    assert run(lock, files).reason == "import_too_large"
 
 
 @pytest.mark.parametrize("name", ["phoenix", "langsmith", "braintrust", "deepeval", "otlp"])

@@ -198,7 +198,7 @@ def cases():
     named = text(output([dict(row(0), testCase={"vars": {"q": LONG}})])).replace(b"0.987654", digits.encode())
     yield Case("pos-id-text-31-digits", plock(['{"q":%s}' % digits]), {E: named}, "completed",
                notes=["the ID text keeps every digit of a variable"])
-    yield from many_separators(base, E, text(dict(good, config="@@MANY@@")), at_limit=True)
+    yield from many_separators(base, E, text(dict(good, config="@@MANY@@")))
     other = {"files": ["0" * 64], "run_refs": ["eval-4h1-2026-12-22T05:08:56"]}
     yield Case("replay-same-eval-id-exported-again", base, {E: text(output(ok[:2]))}, "failed", "import_duplicate_export",
                prior=other)

@@ -157,8 +157,9 @@ def separators(data: bytes) -> int:
     return len(re.findall(rb"[,\[{]", re.sub(rb'"(?:[^"\\]|\\.)*"', b"", data)))
 
 
-def many_separators(base_lock, name_of, data: bytes, *, at_limit: bool = False):
-    """The limit on values of the 0.3 profiles (1.4.5 there), for a file that holds "@@MANY@@" where any value may be."""
+def many_separators(base_lock, name_of, data: bytes):
+    """The limit on values of the 0.3 profiles (1.4.5 there), for a file that holds "@@MANY@@" where any value may be.
+    No case completes at the limit: such a file has 15 MB or more, and does not fit into a receipt file in base64."""
     def fill(value: bytes, char: str, count: int):
         return {name_of: data.replace(b'"@@MANY@@"', value)}, {"file": name_of, "expand": ["@@MANY@@", char, count]}
     fixed = separators(data) + 1
@@ -168,14 +169,10 @@ def many_separators(base_lock, name_of, data: bytes, *, at_limit: bool = False):
                "import_too_large", recipe={"file": name_of, "expand": ["@@MANY@@", "[", LIMIT + 1]},
                notes=["the count comes before the file is read as JSON"])
     yield Case("neg-10-million-separators-not-json", base_lock, {name_of: b"@@MANY@@"}, "failed",
-               "import_malformed_json", recipe={"file": name_of, "expand": ["@@MANY@@", "[", LIMIT]})
+               "import_malformed_json", recipe={"file": name_of, "expand": ["@@MANY@@", "[", LIMIT]},
+               notes=["at the limit, so it is read, and it is not JSON"])
     files, recipe = fill(rb'"\\\"@@MANY@@\\"', ",[{", LIMIT // 3 + 1)
     yield Case("pos-separators-in-a-string", base_lock, files, "completed", recipe=recipe)
-    if at_limit:
-        # An empty array is one bracket, and one comma more for each but the last.
-        files, recipe = fill(b"[@@MANY@@[]]" if fixed % 2 else b"[0,@@MANY@@[]]", "[],", (LIMIT - fixed - 1) // 2)
-        assert separators(files[name_of]) + 2 * recipe["expand"][2] == LIMIT
-        yield Case("pos-10-million-separators", base_lock, files, "completed", recipe=recipe)
 
 
 def reorder(value):
