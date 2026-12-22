@@ -11,6 +11,7 @@ from pathlib import Path
 import select
 import signal
 import subprocess
+import termios
 import threading
 import time
 
@@ -20,6 +21,8 @@ from ._http import Cancel
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 STOP_WAIT = 5      # Seconds the command gets to end by itself after a signal. Then it is killed.
 TERMINAL_WAIT = 2  # In a terminal Ctrl-C has reached the command already, so SIGINT is passed on only after this.
+HELD_WAIT = 10     # Seconds after the end of the command before we say that something else holds its output open.
+LOOK = 2           # Seconds between two looks at whether the command has ended.
 AGAIN = 1          # A second signal this many seconds after the first one skips the wait.
 _DRAIN = 1         # Seconds to read what is left in the pipes when everything is dead.
 
@@ -89,6 +92,7 @@ def run(argv, *, cwd, env, streams, signals: Signals) -> tuple[int, int | None]:
     made TallyLock stop it, or None. An OSError means it never started."""
     if signals.signum is not None:
         raise Interrupted(signals.signum)
+    settings = _settings()
     command = _Command(argv, cwd, env)
     signals.command = command
     if signals.signum is not None and not command.stopping:
@@ -101,7 +105,29 @@ def run(argv, *, cwd, env, streams, signals: Signals) -> tuple[int, int | None]:
     finally:
         signals.command = None
         stopped = command.close()
+        if settings is not None:
+            _settings(settings)
     return code, signals.signum if stopped else None
+
+
+def _settings(back=None):
+    """The settings of the terminal, or None without one or in the background, where they are another program's. With back,
+    put those back: a command that switched the echo off and was stopped, or crashed, would leave it off."""
+    try:
+        terminal = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    except OSError:
+        return None
+    try:
+        if os.tcgetpgrp(terminal) != os.getpgrp():
+            return None
+        now = termios.tcgetattr(terminal)
+        if back is not None and now != back:
+            termios.tcsetattr(terminal, termios.TCSANOW, back)
+        return now
+    except (OSError, termios.error):
+        return None  # It was closed. No setting is worth a lost record.
+    finally:
+        os.close(terminal)
 
 
 class _Command:
@@ -126,9 +152,29 @@ class _Command:
                        for source, stream in zip((self._process.stdout, self._process.stderr), streams)]
         for pump in self._pumps:
             pump.start()
+        ended = None
         for pump in self._pumps:
-            pump.join()
+            while pump.is_alive():
+                pump.join(LOOK)
+                if not pump.is_alive() or self.stopping:
+                    continue
+                if ended is None and self._ended():
+                    ended = time.monotonic()
+                elif ended is not None and time.monotonic() - ended >= HELD_WAIT:
+                    ended = float("inf")  # Once is enough.
+                    _say(streams[-1].sink, "The command has ended, but a program that it started still holds its output open. "
+                                           "TallyLock waits for that program. Ctrl-C ends the wait and records the run as aborted.")
         return self._process.wait()
+
+    def _ended(self) -> bool:
+        """Whether the command itself is gone. It is not collected yet, or its number could go to another program."""
+        if hasattr(os, "waitid"):
+            try:
+                return os.waitid(os.P_PID, self._process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+            except ChildProcessError:
+                return True
+        table = _processes()  # Python 3.11 and 3.12 have no waitid on macOS.
+        return bool(table) and self._process.pid not in {pid for pid, _, _ in table}
 
     def close(self) -> bool:
         """Finish a stop that is under way and say whether there was one. No signal can start another now."""
@@ -205,6 +251,14 @@ class _Command:
                   if pid in found or (pid, group) in self._seen or (self._own_group and group == leader)}
         self._seen |= family
         return family
+
+
+def _say(sink, text: str) -> None:
+    try:
+        sink.write(f"tallylock: note: {text}\n".encode())
+        sink.flush()
+    except (AttributeError, OSError, ValueError):
+        pass
 
 
 def _terminal() -> bool:

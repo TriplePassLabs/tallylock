@@ -1,4 +1,5 @@
 """Background timestamps: local fake services that are slow, failing, hanging or wrong, and kills in the middle."""
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -12,7 +13,7 @@ import time
 
 import pytest
 
-from tallylock import _http, canonical, ledger, ledgerstore, registry, rfc3161, stamps
+from tallylock import _http, canonical, command, ledger, ledgerstore, registry, rfc3161, stamps
 from tallylock.errors import TallyLockError
 from test_ledger import Project
 from test_rfc3161 import Forge
@@ -225,11 +226,48 @@ def test_a_service_that_fails_while_the_run_waits_is_not_asked_for_every_older_h
     stamper = stamps.Stamper(tmp_path, post=post)
     for seq in range(1, 6):
         stamper.ask(seq, f"{seq:064x}", services=[("http://one.test", "one.test")])
+        until(lambda: asked)
     threading.Timer(.3, finishing.set).start()
     started = time.monotonic()
     stamper.__exit__(None, None, None)
-    assert time.monotonic() - started < 10 and len(asked) == 1
-    assert [stamper.heads[seq].tokens[0]["state"] for seq in range(1, 6)].count("pending") == 4
+    # The first head was under way already. The newest covers it and the others, so only that one is still asked for.
+    assert time.monotonic() - started < 10 and len(asked) == 2
+    assert [stamper.heads[seq].tokens[0]["state"] for seq in range(1, 6)] == ["failed", "pending", "pending", "pending", "failed"]
+
+
+def test_a_silent_request_for_an_older_head_gives_way_to_the_newest(tmp_path, service, monkeypatch):
+    monkeypatch.setattr(stamps, "GIVE_WAY", .5)
+    service.behavior["one"] = "hang"
+    started = time.monotonic()
+    with stamps.Stamper(tmp_path, limit=25) as stamper:
+        for seq in (1, 2, 3):
+            stamper.ask(seq, f"{seq:064x}", services=[(service.url("one"), "127.0.0.1")])
+            while not service.calls:
+                time.sleep(.01)
+        service.behavior["one"] = "ok"
+    assert time.monotonic() - started < 20
+    assert [stamper.heads[seq].tokens[0]["state"] for seq in (1, 2, 3)] == ["stamped"] * 3
+    assert len(service.calls) == 4
+    times = [stamps.token_path(tmp_path, seq, "127.0.0.1").stat().st_mtime_ns for seq in (3, 2, 1)]
+    assert times == sorted(times)
+
+
+def test_refresh_asks_for_the_newest_head_first(tmp_path):
+    project = Project(tmp_path, [SCORE] * 4)
+    plan = project.plan()
+
+    def down(url, body, **_):
+        raise TallyLockError("down", code=5)
+    attempts(project, plan, 4, tsas=["http://one.test"], tsa_post=down)
+    asked = []
+
+    def post(url, body, **_):
+        asked.append(body[24:56])
+        time.sleep(.1)
+        return down(url, body)
+    ledger.finish_stamps(project.repo, plan.plan_id, tsas=["http://one.test"], post=post)
+    newest = hashlib.sha256((plan.directory/"ledger.jsonl").read_bytes().splitlines()[-1]).digest()
+    assert asked[0] == newest
 
 
 def test_three_calendars_are_enough_when_the_fourth_is_down(tmp_path):
@@ -246,6 +284,37 @@ def test_three_calendars_are_enough_when_the_fourth_is_down(tmp_path):
     head = ledger.ledger_head(project.repo, plan.plan_id)
     assert ledger.anchors.inspect((plan.directory/"ledger-head-1.ots").read_bytes(), head)["pending_count"] == 3
     assert pending(plan) == {}
+
+
+def test_a_stop_does_not_wait_for_the_stamps_but_an_error_does(tmp_path):
+    release = threading.Event()
+
+    def submit(origin, commitment, **_):
+        release.wait(60)
+        return reply(commitment, origin)
+    began = time.monotonic()
+    with pytest.raises(command.Interrupted), stamps.Stamper(tmp_path, submit=submit, limit=300) as stamper:
+        stamper.ask(1, "11" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        raise command.Interrupted(signal.SIGINT)
+    assert time.monotonic() - began < 30 and not stamps.proof_path(tmp_path, 1).exists()
+    threading.Timer(.3, release.set).start()
+    with pytest.raises(TallyLockError), stamps.Stamper(tmp_path, submit=submit, limit=300) as stamper:
+        stamper.ask(2, "22" * 32, origins=ledger.DEFAULT_AGGREGATORS[:1])
+        raise TallyLockError("another attempt failed")
+    assert stamps.proof_path(tmp_path, 2).exists()
+
+
+def test_a_head_that_never_came_is_dropped_from_the_list(tmp_path):
+    project = Project(tmp_path, [SCORE])
+    project.argv = ["no-such-program"]
+    plan = project.plan()
+    with pytest.raises(TallyLockError, match="cannot start"):
+        attempts(project, plan, 1, anchor=True, tsas=["http://one.test"])
+    assert set(pending(plan)) == {"1"}
+
+    def nobody(*_, **__):
+        raise AssertionError("there is no head to ask for")
+    assert ledger.finish_stamps(project.repo, plan.plan_id, submit=nobody, post=nobody) == {} and pending(plan) == {}
 
 
 def test_a_plan_without_stamps_asks_nobody_and_clears_an_old_note(tmp_path, monkeypatch):

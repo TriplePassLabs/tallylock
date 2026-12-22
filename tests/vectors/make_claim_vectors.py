@@ -20,7 +20,7 @@ for _path in (HERE.parent.parent/"src", HERE.parent, HERE):
         sys.path.insert(0, str(_path))
 
 import make_receipt_vectors as base  # noqa: E402
-from tallylock import canonical, claims, ledger, receipt, records  # noqa: E402
+from tallylock import canonical, claims, ledger, receipt, records, started  # noqa: E402
 from tallylock.imports import lock as locks, run as run_import  # noqa: E402
 
 
@@ -80,6 +80,8 @@ def results(lock, verdict, *, cost=None, interventions=None, exports=(b"{}",), r
 
 def attempt(manifest, seq, spec):
     """One sealed import attempt: export files as import-source, case results as the score artifact."""
+    if spec.get("unrecorded"):
+        return unrecorded(manifest, seq)
     lock = manifest["metadata"]["tallylock_plan"]["lock"]
     exports = spec.get("exports", [f'{{"attempt": {seq}}}'.encode()])
     failed = spec.get("failed")
@@ -117,6 +119,19 @@ def attempt(manifest, seq, spec):
             "outcome": outcome, "value": value, "score_value": score}
 
 
+def unrecorded(manifest, seq):
+    """0.3: a run that TallyLock could not record, because it was killed. The next run seals it, with no file at all."""
+    built = records.build(manifest, f"run-{seq}", {}, "aborted", started.REASON)
+    info = ledger.unrecorded(manifest["metadata"]["tallylock_plan"]["argv"], seq)
+    result = {"format": "prove.result.v1", "registration_id": canonical.digest(manifest), "attempt_id": f"run-{seq}",
+              "profile": "artifacts-v1", "outcome": "aborted", "reason": started.REASON, "inventory": {},
+              "records": built.metadata, "resources": built.resources, "score": None,
+              "metadata": {"tallylock_attempt": info}}
+    return {"result": canonical.dumps(result), "records": built.data, "score": None, "files": {}, "outcome": "aborted",
+            "value": None, "score_value": None,
+            "entry": {"format": ledger.RECOVERED_FORMAT, "exit_code": started.EXIT_CODE, "duration_ms": 0}}
+
+
 def doc(lock, specs, *, n=None, claim=base.AUTO, manifest=None, outputs=False, plans=1):
     """A receipt file of an import plan; the claim is the set export writes unless given."""
     n = n or max(len(specs), 1)
@@ -129,7 +144,7 @@ def doc(lock, specs, *, n=None, claim=base.AUTO, manifest=None, outputs=False, p
         entry = {"format": ledger.LEDGER_FORMAT, "plan_id": plan_id, "seq": seq, "attempt_id": f"run-{seq}",
                  "receipt_id": sha(built["result"]), "outcome": built["outcome"], "exit_code": 0,
                  "duration_ms": 10 + seq, "score": built["score_value"], "argv": manifest["metadata"]["tallylock_plan"]["argv"],
-                 "prev_sha256": previous}
+                 "prev_sha256": previous, **built.get("entry", {})}
         data = canonical.dumps(entry)
         previous = sha(data)
         lines.append(data)
@@ -147,6 +162,11 @@ def doc(lock, specs, *, n=None, claim=base.AUTO, manifest=None, outputs=False, p
     return {"format": receipt.FORMAT, "plan_id": plan_id, "plan": plan_bytes.decode(),
             "ledger": [item.decode() for item in lines], "attempts": attempts, "heads": [], "claim": claim,
             "label": {"title": "Import receipt", "submitted_by": "TallyLock vectors", "links": []}}
+
+
+def classic_claim(value) -> str:
+    entries = [canonical.loads(line.encode()) for line in value["ledger"]]
+    return base.tally.format_claim(base.tally._summary(value["plan_id"], 1, entries), {"count": 1})
 
 
 def encode(value) -> bytes:
@@ -220,6 +240,11 @@ def cases():
     mixed = ok(3)
     mixed[1] = {"failed": "import_malformed_json", "exports": [b"{"]}
     yield "valid-failed-import-among-completed", doc(lock, mixed), {}
+    killed = ok(3)
+    killed[1] = {"unrecorded": True}
+    aborted = doc(lock, killed)
+    yield "valid-attempt-never-recorded", aborted, {}
+    yield "valid-attempt-never-recorded-classic-claim", dict(aborted, claim=classic_claim(aborted)), {}
     yield "valid-all-attempts-failed", doc(lock, [{"failed": "import_no_rows", "exports": [b"[]"]},
                                                   {"failed": "import_unreadable", "exports": []}]), {}
     unknown = ok(2, cost=["0.00421", None, "0.0012"])
@@ -240,8 +265,7 @@ def cases():
     yield "valid-set-of-one", dict(full, claim=parts[0]), {}
     yield "valid-set-of-two", dict(full, claim=" | ".join(parts[:2])), {}
     yield "valid-set-of-three", dict(full, claim=" | ".join(parts)), {}
-    entries = [canonical.loads(line.encode()) for line in full["ledger"]]
-    classic = base.tally.format_claim(base.tally._summary(full["plan_id"], 1, entries), {"count": 1})
+    classic = classic_claim(full)
     yield "valid-set-of-four", dict(full, claim=" | ".join([classic, *parts])), {}
     yield "valid-classic-alone-on-import-plan", dict(full, claim=classic), {}
     yield "valid-no-cost-no-interventions", doc(make_lock(cost=None, interventions=False), ok(2)), {}

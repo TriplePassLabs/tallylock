@@ -17,15 +17,15 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
 
-Baseline: the receipt recorded by this repository's own run on main at b0b0b0b0; file SHA-256 539c1d0a162bfa6fa1c5dc41951d4117639d1942e7b7c24961fc8ffa51387ea6; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 539c1d0a162bfa6fa1c5dc41951d4117639d1942e7b7c24961fc8ffa51387ea6; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 ffad88be3d5d20474f495acda78ddc23bbb1b418c6af8192edd1923b3cf888ff.
+Candidate: plan d291afba at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 ffad88be3d5d20474f495acda78ddc23bbb1b418c6af8192edd1923b3cf888ff.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.

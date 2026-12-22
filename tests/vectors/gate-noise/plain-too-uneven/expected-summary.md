@@ -14,15 +14,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 What this check could see: a drop of the score under 0.209 would look like noise.
 Five runs a side can see smaller changes than three.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 21dd44373c8dcfc73fcb1c41f83ff8ad5edbce8fae6174c9dcbe20ca502def54; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 21dd44373c8dcfc73fcb1c41f83ff8ad5edbce8fae6174c9dcbe20ca502def54; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
 Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 81bbae6d1d09774e016539b477ab6c6d6edac0ba4eb461a090748e256e84a04d.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 Candidate claim set:
 
