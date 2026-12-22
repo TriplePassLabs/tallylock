@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tallylock import _http, cli, filesystem, ledger, ledgerstore, registry, verify
+from tallylock import _http, canonical, cli, filesystem, ledger, ledgerstore, registry, schema, store, verify
 from tallylock.errors import TallyLockError
 from tallylock.filesystem import FINDER_FILE, Directory
 from test_ledger import Project
@@ -109,6 +109,51 @@ def test_a_finder_file_in_a_receipt_still_fails_and_the_message_says_how_to_fix_
     assert caught.value.kind == "receipt_invalid" and "Delete that file" in caught.value.message
     (receipt/where/FINDER_FILE).unlink()
     assert ledger.verify_ledger(project.repo, plan.plan_id)["entries"] == 1
+
+
+def test_a_finder_file_in_the_next_attempt_does_not_stop_it(run):
+    project, plan = run
+    coming = plan.directory/"attempts/run-2"
+    coming.mkdir()
+    (coming/FINDER_FILE).write_bytes(b"finder")
+    assert project.run(plan)["outcome"] == "completed"
+    assert not (coming/FINDER_FILE).exists() and ledger.verify_ledger(project.repo, plan.plan_id)["entries"] == 2
+
+
+def test_only_the_finder_file_itself_is_passed_over(tmp_path):
+    manifest, results = schema.default_manifest(), tmp_path/"results"
+    results.mkdir()
+    (results/"a.txt").write_text("a")
+    for number, name in enumerate((FINDER_FILE, ".ds_store", "notes.txt")):
+        receipt = tmp_path/str(number)
+        receipt.mkdir()
+        (receipt/name).write_bytes(b"finder")
+        if name == FINDER_FILE:
+            assert store.register(manifest, receipt) == canonical.digest(manifest)
+            assert store.seal(receipt, results)["outcome"] == "completed"  # It may come back at any moment.
+            assert (receipt/name).exists()
+            continue
+        with pytest.raises(TallyLockError, match="unknown receipt-root entry"):
+            store.register(manifest, receipt)
+    folder = tmp_path/"folder"
+    (folder/FINDER_FILE).mkdir(parents=True)
+    with pytest.raises(TallyLockError, match="unknown receipt-root entry"):
+        store.register(manifest, folder)
+
+
+def test_outputs_inside_the_record_are_refused_under_every_spelling(run):
+    project, plan = run
+    for name in (".tallylock", ".TALLYLOCK", ".Tallylock/plans", ".TALLYLOCK/not/there/yet"):
+        folder = project.repo/name
+        if name != ".tallylock" and not (project.repo/".TALLYLOCK").exists():
+            ledger._apart(project.repo, folder)  # Another folder here, because this file system tells the names apart.
+            continue
+        with pytest.raises(TallyLockError, match="--outputs must name a folder of its own"):
+            ledger._apart(project.repo, folder)
+    ledger._apart(project.repo, project.repo/"out")
+    ledger._apart(project.repo, project.repo/"not/there/yet")
+    with pytest.raises(TallyLockError, match="--outputs must name"):
+        ledger._apart(project.repo, project.repo)
 
 
 def test_the_finder_note_never_covers_for_another_change(run):

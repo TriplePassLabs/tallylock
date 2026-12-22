@@ -966,8 +966,13 @@ def _warn(text):
 
 
 def _note_open_runs(repo):
-    """Name every attempt that started and is not in its ledger, so that no count looks complete when it is not."""
+    """Name every attempt that started and is not in its ledger, and plans whose runs belong together, so that no count
+    looks complete when it is not."""
     from . import ledger, started
+    for group in ledger.split_plans(repo):
+        names = [plan_id[:8] for plan_id in group]
+        _warn(f"tallylock: note: Plans {', '.join(names[:-1])} and {names[-1]} have the same command and setup, so their runs "
+              f"belong together. Each score covers one plan only. New runs go to {names[0]}.\n")
     for plan_id in ledger.list_plans(repo):
         try:
             notice = started.notice(repo/'.tallylock'/'plans'/plan_id)

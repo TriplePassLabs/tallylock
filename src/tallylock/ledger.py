@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from opentimestamps.calendar import DEFAULT_AGGREGATORS
 
-from . import anchors, canonical, chain, command, rfc3161, schema, stamps, started, store, timestamping, transport, verify
+from . import anchors, canonical, chain, command, rfc3161, schema, stamps, started, store, timestamping, transport, unicode15, verify
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE, Directory, recover_lock, sync_folder, write_file as _write
 
@@ -31,6 +31,7 @@ SETUP_FORMAT = "tallylock.setup.v1"
 PLAN_FORMAT = "tallylock.plan.v1"
 KEY_FORMAT = "tallylock.plan-key.v1"
 ATTEMPT_FORMAT = "tallylock.attempt.v1"
+PLAN_WAIT = 30  # Seconds to wait while another run makes its plan. That takes a moment.
 STREAM_LIMIT = 64 * 1024 * 1024
 MAX_ATTEMPTS = 10000
 _LEDGER_LIMIT = 64 * 1024 * 1024
@@ -371,15 +372,40 @@ def start_plan(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup=N
     repo = Path(repo)
     setup = plan_setup(setup, dataset)
     identity = plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, setup=setup, git=git, lock=lock)
-    existing = list_plans(repo)
-    for plan_id in existing:
-        if load_plan(repo, plan_id)["metadata"]["tallylock_plan"]["key"] == identity["key"]:
-            return Plan(repo, plan_id, identity["key"], tuple(argv), max_attempts, False)
+    plan_id = _plan_with(repo, identity["key"])
+    if plan_id is None:
+        (repo/".tallylock").mkdir(exist_ok=True)
+        # Runs that start at the same moment must not each make a plan of their own, so look again inside the lock.
+        with _exclusive(repo/".tallylock"/"plans.lock", PLAN_WAIT, "another tallylock process is making a plan here"):
+            plan_id = _plan_with(repo, identity["key"])
+            if plan_id is None:
+                return _new_plan(repo, argv, max_attempts, identity)
+    return Plan(repo, plan_id, identity["key"], tuple(argv), max_attempts, False)
+
+
+def _plan_with(repo: Path, key: str) -> str | None:
+    return next((plan_id for plan_id in list_plans(repo) if _plan_key(repo, plan_id) == key), None)
+
+
+def _plan_key(repo: Path, plan_id: str) -> str:
+    return load_plan(repo, plan_id)["metadata"]["tallylock_plan"]["key"]
+
+
+def split_plans(repo: Path) -> list[list[str]]:
+    """Plans that share one key, so that their runs belong together. 0.2 made them when runs started at the same moment,
+    and merging two copies of a repository still can. A new run goes to the first of them."""
+    groups = {}
+    for plan_id in list_plans(repo):
+        groups.setdefault(_plan_key(repo, plan_id), []).append(plan_id)
+    return [group for group in groups.values() if len(group) > 1]
+
+
+def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:
     manifest = schema.default_manifest("TallyLock plan")
     manifest["description"] = "Repeated attempts of one fixed command and configuration."
     manifest["attempts"] = [{"id": f"run-{n}", "sample_ids": []} for n in range(1, max_attempts + 1)]
     manifest["stopping_rule"] = f"at most {max_attempts} attempts; every attempt is recorded in the plan ledger"
-    manifest["metadata"]["tallylock_plan"] = {"format": PLAN_FORMAT, "plan_number": len(existing) + 1,
+    manifest["metadata"]["tallylock_plan"] = {"format": PLAN_FORMAT, "plan_number": len(list_plans(repo)) + 1,
                                               **{k: v for k, v in identity.items() if k != "format"}}
     plan_id = canonical.digest(manifest)
     plan = Plan(repo, plan_id, identity["key"], tuple(argv), max_attempts, True)
@@ -435,17 +461,25 @@ def ledger_head(repo: Path, plan_id: str) -> str | None:
 
 
 @contextmanager
-def _lock(directory: Path):
-    with open(directory/"run.lock", "a+b") as lock:
-        for patience in (.05, .05, .1, .1, None):
+def _exclusive(path: Path, wait: float, refusal: str):
+    """Hold the lock file at path; give up with the refusal after so many seconds."""
+    end = time.monotonic() + wait
+    with open(path, "a+b") as lock:
+        while True:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                # started.locked() holds it for an instant when someone only looks.
-                if patience is None:
-                    raise TallyLockError("another tallylock run is using this plan", code=5) from None
-                time.sleep(patience)
+                if time.monotonic() >= end:
+                    raise TallyLockError(refusal, code=5) from None
+                time.sleep(.02)
+        yield
+
+
+@contextmanager
+def _lock(directory: Path):
+    # Not at once: started.locked() holds it for an instant when someone only looks.
+    with _exclusive(directory/"run.lock", .3, "another tallylock run is using this plan"):
         # The holder is the only writer, so an unfinished file here was left by a crash.
         for path in directory.iterdir():
             if _LEFTOVER.fullmatch(path.name):
@@ -509,7 +543,7 @@ def _seal_unrecorded(manifest: dict, receipt: Path, seq: int) -> None:
     attempt = {"format": ATTEMPT_FORMAT, "argv": argv, "executed_argv": _executed(argv, seq), "seed": seq,
                "exit_code": started.EXIT_CODE, "duration_ms": 0, "score": None, "score_source": None, "streams": None,
                "outputs": None}
-    _again(manifest, receipt)
+    _prepare(manifest, receipt)
     store.seal(receipt, attempt_id=f"run-{seq}", outcome="aborted", reason=started.REASON,
                metadata={"tallylock_attempt": attempt})
 
@@ -519,12 +553,21 @@ def _executed(argv: list, seq: int) -> list:
     return [arg.replace("{seed}", str(seq)) for arg in argv]
 
 
-def _again(manifest: dict, receipt: Path) -> None:
-    """Make a receipt ready for a new seal after one that failed or never came."""
+def _prepare(manifest: dict, receipt: Path) -> None:
+    """Make a receipt folder ready for a seal, also after one that failed or never came."""
     receipt.mkdir(parents=True, exist_ok=True)
     _release(receipt)
+    _tidy(receipt)
     shutil.rmtree(receipt/".prove"/"staging", ignore_errors=True)
     store.register(manifest, receipt)
+
+
+def _tidy(receipt: Path) -> None:
+    """Remove the file that the macOS Finder leaves in a folder it shows. A sealed receipt with one fails its check."""
+    try:
+        (receipt/FINDER_FILE).unlink(missing_ok=True)
+    except OSError:
+        pass  # Not a file, so not the Finder's. The seal refuses it.
 
 
 def _staging(directory: Path) -> str:
@@ -1165,6 +1208,9 @@ def _copy_outputs(source: Path, target: Path) -> None:
     for folder, folders, names in os.walk(source, onerror=lambda error: refuse(error.filename, error)):
         for path in (Path(folder)/name for name in sorted(folders + names) if name != FINDER_FILE):
             name, mode = path.relative_to(source).as_posix(), path.lstat().st_mode
+            _require(unicode15.nfc(name) == name,
+                     f"{name!r} is not NFC: its accents are separate characters, {ascii(name)}. Give the file the composed name, "
+                     "for example with unicodedata.normalize('NFC', name) in Python")
             _require(not stat.S_ISLNK(mode), f"{name!r} is a link")
             _require(stat.S_ISREG(mode) or stat.S_ISDIR(mode), f"{name!r} is not a regular file")
             if stat.S_ISREG(mode):
@@ -1175,8 +1221,12 @@ def _copy_outputs(source: Path, target: Path) -> None:
 
 def _apart(repo: Path, outputs: Path) -> None:
     """An outputs folder around .tallylock would copy the record into itself, so refuse it before anything runs."""
+    def within(folder, path):
+        """By identity, not by name: a Mac takes .TALLYLOCK for .tallylock."""
+        return any(os.path.samefile(folder, item) for item in (path, *path.parents) if item.exists())
+
     record, chosen = (repo/".tallylock").resolve(), Path(outputs).resolve()
-    _require(record != chosen and record not in chosen.parents and chosen not in record.parents,
+    _require(not within(record, chosen) and not (chosen.exists() and within(chosen, record)),
              "--outputs must name a folder of its own. This one holds .tallylock or is inside it.")
 
 
@@ -1257,8 +1307,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     _require(not (receipt/"result.json").exists(),
              f"attempt {attempt_id} was sealed but is missing from the ledger", code=5)
     want(seq)
-    _release(receipt)
-    store.register(manifest, receipt)
+    _prepare(manifest, receipt)
     staging = plan.repo/".tallylock"/"staging"/f"{_staging(directory)}{secrets.token_hex(16)}"
     staging.mkdir(parents=True)
     scanner, runs = _Scanner(), importing is None or importing.mode == "run"
@@ -1277,7 +1326,8 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
                 attempt["import_normalized_sha256"] = record.normalized
         if record.refused is not None:
             # A second try: the command may have deleted the receipt, and the first try may have copied half of it.
-            _again(manifest, receipt)
+            _prepare(manifest, receipt)
+        _tidy(receipt)
         return store.seal(receipt, artifacts, attempt_id=attempt_id, outcome=record.outcome, reason=record.reason,
                           roles=record.roles, media_types=record.media, score_path=record.score_path,
                           aggregate=record.score, metadata={"tallylock_attempt": attempt})
