@@ -122,8 +122,8 @@ def test_a_repeat_that_was_stopped_says_what_is_left(repo, repeat, at, words):
 
 @pytest.mark.parametrize("scores, words", [
     (["0.5"], "Best 0.500. Real score 0.500 (one scored run, no range yet)."),
-    (["0.5", "0.6"], "The range is wide because there are only 2 scored runs; 5 or more make it useful."),
-    (["0.5", "0.6", "0.7", "0.6"], "The range is wide because there are only 4 scored runs; 5 or more make it useful."),
+    (["0.5", "0.6"], "The range comes from only 2 scored runs; 5 or more make it useful."),
+    (["0.5", "0.6", "0.7", "0.6"], "The range comes from only 4 scored runs; 5 or more make it useful."),
     (["0.5", "0.5"], "Real score 0.500 ± 0.000. The range comes from only 2 scored runs; 5 or more make it useful."),
     (["0.5", "0.6", "0.7", "0.6", "0.5"], r"± 0\.\d{3}\.")])
 def test_a_range_from_few_runs_says_how_few_they_are(repo, tmp_path, capsys, scores, words):

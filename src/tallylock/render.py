@@ -23,6 +23,8 @@ def _verify(report, context):
     name = located(receipt)
     if context.get('there') is False:
         return [f'There is no file {name}.']
+    if context.get('link'):
+        return [f'{name} is a link. Give the file or folder itself.']
     if any(error['message'] == 'manifest is missing' for error in report.get('errors', [])):
         return [f'The folder {name} holds no receipt: there is no manifest.json in it. To check a receipt file, give the '
                 'file itself.']
@@ -245,15 +247,14 @@ def _runs(plan, aborted):
 
 def _best(plan, half):
     spread = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)'
-    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{_few(plan, half)}"
+    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{_few(plan)}"
 
 
-def _few(plan, half):
+def _few(plan):
     """A range from fewer than ENOUGH runs mostly says how few they are."""
     if not 1 < plan['scored'] < ENOUGH:
         return ''
-    why = 'The range is wide because there are' if half.strip('0.') else 'The range comes from'
-    return f" {why} only {plan['scored']} scored runs; {ENOUGH} or more make it useful."
+    return f" The range comes from only {plan['scored']} scored runs; {ENOUGH} or more make it useful."
 
 
 def _score(report):
@@ -412,7 +413,7 @@ def _figures(report, found, verdict):
             rate, *others = found['claims']
             lines += [f"{text[0].upper()}{text[1:]}." for text in
                       (f"{rate}; {report['committed']['lock']['case_count']} cases", *others)]
-            lines[1] += _few(plan, found['half_display'])
+            lines[1] += _few(plan)
         else:
             lines[0] += ' ' + ('No finished run has a score.' if plan['best'] is None else _best(plan, found['half_display']))
     if report['claim']['state'] == 'mismatch':

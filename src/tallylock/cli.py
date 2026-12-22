@@ -644,7 +644,7 @@ def _dispatch(args, report, phase):
         if not there and re.fullmatch('[0-9a-f]{4,64}', args.receipt.name):
             raise _Shown('verify reads a receipt file, and this looks like a plan ID. Make the file first: tallylock export '
                          'PLAN_ID --format receipt --out receipt.json', code=2)
-        getattr(args, 'render_context', {})['there'] = there
+        getattr(args, 'render_context', {}).update(there=there, link=args.receipt is not None and os.path.islink(args.receipt))
         if args.receipt is not None and _regular_file(args.receipt):
             return _verify_receipt_file(args, phase)
         if args.signed_label is not None or _label_given(args):
@@ -1145,12 +1145,10 @@ def _claims_compare(args, phase):
     from . import claimcompare, noisecompare, receipt
     sides, repo = [], None
     for value in (args.left, args.right):
-        if _regular_file(value):
-            sides.append(receipt._read(_path(value)))
-            continue
-        if value.endswith('.json') or os.sep in value:
-            raise _Shown(f"there is no file {named(value)}", code=5)
         try:
+            if _regular_file(value) or value.endswith('.json') or os.sep in value:
+                sides.append(receipt._read(_path(value)))
+                continue
             repo = _repo()
             plan_id = _plan_id(repo, value)
             sides.append(receipt.build(repo, plan_id, claim=False)[0])
@@ -1583,7 +1581,8 @@ def main(argv=None) -> int:
     """Run one explicit command and return its process status."""
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ['help']:
-        argv = [*argv[1:], '--help']
+        command = _recognized(argv[1:])
+        argv = [*(command.split('.') if command else argv[1:2]), '--help']
     report = _report(_recognized(argv))
     phase = ['arguments']
     human = _human_mode(argv)

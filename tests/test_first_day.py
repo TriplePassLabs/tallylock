@@ -239,7 +239,11 @@ def test_a_wrong_file_name_is_named(repo, capsys, monkeypatch):
         assert code == 5 and "Detail: there is no file evals/new.json\n" in out
     assert "there is no file evals/new.json\n" in person("compare", "--claims", "evals/new.json", "old.json")[1]
     assert "there is no file new.json\n" in person("compare", "--claims", "old.json", "new.json")[1]
-    assert "link.json is a link. Give the file itself\n" in person("gate", "link.json", "--baseline", "old.json")[1]
+    for argv in (["gate", "link.json", "--baseline", "old.json"], ["compare", "--claims", "link.json", "old.json"]):
+        assert "link.json is a link. Give the file itself\n" in person(*argv)[1]
+    (repo/"folder").symlink_to(repo/"evals")
+    for name in ("link.json", "folder"):
+        assert person("verify", name) == (2, f"{name} is a link. Give the file or folder itself.\n")
     code, out = person("verify", "evals")
     assert code == 2 and out == ("The folder evals holds no receipt: there is no manifest.json in it. To check a receipt file, give the "
                                  "file itself.\n")
@@ -278,11 +282,14 @@ def test_an_old_line_says_that_more_runs_were_recorded_since(repo, locked, capsy
         assert (report["verdict"], report["seq"], report["attempts"]) == ("match", 1, 3)
 
 
-@pytest.mark.parametrize("argv", [["help"], ["help", "run"], ["help", "lock", "new"]])
-def test_help_is_a_word_too(capsys, argv):
+@pytest.mark.parametrize("argv, same", [
+    (["help"], []), (["help", "run"], ["run"]), (["help", "lock", "new"], ["lock", "new"]), (["help", "lock"], ["lock"]),
+    (["help", "run", sys.executable, "eval.py"], ["run"])])
+def test_help_is_a_word_too(capsys, argv, same):
+    """And it runs nothing, whatever stands behind the command."""
     assert cli.main(argv) == 0
     out = capsys.readouterr().out
-    assert cli.main([*argv[1:], "--help"]) == 0
+    assert cli.main([*same, "--help"]) == 0
     assert out == capsys.readouterr().out and "usage: tallylock" in out
 
 

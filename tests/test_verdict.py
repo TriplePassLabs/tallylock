@@ -113,7 +113,7 @@ def test_the_numbers_are_those_of_tallylock_score(repo, tmp_path, capsys):
     code, lines = verify(capsys, path)
     assert (code, lines[0]) == (0, SENTENCES["good"])
     assert lines[1] == f"4 runs, 3 completed, 1 failed. {score[1]}" and score[0].endswith(": 4 runs, 3 completed, 1 failed.")
-    assert re.fullmatch(r"Best 0\.400\. Real score 0\.267 ± [0-9.]+\. The range is wide because .+", score[1])
+    assert re.fullmatch(r"Best 0\.400\. Real score 0\.267 ± [0-9.]+\. The range comes from only .+", score[1])
 
 
 def test_runs_without_a_score_are_said_to_have_none(repo, tmp_path, capsys):
