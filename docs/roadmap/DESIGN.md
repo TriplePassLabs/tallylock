@@ -1,6 +1,6 @@
 # TallyLock flagship design proposal
 
-Author: GPT-6 Astra. Date: 2026-11-07 UTC. Status: proposed for Chris's review, not implementation authorization or a claim that the commands below exist.
+Author: Christopher Ayers. Date: 2026-11-07 UTC. Status: proposed for Chris's review, not implementation authorization or a claim that the commands below exist.
 
 Scope: standalone Apache-2.0 Python CLI at https://github.com/TriplePassLabs/tallylock. Reviewed repository HEAD: `02f7c642ea17748e0cb8637b2e7a56a59f0959bd`; frozen runtime: `77c8d0e4cdaec67de44ec64c06a82d74854f3014`. Linux/Python 3.11–3.13 is the currently qualified platform. This proposal builds on the prior Astra advisory review of verification architecture.
 

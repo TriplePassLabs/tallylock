@@ -52,7 +52,7 @@ Both reviewers returned REVISE on revision 3. Neither required signatures, indep
 
 The protocol reviewer returned APPROVED: its five remaining blockers were closed and the narrow v0.1 claims were consistent. The research/adoption reviewer returned APPROVED: numeric, independent-corpus, import-boundary and deferred-private-inventory fixes were sufficient at project-plan level.
 
-A separate final read-only review used the configured Codex default, GPT-6.1 Sol at high effort, with a ten-minute ceiling and returned APPROVED. Its [full critique](FINAL_REVIEW.md) is retained. Four nonblocking suggestions were incorporated: qualify trust-cache rejection claims, allow explicit incomplete coverage for every non-completed outcome, freeze policy/exit tables inside G1, and prohibit parallel unsalted disclosures from defeating later private commitments.
+A separate final read-only review ran with a ten-minute ceiling and returned APPROVED. Its [full critique](FINAL_REVIEW.md) is retained. Four nonblocking suggestions were incorporated: qualify trust-cache rejection claims, allow explicit incomplete coverage for every non-completed outcome, freeze policy/exit tables inside G1, and prohibit parallel unsalted disclosures from defeating later private commitments.
 
 ## Main-session acceptance
 
