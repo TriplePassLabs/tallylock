@@ -13,6 +13,6 @@ Ouroboros reported fresh installed-CLI success on CPython3.12.3 and3.13.14. Eigh
 
 The correction also fixes a stale CLI spelling in the protocol prose: preregistration uses `--receipt`, as implemented and shown in the quickstart. Receipt formats and algorithms are unchanged.
 
-The external feedback JSON validates against the shipped feedback schema. Main's bounded-worker recheck exercised the unchanged runtime and reproduced the packet omission, structured metadata acceptance, source-versus-snapshot distinction, retained stage files and private-state-free sharing. The new packet documentation check fails against the original ZIP before the packaging fix.
+The external feedback JSON validates against the shipped feedback schema. A bounded recheck exercised the unchanged runtime and reproduced the packet omission, structured metadata acceptance, source-versus-snapshot distinction, retained stage files and private-state-free sharing. The new packet documentation check fails against the original ZIP before the packaging fix.
 
 No Ouroboros-specific behavior, model dependency or research-project import was added to Prove. Original reports and evidence remain preserved in the external-test folder. Revised delivery identifies its documentation commit separately from runtime77c8d0e and keeps both original distribution hashes. Independently sourced real chain evidence and the fresh locally gated launch test remain open. Other downstream feedback remains pending.

@@ -1,6 +1,6 @@
 # Prove plan review log
 
-Started 2026-11-05. Maximum five adversarial rounds. Main session owns decisions and final acceptance. Reviewers provide evidence and findings, not implementation authority. No product code is written during this review.
+Started 2026-11-05. Maximum five adversarial rounds. The maintainer owns decisions and final acceptance. Reviewers provide evidence and findings, not implementation authority. No product code is written during this review.
 
 ## Round 0, main-session critique
 

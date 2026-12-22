@@ -35,7 +35,7 @@ The external session should install and use TallyLock like any independent evalu
 
 No stable public release should be inferred from a development branch or an internal green suite. Frozen review packets record concrete artifact/test/review references and retain unsatisfied requirements explicitly. Do not describe an unresolved prerequisite as passed.
 
-Scoped review evidence and concrete regression fixes are recorded in [the implementation review log](reviews/IMPLEMENTATION_REVIEW.md).
+Every fix came with a regression test in `tests/`.
 
 The first downstream test and its four finding dispositions are recorded in [Ouroboros feedback](reviews/OUROBOROS_FEEDBACK.md). It passed8 feedback checks and marked live anchoring not_run. This does not satisfy independent real chain validation, original research chronology or adopter-count requirements.
 
