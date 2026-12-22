@@ -52,11 +52,9 @@ def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
     low = make(tmp_path, "low", ["0.1", "0.2", "0.3"], SETUP)
     one, two = high[1][:8], low[1][:8]
     down, up = compare.compare(high, low), compare.compare(low, high)
-    assert down["plain"][0] == (f"Plan {two} scored lower than plan {one}, by more than run-to-run noise: with nothing changed, a gap "
-                                "like this shows up at most 5% of the time. "
+    assert down["plain"][0] == (f"Plan {two} scored lower than plan {one}, by more than run-to-run noise. "
                                 "If a higher score is better, it got worse.")
-    assert up["plain"][0] == (f"Plan {one} scored higher than plan {two}, by more than run-to-run noise: with nothing changed, a gap "
-                                "like this shows up at most 5% of the time. "
+    assert up["plain"][0] == (f"Plan {one} scored higher than plan {two}, by more than run-to-run noise. "
                               "If a higher score is better, it got better.")
     # The numbers of the report stay left minus right; the sentence turns them round.
     assert down["difference"]["mean"] == "0.400000" and down["difference"]["low"].startswith("0.")
@@ -67,10 +65,25 @@ def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
             "--on-command-change accept")
     assert down["plain"][-3] == gate and "exit code is 0 either way" in down["plain"][-4]
     assert "command may differ" in down["plain"][-1] and "command" in [item["field"] for item in down["mismatches"]]
+    assert f"Plan {one} has only 3 scored runs, and a range from so few is not reliable. Record 5 or more on each side" in down["plain"][2]
+    assert "about 1 of 20" not in " ".join(down["plain"])
     tie = compare.compare(high, high)
     assert tie["plain"][:2] == [f"Plan {one} and plan {one} are tied: their averages differ by no more than run-to-run noise.",
                                f"The average of plan {one} minus that of plan {one} is 0.000000, with a 95% range of "
                                f"{tie['difference']['low']} to {tie['difference']['high']}."]
+
+
+def test_five_runs_a_side_say_how_often_chance_does_it(tmp_path):
+    scores = {"a": ["0.5", "0.52", "0.51", "0.5", "0.53"], "b": ["0.7", "0.72", "0.71", "0.7", "0.73"], "c": ["0.9", "0.91"]}
+    sides = {name: make(tmp_path, name, values, SETUP) for name, values in scores.items()}
+    chance = "With nothing changed, a gap this clear shows up in about 1 of 20 comparisons."
+    assert compare.compare(sides["a"], sides["b"])["plain"][2] == chance
+    assert chance not in compare.compare(sides["a"], sides["a"])["plain"]
+    # The smaller side is named, wherever it stands.
+    for left, right in (("a", "c"), ("c", "a")):
+        plain = compare.compare(sides[left], sides[right])["plain"]
+        assert plain[2].startswith(f"Plan {sides['c'][1][:8]} has only 2 scored runs") and chance not in plain
+    assert compare.compare(sides["a"], sides["a"])["plain"][-1] == "Both sides are the same plan, so tallylock gate would have no new runs to judge."
 
 
 def test_plans_that_cannot_be_compared_get_no_gate_command(tmp_path):

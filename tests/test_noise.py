@@ -907,6 +907,15 @@ def test_all_claims_together_stay_inside_the_budget(runs):
     assert blocked / 300 <= .05
 
 
+@pytest.mark.parametrize("before, after, limit", [(3, 30, .1), (5, 30, .1), (30, 3, .08), (10, 10, .08)])
+def test_uneven_plain_scores_stay_near_five_percent(before, after, limit):
+    """docs/METHODS.md: about 5% with equally many runs, up to 7% with few baseline runs against many."""
+    rng = random.Random(f"uneven {before} {after}")
+    worse = sum(noise.score(*([Fraction(sum(rng.random() < .85 for _ in range(20)), 20) for _ in range(runs)] for runs in (before, after)),
+                            "higher", "0")["state"] == "worse" for _ in range(500))
+    assert .01 < worse / 500 < limit
+
+
 @pytest.mark.parametrize("direction", ["higher", "lower"])
 @pytest.mark.parametrize("runs, planted", [(3, None), (5, .8)])
 def test_plain_scores_keep_to_five_percent_and_find_a_planted_drop(runs, planted, direction):

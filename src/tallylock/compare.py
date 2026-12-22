@@ -9,6 +9,7 @@ from . import ledger, registry as registry_module, tally
 
 
 FORMAT = "tallylock.compare.v1"
+ENOUGH = 5  # Fewer runs give a range that is not reliable: docs/METHODS.md, "How often it is wrong".
 _PLACES = Decimal("0.000001")
 
 
@@ -168,11 +169,17 @@ def compare(left, right) -> dict:
         else:
             verdict = "left is higher" if result["positive"] else "right is higher"
             up, answer = ("lower", "worse") if result["positive"] else ("higher", "better")
-            plain.append(f"Plan {new} scored {up} than plan {old}, by more than run-to-run noise: with nothing changed, "
-                         "a gap like this shows up at most 5% of the time. "
+            plain.append(f"Plan {new} scored {up} than plan {old}, by more than run-to-run noise. "
                          f"If a higher score is better, it got {answer}.")
         plain.append(f"The average of plan {new} minus that of plan {old} is {_minus(difference['mean'])}, "
                      f"with a 95% range of {_minus(difference['high'])} to {_minus(difference['low'])}.")
+        # Welch's test keeps to 5% with 5 or more runs a side. With 2 against 10 it was wrong in 9% of simulated pairs.
+        few = min(((len(scores), plan) for scores, plan in ((scores_a, old), (scores_b, new))), key=lambda item: item[0])
+        if few[0] < ENOUGH:
+            plain.append(f"Plan {few[1]} has only {few[0]} scored runs, and a range from so few is not reliable. Record {ENOUGH} or more on "
+                         "each side before you decide by it.")
+        elif not result["tied"]:
+            plain.append("With nothing changed, a gap this clear shows up in about 1 of 20 comparisons.")
     if unknown:
         names = ", ".join(item["field"] for item in unknown)
         plain.append(f"These settings are not recorded on one or both sides, so they are unknown: {names}.")
