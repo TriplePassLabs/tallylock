@@ -2,7 +2,7 @@
 
 **Catch real AI regressions. Ignore the noise. Keep a receipt anyone can check.**
 
-Run the same AI eval twice and you get two scores. So when a score drops, is the new version worse, or was it luck? TallyLock runs your eval, records every attempt, and answers with one of four words: better, worse, no clear change, or not enough runs. When something broke, it names the cases.
+Run the same AI eval twice and you get two scores. So when a score drops, is the new version worse, or was it luck? TallyLock records every run and gives one of four answers: better, worse, no clear change, or not enough runs. It names the cases that broke.
 
 ```text
 TallyLock release check: blocked, worse.
@@ -30,7 +30,7 @@ tallylock score                                            # the real score, its
 tallylock check "<that line>"                              # anyone can recompute it from the record
 ```
 
-`run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps; `--no-anchor` turns that off.
+`run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. `--no-anchor` turns that off.
 
 This claim line says how many tries are behind the number, so a lucky best run cannot pass for the usual one:
 
@@ -56,7 +56,7 @@ A line can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads 
 
 The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. It can also hold back a release. See [Check a release or a pull request](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
-How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. When there are too few runs or cases to tell, it says that instead of passing. How the test works, and what it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
+How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. What it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Share a result people can check
 
@@ -69,7 +69,7 @@ The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verif
 
 ## What a receipt shows, and what it does not
 
-It shows that the plan, the attempts and their outputs existed by a stated time, were not changed later, and that the score counts every recorded attempt. Two public timestamp services and Bitcoin vouch for the time, not us.
+It shows that the plan, the attempts and their outputs existed by a stated time, were not changed later, and that the score counts every recorded attempt. Others vouch for the time, not us.
 
 It does not show that the eval ran honestly, that it measures the right thing, which model was used, or that nobody ran it somewhere else first. TallyLock records evidence. It does not certify results.
 
@@ -79,6 +79,6 @@ It does not show that the eval ran honestly, that it measures the right thing, w
 - [Receipt files](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RECEIPT_FILES.md) and [signed labels](https://github.com/TriplePassLabs/tallylock/blob/main/docs/SIGNED_LABELS.md)
 - [Protocol](https://github.com/TriplePassLabs/tallylock/blob/main/docs/PROTOCOL.md), [threat model](https://github.com/TriplePassLabs/tallylock/blob/main/docs/THREAT_MODEL.md) and [other tools](https://github.com/TriplePassLabs/tallylock/blob/main/docs/COMPARISON.md)
 - For AI assistants: `tallylock capabilities --json` and `tallylock agent-guide`
-- [Changelog](https://github.com/TriplePassLabs/tallylock/blob/main/CHANGELOG.md), [contributing](https://github.com/TriplePassLabs/tallylock/blob/main/CONTRIBUTING.md) and [security](https://github.com/TriplePassLabs/tallylock/blob/main/SECURITY.md)
+- [Changelog](https://github.com/TriplePassLabs/tallylock/blob/main/CHANGELOG.md) and [security](https://github.com/TriplePassLabs/tallylock/blob/main/SECURITY.md)
 
 TallyLock was named Prove until 2026-11-07. Some file formats keep the old `prove.` prefix so that old receipts stay valid. Created and maintained by [Christopher Ayers](https://github.com/BrianBoitano). [License](https://github.com/TriplePassLabs/tallylock/blob/main/LICENSE).
