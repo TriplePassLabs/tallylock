@@ -867,6 +867,7 @@ def _tally(command, args, phase):
                       if (repo/'.tallylock'/'plans'/item/'ledger.jsonl').exists() else 0)
         summary = tally.plan_summary(repo, plan_id)
         overview = tally.repo_summary(repo)
+        _note_open_runs(repo)
         claim = tally.format_claim(summary, overview) if summary['attempts'] else None
         half = tally._fields(summary, overview['count'])['half'] if summary['attempts'] else None
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
@@ -902,7 +903,9 @@ def _tally(command, args, phase):
         _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans])
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
+        from . import registry
         plan_id = _plan_id(repo, args.plan)
+        registry.whole(repo, plan_id)
         labelled = args.label_title is not None or args.label_submitted_by is not None or args.label_link
         if args.with_outputs and args.format != 'receipt':
             raise TallyLockError("--with-outputs applies to --format receipt only", code=2)
@@ -930,11 +933,11 @@ def _tally(command, args, phase):
             phase[0] = 'output'
             _write(args.out, canonical.dumps(intoto.to_intoto(repo, plan_id)))
         else:
-            from . import registry
             registry.export(repo, plan_id, args.out)
         return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': args.format,
                 'out': str(args.out), 'note': 'Bundles include the full stdout and stderr of every run. '
                                               'Read them before you publish.' if args.format == 'bundle' else None}
+    _note_open_runs(repo)
     if command == 'compare':
         from . import compare
         result = compare.compare((repo, _plan_id(repo, args.left)), (repo, _plan_id(repo, args.right)))
@@ -962,6 +965,14 @@ def _warn(text):
         pass
 
 
+def _note_open_runs(repo):
+    """Name every attempt that started and is not in its ledger, so that no count looks complete when it is not."""
+    from . import ledger, started
+    for plan_id in ledger.list_plans(repo):
+        notice = started.notice(repo/'.tallylock'/'plans'/plan_id)
+        _warn(None if notice is None else f'tallylock: note: {notice}\n')
+
+
 def _note_pending(args, directories):
     """Tell the human summary how many recorded runs still wait for a timestamp; the JSON report does not change."""
     from .stamps import Pending
@@ -972,7 +983,7 @@ def _claims_compare(args, phase):
     """Part 4: two receipt files, or two plans of this repository built as receipt files in memory. The noise rule of
     0.3 decides unless --rule exact asks for the 0.2 rule."""
     from . import claimcompare, noisecompare, receipt
-    sides = []
+    sides, repo = [], None
     for value in (args.left, args.right):
         if _regular_file(value):
             sides.append(receipt._read(_path(value)))
@@ -983,6 +994,8 @@ def _claims_compare(args, phase):
             sides.append(receipt.build(repo, plan_id, claim=False)[0])
         except TallyLockError as error:
             raise _Shown(error.message, code=error.code) from None
+    if repo is not None:
+        _note_open_runs(repo)
     phase[0] = 'local'
     if args.rule == 'exact':
         if args.min_detectable is not None:
