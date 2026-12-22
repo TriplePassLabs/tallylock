@@ -219,7 +219,7 @@ Integer rule. An integer is a JSON number token, never `true` or `false`. Python
 | `receipt_id` | 64 lowercase hex |
 | `outcome` | `completed`, `failed`, `aborted` or `budget_exceeded` |
 | `exit_code` | safe integer (it can be negative, which means a signal) |
-| `duration_ms` | integer, 0 or more |
+| `duration_ms` | integer, 0 or more. Time that the computer sleeps is not counted |
 | `score` | null, or exactly `{numerator, denominator}` with numerator ≥ 0 and denominator ≥ 1 |
 | `argv` | nonempty array of nonempty strings |
 | `prev_sha256` | null or 64 lowercase hex |
