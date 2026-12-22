@@ -1016,7 +1016,7 @@ def _gate(args, phase):
 
     try:
         releases = gate.parse_releases(data(args.releases)) if args.releases is not None else None
-        context = gate.parse_context(data(args.context)) if args.context is not None else None
+        context = gate.parse_context(data(args.context), args.rule) if args.context is not None else None
         earlier = gate.parse_earlier(data(args.earlier_plans)) if args.earlier_plans is not None else None
         verdicts = (gate.parse_verdicts(data(args.earlier_verdicts)) if args.earlier_verdicts is not None else None)
         if args.store is not None and not args.store.is_dir():

@@ -26,7 +26,7 @@ CLAIMS = ("pass_rate", "cost", "interventions")
 _TOLERANCE = {"pass_rate": "pass_rate", "cost": "cost_per_finished_task", "interventions": "intervention_rate"}
 _KIND = {"pass_rate": "pass_rate", "cost": "cost", "interventions": "intervention"}
 CONTEXT_KEYS = ("repository", "ref", "sha", "run_id", "run_attempt", "run_url", "event", "baseline_tag",
-                "baseline_immutable", "ledger_store", "anchor_tag", "receipt_url")
+                "baseline_immutable", "ledger_store", "anchor_tag")
 _RELEASE_KEYS = {"tag", "draft", "prerelease", "ancestor", "has_asset"}
 # Release tags are named in reason sentences (B-1a), so only plain tag characters are accepted.
 TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}\Z")
@@ -107,11 +107,12 @@ def parse_releases(value) -> list[dict]:
     return value
 
 
-def parse_context(value) -> dict:
+def parse_context(value, rule: str = "noise") -> dict:
     """The declared --context object (R-T2): known keys only, each a string of at most 1024 characters or null."""
-    if not isinstance(value, dict) or not set(value) <= set(CONTEXT_KEYS) or not all(
+    keys = CONTEXT_KEYS if rule == "exact" else (*CONTEXT_KEYS, "receipt_url")
+    if not isinstance(value, dict) or not set(value) <= set(keys) or not all(
             item is None or isinstance(item, str) and len(item) <= 1024 for item in value.values()):
-        raise _invalid("--context must be a JSON object of " + ", ".join(CONTEXT_KEYS) + ", each a string or null")
+        raise _invalid("--context must be a JSON object of " + ", ".join(keys) + ", each a string or null")
     return value
 
 

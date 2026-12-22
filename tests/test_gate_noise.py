@@ -326,3 +326,14 @@ def test_two_real_runs_with_a_dataset_are_gated_by_their_plain_score(tmp_path, m
     data.write_text("{}\n{}\n")
     record("0.95", "other-set.json")
     assert check("other-set.json") == (3, ["setup_changed", "setup_differs"])
+
+
+def test_the_exact_rule_still_refuses_a_context_key_that_0_2_did_not_know(tmp_path, capsys):
+    case = CASES/"not-worse"
+    (tmp_path/"context.json").write_text(json.dumps({"receipt_url": "https://example.com/r"}))
+    args = ["gate", str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json"),
+            "--context", str(tmp_path/"context.json"), "--no-require-timestamp", "--json"]
+    assert cli.main(args) == 0
+    capsys.readouterr()
+    assert cli.main([*args, "--rule", "exact"]) == 2
+    assert "receipt_url" not in capsys.readouterr().out
