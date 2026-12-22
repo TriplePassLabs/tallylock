@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeImportReceipt, baseLock, tailOf, verdicts } from './helpers/make_import.mjs';
@@ -12,6 +12,8 @@ import { toBytes } from './helpers/make_receipt.mjs';
 import { caseResults } from '../../web/verify/reimport.js';
 import { canonicalize } from '../../web/verify/canonical.js';
 import { SAID } from './helpers/verdicts.mjs';
+import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { badTokenLines } from '../../web/verify/proofs.js';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const SAMPLE = readFileSync(join(WEB, 'sample.tallylock.json'));
@@ -392,15 +394,16 @@ test('I-3: pasted text is a link, a receipt or neither', async () => {
 });
 
 const HOSTILE = ['<img src=x onerror=alert(1)>', '"><script>alert(1)</script>', '[a](javascript:alert(1))', '`x` | **y**', 'zz-plain'];
-async function side(text, tag) {
+async function side(runs, tag) {
   const lock = baseLock(HOSTILE.length, (l) => {
     l.set.case_ids = [...HOSTILE].sort();
     l.cost = null;
     l.interventions = null;
     l.tolerance.pass_rate = '0';
   });
-  const v = [...text].map((c) => (c === 'P' ? 'pass' : 'fail'));
-  return toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict: v, exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
+  // One text for all three runs, or a list of three.
+  const verdict = (text) => [...text].map((c) => (c === 'P' ? 'pass' : 'fail'));
+  return toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict: verdict([runs].flat()[i] ?? runs), exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
 }
 
 test('a file with very many entries fills no list without end, and hides none of its names', async () => {
@@ -446,10 +449,15 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   await until(() => nodes['comparison-title'].textContent !== 'Comparing…' && !nodes.comparison.hidden);
   assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
   assert.equal(doc.focused, nodes['comparison-title']);
-  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 1\.000 to 0\.200\. If nothing had changed, that would happen by chance in at most 0\.01% of comparisons\. 4 cases passed every baseline run and no candidate run\./);
+  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 1\.000 to 0\.200\. If nothing had changed, that would happen by chance in at most 0\.01% of comparisons\. 4 of 5 cases passed every baseline run and no candidate run\./);
   const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
   assert.deepEqual(items, [...HOSTILE].sort().slice(0, 4));
   assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 4 /);
+  // A case that fell has its numbers behind its name, and the name stays apart from them.
+  await pickFile('file-cand', await side(['FFFFF', 'FPFFF', 'FPFFF'], 'fell'), 'fell.json');
+  await until(() => nodes.moved.textContent.includes('less often'));
+  assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 4 .* Other case that passed less often: 1 One case alone can also move by chance\. /);
+  assert.deepEqual(nodes.moved.all().filter((n) => n.tag === 'li').at(-1).children.map((n) => [n.tag, n.textContent]), [['bdi', HOSTILE[0]], ['#text', ': 3 of 3 runs before, 2 of 3 now']]);
   // A new baseline that is not a receipt takes the comparison away.
   await pickFile('file-base', new TextEncoder().encode('{}'), 'x.json');
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
@@ -530,6 +538,32 @@ test('a comparison that runs or fails is said in a live region', async () => {
   assert.equal(nodes['compare-status'].textContent, 'This browser could not finish the comparison (too big). Run tallylock compare BASELINE CANDIDATE --claims instead.');
   assert.equal(nodes.comparison.hidden, true, 'no heading without a result');
   JOBS.compare = compare;
+});
+
+test('the color of each row follows what its check found, for every mix of states in the shared receipts', async () => {
+  const root = join(WEB, '..', '..', 'tests', 'vectors', 'receipt-file');
+  const mixes = new Map();
+  for (const name of readdirSync(root)) {
+    const file = join(root, name, 'receipt.tallylock.json');
+    if (!existsSync(file)) continue;
+    const bytes = readFileSync(file);
+    const res = await verifyReceiptBytes(new Uint8Array(bytes));
+    if (!res.signed_label) mixes.set([res.integrity, res.claim, res.proofs?.time.state, res.proofs?.bitcoin.state].join(), [name, bytes, res]);
+  }
+  for (const [name, bytes, res] of mixes.values()) {
+    await pickFile('file', bytes, `${name}.json`);
+    await until(() => nodes['file-name'].textContent.includes(`${name}.json`));
+    const [t, b] = [res.proofs?.time.state, res.proofs?.bitcoin.state];
+    const first = (row, skip = 0) => nodes[row].children[skip].className;
+    assert.deepEqual([first('row-integrity'), first('row-claim'), first('row-time', badTokenLines(res.proofs).length), first('row-bitcoin')], [
+      res.integrity === 'intact' ? 'state-ok' : res.integrity === 'unsupported' ? 'state-warn' : 'state-bad',
+      res.claim === 'match' ? 'state-ok' : res.claim === 'mismatch' ? 'state-bad' : '',
+      t === 'checked' ? 'state-ok' : t === 'mismatch' ? 'state-bad' : ['unsupported', 'roots_damaged'].includes(t) ? 'state-warn' : '',
+      b === 'anchored' ? 'state-ok' : b === 'failed' ? 'state-bad' : b === 'unsupported' ? 'state-warn' : '',
+    ], name);
+    assert.equal(nodes.details.hidden, res.integrity !== 'intact', name);
+  }
+  assert.ok(mixes.size >= 12, `${mixes.size} mixes`);
 });
 
 // Last, because every import wires the page once more.

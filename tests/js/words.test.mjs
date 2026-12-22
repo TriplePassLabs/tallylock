@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
-import { headline, compareHeadline, claimRows, compareNotes } from '../../web/verify/words.js';
+import { headline, compareHeadline, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
 import { SAID, VERDICTS } from './helpers/verdicts.mjs';
@@ -98,7 +98,7 @@ test('worse, better, no clear change, not enough runs', async () => {
   const worse = await say(three(P(30)), three(F(4) + P(26)));
   assert.deepEqual(worse.head, ['Worse', 'state-bad']);
   assert.deepEqual(worse.rows[0].lines, ['It fell from 1.000 to 0.867.', 'If nothing had changed, that would happen by chance in at most 0.01% of comparisons.',
-    '4 cases passed every baseline run and no candidate run. If nothing had changed, that would happen by chance in at most 0.01% of comparisons.']);
+    '4 of 30 cases passed every baseline run and no candidate run. If nothing had changed, that would happen by chance in at most 0.01% of comparisons.']);
   const better = await say(three(F(4) + P(26)), three(P(30)));
   assert.deepEqual(better.head, ['Better', 'state-ok']);
   assert.deepEqual(better.rows[0].lines, ['It rose from 0.867 to 1.000.']);
@@ -171,6 +171,28 @@ test('plain scores and one missing lock say what to do', async () => {
   assert.deepEqual(words(null), ['This page does not compare plain scores, which is all that receipts without a locked case list hold; '
     + 'tallylock gate CANDIDATE --baseline BASELINE --score-direction higher --no-require-timestamp --human does (use lower when less is better).']);
   assert.deepEqual(words('candidate'), ['The candidate has no locked case list and the other receipt has one, so they do not measure the same thing.']);
+});
+
+test('which cases got worse: the broken, the falling and the fixed ones, and a sentence when none broke', async () => {
+  const lists = async (a, b) => caseLists((await say(a, b)).got).map(({ title, note, rows, more }) => [title, note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
+  const none = (some, it = 'each of them') => `No case broke. ${some} passed every baseline run, and ${it} passed at least one candidate run.`;
+  const [all, id] = [three(P(30)), (i) => `case-${String(i).padStart(4, '0')}`];
+  assert.deepEqual(await lists(all, [F(1) + P(29), P(30), P(30)]), [none('All 30 cases'),
+    'Case that passed less often | One case alone can also move by chance. | case-0000: 3 of 3 runs before, 2 of 3 now']);
+  // The largest fall comes first, then the order of the lock. Ten are shown.
+  const fell = `Cases that passed less often | The largest moves come first, and one case alone can also move by chance. | case-0012: 3 of 3 runs before, 1 of 3 now | ${Array.from({ length: 9 }, (_, i) => `${id(i)}: 3 of 3 runs before, 2 of 3 now`).join(' | ')} | 3`;
+  assert.deepEqual(await lists(all, [F(4) + P(8) + F(1) + P(17), P(4) + F(4) + P(4) + F(1) + P(17), P(8) + F(4) + P(18)]), [none('All 30 cases'), fell]);
+  // The same falls, nearly all in one run: the runs disagree, so nothing is said about the cases that held.
+  assert.deepEqual(await lists(all, [F(13) + P(17), P(12) + F(1) + P(17), P(30)]), [fell]);
+  const [broke, fixed] = ['Cases that passed every baseline run and no candidate run', 'Cases that passed no baseline run and every candidate run'];
+  assert.deepEqual(await lists(three(P(28) + F(2)), [F(6) + P(24), F(5) + P(25), F(5) + P(25)]), [`${broke} | ${[0, 1, 2, 3, 4].map(id).join(' | ')}`,
+    'Other case that passed less often | One case alone can also move by chance. | case-0005: 3 of 3 runs before, 2 of 3 now', `${fixed} | case-0028 | case-0029`]);
+  assert.deepEqual(await lists(all, three(F(1) + P(29))), [`Possibly broken. ${broke} | case-0000`]);
+  // Too few cases: which ones fell is no news then, but none broke.
+  assert.deepEqual(await lists(['PF', 'PP', 'PF'], ['PF', 'PF', 'FF']), [none('1 of 2 cases', 'it')]);
+  assert.deepEqual(await lists(three('P'), three('P')), [none('1 of 1 case', 'it')]);
+  // Nothing to say: no case could have broken, too few runs, and nothing compared.
+  assert.deepEqual([await lists(['PF', 'FP', 'FF'], ['PF', 'FP', 'FF']), await lists([P(30)], [P(30)]), caseLists({ claims: null })], [[], [], []]);
 });
 
 test('N-17: what the comparison could have seen', async () => {

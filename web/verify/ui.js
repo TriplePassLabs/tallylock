@@ -9,7 +9,7 @@ import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, compareHeadline, claimRows, compareNotes, outcomeText } from './words.js';
+import { headline, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -68,6 +68,8 @@ function put(node, text) {
   }));
 }
 
+const say = (text) => put($('status'), text);
+
 function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined && text !== null) put(node, text);
@@ -75,14 +77,21 @@ function el(tag, text, cls) {
   return node;
 }
 
-function fact(list, name, value, mono = true) {
-  const row = document.createElement('div');
-  row.append(el('dt', name), el('dd', value, mono ? 'value' : null));
+function fact(list, name, value, mono = true, cls = null) {
+  const [row, dd] = [el('div', null, cls), el('dd', value, mono ? 'value' : null)];
+  row.append(el('dt', name), dd);
   list.append(row);
+  return dd;
+}
+
+function plain(items) {
+  const ul = el('ul', null, 'plain');
+  ul.append(...items);
+  return ul;
 }
 
 const json = (v) => JSON.stringify(v);
-const errorText = (e) => shown(e && e.message ? e.message : String(e));
+const errorText = (e) => shown(e?.message || String(e));
 
 // How far the work is, from 0 to 1; null hides the bar and undefined shows it without an end.
 function progress(part) {
@@ -144,10 +153,13 @@ function reimportLines(all) {
   return [[`Re-derived: this page read the export of ${done === 1 ? '1 attempt' : `${done} attempts`} itself and got the same case results.${left ? ' The other exports are not in this file, only their hashes.' : ''}`, 'state-ok']];
 }
 
+// The color of a row, by what its check found. Any other state has none.
+const COLORS = { intact: 'state-ok', match: 'state-ok', checked: 'state-ok', anchored: 'state-ok',
+  broken: 'state-bad', mismatch: 'state-bad', failed: 'state-bad', unsupported: 'state-warn', roots_damaged: 'state-warn' };
+
 function renderRows(res) {
   const integ = $('row-integrity');
-  integ.replaceChildren(el('span', res.integrity_text,
-    res.integrity === 'intact' ? 'state-ok' : res.integrity === 'unsupported' ? 'state-warn' : 'state-bad'));
+  integ.replaceChildren(el('span', res.integrity_text, COLORS[res.integrity]));
   if (res.detail) integ.append(el('p', shown(res.detail), 'note'));
 
   $('row-completeness').textContent = res.completeness ?? 'Not known, because the integrity check did not pass.';
@@ -160,14 +172,14 @@ function renderRows(res) {
   } else {
     let words = CLAIM_WORDS[res.claim];
     if (res.claim === 'mismatch') words += ` (${res.claim_fields.join(', ')})`;
-    claim.append(el('p', words, res.claim === 'match' ? 'state-ok' : res.claim === 'mismatch' ? 'state-bad' : null));
+    claim.append(el('p', words, COLORS[res.claim]));
     // One result line per segment of a claim set; values from an export are named by its format.
     const segs = res.claim_segments;
     if (segs.length > 1 || (segs.length && segs[0].type !== 'classic')) {
       for (const s of segs) {
         let text = `${SEGMENTS[s.type]}: ${s.fields.length ? `${CLAIM_WORDS.mismatch} (${s.fields.join(', ')})` : CLAIM_WORDS[s.state]}.`;
         if (s.type !== 'classic' && res.lock) text += ` Values recorded in the ${toolOf(res)} export format (via ${res.lock.profile}).`;
-        claim.append(el('p', text, s.state === 'match' ? 'state-ok' : s.state === 'mismatch' ? 'state-bad' : null));
+        claim.append(el('p', text, COLORS[s.state]));
       }
     }
     if (res.claim_text !== null) claim.append(el('p', shown(res.claim_text), 'value'));
@@ -175,13 +187,9 @@ function renderRows(res) {
   claim.append(el('p', res.claim_plans_line, 'note'));
 
   const M = res.attempts_in_file;
-  const t = res.proofs ? res.proofs.time.state : null;
-  lines($('row-time'), timeLines(res.proofs, M), t === 'checked' ? 'state-ok' : t === 'mismatch' ? 'state-bad'
-    : ['unsupported', 'roots_damaged'].includes(t) ? 'state-warn' : null);
+  lines($('row-time'), timeLines(res.proofs, M), COLORS[res.proofs?.time.state]);
   $('row-time').prepend(...badTokenLines(res.proofs).map((text) => el('p', shown(text), 'state-warn')));
-  const b = res.proofs ? res.proofs.bitcoin.state : null;
-  lines($('row-bitcoin'), bitcoinLines(res.proofs, M), b === 'anchored' ? 'state-ok' : b === 'failed' ? 'state-bad'
-    : b === 'unsupported' ? 'state-warn' : null);
+  lines($('row-bitcoin'), bitcoinLines(res.proofs, M), COLORS[res.proofs?.bitcoin.state]);
   onlineBox(res);
   $('time-note').textContent = res.time_note;
 }
@@ -242,7 +250,7 @@ async function checkOnline() {
   try {
     res = await verifyReceiptBytes(now.bytes, { online: deps });
   } catch (e) {
-    if (!ctrl.signal.aborted) put($('status'), `The online check could not run: ${errorText(e)}`);
+    if (!ctrl.signal.aborted) say(`The online check could not run: ${errorText(e)}`);
   }
   running = null;
   if (shownNow !== now) return;
@@ -254,7 +262,7 @@ async function checkOnline() {
     verdict(res);
     const line = bitcoinLines(res.proofs, res.attempts_in_file)[0];
     const against = res.proofs.proof_mismatch_kind !== null;
-    $('status').textContent = res.proofs.bitcoin.state === 'failed' ? line : `Online check done. ${against ? headline(res)[0] : line}`;
+    say(res.proofs.bitcoin.state === 'failed' ? line : `Online check done. ${against ? headline(res)[0] : line}`);
     if (against) contradicted(now.bytes, res);
   }
   ($('online') ?? $('result-title')).focus();
@@ -267,11 +275,8 @@ function contradicted(bytes, res) {
 }
 
 function renderDetails(res) {
-  const details = $('details');
-  if (res.integrity !== 'intact') {
-    details.hidden = true;
-    return;
-  }
+  $('details').hidden = res.integrity !== 'intact';
+  if ($('details').hidden) return;
   const p = res.plan;
   const facts = $('facts');
   facts.replaceChildren();
@@ -299,9 +304,10 @@ function renderDetails(res) {
   const body = $('attempts').tBodies[0];
   body.replaceChildren();
   for (const a of res.attempts.slice(0, ROWS_MAX)) {
-    const tr = document.createElement('tr');
-    const checked = a.artifacts.filter((x) => x.status === 'checked').length - (a.score === null ? 0 : 1);
-    const other = a.artifacts.length - checked - (a.score === null ? 0 : 1);
+    const tr = el('tr');
+    const own = a.score === null ? 0 : 1;
+    const checked = a.artifacts.filter((x) => x.status === 'checked').length - own;
+    const other = a.artifacts.length - checked - own;
     const parts = [];
     if (a.score !== null) parts.push('score artifact checked');
     if (checked) parts.push(`${checked} output files checked`);
@@ -310,7 +316,7 @@ function renderDetails(res) {
     body.append(tr);
   }
   if (res.attempts.length > ROWS_MAX) {
-    const [tr, td] = [document.createElement('tr'), el('td', `and ${res.attempts.length - ROWS_MAX} more attempts, not shown here`, 'note')];
+    const [tr, td] = [el('tr'), el('td', `and ${res.attempts.length - ROWS_MAX} more attempts, not shown here`, 'note')];
     td.colSpan = 4;
     tr.append(td);
     body.append(tr);
@@ -320,15 +326,8 @@ function renderDetails(res) {
   label.replaceChildren();
   fact(label, 'Title', shown(res.label.title), false);
   fact(label, 'Submitted by', shown(res.label.submitted_by), false);
-  const links = document.createElement('ul');
-  links.className = 'plain';
-  for (const l of res.label.links) links.append(el('li', shown(l), 'value'));
-  const row = document.createElement('div');
-  const dd = el('dd', res.label.links.length ? null : 'none');
-  if (res.label.links.length) dd.append(links);
-  row.append(el('dt', 'Links (shown as text)'), dd);
-  label.append(row);
-  details.hidden = false;
+  const list = res.label.links.map((l) => el('li', shown(l), 'value'));
+  fact(label, 'Links (shown as text)', list.length ? null : 'none', false).append(...(list.length ? [plain(list)] : []));
 }
 
 // The heading and the rows always come from the same result.
@@ -352,7 +351,7 @@ function show(res, bytes, line, note, done) {
   verdict(res);
   renderDetails(res);
   $('result').hidden = false;
-  $('status').textContent = done(res);
+  say(done);
   $('result-title').focus();
 }
 
@@ -376,10 +375,9 @@ function clearResult() {
 // load(run): {bytes, line, name, note}. what: the file in the page's own words.
 async function checkOriginal(load, what, hash = '') {
   const run = begin('file');
-  const status = $('status');
   clearResult();
   address(hash);
-  status.textContent = 'Checking…';
+  say('Checking…');
   progress(undefined);
   try {
     const { bytes, line, name, note = '' } = await load(run);
@@ -389,15 +387,15 @@ async function checkOriginal(load, what, hash = '') {
     if (res.signed_label) {
       $('signed-label').hidden = false;
       $('result').hidden = true;
-      status.textContent = '';
+      say('');
       return;
     }
-    show(res, bytes, line, note, () => `Checked ${what}.`);
+    show(res, bytes, line, note, `Checked ${what}.`);
     original = { bytes, name };
     $('tamper').disabled = false;
     usable(true);
   } catch (e) {
-    if (run.current()) put(status, `This page could not check ${what}: ${errorText(e)}`);
+    if (run.current()) say(`This page could not check ${what}: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }
@@ -450,7 +448,7 @@ async function openShare({ file, base }) {
   clearResult();
   address(`#gh=${hashOf(file)}&base=${hashOf(base)}`);
   progress(null);
-  $('status').textContent = 'This link compares two receipts. The result is below.';
+  say('This link compares two receipts. The result is below.');
   await Promise.all([fill('base', (run) => readShared(base, run)), fill('cand', (run) => readShared(file, run))]);
 }
 
@@ -466,14 +464,14 @@ function openAddress() {
   clearResult();
   for (const side of ['base', 'cand']) empty(side, 'No file yet.');
   progress(null);
-  $('status').textContent = 'This is not a valid share link, so nothing was loaded. Ask for the link again, or choose the file here.';
+  say('This is not a valid share link, so nothing was loaded. Ask for the link again, or choose the file here.');
 }
 
 function openText(text) {
   const link = parsePasted(text);
   if (link !== null) return openShare(link);
   if (!/^\s*\{/.test(text)) {
-    $('status').textContent = 'That is not a share link of this page, and not the text of a receipt.';
+    say('That is not a share link of this page, and not the text of a receipt.');
     return undefined;
   }
   return checkOriginal(async () => {
@@ -487,7 +485,7 @@ function paste(e) {
   const data = e.clipboardData;
   if (!data) return;
   const text = data.getData('text');
-  if (data.files && data.files[0]) check(data.files[0]);
+  if (data.files?.[0]) check(data.files[0]);
   else if (/^\s*\{/.test(text) || parsePasted(text) !== null) openText(text);
   else return;
   e.preventDefault();
@@ -534,23 +532,9 @@ async function compare() {
   }
   if (!run.current()) return;
   [title.textContent, title.className] = compareHeadline(got);
-  $('claims').replaceChildren(...claimRows(got).map(({ name, word, cls, lines: text }) => {
-    const row = el('div', null, 'row');
-    const dd = el('dd', null);
-    lines(dd, [word, ...text], cls);
-    row.append(el('dt', name), dd);
-    return row;
-  }));
-  const { pass_rate: p, interventions: h } = got.claims ?? {};
-  // So few can also be chance (test B).
-  const maybe = (c) => (c.broken.significant ? '' : 'Possibly broken. ');
-  $('moved').replaceChildren(...(p && p.newly_broken ? [
-    ...caseList(`${maybe(p)}Cases that passed every baseline run and no candidate run`, p.newly_broken),
-    ...caseList('Cases that passed no baseline run and every candidate run', p.newly_fixed),
-  ] : []), ...(h && h.newly_broken ? [
-    ...caseList(`${maybe(h)}Cases that needed a human in every candidate run and in no baseline run`, h.newly_broken),
-    ...caseList('Cases that needed a human in no candidate run and in every baseline run', h.newly_fixed),
-  ] : []));
+  $('claims').replaceChildren();
+  for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);
+  $('moved').replaceChildren(...caseLists(got).flatMap(caseList));
   $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
   state.textContent = '';
   $('comparison').hidden = false;
@@ -558,11 +542,9 @@ async function compare() {
 }
 
 // Case IDs come from the files: shown as text, escaped.
-function caseList(title, { ids, left_out: more }) {
-  if (!ids.length) return [];
-  const ul = el('ul', null, 'plain');
-  ul.append(...ids.map((id) => el('li', shown(id), 'value')));
-  return [el('h3', `${title}: ${ids.length + more}`), ul, ...(more ? [el('p', `And ${more} more.`, 'note')] : [])];
+function caseList({ title, note, rows, more }) {
+  return [title && el('h3', `${title}: ${rows.length + more}`), note && el('p', note, title && 'note'),
+    title && plain(rows.map(([id, what]) => el('li', shown(id) + what))), more && el('p', `And ${more} more.`, 'note')].filter(Boolean);
 }
 
 function trySample() {
@@ -579,7 +561,7 @@ async function tamper() {
   if (original === null) return;
   const t = tamperOneByte(original.bytes);
   if (t === null) {
-    $('status').textContent = 'This file has no digit to change, so there is nothing to tamper with.';
+    say('This file has no digit to change, so there is nothing to tamper with.');
     return;
   }
   const run = begin('file');
@@ -591,9 +573,9 @@ async function tamper() {
     // The changed copy is not the file of a share link, and not one to compare.
     address('');
     usable(false);
-    show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
+    show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', tamperText(t, res));
   } catch (e) {
-    if (run.current()) put($('status'), `This page could not check the changed copy: ${errorText(e)}`);
+    if (run.current()) say(`This page could not check the changed copy: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }
@@ -603,7 +585,7 @@ async function tamper() {
 function fileInput(target, button, input, take) {
   button.addEventListener('click', () => input.click());
   input.addEventListener('change', () => {
-    if (input.files && input.files[0]) take(input.files[0]);
+    if (input.files?.[0]) take(input.files[0]);
     input.value = '';
   });
   target.addEventListener('dragover', (e) => {
@@ -614,7 +596,7 @@ function fileInput(target, button, input, take) {
   target.addEventListener('drop', (e) => {
     e.preventDefault();
     target.classList.remove('over');
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    const f = e.dataTransfer?.files?.[0];
     if (f) take(f);
   });
 }
@@ -631,17 +613,18 @@ function offline() {
 }
 
 function setup() {
+  // Stop the browser from opening a file dropped anywhere on the page.
+  for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
   // Path rules follow Unicode 15.0.0. An engine older than that leaves U+1E08F (class 230, new in
   // 15.0) before U+0316 (class 220), so it could accept a path the reference rejects.
   if ('\u{1E08F}̖'.normalize('NFC') !== '̖\u{1E08F}') {
-    for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
     for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = true;
-    $('status').textContent = "This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.";
+    say("This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.");
     return;
   }
   offline();
   startWorker();
-  $('status').textContent = '';
+  say('');
   $('sample').addEventListener('click', trySample);
   $('tamper').addEventListener('click', tamper);
   $('stop').addEventListener('click', stopLinks);
@@ -663,8 +646,6 @@ function setup() {
   link.addEventListener('keydown', (e) => { if (e.key === 'Enter') openText(link.value); });
   document.addEventListener('paste', paste);
   window.addEventListener('hashchange', openAddress);
-  // Stop the browser from opening a file dropped anywhere on the page.
-  for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
   openAddress();
 }
 

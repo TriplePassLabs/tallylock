@@ -11,6 +11,11 @@ import { ROOT } from './server.mjs';
 export const MADE = join(ROOT, '.worker', 'made');
 export const HOSTILE = ['<img src=x onerror=alert(1)>', '"><script>alert(1)</script>', '[a](javascript:alert(1))', '</li><b>bold</b>', `long-${'x'.repeat(120)}`];
 
+// The lists for worse.json beside baseline.json: six broken cases, then ten of the twelve that passed less often.
+const id = (i) => `case-${String(i).padStart(4, '0')}`;
+export const MOVED = [HOSTILE[1], HOSTILE[3], ...[0, 1, 2, 3].map(id), `${HOSTILE[4]}: 3 of 3 runs before, 1 of 3 now`,
+  ...[HOSTILE[0], HOSTILE[2], ...[4, 5, 6, 7, 8, 9, 10].map(id)].map((name) => `${name}: 3 of 3 runs before, 2 of 3 now`)];
+
 // The start of the time row for bad-token.json. Its heading is SAID.timestamp.
 export const BAD_TOKEN = ['A timestamp in this file does not check out: timestamp 1 of attempt 5 was changed after it was signed (digest).',
   'The time below comes from another timestamp, and that one checks out.',
@@ -50,7 +55,7 @@ export async function makeFixtures() {
   const good = 'P'.repeat(24);
   const files = {
     'baseline.json': await side('baseline', three(good)),
-    'worse.json': await side('worse', three(`${'F'.repeat(6)}${'P'.repeat(18)}`), { cost: '0.02' }),
+    'worse.json': await side('worse', [`${'F'.repeat(17)}${'P'.repeat(6)}F`, `FFPPFFFF${'P'.repeat(15)}F`, `FFPPFFFF${'P'.repeat(16)}`], { cost: '0.02' }),
     'same.json': await side('same', three(good)),
     'one-run.json': await side('one', [`FF${'P'.repeat(22)}`]),
     // Two new cases, case-0019 and case-0020. They sort before the last old one and always fail.

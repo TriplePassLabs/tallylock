@@ -72,15 +72,17 @@ const RARE = 'If nothing had changed, that would happen by chance';
 const CANNOT_TELL = 'This check cannot tell that change from noise.';
 // The normal form gives no p, only its level.
 const chance = (test, level) => (test.p === null ? `${RARE} in at most ${level} of comparisons.` : `${RARE} in at most ${percent(test.p)} of comparisons.`);
-// What a broken case is, for each of the two counting claims.
-const BROKE = ['passed every baseline run and no candidate run', 'needed a human in every candidate run and in no baseline run'];
+// What a broken case is, for each of the two counting claims, a fixed one, and one that got worse.
+const BROKE = ['passed every baseline run and no candidate run', 'needed a human in no baseline run and in every candidate run'];
+const FIXED = ['passed no baseline run and every candidate run', 'needed a human in every baseline run and in no candidate run'];
+const FELL = ['passed less often', 'needed a human more often'];
 
-const NAMED_RUNS = 10;
+const NAMED_MAX = 10;
 // N-8c, in the words of the gate: which baseline runs hide what, and what to do.
 function lookAt({ runs }, up) {
   const one = runs.length === 1;
-  const more = runs.length - NAMED_RUNS;
-  const shown = runs.slice(0, NAMED_RUNS);
+  const more = runs.length - NAMED_MAX;
+  const shown = runs.slice(0, NAMED_MAX);
   const last = more > 0 ? `${more} more` : shown.pop();
   return `Run${one ? '' : 's'} ${shown.length ? `${shown.join(', ')} and ` : ''}${last} of the baseline ${one ? 'is' : 'are'} far ${up ? 'above' : 'below'} its other runs. `
     + `Without ${one ? 'it' : 'them'}, this comparison would say that the ${NAMES[up ? 'interventions' : 'pass_rate']} got worse. Check ${one ? 'that run' : 'those runs'}, or record the baseline again.`;
@@ -90,16 +92,18 @@ function lookAt({ runs }, up) {
 function countLines(c, cases, up) {
   if (c.drop === undefined) return [];
   const flat = c.drop[0] === 0n;
-  const which = `${count(c.broken.broken, 'case')} ${BROKE[Number(up)]}`;
+  const [{ broken }, fell, k] = [c.broken, c.fell.count, Number(up)];
   const out = [flat ? `It stayed at ${rate(c.baseline)}.` : `It ${(c.drop[0] > 0n) === up ? 'rose' : 'fell'} from ${rate(c.baseline)} to ${rate(c.candidate)}.`];
   if (c.state === 'worse') {
     if (c.by.includes('D')) out.push(chance(c.test, up ? '0.5%' : '2.5%'));
-    if (c.by.includes('B')) out.push(`${which}. ${chance(c.broken)}`);
+    // All cases behind it: the broken ones alone would look like the only ones.
+    const of = `of ${count(cases, 'case')} `;
+    out.push([fell && `${broken + fell} ${of}${FELL[k]} than before.`, broken && `${broken} ${fell ? 'of them ' : of}${BROKE[k]}.`, c.by.includes('B') && chance(c.broken)].filter(Boolean).join(' '));
   }
   if (disagree(c) === 'baseline') out.push(lookAt(c.disagree, up));
   else if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
   else if (c.state === 'unclear') out.push(CANNOT_TELL);
-  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${which}. That is more than chance explains, though other cases improved.`);
+  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${count(broken, 'case')} ${BROKE[k]}. That is more than chance explains, though other cases improved.`);
   if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
     out.push(c.seen === null ? `This check could miss a loss even if every one of the ${cases} cases broke.`
@@ -136,6 +140,29 @@ export function claimRows(got) {
       : disagree(c) ? [disagree(c) === 'baseline' ? 'The baseline runs disagree with each other.' : 'The runs disagree with each other.', 'state-warn']
         : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
     return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions') };
+  });
+}
+
+// Which cases moved, for the two counting claims, in the words of `tallylock compare --claims`: {title, note, rows,
+// more}. A row is a case ID, which is text from the file, and what follows it.
+export function caseLists(got) {
+  return ['pass_rate', 'interventions'].flatMap((key, up) => {
+    const c = got.claims?.[key];
+    if (!c?.fell) return [];
+    const { cases, runs: { baseline: a, candidate: b } } = got;
+    const { broken, steady, significant } = c.broken;
+    const n = c.fell.count;
+    const named = (title, { ids, left_out: more }) => ({ title, rows: ids.map((id) => [id, '']), more });
+    return [
+      // So few can also be chance (test B).
+      named(`${significant ? '' : 'Possibly broken. '}Cases that ${BROKE[up]}`, c.newly_broken),
+      !up && !broken && steady && enoughRuns(got) && !disagree(c) && { rows: [], note: `${got.claims.interventions?.broken?.broken ? '' : 'No case broke. '}${steady > 1 && steady === cases ? 'All' : `${steady} of`} ${count(cases, 'case')} `
+        + `passed every baseline run, and ${steady === 1 ? 'it' : 'each of them'} passed at least one candidate run.` },
+      c.state !== 'unknown' && { title: `${broken ? 'Other c' : 'C'}ase${n === 1 ? '' : 's'} that ${FELL[up]}`,
+        note: `${n === 1 ? 'One' : 'The largest moves come first, and one'} case alone can also move by chance.`,
+        rows: c.fell.cases.slice(0, NAMED_MAX).map((r) => [r.case, `: ${r.baseline} of ${count(a, 'run')} before, ${r.candidate} of ${b} now`]), more: Math.max(0, n - NAMED_MAX) },
+      named(`Cases that ${FIXED[up]}`, c.newly_fixed),
+    ].filter((list) => list && (list.rows.length || !list.title));
   });
 }
 

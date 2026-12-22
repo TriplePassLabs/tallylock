@@ -304,13 +304,14 @@ function countClaim(a, b, K, tol, level) {
   return out;
 }
 
+const passes = (cr) => cr.verdict.filter((v) => v === 'pass').length;
 const money = (cr) => {
   let known = 0n, unknown = 0;
   cr.cost.forEach((c, k) => {
     if (c === null || cr.verdict[k] === 'missing') unknown += 1;
     else known += atto(c);
   });
-  return { known, unknown, finished: BigInt(cr.verdict.filter((v) => v === 'pass').length) };
+  return { known, unknown, finished: BigInt(passes(cr)) };
 };
 const perTask = (runs) => runs.filter((r) => r.finished > 0n).map((r) => frac(r.known, r.finished * ATTO));
 const costSide = (crs) => {
@@ -385,11 +386,8 @@ function places(a, b) {
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
   && !differs(res.reimport);
 
-const passes = (cr) => cr.verdict.filter((v) => v === 'pass').length;
-
-// Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, added_cases, added_passed,
-// data_changed, copies, claims}: reason null, or the first thing that keeps the two files from being compared, with
-// claims null. data_changed: both sets carry a digest of their test data, and the two differ.
+// Compare two results of verifyReceiptBytes. reason: null, or the first thing that keeps the two files from being
+// compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ.
 export function compareReceipts(base, cand) {
   const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, copies: [], claims: null };
   const stop = (reason, side = null) => ({ ...out, reason, side });
@@ -412,7 +410,8 @@ export function compareReceipts(base, cand) {
   const K = L.set.case_count;
   const own = (column) => column && at.map((i) => column[i]);
   const [a, b] = [A.runs.map((r) => r.cr), later.map(({ cr }) => ({ verdict: own(cr.verdict), cost: own(cr.cost), interventions: own(cr.interventions) }))];
-  out.runs = { baseline: a.length, candidate: b.length };
+  const [nA, nB] = [a.length, b.length];
+  out.runs = { baseline: nA, candidate: nB };
   out.cases = K;
   out.added_cases = B.lock.set.case_count - K;
   out.added_passed = sum(later.map((r) => passes(r.cr))) - sum(b.map(passes));
@@ -423,8 +422,8 @@ export function compareReceipts(base, cand) {
   // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.
   const claim = (on, fn) => {
     if (!on) return null;
-    if (a.length === 0 || b.length === 0) return { ...few };
-    return Math.min(a.length, b.length) < RUNS_MIN ? { ...fn(), ...few } : fn();
+    if (!nA || !nB) return { ...few };
+    return Math.min(nA, nB) < RUNS_MIN ? { ...fn(), ...few } : fn();
   };
   const tol = L.tolerance;
   out.claims = {
@@ -436,12 +435,16 @@ export function compareReceipts(base, cand) {
     if (!c || !c.per_case) continue;
     const { x, y } = c.per_case;
     // Case IDs are in lock order, which is UTF-8 byte order.
-    const ids = (hit) => {
-      const all = L.set.case_ids.filter((_, i) => hit(x[i], y[i]));
-      return { ids: all.slice(0, LIST_MAX), left_out: Math.max(0, all.length - LIST_MAX) };
-    };
-    c.newly_broken = ids((was, now) => was === a.length && now === 0);
-    c.newly_fixed = ids((was, now) => was === 0 && now === b.length);
+    const some = (name, all) => ({ [name]: all.slice(0, LIST_MAX), left_out: Math.max(0, all.length - LIST_MAX) });
+    const ids = (hit) => some('ids', L.set.case_ids.filter((_, i) => hit(x[i], y[i])));
+    c.newly_broken = ids((was, now) => was === nA && now === 0);
+    c.newly_fixed = ids((was, now) => was === 0 && now === nB);
+    c.broken.steady = x.filter((v) => v === nA).length;
+    // How far a case fell, in steps of one run in nA times nB. The broken ones have their own list. The third claim
+    // counts the runs that needed a human.
+    const fell = x.map((was, i) => ({ i, by: was === nA && y[i] === 0 ? 0 : was * nB - y[i] * nA })).filter((f) => f.by > 0).sort((f, g) => g.by - f.by || f.i - g.i);
+    const runs = (n, went) => (key === 'interventions' ? n - went : went);
+    c.fell = { count: fell.length, ...some('cases', fell.map(({ i }) => ({ case: L.set.case_ids[i], baseline: runs(nA, x[i]), candidate: runs(nB, y[i]) }))) };
     delete c.per_case;
     // N-8c: under the numbers of the attempts, which a failed attempt moves on.
     if (c.disagree) c.disagree.runs = c.disagree.runs.map((i) => A.runs[i].seq);

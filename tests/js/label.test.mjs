@@ -39,9 +39,9 @@ test('P-1: one fixed block, written in the page, with no file text', () => {
   const ui = readFileSync(join(WEB, 'ui.js'), 'utf8');
   const branch = ui.match(/P-1:[\s\S]*?return;\n    \}/)[0];
   // P-2: the label branch reads no field of the file and writes no file text.
-  assert.ok(!/textContent = (?!'')/.test(branch) && !/\bbytes\.|doc\.|subject|identity|predicate/.test(
+  assert.ok(!/textContent = (?!'')|\b(?:say|put)\((?!''\))/.test(branch) && !/\bbytes\.|doc\.|subject|identity|predicate/.test(
     branch.replace('isSignedLabel(bytes)', '')), branch);
-  assert.ok(branch.includes("$('result').hidden = true;") && branch.includes("status.textContent = '';"));
+  assert.ok(branch.includes("$('result').hidden = true;") && branch.includes("say('');"));
 });
 
 test('P-3: no new request and no change to the CSP', () => {

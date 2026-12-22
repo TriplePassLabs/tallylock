@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID } from '../helpers/verdicts.mjs';
 
@@ -78,7 +78,7 @@ async function device(udid) {
     for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${part}`, first[part]);
     assert.deepEqual([first.verdict, first.tampered, first.focus], [SAID.good, 'This receipt is broken.', 'result-title']);
     assert.equal(first.compared[0], 'Worse');
-    assert.deepEqual([...first.compared[1]].sort(), [...HOSTILE.slice(0, 4), 'case-0000', 'case-0001'].sort());
+    assert.deepEqual(first.compared[1], MOVED);
     assert.equal(first.markup, 0);
     await shot('compare-light');
     console.log(name, `layout at ${first.start.width} px, root ${first.start.root}`);

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { compareReceipts, tValue, welch, PASS, HUMAN, RUNS_MIN } from '../../web/verify/noise.js';
 import { atto, tRowFor } from '../../web/verify/claim.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
-import { compareHeadline } from '../../web/verify/words.js';
+import { compareHeadline, claimRows, caseLists } from '../../web/verify/words.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors');
 const read = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
@@ -33,7 +33,8 @@ function claimOf(key, c, got, tolerance) {
   out.observed = { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: text(c.drop) };
   out.test = { level: LEVELS[key][0], p: c.test.p, significant: c.test.significant, method: c.test.method, informative_cases: c.test.informative, run_guard: c.guard, would_notice: c.seen };
   out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
-  out.broken = { level: LEVELS[key][1], p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
+  out.broken = { level: LEVELS[key][1], p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, steady: c.broken.steady, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
+  out.fell = c.fell;
   out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
   out.runs_disagree = c.disagree;
   return out;
@@ -190,6 +191,44 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     ran.headlines += 1;
   });
 }
+
+// Which cases got worse: the page gives the lines of the gate's summary, in the same order, but at most ten cases a list.
+// Left out are the vectors with a second comparison (an anchor) and those without case lists (plain scores).
+const LISTS = /^(?:(?:No case broke\. )?(?:All \d+|\d+ of \d+) cases? passed every baseline run, and .*|(?:Other c|C)ases? that (?:passed less|needed a human more) often \(\d+\)\. .*:(?:\n- .*)*)$/gm;
+const asGate = ({ title, note, rows, more }) => [...(title ? [`${title} (${rows.length + more}). ${note.slice(0, -1)}:`] : [note]),
+  ...rows.map(([id, what]) => `- \`${id}\`${what}`), ...(more ? [`- and ${more} more`] : [])].join('\n');
+const firstTen = (text) => {
+  const [head, ...rows] = text.split('\n');
+  const all = Number(/\((\d+)\)/.exec(head)?.[1]);
+  return [head, ...(all > 10 ? [...rows.slice(0, 10), `- and ${all - 10} more`] : rows)].join('\n');
+};
+ran.behind = 0;
+ran.sentences = 0;
+ran.lists = 0;
+let quiet = 0;
+for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
+  if (['--anchor', '--score-direction'].some((a) => read(family, name, 'args.json').includes(a))) continue;
+  test(`which cases got worse in ${name}`, async () => {
+    const [a, b] = await Promise.all(['baseline', 'candidate'].map((side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))))));
+    const got = compareReceipts(a, b);
+    // The page shows the falling cases of a claim that held, too, as `tallylock compare --claims` does. The gate does not.
+    const held = ({ title }) => title && got.claims[title.includes('human') ? 'interventions' : 'pass_rate'].state === 'not_worse';
+    const mine = caseLists(got).filter(({ title }) => !title || title.endsWith(' often'));
+    quiet += mine.filter(held).length;
+    const said = mine.filter((list) => !held(list)).map(asGate);
+    assert.deepEqual(said, (readFileSync(join(ROOT, family, name, 'expected-summary.md'), 'utf8').match(LISTS) ?? []).map(firstTen));
+    for (const text of said) ran[text.includes(' often (') ? 'lists' : 'sentences'] += 1;
+    // How many cases are behind a claim that got worse, as the gate's reason says it.
+    for (const { code, claim, detail } of read(family, name, 'expected.json').reasons) {
+      const behind = code === 'claim_worse' && claim !== 'cost' && / (\d+ of \d+ cases? (?:passed|needed) [^.,]*(?:\. \d+ of them [^.]*)?)/.exec(detail);
+      if (!behind) continue;
+      const { lines } = claimRows(got).find((row) => row.name === { pass_rate: 'Pass rate', interventions: 'Human intervention rate' }[claim]);
+      assert.ok(lines.some((line) => line.startsWith(behind[1])), `${behind[1]} in ${JSON.stringify(lines)}`);
+      ran.behind += 1;
+    }
+  });
+}
+test('both kinds were there, and so were the falling cases of a claim that held', () => assert.ok(ran.sentences >= 15 && ran.lists >= 12 && ran.behind >= 9 && quiet >= 2, JSON.stringify([ran, quiet])));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');
