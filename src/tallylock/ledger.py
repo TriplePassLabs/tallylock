@@ -1195,9 +1195,12 @@ def find_program(repo: Path, argv) -> None:
     """Refuse a command whose program cannot start, so that a typing mistake makes no plan. This looks where the start
     itself looks: in the folders of PATH, or at a path as the command's folder sees it. A program that is gone again
     when the run starts fails there, as before."""
-    if "{seed}" in argv[0] and not _VARIABLE.match(argv[0]):
-        return  # Its name is known only when an attempt has its number.
-    names = [argv[0]] if os.path.dirname(argv[0]) else [os.path.join(folder, argv[0]) for folder in os.get_exec_path()]
+    program = argv[0]
+    if "{seed}" in program:
+        if not _VARIABLE.match(program):
+            return  # Its name is known only when an attempt has its number.
+        program = program.replace("{seed}", "1")  # NAME=v{seed} is nearly always a variable, so look for the first one.
+    names = [program] if os.path.dirname(program) else [os.path.join(folder, program) for folder in os.get_exec_path()]
     places = [os.path.join(repo, name) for name in names]
     if any(os.path.isfile(place) and os.access(place, os.X_OK) for place in places):
         return

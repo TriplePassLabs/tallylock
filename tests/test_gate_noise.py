@@ -215,6 +215,9 @@ def test_no_check_says_that_nothing_was_worse_when_it_found_something_worse(case
     assert not (found and said)
     if report["verdict"] == "pass" and not found and report["compare"] is not None:
         assert "by more than run-to-run noise and the tolerance" in report["trust"][0]
+    first = report["trust"][0]
+    if "could not tell" in first or "compared nothing" in first or "could not compare" in first:
+        assert "not shown to be worse" not in first
 
 
 @pytest.mark.parametrize("name, words", [
@@ -236,6 +239,15 @@ def test_an_earlier_blocked_plan_has_a_sentence_of_its_own():
     for verdict, block in (("pass", set()), ("blocked", {"candidate_dirty"})):
         warned = gate._noise_first(verdict, False, True, {"all": {"earlier_plans_blocked", *block}, "block": block})
         assert "since the baseline was blocked. The candidate itself" in warned and "nothing" not in warned.lower()
+    # What was not tested, or gave no answer, says nothing about the candidate.
+    earlier = {"earlier_plans_blocked"}
+    assert gate._noise_first("blocked", False, False, {"all": earlier, "block": earlier}) == (
+        "This check compared nothing. At least one earlier plan since the baseline was blocked, so this check blocks too.")
+    for code in sorted(gate._NO_ANSWER):
+        for prefix in ("", "anchor_"):
+            untold = earlier | {prefix + code}
+            first = gate._noise_first("blocked", False, True, {"all": untold, "block": untold})
+            assert first.endswith("so this check blocks too. It could not tell whether at least one claim got worse.")
 
 
 def test_a_missing_timestamp_names_the_option_for_people_without_timestamps():

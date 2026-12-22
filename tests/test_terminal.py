@@ -205,6 +205,17 @@ def test_warnings_and_the_questions_of_signing_are_filtered(monkeypatch):
     assert stream.getvalue().count("\n") == 3
 
 
+@pytest.mark.parametrize("before, after", [
+    ("::error::pwned", r"\x3a:error::pwned"), ("  ::add-mask::a", r"  \x3a:add-mask::a"),
+    ("\u2003::stop-commands::x", "\\u2003" + r"::stop-commands::x"), ("std::vector", "std::vector"),
+    ("- ::error::in a list", "- ::error::in a list"), (":: ", r"\x3a: "), ("a ##[group]b", r"a ##\x5bgroup]b")])
+def test_a_line_never_starts_with_a_command_for_the_runner(before, after):
+    """The runner takes ::name:: at the start of a line, and it drops the spaces in front first."""
+    assert terminal.printable(before) == after
+    if before.isprintable():
+        assert terminal.no_command(f"one\n{before}\ntwo") == f"one\n{after}\ntwo"
+
+
 def test_the_summary_and_the_comment_give_the_runner_no_command(tmp_path):
     from test_gate_noise import CASES as NOISE, GATES
     case = NOISE/"hostile-case-names"

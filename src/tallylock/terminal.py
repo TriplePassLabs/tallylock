@@ -6,6 +6,7 @@ import re
 
 
 _ORDINARY = re.compile(r"[A-Za-z0-9._/-]+")
+_COMMAND = re.compile(r"^([^\S\n]*)::", re.MULTILINE)
 
 
 def quoted(path) -> str:
@@ -24,8 +25,9 @@ def _escape(char: str) -> str:
 
 
 def no_command(text: str) -> str:
-    """The GitHub runner obeys ##[name] wherever it stands in a line of a log."""
-    return text.replace("##[", "##\\x5b")
+    """The GitHub runner obeys ##[name] wherever it stands in a line of a log, and ::name:: at the start of a line, where it
+    drops the spaces in front first."""
+    return _COMMAND.sub(r"\1\\x3a:", text.replace("##[", "##\\x5b"))
 
 
 def printable(line: str) -> str:

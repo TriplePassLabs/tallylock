@@ -621,10 +621,11 @@ _NOT_WORSE = ("Nothing it tested was shown to be worse than the baseline by more
               "tolerance.")
 
 
-def _found(codes: dict[str, set[str]]) -> str | None:
+def _found(codes: dict[str, set[str]], compared: bool) -> str | None:
     """What a check without a worse claim did find (N-8): a real drop inside the tolerance, cases that broke, or an earlier
     plan that was blocked. With one of them it must not say that nothing was worse."""
     main = {code.removeprefix("anchor_") for code in codes["all"]}
+    answered = compared and not {code.removeprefix("anchor_") for code in codes["block"]} & _NO_ANSWER
     out = []
     if "drop_within_tolerance" in main:
         out.append("It found a real change for the worse, but not by more than the tolerance"
@@ -635,7 +636,7 @@ def _found(codes: dict[str, set[str]]) -> str | None:
     if "earlier_plans_blocked" in main:
         out.append("At least one earlier plan since the baseline was blocked"
                    + (", so this check blocks too." if "earlier_plans_blocked" in codes["block"] else "."))
-        if len(out) == 1:
+        if len(out) == 1 and answered:
             out.append("The candidate itself was not shown to be worse by more than run-to-run noise and the tolerance.")
     return " ".join(out) or None
 
@@ -663,7 +664,7 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
     if main & _NO_ANSWER:
         return f"{done} It could not tell whether {who[0].lower()}{who[1:]} got worse."
     if "earlier_plans_blocked" in codes:
-        return done
+        return done if compared else f"This check compared nothing. {found}"
     if compared:
         return (f"{done}{'' if found is not None else ' ' + _NOT_WORSE} It blocks for another reason, named here as "
                 "Blocked.")
@@ -673,7 +674,7 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
 def _noise_first(verdict: str, plain: bool, compared: bool, codes: dict[str, set[str]]) -> str:
     what, rules, who = ("plain scores", "with the direction and tolerance the policy sets", "The candidate") if plain else (
         "claims", "under the locked rules", "At least one claim")
-    found = _found(codes)
+    found = _found(codes, compared)
     if verdict == "pass":
         answer = (f"{_NOT_WORSE} That is not proof that nothing got worse: read what the check could have seen."
                   if found is None else f"{found} Read the reasons, and what the check could have seen.")

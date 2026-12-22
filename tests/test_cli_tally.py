@@ -90,9 +90,12 @@ def test_a_variable_in_front_of_the_command_is_explained_and_its_value_is_not_re
     assert list(repo.iterdir()) == []
 
 
-def test_a_program_with_an_equals_sign_in_its_name_still_runs(repo, capsys):
+def test_a_program_with_an_equals_sign_in_its_name_still_runs(repo, capsys, monkeypatch):
     program(repo/"bin"/"a=b")
     assert call(capsys, "run", "--json", "--no-anchor", "--", "bin/a=b")[0] == 0
+    program(repo/"bin"/"tool=v1")
+    monkeypatch.setenv("PATH", f"{repo/'bin'}{os.pathsep}{os.environ['PATH']}")
+    assert call(capsys, "run", "--json", "--no-anchor", "--", "tool=v{seed}")[0] == 0
 
 
 def test_an_existing_plan_is_not_touched_when_its_program_is_gone(repo, capsys):
