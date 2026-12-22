@@ -70,9 +70,9 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 310 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 309,419 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 314 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 313,814 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The 0.3 part is about 88 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The 0.3 part is about 94 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (20 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
@@ -183,3 +183,7 @@ Choices where the spec was silent, for 0.3:
 9. "Better overall, but N cases broke" is said when test B is significant. Otherwise the headline says better, and the list calls the cases possibly broken.
 10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out up to half of the baseline's runs, the lowest ones.
 11. Text from a file shows invisible characters as `\u{...}`. The list is `tests/vectors/display/invisible.json`.
+12. A file decides how long its lists are, and a browser stands still over very many rows. The page shows the first 200 fields, attempts and lines, 50 numbers in a sentence and 20 copied runs, each with the number of the rest.
+13. Text from a file stands in a `<bdi>` element, so that letters written from right to left cannot move the digits and words beside it. Copied text holds no extra characters.
+14. The comparison has the same headline as the pull request comment. The rows below it say which claim it is about.
+15. When an online check contradicts a proof, the heading changes with the rows, and the file leaves the comparison. When only a server fails, the heading stays, because that says nothing about the file.

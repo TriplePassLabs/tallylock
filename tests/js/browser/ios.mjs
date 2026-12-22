@@ -84,6 +84,10 @@ async function device(udid) {
     assert.equal(big.size, sizes['large.json']);
     assert.ok(big.longest < 500, `${name}: the page stood still for ${big.longest} ms`);
     console.log(name, `${big.size} bytes in ${Math.round(big.took)} ms, longest pause ${Math.round(big.longest)} ms`);
+    const crowd = await scene('crowd');
+    assert.deepEqual([crowd.verdict, crowd.size, crowd.rows, crowd.facts < 230], ['The file is intact. It makes no claim.', sizes['crowd.json'], 201, true]);
+    assert.ok(crowd.longest < 1000, `${name}: the page stood still for ${crowd.longest} ms`);
+    console.log(name, `${crowd.size} bytes of long lists in ${Math.round(crowd.took)} ms, longest pause ${Math.round(crowd.longest)} ms`);
     await simctl('ui', udid, 'appearance', 'light');
     await simctl('openurl', udid, `${base}${LIVE}`);
     await wait(5000);
@@ -105,6 +109,10 @@ async function device(udid) {
     await simctl('openurl', udid, base);
     await wait(4000);
     await shot('offline');
+    // Under its file name the saved page must say the same.
+    await simctl('openurl', udid, `${base}saved/${worker.names[0].split('-').pop()}/index.html`);
+    await wait(3000);
+    await shot('offline-index');
     await server.start();
     server.requests.length = 0;
     await simctl('openurl', udid, `${base}?back`);

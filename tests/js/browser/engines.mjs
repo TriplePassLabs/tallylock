@@ -17,6 +17,8 @@ const ENGINES = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', '
 const SAMPLE = readFileSync(join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
 const COMMIT = 'c'.repeat(40);
 const RAW = 'https://raw.githubusercontent.com';
+// The two block servers of the vector whose recorded header contradicts its proof.
+const PROVIDERS = JSON.parse(readFileSync(join(ROOT, 'tests', 'vectors', 'receipt-file', 'proofs-ots-wrong-recorded-header-online', 'replies.json'), 'utf8'));
 const sizes = await makeFixtures();
 console.log('fixtures', JSON.stringify(sizes));
 mkdirSync(OUT, { recursive: true });
@@ -77,9 +79,12 @@ async function run(engine) {
     const context = await (view.colorScheme === 'dark' ? dark : browser).newContext(view);
     // The stand-in for GitHub: made files, the sample, and nothing else. Only where a test uses a link:
     // Playwright's Firefox leaves a worker's requests hanging while a route is set.
-    if (hash !== '') await context.route(`${RAW}/**`, (route) => {
-      const name = new URL(route.request().url()).pathname.split('/').pop();
+    if (hash !== '') await context.route(/^https:/, (route) => {
+      const url = route.request().url();
+      const name = new URL(url).pathname.split('/').pop();
       const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
+      if (Object.hasOwn(PROVIDERS, url)) return route.fulfill({ status: 200, headers, body: PROVIDERS[url][0].body });
+      if (name === 'slow.json') return undefined;
       const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
       return file === null ? route.fulfill({ status: 404, headers, body: '<b>no</b>' }) : route.fulfill({ status: 200, headers, body: Buffer.from(file) });
     });
@@ -170,8 +175,19 @@ async function run(engine) {
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('same.json')}&base=${link('baseline.json')}`);
   await compared(page);
   assert.equal(await text(page, '#comparison-title'), 'No clear change');
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('slow.json')}`);
+  await page.click('#stop');
+  await checked(page, 'This page could not check the linked file: you stopped the download.');
+  assert.deepEqual([await page.isHidden('#stop'), await page.evaluate(() => document.activeElement.id)], [true, 'pick']);
+  // Two servers whose blocks contradict a proof: the good heading goes.
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('wrong-online.json')}`);
+  await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('wrong-online'));
+  assert.equal(await page.getAttribute('#result-title', 'class'), 'state-ok');
+  await page.click('#online');
+  await checked(page, 'Online check done. The file is intact, but a timestamp proof in it does not match.');
+  assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], ['The file is intact, but a timestamp proof in it does not match.', 'state-bad']);
   await page.context().close();
-  console.log(`${engine}: share links`);
+  console.log(`${engine}: share links, Stop and the online check`);
 
   // I-6: a large receipt, with the page answering while it is checked.
   page = await open();
@@ -193,8 +209,26 @@ async function run(engine) {
   await page.setInputFiles('#file', join(MADE, 'over.json'));
   await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('over.json'));
   assert.equal(await verdict(page), 'This page cannot check this file.');
-  await page.context().close();
   console.log(`${engine}: ${sizes['large.json']} bytes in ${took} ms, longest pause ${Math.round(longest)} ms`);
+  // A hostile one, with very long lists: the page shows their start and stays quick.
+  await page.evaluate(() => { document.getElementById('status').textContent = ''; window.longest = 0; });
+  await page.setInputFiles('#file', join(MADE, 'crowd.json'));
+  await checked(page);
+  const crowd = await page.evaluate(async () => {
+    await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 300)); });
+    return { longest: window.longest, facts: document.querySelectorAll('#facts > div').length, rows: document.querySelectorAll('#attempts tbody tr').length,
+      names: [...document.querySelectorAll('#facts dt')].map((e) => e.textContent) };
+  });
+  assert.ok(crowd.longest < 1000, `the page stood still for ${crowd.longest} ms`);
+  assert.deepEqual([crowd.facts < 230, crowd.rows, crowd.names.includes('__proto__'), crowd.names.includes('More fields')], [true, 201, true, true]);
+  // Letters written from right to left stay inside their own part of the line.
+  await page.setInputFiles('#file', { name: '\u05d0\u05d1\u05d2 7', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('\u05d0'));
+  const parts = await page.evaluate(() => [...document.getElementById('file-name').childNodes].map((n) => { const r = document.createRange(); r.selectNodeContents(n); const { left, right } = r.getBoundingClientRect(); return [left, right]; }));
+  assert.equal(parts.length, 3);
+  assert.ok(parts[0][1] <= parts[1][0] + 1 && parts[1][1] <= parts[2][0] + 1, JSON.stringify(parts));
+  await page.context().close();
+  console.log(`${engine}: ${sizes['crowd.json']} bytes of long lists, longest pause ${Math.round(crowd.longest)} ms`);
 
   // Playwright's Firefox now and then loses a page after a visit through the service worker: it answers no
   // question about it any more, while the page itself runs on. So a part that does not end is done again in
@@ -244,6 +278,11 @@ async function run(engine) {
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
       assert.match(await text(page, '#offline'), /^You are offline\. This is the saved copy of this page, version [0-9a-f]{12}\./);
+      // The same page under its file name goes to the address that says so.
+      const copy = page.url();
+      await page.goto(`${copy}index.html`);
+      await page.waitForFunction(() => document.getElementById('status').textContent === '');
+      assert.deepEqual([page.url(), await page.isVisible('#offline')], [copy, true]);
       await page.setInputFiles('#file', join(ROOT, 'web', 'verify', 'sample.tallylock.json'));
       await checked(page);
       assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
@@ -301,7 +340,7 @@ async function run(engine) {
     await page.context().close();
   });
   console.log(`${engine}: steps that hang`);
-  const strange = requests.map(([u]) => new URL(u).origin).filter((o) => o !== `http://127.0.0.1:${server.port}` && o !== RAW);
+  const strange = requests.map(([u]) => u).filter((u) => ![`http://127.0.0.1:${server.port}`, RAW].includes(new URL(u).origin) && !Object.hasOwn(PROVIDERS, u));
   assert.deepEqual(strange, []);
   await browser.close();
   if (dark !== browser) await dark.close();

@@ -39,6 +39,20 @@ function layout() {
   };
 }
 
+// A 5 MB receipt, with the longest time the page did not answer, its list on show included.
+async function heavy(name) {
+  const bytes = await bytesOf(`/made/${name}`);
+  let last = performance.now();
+  let longest = 0;
+  const timer = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now(); }, 15);
+  const start = performance.now();
+  const [verdict] = await check(bytes, name);
+  const took = performance.now() - start;
+  await wait(300);
+  clearInterval(timer);
+  return { verdict, took, longest, size: bytes.length };
+}
+
 const SCENES = {
   // Every shared receipt, checked in the worker.
   async verdicts() {
@@ -65,17 +79,11 @@ const SCENES = {
     out.comparison = layout();
     return out;
   },
-  // A 5 MB receipt, with the longest time the page did not answer.
-  async large() {
-    const bytes = await bytesOf('/made/large.json');
-    let last = performance.now();
-    let longest = 0;
-    const timer = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now(); }, 15);
-    const start = performance.now();
-    const [verdict] = await check(bytes, 'large.json');
-    const took = performance.now() - start;
-    clearInterval(timer);
-    return { verdict, took, longest, size: bytes.length };
+  large: () => heavy('large.json'),
+  // The same with lists of 100,000 fields and 1,000 attempts.
+  async crowd() {
+    const out = await heavy('crowd.json');
+    return { ...out, facts: document.querySelectorAll('#facts > div').length, rows: document.querySelectorAll('#attempts tbody tr').length };
   },
   async worker() {
     if (!navigator.serviceWorker) return { ready: false, why: 'no navigator.serviceWorker' };

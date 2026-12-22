@@ -1,6 +1,6 @@
 // Receipts for the browser tests, made the same way every time: a baseline and candidates for the
 // comparison, hostile case names, and one large receipt. Written to .worker/made/.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeImportReceipt, baseLock } from '../helpers/make_import.mjs';
 import { toBytes } from '../helpers/make_receipt.mjs';
@@ -39,6 +39,7 @@ export async function makeFixtures() {
     'large.json': await side('large', Array.from({ length: 100 }, (_, i) => Array.from({ length: 1300 }, (_, k) => ((i * 7 + k * 13) % 11 === 0 ? 'F' : 'P')).join('')), { plain: true }),
   };
   for (const [name, bytes] of Object.entries(files)) writeFileSync(join(MADE, name), bytes);
+  writeFileSync(join(MADE, 'wrong-online.json'), readFileSync(join(ROOT, 'tests', 'vectors', 'receipt-file', 'proofs-ots-wrong-recorded-header-online', 'receipt.tallylock.json')));
   writeFileSync(join(MADE, 'over.json'), Buffer.concat([Buffer.from('{"format":"'), Buffer.alloc(16 * 1024 * 1024, 0x61), Buffer.from('"}')]));
   return Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.length]));
 }
