@@ -144,6 +144,53 @@ def test_reason_sentences_say_what_happened(name, code, words):
     assert details and any(words in detail for detail in details)
 
 
+@pytest.mark.parametrize("name, words", [
+    ("worse", "At least one claim was worse than the baseline by more than run-to-run noise."),
+    ("one-very-bad-run", "At least one claim was worse than the baseline by more than run-to-run noise."),
+    ("plain-higher-worse", "The candidate was worse than the baseline by more than run-to-run noise."),
+    ("anchor-worse", "At least one claim was worse than the anchor by more than run-to-run noise."),
+    ("too-few-cases", "It could not tell whether at least one claim got worse."),
+    ("unclear-blocks", "It could not tell whether at least one claim got worse."),
+    ("plain-unscored-runs", "It could not tell whether the candidate got worse."),
+    ("plain-no-direction", "This check could not compare the two receipt files,"),
+    ("lock-dropped", "This check could not compare the two receipt files,"),
+    ("plain-setup-changed", "This check could not compare the two receipt files,"),
+    ("same-plan-forked", "This check did not complete, because a receipt file could not be used."),
+    ("plain-dataset-unknown-blocks", "Nothing it tested was shown to be worse. It blocks for another reason,")])
+def test_a_blocked_check_says_which_kind_of_answer_it_is(name, words):
+    wanted = expected(name)
+    first = wanted["trust"][0]
+    assert wanted["verdict"] == "blocked" and words in first and " or the check" not in first
+    assert first in (CASES/name/"expected-summary.md").read_text().replace("\\", "")
+
+
+def test_without_a_baseline_a_blocked_check_does_not_say_that_it_compared():
+    options = gate.Options()
+    options.baseline, options.on_no_baseline = "not_requested", "block"
+    candidate = (CASES/"worse"/"candidate.tallylock.json").read_bytes()
+    with GATES.vector_roots(CASES/"worse"):
+        assert gate.evaluate(candidate, options, releases=[])["trust"][0].startswith("This check did not compare claims")
+        options.baseline = "none"
+        first = gate.evaluate(candidate, options, releases=[])["trust"][0]
+        assert first.startswith("This check had no baseline to compare with")
+        options.candidate_commit = "0" * 40
+        options.on_no_baseline = "pass"
+        first = gate.evaluate(candidate, options, releases=[])["trust"][0]
+        assert first == "This check compared nothing. It blocks for another reason, named here as Blocked."
+
+
+def test_every_reason_that_can_block_the_noise_check_has_its_place():
+    """A new code must be sorted in, or be about something else than the comparison."""
+    sentences = Path(gate.__file__).read_text().split("sentences = {")[1].split("\n    }\n")[0]
+    codes = set(re.findall(r'^        "([a-z_]+)": ', sentences, re.MULTILINE))
+    other = {"candidate_wrong_commit", "candidate_dirty", "no_timestamp", "too_many_failed_runs", "baseline_wrong_commit",
+             "anchor_wrong_commit", "same_plan", "baseline_mutable", "tolerance_widened", "tolerance_narrowed",
+             "replayed_baseline_export", "identical_to_baseline", "identical_case_results", "earlier_plans_blocked",
+             "cases_broken", "drop_within_tolerance", "setup_differs", "dataset_unknown", "policy_changed"}
+    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline"}
+    assert codes - sorted_in == other and sorted_in <= codes
+
+
 def test_an_unknown_claim_can_be_allowed_and_an_unclear_one_can_block():
     allowed = expected("cost-baseline-lower-bound-allowed")
     assert allowed["verdict"] == "pass"

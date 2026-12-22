@@ -610,22 +610,53 @@ def _policy_changed(store: Path, options: Options) -> dict | None:
     return None
 
 
-def _noise_first(verdict: str, plain: bool) -> str:
-    what, rules = ("plain scores", "with the direction and tolerance the policy sets") if plain else (
-        "claims", "under the locked rules")
+# Why a noise check blocks without a claim that got worse. The two files failed their own check, or do not measure the
+# same thing, or hold too little for an answer.
+_NOT_VALID = {"candidate_not_valid", "candidate_unsupported", "baseline_not_valid", "baseline_unsupported"}
+_NOT_COMPARABLE = {"candidate_no_lock", "baseline_no_lock", "compare_disagrees", "lock_changed", "setup_changed",
+                   "command_changed", "scores_too_long"}
+_NO_ANSWER = {"too_few_runs", "claim_unknown", "claim_unclear", "runs_disagree", "unscored_runs"}
+
+
+def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[str]) -> str:
+    """One answer, the most important one: worse, not comparable, no answer, or a rule that is not about the score."""
+    main = {code.removeprefix("anchor_") for code in codes}
+    done = f"This check compared the {what} in two receipt files {rules}."
+    if "claim_worse" in codes:
+        return f"{done} {who} was worse than the baseline by more than run-to-run noise."
+    if "claim_worse" in main:
+        return f"{done} {who} was worse than the anchor by more than run-to-run noise."
+    if codes & _NOT_VALID:
+        return ("This check did not complete, because a receipt file could not be used. It does not say whether anything "
+                "got worse.")
+    if codes & _NOT_COMPARABLE:
+        return "This check could not compare the two receipt files, so it does not say whether anything got worse."
+    if "no_baseline" in codes:
+        return "This check had no baseline to compare with, so it does not say whether anything got worse."
+    if main & (_NOT_VALID | _NOT_COMPARABLE) or "anchor_wrong_commit" in codes:
+        return f"{done} It could not compare the candidate with the anchor."
+    if main & _NO_ANSWER:
+        return f"{done} It could not tell whether {who[0].lower()}{who[1:]} got worse."
+    if compared:
+        return f"{done} Nothing it tested was shown to be worse. It blocks for another reason, named here as Blocked."
+    return "This check compared nothing. It blocks for another reason, named here as Blocked."
+
+
+def _noise_first(verdict: str, plain: bool, compared: bool, codes: set[str]) -> str:
+    what, rules, who = ("plain scores", "with the direction and tolerance the policy sets", "The candidate") if plain else (
+        "claims", "under the locked rules", "At least one claim")
     if verdict == "pass":
         return (f"This check compared the {what} in two receipt files {rules}. Nothing it tested was shown to be worse "
                 "than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got "
                 "worse: read what the check could have seen. It treats the recorded runs as independent of each other.")
-    return (f"This check compared the {what} in two receipt files {rules}: at least one was worse than the baseline by "
-            "more than run-to-run noise, could not be compared, or the check did not complete.")
+    return _noise_blocked(what, rules, who, compared, codes)
 
 
 def _trust(verdict: str, compared: bool, options: Options, context: dict | None, cand: _Side,
-           baseline: _Side | None, checks: dict | None = None) -> list[str]:
+           baseline: _Side | None, checks: dict | None = None, codes=frozenset()) -> list[str]:
     if options.rule == "noise" and (verdict == "blocked" or compared and verdict == "pass"):
         first = _noise_first(verdict, cand.state is not None and cand.lock is None and
-                             options.score_direction is not None)
+                             options.score_direction is not None, compared, set(codes))
     elif compared and verdict == "pass":
         first = ("This check compared the claims in two receipt files under the locked rules: none of the gated "
                  "claims of this release's recorded runs was worse than the baseline's, by the baseline's tolerance.")
@@ -705,7 +736,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         blocked = reasons.blocked()
         report["verdict"] = "blocked" if blocked else "recorded" if options.record_only else "pass"
         report["code"] = 3 if blocked else 0
-        report["trust"] = _trust(report["verdict"], compared, options, context, cand, base_side, checks)
+        report["trust"] = _trust(report["verdict"], compared, options, context, cand, base_side, checks,
+                                 {item["code"] for item in reasons.items if item["severity"] == "block"})
         return report
 
     # G-1
@@ -739,8 +771,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     # G-7
     if cand.lock is None and not (noisy and options.score_direction is not None):
         reasons.add("candidate_no_lock", "block", text=(
-            "The candidate plan has no lock, so there is no rule for worse. Import the results under a lock (tallylock "
-            "lock new), or pass --score-direction higher or lower to compare its plain score." if noisy else None))
+            "The candidate holds plain scores, and a plain score does not say which way is better. To compare it, pass "
+            "--score-direction higher or lower. To see the cases that broke as well, record the results under a lock: "
+            "tallylock lock new." if noisy else None))
         return finish()
     # G-8
     if baseline is None:
