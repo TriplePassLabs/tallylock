@@ -12,8 +12,9 @@ import time
 
 import pytest
 
-from tallylock import command, filesystem, ledger, receipt, store
+from tallylock import canonical, command, filesystem, ledger, receipt, store
 from tallylock.errors import TallyLockError
+from tallylock.imports import lock as locks
 from test_import_cli import FakeGit, call, deepeval_run, repo  # noqa: F401 - repo is a fixture
 from test_stamps import lines, until
 
@@ -103,7 +104,9 @@ REFUSED = {
     "newline": (WRITE.format(r"'out/a\nb.txt'"), "'outputs/a\\nb.txt'"),
     "colon": (WRITE.format("'out/a:b.txt'"), "'outputs/a:b.txt'"),
     "trailing dot": (WRITE.format("'out/name.'"), "'outputs/name.'"),
-    "split accent": (WRITE.format(r"'out/e\u0301.txt'"), "is not NFC"),
+    "split accent": (WRITE.format(r"'out/cafe\u0301.txt'"),
+                     "'cafe\u0301.txt' is not NFC: its accents are separate characters, 'cafe\\u0301.txt'. Give the file the "
+                     "composed name, for example with unicodedata.normalize('NFC', name) in Python"),
     "link": ("os.symlink('/elsewhere', 'out/latest')", "'latest' is a link"),
     "folder link": ("os.mkdir('out/a')\nos.symlink('a', 'out/b')", "'b' is a link"),
     "pipe": ("os.mkfifo('out/pipe')", "'pipe' is not a regular file"),
@@ -449,11 +452,11 @@ def test_a_second_signal_does_not_wait(program):
 class Terminal:
     """TallyLock in the foreground of a terminal of its own, as a shell starts it."""
 
-    def __init__(self, repo, arguments):
+    def __init__(self, repo, arguments, before=""):
         self.pid, self.master = pty.fork()
         if self.pid == 0:
             os.chdir(repo)
-            os.execve(sys.executable, tallylock(Path(repo), *arguments), ENVIRONMENT)
+            os.execve(sys.executable, tallylock(Path(repo), *arguments, before=before), ENVIRONMENT)
         self.text, self.code = b"", None
 
     def read(self, condition, limit=30):
@@ -528,6 +531,54 @@ def test_an_eval_can_still_read_the_keyboard(program, terminal):
     assert run.code == 0 and b"hello world" in run.text
 
 
+RAW = "import os, sys, time, tty; tty.setraw(0); open('raw', 'w').close(); "
+# TallyLock itself compares the settings at its end, while the terminal is still open. macOS sets PENDIN by itself.
+COMPARE = """
+import atexit, termios
+def settings():
+    found = termios.tcgetattr(0)
+    found[3] &= ~getattr(termios, 'PENDIN', 0)
+    return found
+atexit.register(lambda before: open('after', 'w').write(str(settings() == before)), settings())
+"""
+
+
+@pytest.mark.parametrize("end,code", [("time.sleep(60)", 143), ("os.kill(os.getpid(), 9)", 137), ("sys.exit(0)", 0)])
+def test_the_terminal_gets_its_settings_back_however_the_command_ends(program, terminal, end, code):
+    repo, _ = program
+    run = terminal(repo, ["run", "--json", "--no-anchor", "--", sys.executable, "-c", RAW + end], COMPARE)
+    run.read((repo/"raw").exists)
+    if code == 143:
+        os.kill(run.pid, signal.SIGTERM)
+    run.read(run.ended)
+    assert run.code == code and (repo/"after").read_text() == "True"
+    assert recorded(repo)[0]
+
+
+def test_a_program_left_behind_that_holds_the_output_is_named_and_ctrl_c_ends_the_wait(program):
+    repo, start = program
+    run = start("run", "--json", "--no-anchor", "--", "sh", "-c", "sleep 60 & echo $! > helper.pid; echo done",
+                before="command.HELD_WAIT, command.LOOK = 1, .2")
+    text = b""
+    while b"Ctrl-C" not in text:
+        assert select.select([run.stderr], [], [], 30)[0]
+        text += os.read(run.stderr.fileno(), 65536)
+    assert b"The command has ended, but a program that it started still holds its output open" in text
+    helper = pid(repo, "helper")
+    run.send_signal(signal.SIGINT)
+    run.communicate(timeout=30)
+    assert run.returncode == 130 and gone(helper)
+    entries, result = recorded(repo)
+    assert len(entries) == 1 and (result["outcome"], result["reason"]) == ("aborted", "interrupted by SIGINT")
+
+
+def test_a_short_wait_for_a_program_left_behind_says_nothing(program):
+    repo, start = program
+    run = start("run", "--json", "--no-anchor", "--", "sh", "-c", "sleep 1 & echo done", before="command.LOOK = .1")
+    _, err = run.communicate(timeout=30)
+    assert run.returncode == 0 and b"note" not in err
+
+
 def test_a_signal_while_a_finished_run_is_recorded_waits_for_the_record(program):
     repo, start = program
     run = start("run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c",
@@ -545,6 +596,74 @@ def test_a_signal_before_the_command_starts_records_nothing_and_runs_nothing(pro
                 "def run(*a, **k): os.kill(os.getpid(), signal.SIGTERM); return real(*a, **k)\ncommand.run = run")
     run.communicate(timeout=30)
     assert run.returncode == 143 and not (repo/"ran").exists() and lines(repo) == 0
+
+
+PATIENT = "command.STOP_WAIT = 300"  # No test can wait that long, so what ends sooner did not use the wait up.
+
+
+def test_a_program_whose_parent_is_gone_is_stopped_with_its_group(program):
+    repo, start = program
+    child = start("run", "--json", "--no-anchor", "--", "sh", "-c", "(sleep 600 & echo $! > helper.pid); echo $$ > eval.pid; exec sleep 600")
+    processes = [pid(repo, name) for name in ("eval", "helper")]
+    until(lambda: parent(processes[1]) != processes[0])
+    child.send_signal(signal.SIGTERM)
+    child.communicate(timeout=60)
+    assert child.returncode == 143 and all(map(gone, processes))
+
+
+def parent(number):
+    return int(subprocess.run(["ps", "-o", "ppid=", "-p", str(number)], capture_output=True, text=True, check=True).stdout)
+
+
+def test_a_dead_command_does_not_use_up_the_wait(program):
+    # A program with a session of its own holds the output, so the dead command is not collected yet. It must not count as
+    # alive.
+    repo, start = program
+    child = start("run", "--json", "--no-anchor", "--", sys.executable, "-c", "import os, subprocess\n"
+                  "helper = subprocess.Popen(['sleep', '600'], start_new_session=True)\n"
+                  "open('helper.pid', 'w').write(str(helper.pid)); open('eval.pid', 'w').write(str(os.getpid()))", before=PATIENT)
+    number, helper = (pid(repo, name) for name in ("eval", "helper"))
+    try:
+        until(lambda: gone(number))
+        child.send_signal(signal.SIGTERM)
+        child.communicate(timeout=60)
+    finally:
+        os.kill(helper, signal.SIGKILL)
+    assert child.returncode == 143 and recorded(repo)[1]["reason"] == "interrupted by SIGTERM"
+
+
+def test_a_second_signal_ends_the_wait_for_a_command_that_ignores_the_first(program):
+    repo, start = program
+    child = start("run", "--json", "--no-anchor", "--", sys.executable, "-c",
+                  "import os, signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                  "open('eval.pid', 'w').write(str(os.getpid())); time.sleep(600)", before=PATIENT)
+    number = pid(repo, "eval")
+    child.send_signal(signal.SIGINT)
+    time.sleep(command.AGAIN + .5)
+    assert not gone(number)
+    child.send_signal(signal.SIGINT)
+    child.communicate(timeout=60)
+    assert child.returncode == 130 and gone(number)
+    assert recorded(repo)[0][0]["outcome"] == "aborted"
+
+
+def test_an_interrupted_import_run_is_not_imported(program):
+    # The export is complete when the signal comes. A run that was stopped must not count with it.
+    repo, start = program
+    lock = locks.build("deepeval-test-run-v1", ["c1"], "golden", {"conditions": [
+        {"name": "Exact Match", "source": "any", "test": ">=", "value": "1"}]})
+    (repo/"lock.json").write_bytes(canonical.dumps(lock))
+    (repo/"ready.json").write_bytes(deepeval_run({"c1": 1}))
+    child = start("run", "--json", "--no-anchor", "--lock", "lock.json", "--import", "deepeval-test-run-v1:export.json", "--",
+                  "sh", "-c", "cat ready.json > export.json; echo $$ > eval.pid; exec sleep ${WAIT:-600}")
+    pid(repo, "eval")
+    child.send_signal(signal.SIGINT)
+    child.communicate(timeout=60)
+    assert child.returncode == 130
+    entries, result = recorded(repo)
+    assert (entries[0]["outcome"], entries[0]["score"], result["reason"]) == ("aborted", None, "interrupted by SIGINT")
+    assert set(result["inventory"]) == {"stdout.log", "stderr.log"}
+    assert "import_normalized_sha256" not in result["metadata"]["tallylock_attempt"]
 
 
 def test_an_ignored_signal_stays_ignored(program):
