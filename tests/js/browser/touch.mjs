@@ -1,7 +1,10 @@
 // Real taps and the file field in Mobile Safari in the iOS Simulator, through safaridriver (I-2, I-3, S-3):
 // the sample, "Tamper with it", a chosen file, a share link, a hostile one and a comparison link. The driver
 // types nothing on iOS, so a script fills in the link and presses "Open", which is below the first screen.
-// It needs no sign-in and opens no window. It finds only simulators that the installed Safari supports.
+// It needs no sign-in. It finds only simulators that the installed Safari supports. With Xcode 27 the driver
+// opens Device Hub for every session, even when the simulator is on. That app has a window, and until its first
+// start is finished (it asks for an administrator) it may not answer. Then a session ends with "The file “open”
+// couldn’t be opened."
 //   node tests/js/browser/touch.mjs OUT_DIR iPhone|iPad [iPhone|iPad ...]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
