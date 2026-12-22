@@ -135,6 +135,8 @@ def _run(report, context):
     if importing:
         passed = ([f"Your command exited with code {report['exit_code']}."] if report['exit_code'] > 0
                   else [f"Exit code {report['code']}: the import failed."] if report['code'] else [])
+    elif report.get('message') and report['exit_code'] == 0:
+        passed = [f"Exit code {report['code']}: the run was not recorded in full."] if report['code'] else []
     else:
         passed = [f"Exit code {report['code']}, from your command."] if report['code'] else []
     if report.get('repeat'):
@@ -154,6 +156,9 @@ def _run(report, context):
     lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan.",
              f"Score: {score['numerator']}/{score['denominator']}." if score else
              "Score: none found. Print a line like 'tallylock: score=0.74' to record one."]
+    if report.get('message'):
+        lines.insert(1, f"{'The outputs were' if 'outputs' in str(report['reason']) else 'Something was'} not stored: "
+                        f"{report['message']}.")
     state = report['anchor']['state']
     lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
                  'Timestamp: not requested.' if state == 'not_requested' else

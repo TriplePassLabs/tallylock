@@ -11,6 +11,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **`tallylock share`** prints a link and a badge that open a receipt already checked.
 - **`tallylock demo`** shows the whole flow in a few seconds, offline.
 - Timestamps no longer hold up the next run.
+- **An attempt is no longer lost after its command ran.** Outputs that a receipt cannot hold, an unreadable score file, a reader that went away (`| head`) or a kill while sealing used to leave no record. Now the attempt is recorded, as failed where something is missing.
+- **Stopping TallyLock stops the eval.** SIGINT, SIGTERM and SIGHUP reach the command and everything it started, and the attempt is recorded as `aborted`.
 - A run whose score was not found now says so clearly.
 - The docs were split up and the README rewritten.
 
