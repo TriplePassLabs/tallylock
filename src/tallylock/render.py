@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+import re
 import shlex
 
 from .terminal import located, named, printable
@@ -141,7 +142,8 @@ def _waiting(context):
 
 
 def _sentence(text):
-    return text[:1].upper() + text[1:]
+    """A message as a sentence of its own. A file name in front stays as it is."""
+    return text[:1].upper() + text[1:] if re.match('[a-z]+ ', text) else text
 
 
 def _failures(rows):

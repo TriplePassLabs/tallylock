@@ -187,7 +187,7 @@ def test_a_results_file_that_does_not_fit_says_why(locked, capsys, rows, said):
 def test_an_eval_that_writes_an_empty_file(locked, capsys):
     code, out, _ = run(capsys, "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py",
                        "results.jsonl", "0")
-    assert code == 3 and "Import failed: import_malformed_json. the file is empty: the eval wrote no line" in out
+    assert code == 3 and "Import failed: import_malformed_json. The file is empty: the eval wrote no line" in out
 
 
 def test_a_command_in_quotes_and_a_script_that_may_not_run(repo, capsys):
@@ -263,7 +263,7 @@ def test_a_wrong_folder_does_not_pass_as_an_empty_registry(repo, capsys):
     for argv in (["registry", "verify"], ["registry", "migrate"], ["board", "--out", "site"]):
         for name, said in (("registri", "there is no folder registri"),
                            ("evals", "evals is no registry: it has no folder named entries. Give the folder that tallylock registry "
-                                     "add wrote to")):
+                                     "add wrote to. A new registry gets it with its first entry")):
             code, report, _ = call(capsys, *argv, name, "--json")
             assert code == 2 and report["errors"][0]["message"] == said
     (repo/"registry"/"entries").mkdir(parents=True)

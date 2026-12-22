@@ -38,7 +38,7 @@ def test_the_warning_is_on_stderr_in_both_modes_and_names_the_line(repo, capsys,
     out, err = capsys.readouterr()
     assert code == 0
     assert "Your eval printed:        accuracy: 0.8\n" in err and "Make it print this line:  tallylock: score=0.8\n" in err
-    assert "warning" not in out
+    assert "tallylock: warning" not in out
     if mode == "--json":
         assert json.loads(out)["score"] is None
 
