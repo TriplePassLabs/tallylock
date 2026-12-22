@@ -1,0 +1,101 @@
+"""The README's commands, copied from the page and run in a new repository, as a reader would.
+
+The only changes: no timestamp services (tests use no network), and the plan's ID and the claim line where the page says
+PLAN_ID and <that line>.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+README = (ROOT/"README.md").read_text(encoding="utf-8")
+EVAL = '''
+import argparse, json, random
+BROKEN = {}
+parser = argparse.ArgumentParser(); parser.add_argument("--seed"); seed = parser.parse_args().seed
+draw = random.Random(seed)
+cases = {f"case-{n:02}": n not in BROKEN and (n % 5 > 0 or draw.random() < 0.5) for n in range(30)}
+with open("results.jsonl", "w") as out:
+    for name, passed in cases.items():
+        out.write(json.dumps({"case": name, "pass": passed}) + "\\n")
+'''
+
+
+def commands(heading):
+    """The shell lines under a heading; a comment line stands for itself, the comment after a command is cut."""
+    section = README.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+    lines = "\n".join(re.findall(r"```sh\n(.*?)```", section, re.S)).splitlines()
+    return [re.sub(r"\s+# .*", "", line) for line in lines if line.strip()]
+
+
+@pytest.fixture
+def shell(tmp_path):
+    repo, tools = tmp_path/"repo", tmp_path/"tools"
+    repo.mkdir()
+    tools.mkdir()
+    (tools/"python").symlink_to(sys.executable)
+    (tools/"tallylock").write_text(f'#!/bin/sh\nPYTHONPATH="{ROOT/"src"}" exec "{sys.executable}" -m tallylock "$@"\n')
+    (tools/"tallylock").chmod(0o755)
+    env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_AUTHOR_NAME": "Reader", "GIT_AUTHOR_EMAIL": "reader@example.com", "GIT_COMMITTER_NAME": "Reader",
+           "GIT_COMMITTER_EMAIL": "reader@example.com"}
+
+    def run(line, expect=0):
+        line = line.replace("tallylock run ", "tallylock run --no-anchor --no-tsa ")
+        line = re.sub(r"^(tallylock gate .*)", r"\1 --no-require-timestamp", line)
+        done = subprocess.run(["sh", "-c", line], cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        assert done.returncode == expect, f"{line}\n{done.stdout}\n{done.stderr}"
+        return done.stdout
+    run("git init -q -b main")
+    return repo, run
+
+
+def newest(run):
+    """The score report of the newest plan."""
+    return json.loads(run("tallylock score --json"))
+
+
+def test_use_it_on_your_eval(shell):
+    repo, run = shell
+    (repo/"eval.py").write_text(EVAL + 'print(f"tallylock: score={sum(cases.values())/30:.3f}")\n')
+    run("git add eval.py && git commit -qm 'My eval'")
+    record, score, check = commands("Use it on your eval")
+    run(record)
+    assert "5 completed, 0 failed" in run(score)
+    assert json.loads(run(check.replace("<that line>", newest(run)["claim"])))["verdict"] == "match"
+
+
+def test_see_which_cases_broke_and_share(shell):
+    repo, run = shell
+    (repo/"eval.py").write_text(EVAL)
+    run("git add eval.py && git commit -qm 'My eval'")
+    lines = commands("See which cases broke")
+    assert [line for line in lines if line.startswith("#")][1].startswith("# After a change")
+    gate = lines.pop()
+    for line in lines:
+        if line.startswith("# After a change"):
+            run("git add lock.json && git commit -qm 'Lock the cases'")
+            (repo/"eval.py").write_text(EVAL.replace("BROKEN = {}", "BROKEN = {1, 2, 3}"))
+            run("git commit -qam 'A change'")
+        elif not line.startswith("#"):
+            run(line.replace("PLAN_ID", newest(run)["plan"]["plan_id"][:8]) if "PLAN_ID" in line else line)
+    report = json.loads(run(gate, expect=3))
+    assert report["claims"]["pass_rate"] == "worse"
+    text = run(gate + " --human", expect=3)
+    assert "blocked, worse" in text and all(f"case-0{n}" in text for n in (1, 2, 3))
+    assert json.loads(run("tallylock verify new.json"))["claim"]["state"] == "match"
+    run("git remote add origin https://github.com/reader/evals.git")
+    commit, share = commands("Share a result people can check")
+    run(commit)
+    link = run(share)
+    assert "https://triplepasslabs.com/tallylock/verify/" in link and (repo/"badge.svg").is_file()
+
+
+def test_the_readme_verifies_without_an_install():
+    assert "`uvx tallylock verify new.json`" in README

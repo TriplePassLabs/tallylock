@@ -22,41 +22,54 @@ tallylock demo              # the whole flow on a toy eval, offline, in about 10
 
 ## Use it on your eval
 
-Put `tallylock run` in front of your eval command, inside a git repository. Your eval prints a line like `tallylock: score=0.74`. All runs of one version of your code, command and config form a plan.
+Put `tallylock run` in front of your eval command, inside a git repository. Let your eval print a line like `tallylock: score=0.74`.
 
 ```sh
 tallylock run --repeat 5 -- python eval.py --seed {seed}   # records every attempt, failures included
 tallylock score                                            # the real score, its range, and a line to paste
-tallylock check "<that line>"                              # anyone can recompute it from the record
+tallylock check "<that line>"                              # recomputes the line from the record
 ```
 
-`run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. `--no-anchor` turns that off.
+All runs of one version form a **plan**. The version is your git commit, your changes since then, and the command. If your eval reads a prompt or a config that git ignores, name that file with `--config prompt.yaml`. Otherwise a change in it goes unseen.
 
-This claim line shows how many tries are behind the number:
+The line to paste shows how many tries are behind the number:
 
 ```text
 0.776 best of 5 runs; adjusted 0.735 ± 0.034 (95% CI, 5 completed, 0 failed); plan 2e43b0bd (1 of 1 in repo); ledger bd6a468b; tallylock check
 ```
 
+So the best run scored 0.776, but the average is 0.735. `plan` and `ledger` are fingerprints of the version and of its list of runs.
+
+`run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. They can later show that the runs existed by then. `--no-anchor` turns that off. In a CI log, `--human` gives you text instead of JSON.
+
 ## See which cases broke
 
-Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. Then lock the cases, so that every version answers the same questions:
+Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code.
 
 ```sh
-python eval.py                                             # once, to name the cases
+# Once: name the cases, and record the version you have now.
+python eval.py
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
 tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
-tallylock export PLAN_ID --format receipt --out new.json   # one file to check, compare and share; score shows the ID
-tallylock gate new.json --baseline old.json                # old.json comes from the version before
+tallylock export PLAN_ID --format receipt --out old.json   # tallylock score shows the ID
+
+# After a change: record the new version the same way, and compare.
+tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
+tallylock export PLAN_ID --format receipt --out new.json
+tallylock gate new.json --baseline old.json
 ```
 
-A line can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
+The exported file is the **receipt**: every run of one version in one file that others can check. A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
+
+## How sure is it?
+
+If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop.
+
+A small drop can still hide in the noise. Each answer says how small a drop it could have seen, and more runs or more cases make it sharper. The details are in the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Check every pull request
 
-The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. It can also hold back a release: [how to set it up](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
-
-How sure is it? If nothing changed and your runs do not affect each other, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2%, against 44% to 57% for a rule that blocks on any drop. What it can miss: [Method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
+The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. Each push to main records the next baseline by itself. It can also hold back a release. [How to set it up](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
 ## Share a result people can check
 
@@ -66,6 +79,8 @@ tallylock share new.json --badge badge.svg     # a link and a badge that open it
 ```
 
 The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/).
+
+The link needs a public repository. From a private one, send the file: the reader opens it in the same verifier, or runs `uvx tallylock verify new.json`.
 
 ## What a receipt shows, and what it does not
 
