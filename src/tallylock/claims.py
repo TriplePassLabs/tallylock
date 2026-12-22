@@ -120,9 +120,9 @@ def pass_rate(data: Attempts) -> tuple[dict, dict]:
     return shown, {"mean": stats["mean"], "worst": min(rates) if rates else None, "completed": len(rates)}
 
 
-def cost(data: Attempts) -> tuple[dict, dict]:
-    """(display groups, exact values) of the cost claim (3.2). Missing cases are always unknown."""
-    total = unknown = finished = 0
+def spent(data: Attempts) -> list[tuple[int, int, int]]:
+    """(cost in 10^-18 USD, cases with unknown cost, finished cases) of each completed attempt.
+    Missing cases are always unknown."""
     per_attempt = []
     for seq in data.completed:
         result = data.results[seq]
@@ -134,7 +134,13 @@ def cost(data: Attempts) -> tuple[dict, dict]:
                 t += units(value)
             f += verdict == "pass"
         per_attempt.append((t, u, f))
-        total, unknown, finished = total + t, unknown + u, finished + f
+    return per_attempt
+
+
+def cost(data: Attempts) -> tuple[dict, dict]:
+    """(display groups, exact values) of the cost claim (3.2)."""
+    per_attempt = spent(data)
+    total, unknown, finished = (sum(item[index] for item in per_attempt) for index in range(3))
     slots = data.k * len(data.completed)
     per = Fraction(total, finished * UNIT) if finished else None
     if not per_attempt:

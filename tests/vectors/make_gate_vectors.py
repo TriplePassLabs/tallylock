@@ -322,13 +322,16 @@ def vector_roots(case_dir: Path):
         rfc3161.trusted_roots = saved
 
 
-def run(case_dir: Path, out_dir: Path) -> tuple[dict, bytes | None]:
-    """Run tallylock gate on one case through the real CLI; the summary, when asked for, goes to out_dir."""
+def run(case_dir: Path, out_dir: Path, rule: str = "exact") -> tuple[dict, bytes | None]:
+    """Run tallylock gate on one case through the real CLI; the summary, when asked for, goes to out_dir.
+
+    These are the 0.2 vectors. Since 0.3 the 0.2 rule is asked for by name, so --rule exact is added here and the
+    committed args.json files stay as they were."""
     args = json.loads((case_dir/"args.json").read_text())
-    argv = ["gate"]
+    argv = ["gate", "--rule", rule]
     for item in args:
-        if item == "./summary.md":
-            argv.append(str(out_dir/"summary.md"))
+        if item in ("./summary.md", "./comment.md"):
+            argv.append(str(out_dir/item[2:]))
         elif item.startswith("./"):
             argv.append(str(case_dir/item[2:]))
         else:

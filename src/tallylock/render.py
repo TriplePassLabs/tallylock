@@ -392,6 +392,11 @@ def _adapter(report):
     return [f"proofbundle rejected: {result['reason']}."]
 
 
+def _noise_compare(report):
+    from . import gate, gatewords
+    return gatewords.compare_lines(report, gate.plain)
+
+
 def _gate(report, context):
     from .gate import human_lines
     return human_lines(report, context.get('gate_numbers'))
@@ -435,7 +440,8 @@ _HUB = {'tallylock.refresh.v1': _refresh, 'tallylock.export.v1': _export,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.registry-migration.v1': _registry_migration,
         'tallylock.board.v1': _board, 'tallylock.lock-new.v1': _lock_new,
-        'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
+        'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare,
+        'tallylock.claim-compare.v2': _noise_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
         'tallylock.label-verify.v1': lambda report: _label(report),
         'tallylock.label-sign.v1': lambda report: _label(report),
         'tallylock.capabilities.v1': _capabilities, 'tallylock.merge-ledger.v1': _merge_ledger, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
@@ -456,7 +462,7 @@ def human(report, context=None):
         lines = _score(report)
     elif kind == 'tallylock.claim-check.v1':
         lines = _check(report)
-    elif kind == 'tallylock.release-gate.v1':
+    elif kind in ('tallylock.release-gate.v1', 'tallylock.release-gate.v2'):
         lines = _gate(report, context)
     elif kind in _HUB:
         lines = _HUB[kind](report)

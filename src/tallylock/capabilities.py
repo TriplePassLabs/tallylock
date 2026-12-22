@@ -226,19 +226,27 @@ _COMMANDS = [
              {"reads": "The registry folder.", "writes": "index.html, entries.json and one receipt file per entry in --out."},
              arguments=[_arg("registry", "Registry folder")], options=[_opt("--out", "Folder for the site", required=True)]),
     _command("compare", "Compare two plans: same setup, and is the gap just noise?",
-             {"stdout": ["tallylock.compare.v1", "tallylock.claim-compare.v1"]},
+             {"stdout": ["tallylock.compare.v1", "tallylock.claim-compare.v2", "tallylock.claim-compare.v1"]},
              {"reads": "The repository's plans, or two receipt files with --claims."},
              arguments=[_arg("left", "First plan ID prefix (baseline with --claims), or a receipt file"),
                         _arg("right", "Second plan ID prefix (candidate with --claims), or a receipt file")],
-             options=[_opt("--claims", "Is each import claim worse than the baseline's, within the baseline's "
-                                       "tolerance? worse, not_worse, unknown or not_comparable", value=False)],
-             note="With --claims, exit 0 when every claim is not_worse and 3 otherwise."),
-    _command("gate", "Release check: compare a candidate receipt file with the baseline release's under the locked "
-                     "rules and block when a claim is worse.",
-             {"stdout": ["tallylock.release-gate.v1"], "files": ["Markdown job summary at --summary-md"]},
+             options=[_opt("--claims", "Is each import claim worse than the baseline's by more than run-to-run noise "
+                                       "and the baseline's tolerance? worse, unclear, not_worse, unknown or "
+                                       "not_comparable", value=False),
+                      _opt("--rule", "With --claims: noise (default) asks whether chance explains the difference; "
+                                     "exact is the 0.2 rule, where any drop is worse", choices=["noise", "exact"]),
+                      _opt("--min-detectable", "With --claims: the largest loss you accept missing, as a share of the "
+                                               "cases (default 0.10)")],
+             note="With --claims, exit 3 when a claim is worse, unknown or not comparable and 0 otherwise. unclear "
+                  "exits 0: it looks worse, but not by more than noise. Fewer than 3 completed runs a side is "
+                  "unknown."),
+    _command("gate", "Release check: compare a candidate receipt file with the baseline release's and block when a "
+                     "claim is worse by more than run-to-run noise.",
+             {"stdout": ["tallylock.release-gate.v2", "tallylock.release-gate.v1"],
+              "files": ["Markdown job summary at --summary-md", "Markdown pull request comment at --comment-md"]},
              {"reads": "The candidate, baseline and anchor receipt files, the release list, context and earlier-plans "
                        "files, and the ledger store folder.",
-              "writes": "Only the --summary-md file."},
+              "writes": "Only the --summary-md and --comment-md files."},
              arguments=[_arg("candidate", "Candidate receipt file")],
              options=[_opt("--baseline", "Baseline receipt file"),
                       _opt("--releases", "No baseline file: JSON list of {tag, draft, prerelease, ancestor, has_asset} "
@@ -268,9 +276,26 @@ _COMMANDS = [
                       _opt("--record-only", "Check the candidate file and record it; compare nothing", value=False),
                       _opt("--context", "JSON object of declared strings shown and never trusted (repository, ref, "
                                         "sha, run_id, run_attempt, run_url, event, baseline_tag, baseline_immutable, "
-                                        "ledger_store, anchor_tag)"),
+                                        "ledger_store, anchor_tag, receipt_url)"),
                       _opt("--summary-md", "Write the GitHub job summary to this file"),
-                      _opt("--name", "The gate's name, a-z, 0-9 and -, default release")],
+                      _opt("--name", "The gate's name, a-z, 0-9 and -, default release"),
+                      _opt("--rule", "noise (default) blocks only what run-to-run noise does not explain; exact is the "
+                                     "0.2 rule and writes the v1 report", choices=["noise", "exact"]),
+                      _opt("--min-detectable", "The largest loss you accept missing, as a share of the cases (default "
+                                               "0.10); a check that could miss more is too_few_runs"),
+                      _opt("--on-unclear", "What a claim does that looks worse but not by more than noise (default "
+                                           "warn)", choices=["warn", "block"]),
+                      _opt("--score-direction", "Gate the plain score of plans without a lock: which way is better",
+                           choices=["higher", "lower"]),
+                      _opt("--score-tolerance", "How far the mean plain score may move the wrong way, a decimal "
+                                                "(default 0)"),
+                      _opt("--on-command-change", "What a different command does to a plain-score comparison (default "
+                                                  "block)", choices=["block", "accept"]),
+                      _opt("--on-dataset-unknown", "What plain-score plans do that do not record the SHA-256 of their "
+                                                   "dataset (default warn)", choices=["warn", "block"]),
+                      _opt("--comment-md", "Write a one-screen pull request comment to this file"),
+                      _opt("--earlier-verdicts", "JSON list of {run_id, run_attempt, verdict}: earlier checks of the "
+                                                 "same commit, shown in the comment")],
              note="Runs no git, no network and no eval. Exit 0 pass or recorded, 3 blocked, 2 invalid arguments, 5 a "
                   "file that cannot be read."),
     _command("merge-ledger", "Merge every plan of one ledger folder into another, append only.",

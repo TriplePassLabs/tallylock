@@ -14,7 +14,7 @@ from .errors import TallyLockError
 
 
 FORMAT = "tallylock.merge-ledger.v1"
-GATE_FORMAT = "tallylock.release-gate.v1"
+GATE_FORMATS = ("tallylock.release-gate.v1", "tallylock.release-gate.v2")
 GATE_NAME = re.compile(r"([0-9]{1,20})-([0-9]{1,10})-([a-z0-9][a-z0-9-]{0,31})\.json\Z")
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _RUN = re.compile(r"run-[1-9][0-9]{0,15}\Z")
@@ -106,14 +106,14 @@ def _read(path: Path) -> bytes:
 
 
 def gate_report(data: bytes) -> dict | None:
-    """A stored gate report: a JSON object of tallylock.release-gate.v1 with a known verdict, or None."""
+    """A stored gate report: a JSON object of tallylock.release-gate.v1 or v2 with a known verdict, or None."""
     if len(data) > _GATE_LIMIT:
         return None
     try:
         value = canonical.loads(data)
     except TallyLockError:
         return None
-    if not isinstance(value, dict) or value.get("format") != GATE_FORMAT or value.get(
+    if not isinstance(value, dict) or value.get("format") not in GATE_FORMATS or value.get(
             "verdict") not in ("pass", "blocked", "recorded"):
         return None
     return value

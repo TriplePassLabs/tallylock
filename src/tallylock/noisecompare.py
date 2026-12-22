@@ -1,0 +1,165 @@
+"""0.3 Parts 1 and 2.1: the noise rule on two receipt files (tallylock.claim-compare.v2).
+
+claimcompare.py stays the 0.2 rule, unchanged. This module reads the same files and hands per-run results to
+noise.py."""
+from __future__ import annotations
+
+from fractions import Fraction
+
+from . import claims, compare as setups, ledger, noise, receipt, tally
+from .errors import TallyLockError
+from .imports import lock as locks
+
+
+FORMAT = "tallylock.claim-compare.v2"
+CLAIMS = ("pass_rate", "cost", "interventions", "score")
+
+
+def _state(data: bytes) -> tuple[dict | None, str | None]:
+    """One receipt file's checked state, or the reason it cannot be compared."""
+    report = receipt.verify_data(data, check_proofs=True)
+    _, state = receipt._inspect(data)
+    if (report["integrity"] != "intact" or "proof_mismatch" in report or state is None
+            or report["import"]["state"] == "inconsistent"):
+        return None, "not_valid"
+    return state, None
+
+
+def _info(state: dict) -> dict:
+    return state["manifest"]["metadata"]["tallylock_plan"]
+
+
+def _counts(entries: list) -> dict:
+    completed = sum(entry["outcome"] == "completed" for entry in entries)
+    return {"runs": len(entries), "completed": completed, "failed": len(entries) - completed}
+
+
+def is_earlier(base: dict, cand: dict) -> bool:
+    """0.2 build note 1: the baseline's ledger lines are the first lines of the candidate's, byte for byte."""
+    earlier, lines = base["doc"]["ledger"], cand["doc"]["ledger"]
+    return [item.encode("utf-8") for item in lines[:len(earlier)]] == [item.encode("utf-8") for item in earlier]
+
+
+def _empty(reason: str | None, same_plan: bool = False, base: dict | None = None, cand: dict | None = None) -> dict:
+    states = {name: None if reason is None else {"state": "not_comparable"} for name in CLAIMS[:3]}
+    return {"format": FORMAT, "reason": reason, "same_plan": same_plan,
+            "baseline": None if base is None else _counts(base["entries"]),
+            "candidate": None if cand is None else {**_counts(cand["entries"]), "compared": 0},
+            "min_detectable": None, **states, "score": None, "setup": None}
+
+
+def attempts(state: dict, after: int = 0) -> claims.Attempts:
+    """The claim inputs of a locked plan's completed attempts after ledger line `after`."""
+    data = claims.Attempts(_info(state)["lock"], state["entries"], state["import"]["case_results"])
+    data.completed = [seq for seq in data.completed if seq > after]
+    return data
+
+
+def scored(state: dict, after: int = 0) -> tuple[list[Fraction], int]:
+    """(the scores of the completed attempts after ledger line `after`, how many of those carry no score)."""
+    entries = [entry for entry in state["entries"][after:] if entry["outcome"] == "completed"]
+    scores = tally._scores(entries)
+    return scores, len(entries) - len(scores)
+
+
+def compare(baseline: bytes, candidate: bytes, min_detectable: str = noise.MIN_DETECTABLE) -> dict:
+    """compare --claims with the noise rule, on two receipt files of plans with a lock."""
+    (base, bad_base), (cand, bad_cand) = _state(baseline), _state(candidate)
+    if bad_base or bad_cand:
+        return _empty("not_valid", False, base, cand)
+    if _info(base).get("lock") is None or _info(cand).get("lock") is None:
+        return _empty("no_lock", False, base, cand)
+    return compare_states(base, cand, min_detectable)
+
+
+def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
+    """The locked claims of two states that passed their checks. Tolerances are the baseline's."""
+    lock, other = _info(base)["lock"], _info(cand)["lock"]
+    same = base["doc"]["plan_id"] == cand["doc"]["plan_id"]
+    if locks.comparison_key(lock) != locks.comparison_key(other):
+        return _empty("different_lock", same, base, cand)
+    if same and not is_earlier(base, cand):
+        return _empty("forked_ledger", same, base, cand)
+    left, right = attempts(base), attempts(cand, len(base["entries"]) if same else 0)  # N-1
+    out = _empty(None, same, base, cand)
+    out["candidate"]["compared"] = len(right.completed)
+    tolerance = lock["tolerance"]
+
+    def passes(data):
+        return [[int(verdict == "pass") for verdict in column] for column in data.columns("verdict")]
+
+    def needed(data):
+        # As in 0.2: a missing case counts as needing a human.
+        return [[int(verdict == "missing" or count >= 1) for verdict, count in zip(verdicts, counts)]
+                for verdicts, counts in zip(data.columns("verdict"), data.columns("interventions"))]
+
+    def money(data):
+        return [(Fraction(total, claims.UNIT), finished, unknown) for total, unknown, finished in claims.spent(data)]
+
+    out["min_detectable"] = min_detectable
+    out["pass_rate"] = noise.pass_rate(passes(left), passes(right), tolerance["pass_rate"], lock["set"]["case_ids"],
+                                       min_detectable)
+    if lock["cost"] is not None:
+        out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
+    if lock["interventions"] is not None:
+        out["interventions"] = noise.interventions(needed(left), needed(right), tolerance["intervention_rate"],
+                                                   lock["set"]["case_count"], min_detectable)
+    return out
+
+
+def _setup(base: dict, cand: dict) -> dict:
+    """C-2 by field name only: what blocks, what is the change under test, what only one side recorded and whether
+    both sides recorded the digest of their dataset."""
+    infos = []
+    for state in (base, cand):
+        info = _info(state)
+        if info.get("setup") is not None:
+            ledger.validate_setup(info["setup"])  # a receipt file passes its checks with any setup value
+        infos.append({**info, "setup": info.get("setup") or {}})
+    differ, unknown = setups.compare_setups(*infos)
+
+    def names(items):
+        # A decoding setting is named by its file, so only the word decoding is kept.
+        return list(dict.fromkeys(item["field"].partition(".")[0] for item in items))
+    return {"command_changed": any(item["field"] == "command" for item in differ),
+            "blocking": names(item for item in differ if item["blocks"]),
+            "changed": names(item for item in differ if not item["blocks"] and item["field"] != "command"),
+            "one_side_only": names(item for item in unknown if item["missing"] != "both"),
+            "dataset_known": all((info["setup"].get("dataset") or {}).get("sha256") is not None for info in infos)}
+
+
+def compare_scores(base: dict, cand: dict, direction: str, tolerance: str, min_detectable: str,
+                   accept_command: bool = False) -> dict:
+    """2.1: the plain scores of two states without a lock."""
+    same = base["doc"]["plan_id"] == cand["doc"]["plan_id"]
+    out = {**_empty(None, same, base, cand), "min_detectable": min_detectable}
+    if same and not is_earlier(base, cand):
+        return {**out, "reason": "forked_ledger", "score": {"state": "not_comparable"}}
+    after = len(base["entries"]) if same else 0
+    out["candidate"]["compared"] = _counts(cand["entries"][after:])["completed"]
+    try:
+        out["setup"] = _setup(base, cand)
+    except TallyLockError:
+        return {**out, "reason": "setup_unreadable", "score": {"state": "not_comparable"}}
+    if out["setup"]["blocking"] or out["setup"]["command_changed"] and not accept_command:
+        return {**out, "reason": "different_setup" if out["setup"]["blocking"] else "different_command",
+                "score": {"state": "not_comparable"}}
+    (left, left_bare), (right, right_bare) = scored(base), scored(cand, after)
+    out["score"] = {**noise.score(left, right, direction, tolerance, min_detectable),
+                    "unscored": {"baseline": left_bare, "candidate": right_bare}}
+    return out
+
+
+def compare_sides(base: dict | None, cand: dict | None, direction: str | None, tolerance: str, min_detectable: str,
+                  accept_command: bool = False) -> dict:
+    """The gate's comparison: locked claims, plain scores, or the reason neither applies. None is a broken file."""
+    if base is None or cand is None:
+        return _empty("not_valid", False, base, cand)
+    locked = [_info(state).get("lock") is not None for state in (base, cand)]
+    if all(locked):
+        return compare_states(base, cand, min_detectable)
+    if any(locked):  # C-5
+        return _empty("different_lock", False, base, cand)
+    if direction is None:
+        return _empty("no_lock", False, base, cand)
+    return compare_scores(base, cand, direction, tolerance, min_detectable, accept_command)

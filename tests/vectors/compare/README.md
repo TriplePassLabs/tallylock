@@ -2,7 +2,8 @@
 
 Python only: `tallylock compare BASELINE CANDIDATE --claims` (Part 4, `tallylock.claim-compare.v1`), the comparison
 step 3's release check will call. Written by `tests/vectors/make_compare_vectors.py` with no clock and no network;
-`tests/test_claims.py` checks every case and byte-identical regeneration.
+`tests/test_claims.py` checks every case and byte-identical regeneration. Since 0.3 this rule is asked for with
+`--rule exact`; the vectors of the noise rule are in `tests/vectors/compare-noise/`.
 
 Each case folder holds `baseline.tallylock.json`, `candidate.tallylock.json` and `expected.json`:
 
