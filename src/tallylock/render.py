@@ -1,7 +1,7 @@
 """Plain-language rendering of command reports. Exit codes never depend on this module."""
 from __future__ import annotations
 
-from .terminal import named
+from .terminal import named, printable
 
 _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
           4: 'The evidence uses an unsupported form.', 5: 'The command could not finish.',
@@ -515,10 +515,11 @@ _HUB = {'tallylock.demo.v1': _demo, 'tallylock.export.v1': _export,
         'tallylock.label-verify.v1': lambda report: _label(report),
         'tallylock.label-sign.v1': lambda report: _label(report),
         'tallylock.share.v1': _share,
-        'tallylock.capabilities.v1': _capabilities, 'tallylock.merge-ledger.v1': _merge_ledger, 'tallylock.agent-guide.v1': lambda report: [report['markdown'].rstrip()]}
+        'tallylock.capabilities.v1': _capabilities, 'tallylock.merge-ledger.v1': _merge_ledger, 'tallylock.agent-guide.v1': lambda report: report['markdown'].rstrip().split('\n')}
 
 
 def human(report, context=None):
+    """The whole text for a person. Each item of lines is one line: printable() escapes what a value brought along."""
     context = context or {}
     kind = report.get('format')
     if kind == 'tallylock.doctor.v1':
@@ -545,4 +546,4 @@ def human(report, context=None):
         lines = _failure(report)
     else:
         lines = [f"Finished with exit {report.get('code')}."]
-    return '\n'.join(lines) + '\n'
+    return '\n'.join(map(printable, lines)) + '\n'

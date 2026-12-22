@@ -11,7 +11,7 @@ import sys
 
 from . import __version__
 from .errors import TallyLockError
-from .terminal import named
+from .terminal import named, printable
 
 
 LIMITATIONS = [
@@ -1022,7 +1022,7 @@ def _warn(text):
     if text is None or sys.stderr is None:
         return
     try:
-        sys.stderr.write(text)
+        sys.stderr.write('\n'.join(map(printable, text.split('\n'))))
         sys.stderr.flush()
     except (OSError, ValueError):
         pass
@@ -1400,7 +1400,9 @@ def _emit(report, human=False, context=None):
             from . import render
             sys.stdout.write(render.human(report, context))
         else:
-            sys.stdout.write(json.dumps(report, ensure_ascii=True, separators=(',', ':')) + '\n')
+            # The same JSON value; a CI runner that shows this line in its log finds no command in it.
+            text = json.dumps(report, ensure_ascii=True, separators=(',', ':')).replace('##[', '##\\u005b')
+            sys.stdout.write(text + '\n')
         sys.stdout.flush()
         return report['code']
     except OSError:

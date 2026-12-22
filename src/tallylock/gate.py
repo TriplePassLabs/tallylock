@@ -18,6 +18,7 @@ import re
 from . import __version__, claimcompare, claims, gatewords, ledgerstore, noise, noisecompare, receipt, tally
 from .errors import TallyLockError
 from .imports import lock as locks
+from .terminal import no_command
 
 
 FORMAT = "tallylock.release-gate.v1"
@@ -1036,19 +1037,19 @@ def summary(report: dict, figures: dict) -> str:
     head = "\n".join(out).rstrip("\n") + "\n"
     claim = report["candidate"]["claim_set"]
     if claim is None:
-        return head
+        return no_command(head)
     text = plain(claim, len(claim))
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
     fence = "`" * max(3, longest + 1)
     block = f"\nCandidate claim set:\n\n{fence}text\n{text}\n{fence}\n"
     if len((head + block).encode("utf-8")) > SUMMARY_LIMIT:
         block = "\nThe candidate claim set was left out to keep this summary under 900 KiB.\n"
-    return head + block
+    return no_command(head + block)
 
 
 def comment(report: dict, figures: dict) -> str:
     """0.3 A-5: the pull request comment, one screen of Markdown."""
-    return gatewords.comment(report, figures, *_writers(report))
+    return no_command(gatewords.comment(report, figures, *_writers(report)))
 
 
 def human_lines(report: dict, figures: dict | None = None) -> list[str]:

@@ -20,7 +20,7 @@ import sys
 from . import __version__, canonical, gate, ledger, receipt, rfc3161
 from .errors import TallyLockError
 from .filesystem import sync
-from .terminal import named
+from .terminal import named, printable
 
 
 VERIFY_FORMAT = "tallylock.label-verify.v1"
@@ -916,7 +916,7 @@ class Services:
         return sys.stdin.readline().strip().lower() in ("y", "yes")
 
     def say(self, text: str) -> None:
-        sys.stderr.write(text + "\n")
+        sys.stderr.write(printable(text) + "\n")
         sys.stderr.flush()
 
 
