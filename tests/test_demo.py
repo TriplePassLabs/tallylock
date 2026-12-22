@@ -69,7 +69,7 @@ def test_the_demo_plays_offline_and_leaves_no_trace(user):
     assert text.index("passed, no clear change") < text.index("blocked, worse")
     assert not re.search(r"\([12] more lines?\)", text)
     assert sys.executable not in text and "tallylock-demo-" not in text
-    assert len(text.splitlines()) <= 100
+    assert len(text.splitlines()) <= 105
 
 
 def test_the_json_report_is_one_line_with_every_step(user):

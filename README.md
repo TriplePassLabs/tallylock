@@ -17,7 +17,7 @@ Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.c
 
 ```sh
 pipx install tallylock      # or: uv tool install tallylock
-tallylock demo              # the whole flow on a toy eval, offline, in a few seconds
+tallylock demo              # the whole flow on a toy eval, offline, in about 10 seconds
 ```
 
 ## Use it on your eval
