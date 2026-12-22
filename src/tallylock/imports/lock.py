@@ -40,7 +40,18 @@ PROFILES = {
                                      ("task", "task_and_eval")),
     "otlp-json-v1": _profile("OpenTelemetry", ("any",), True, ("span_name", "attribute", "event_name"),
                              ("lock_declared",), ("task",), "import/2-logs.json"),
+    # The three profiles of 0.3 (V0.3_IMPORT_PROFILES.md, 1.1).
+    "cases-jsonl-v1": _profile("cases JSONL", ("any",), False, ("event_name", "tag", "metadata"),
+                               ("tool_docs", "lock_declared"), ("task", "task_and_eval")),
+    "inspect-log-v1": _profile("Inspect AI", ("any", "human", "automated"), True, ("event_name", "attribute", "metadata"),
+                               ("tool_docs", "lock_declared"), ("task_and_eval",)),
+    "promptfoo-results-v1": _profile("promptfoo", ("any", "human", "automated"), False, ("metadata",),
+                                     ("tool_docs", "lock_declared"), ("task",)),
 }
+# Profiles whose tool gives each run its own ID, so a repeated run_ref is a replay (R-11, I8).
+RUN_REF_PROFILES = ("langsmith-runs-v1", "braintrust-events-v1", "inspect-log-v1", "promptfoo-results-v1")
+# The score that is 1 on a pass when `lock new` is given no pass rule.
+DEFAULT_PASS_SCORE = {"cases-jsonl-v1": "pass", "promptfoo-results-v1": "success"}
 FIRST_PATH = "import/1-export.json"
 DEFAULT_TOLERANCE = {"pass_rate": "0", "cost_per_finished_task": "0", "intervention_rate": "0"}
 
@@ -247,6 +258,16 @@ def warnings(lock) -> list[str]:
             found.append(f"{len(unstable)} case {'ID looks' if len(unstable) == 1 else 'IDs look'} like DeepEval's automatic "
                          "names (test_case_N), which depend "
                          "on test order. Set name on each test case or golden so a case keeps its ID.")
+    if lock["profile"] == "inspect-log-v1" and set(lock["set"]["case_ids"]) == {
+            str(number + 1) for number in range(lock["set"]["case_count"])}:
+        found.append("The case IDs look like Inspect's automatic numbers (1, 2, 3), which depend on the order of the "
+                     "dataset. Give each sample an id so a case keeps its ID.")
+    if lock["profile"] == "promptfoo-results-v1":
+        digests = [value for value in lock["set"]["case_ids"] if re.fullmatch(r"sha256-[0-9a-f]{32}", value)]
+        if digests:
+            found.append(f"{len(digests)} case {'ID is a digest' if len(digests) == 1 else 'IDs are digests'}, because the "
+                         "description, variables or labels behind it are too long for a case ID. Give each test a short "
+                         "description, and each provider and prompt a short label, to be able to read them.")
     return found
 
 

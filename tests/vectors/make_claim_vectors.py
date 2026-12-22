@@ -21,7 +21,7 @@ for _path in (HERE.parent.parent/"src", HERE.parent, HERE):
 
 import make_receipt_vectors as base  # noqa: E402
 from tallylock import canonical, claims, ledger, receipt, records  # noqa: E402
-from tallylock.imports import lock as locks  # noqa: E402
+from tallylock.imports import lock as locks, run as run_import  # noqa: E402
 
 
 OUT = HERE/"claims"
@@ -262,6 +262,7 @@ def cases():
     yield from identical_cases(lock)
     yield from claim_cases(lock)
     yield from alignment_cases(lock)
+    yield from profile_cases()
 
 
 def import_row_cases(lock):
@@ -415,6 +416,80 @@ def alignment_cases(lock):
         "path", "")}], claim=None), {}
 
 
+def imported(lock, *files, edit=None):
+    """Attempts whose case results come from the real importer, with a fixed importer version."""
+    specs = []
+    for data in files:
+        outcome = run_import(lock, [data])
+        assert outcome.reason is None, outcome.message
+        value = canonical.loads(outcome.case_results)
+        value["importer"] = "0.3.0"
+        specs.append({"results": value, "exports": [data], **({} if edit is None else {"edit": edit})})
+    return specs
+
+
+def profile_cases():
+    """The three profiles of 0.3 (V0.3_IMPORT_PROFILES.md): their locks, I8 and re-derivation from the export."""
+    def rule(name, test="==", value="1", source="any"):
+        return {"conditions": [{"name": name, "source": source, "test": test, "value": value}]}
+
+    def lines(run, *rows):
+        return b"".join(json.dumps({"run": run, **row}).encode() + b"\n" for row in rows)
+    usd = {"currency": "USD", "basis": "tool_docs", "scope": "task"}
+    cases_lock = locks.build("cases-jsonl-v1", CASES, "golden set", rule("pass"), cost=usd,
+                             interventions={"matchers": [{"field": "event_name", "equals": "human"}]})
+    rows = [{"case": "c1", "pass": True, "cost_usd": 0.1 + 0.2}, {"case": "c2", "pass": False, "cost_usd": 0, "human": 2},
+            {"case": "c3", "error": "boom"}]
+    files = [lines("r1", *rows), lines("r2", rows[0], dict(rows[1], **{"pass": True}))]
+    good = doc(cases_lock, imported(cases_lock, *files), outputs=True)
+    yield "reimport-cases-jsonl", good, {}
+    yield "reimport-cases-jsonl-without-exports", doc(cases_lock, imported(cases_lock, *files)), {}
+
+    def flip(value):
+        value["verdict"][2], value["error"][2] = "pass", None
+        value["aggregate"]["numerator"] += 1
+    yield "reimport-cases-jsonl-differs", doc(cases_lock, imported(cases_lock, files[0], edit=flip), outputs=True), {}
+    twice = files[0] + files[0]
+    planted = canonical.loads(run_import(cases_lock, [files[0]]).case_results)
+    planted["importer"] = "0.3.0"
+    planted["source"]["files"][0].update(sha256=sha(twice), bytes=len(twice))
+    yield "reimport-export-the-importer-refuses", doc(cases_lock, [{"results": planted, "exports": [twice]}], outputs=True), {}
+    yield "valid-cases-jsonl-run-repeats", doc(cases_lock, imported(cases_lock, files[0], files[1].replace(b"r2", b"r1"))), {}
+    fixtures = HERE.parent/"fixtures"/"imports"
+    log = (fixtures/"inspect"/"first-two.json").read_bytes()
+    other = json.loads(log)
+    other["eval"]["eval_id"] = "another-run"
+    other["samples"][1]["scores"]["exact"]["value"] = "I"
+    other["samples"][1]["scores"]["concise"]["value"] = float("nan")
+    inspect_lock = locks.build("inspect-log-v1", ["arith-1", "arith-2", "arith-3"], "golden set", {"conditions": [
+        *rule("exact")["conditions"], *rule("concise", ">=", "0.1")["conditions"]]}, cost=dict(usd, scope="task_and_eval"),
+        interventions={"matchers": [{"field": "metadata", "key": "handoff", "equals": "human"}]})
+    logs = [log, json.dumps(other).encode()]
+    yield "reimport-inspect-log", doc(inspect_lock, imported(inspect_lock, *logs), outputs=True), {}
+    yield "import-i8-inspect-eval-id-repeats", doc(inspect_lock, imported(
+        inspect_lock, log, logs[1].replace(b"another-run", other_id(log)))), {}
+    grid = json.loads((fixtures/"promptfoo"/"grid.json").read_text())
+    again = copy.deepcopy(grid)
+    again["evalId"] = "eval-new"
+    again["results"]["results"].pop()
+    names = [json.dumps([{"question": q}, p, r], separators=(",", ":")) for q in ("2+2", "3*3")
+             for p in ("table-a", "table-b") for r in ("short", "polite")]
+    foo_lock = locks.build("promptfoo-results-v1", names, "golden set", rule("success"), cost=usd)
+    grids = [json.dumps(value).encode() for value in (grid, again)]
+    yield "reimport-promptfoo", doc(foo_lock, imported(foo_lock, *grids), outputs=True), {}
+    yield "import-i8-promptfoo-eval-id-repeats", doc(foo_lock, imported(
+        foo_lock, grids[0], grids[1].replace(b"eval-new", grid["evalId"].encode()))), {}
+    for name, lock, change in (("promptfoo-options", foo_lock, {"options": {"provider": None, "prompt": None}}),
+                               ("inspect-scope-task", inspect_lock, {"cost": usd}),
+                               ("cases-jsonl-human-source", cases_lock, {"pass_rule": rule("pass", source="human")})):
+        yield f"import-i1-{name}", doc(lock, [{"failed": "import_no_rows"}], manifest=plan(lock, 1, raw_lock={**lock, **change}),
+                                       claim=None), {}
+
+
+def other_id(log: bytes) -> bytes:
+    return json.loads(log)["eval"]["eval_id"].encode()
+
+
 def fix(name, value, extras):
     """Cases whose claim is built from another case's actual values."""
     if extras.get("claim_from") == "cost-none-as-number":
@@ -448,6 +523,10 @@ def verdict(case_dir: Path) -> dict:
     """expected.json: the receipt-file rows of 1A and 1B plus the import row and claim segments (7.2)."""
     out = base.verdict(case_dir)
     out.update(claim_rows(receipt.verify_bytes(base.materialize(case_dir))))
+    if case_dir.name.startswith("reimport-"):
+        again = receipt.verify_data(base.materialize(case_dir), reimport_exports=True)
+        out["reimport"] = [{"seq": row["seq"], "state": row["state"]} for row in again["reimport"]]
+        out["reimport_exit_code"] = again["code"]
     return out
 
 

@@ -1,0 +1,230 @@
+{
+ "evalId": "eval-4h1-2026-12-22T05:08:56",
+ "results": {
+  "version": 3,
+  "timestamp": "2026-12-22T05:08:56.515Z",
+  "prompts": [],
+  "results": [
+   {
+    "cost": 0,
+    "id": "row-0",
+    "latencyMs": 1,
+    "namedScores": {
+     "m": 1,
+     "success": 1
+    },
+    "prompt": {
+     "raw": "2+2",
+     "label": "{{q}}"
+    },
+    "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+    "promptIdx": 0,
+    "provider": {
+     "id": "table",
+     "label": ""
+    },
+    "response": {
+     "output": "4"
+    },
+    "score": 1,
+    "success": true,
+    "testCase": {
+     "vars": {
+      "q": "0+2"
+     },
+     "assert": [],
+     "options": {},
+     "metadata": {},
+     "description": "c1"
+    },
+    "testIdx": 0,
+    "vars": {
+     "q": "2+2"
+    },
+    "metadata": {},
+    "failureReason": 0,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "reason": "r",
+     "componentResults": []
+    }
+   },
+   {
+    "cost": 0,
+    "id": "row-1",
+    "latencyMs": 1,
+    "namedScores": {
+     "m": "high"
+    },
+    "prompt": {
+     "raw": "2+2",
+     "label": "{{q}}"
+    },
+    "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+    "promptIdx": 0,
+    "provider": {
+     "id": "table",
+     "label": ""
+    },
+    "response": {
+     "output": "4"
+    },
+    "score": 1,
+    "success": true,
+    "testCase": {
+     "vars": {
+      "q": "1+2"
+     },
+     "assert": [],
+     "options": {},
+     "metadata": {},
+     "description": "c2"
+    },
+    "testIdx": 1,
+    "vars": {
+     "q": "2+2"
+    },
+    "metadata": {},
+    "failureReason": 0,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "reason": "r",
+     "componentResults": []
+    }
+   },
+   {
+    "cost": 0,
+    "id": "row-2",
+    "latencyMs": 1,
+    "namedScores": {
+     "m": null
+    },
+    "prompt": {
+     "raw": "2+2",
+     "label": "{{q}}"
+    },
+    "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+    "promptIdx": 0,
+    "provider": {
+     "id": "table",
+     "label": ""
+    },
+    "response": {
+     "output": "4"
+    },
+    "score": 1,
+    "success": true,
+    "testCase": {
+     "vars": {
+      "q": "2+2"
+     },
+     "assert": [],
+     "options": {},
+     "metadata": {},
+     "description": "c3"
+    },
+    "testIdx": 2,
+    "vars": {
+     "q": "2+2"
+    },
+    "metadata": {},
+    "failureReason": 0,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "reason": "r",
+     "componentResults": []
+    }
+   },
+   {
+    "cost": 0,
+    "id": "row-3",
+    "latencyMs": 1,
+    "namedScores": {
+     "m": 1
+    },
+    "prompt": {
+     "raw": "2+2",
+     "label": "{{q}}"
+    },
+    "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+    "promptIdx": 0,
+    "provider": {
+     "id": "table",
+     "label": ""
+    },
+    "response": {
+     "output": "4"
+    },
+    "score": 1,
+    "success": true,
+    "testCase": {
+     "vars": {
+      "q": "3+2"
+     },
+     "assert": [],
+     "options": {},
+     "metadata": {},
+     "description": "c4"
+    },
+    "testIdx": 3,
+    "vars": {
+     "q": "2+2"
+    },
+    "metadata": {},
+    "failureReason": 2,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "reason": "r",
+     "componentResults": []
+    }
+   },
+   {
+    "cost": 0,
+    "id": "row-4",
+    "latencyMs": 1,
+    "namedScores": {
+     "m": true
+    },
+    "prompt": {
+     "raw": "2+2",
+     "label": "{{q}}"
+    },
+    "promptId": "0000000000000000000000000000000000000000000000000000000000000000",
+    "promptIdx": 0,
+    "provider": {
+     "id": "table",
+     "label": ""
+    },
+    "response": null,
+    "score": 1,
+    "success": true,
+    "testCase": {
+     "vars": {
+      "q": "4+2"
+     },
+     "assert": [],
+     "options": {},
+     "metadata": {},
+     "description": "c5"
+    },
+    "testIdx": 4,
+    "vars": {
+     "q": "2+2"
+    },
+    "metadata": null,
+    "failureReason": 0,
+    "gradingResult": null
+   }
+  ],
+  "stats": {}
+ },
+ "config": {},
+ "shareableUrl": null,
+ "metadata": {
+  "promptfooVersion": "0.128.0"
+ }
+}

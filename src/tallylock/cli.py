@@ -17,7 +17,8 @@ LIMITATIONS = [
     "Receipt integrity does not prove honest execution or model identity.",
     "Timestamp submission is not completed anchoring; presence is unverified without independently selected chain evidence.",
 ]
-PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1']
+PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1',
+            'cases-jsonl-v1', 'inspect-log-v1', 'promptfoo-results-v1']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
             'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger'}
@@ -203,7 +204,7 @@ def _parser():
     cases.add_argument('--cases', type=_path)
     cases.add_argument('--cases-from', type=_path)
     lock_new.add_argument('--name', required=True)
-    lock_new.add_argument('--pass-rule', required=True, type=_path)
+    lock_new.add_argument('--pass-rule', type=_path)
     for option in ('cost', 'interventions', 'options', 'tolerance'):
         lock_new.add_argument('--' + option, type=_path)
     lock_new.add_argument('--tool-ref')
@@ -1024,7 +1025,8 @@ def _paths(text):
 def _import_spec(text):
     profile, colon, rest = text.partition(':')
     if not colon or profile not in PROFILES:
-        raise TallyLockError("--import takes PROFILE:PATH[,PATH2] with one of the five import profiles", code=2)
+        raise TallyLockError("--import takes PROFILE:PATH[,PATH2] with one of the import profiles: "
+                             + ', '.join(PROFILES), code=2)
     return profile, _paths(rest)
 
 
@@ -1135,7 +1137,7 @@ def _hub(command, args, phase):
 
 
 def _lock_new(args, phase):
-    from . import canonical
+    from . import canonical, imports
     from .imports import lock as locks
     if args.cases is None and args.cases_from is None:
         raise TallyLockError("Give --cases FILE, a JSON array of case ID strings, or --cases-from EXPORT", code=2)
@@ -1149,13 +1151,16 @@ def _lock_new(args, phase):
             raise TallyLockError(f"The {what} file is not valid JSON: {error.message}. Write decimals as strings.",
                                  code=2) from None
 
+    model = None
     if args.cases is not None:
         case_ids = part(args.cases, 'cases')
     else:
-        from .imports import case_ids_from
-        case_ids = case_ids_from(args.profile, _read(args.cases_from, 64 * 1024 * 1024),
-                                 part(args.options, 'options'))
-    value = locks.build(args.profile, case_ids, args.name, part(args.pass_rule, 'pass rule'),
+        model = imports.reference(args.profile, _read(args.cases_from, 64 * 1024 * 1024), part(args.options, 'options'))
+        case_ids = imports.case_ids(args.profile, model)
+    pass_rule = part(args.pass_rule, 'pass rule')
+    if args.pass_rule is None:
+        pass_rule = imports.default_pass_rule(args.profile, model)
+    value = locks.build(args.profile, case_ids, args.name, pass_rule,
                         cost=part(args.cost, 'cost'), interventions=part(args.interventions, 'interventions'),
                         options=part(args.options, 'options'), tolerance=part(args.tolerance, 'tolerance'),
                         tool_ref=args.tool_ref, content_sha256=args.content_sha256)
@@ -1165,7 +1170,7 @@ def _lock_new(args, phase):
     digest = locks.digest(value)
     return {'format': 'tallylock.lock-new.v1', 'code': 0, 'out': str(args.out), 'profile': value['profile'],
             'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'],
-            'warnings': locks.warnings(value)}
+            'warnings': locks.warnings(value) + ([] if model is None else imports.advice(value, model))}
 
 
 def _human_mode(argv):

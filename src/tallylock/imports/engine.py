@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Context, Decimal
 from fractions import Fraction
 import hashlib
 
@@ -19,6 +19,7 @@ MAX_STRING_BYTES = 1024 * 1024
 MAX_INTERVENTIONS = 1_000_000
 MAX_IGNORED_KEYS = 64
 COST_LIMIT = Decimal(10) ** 9
+_EIGHTEEN = Decimal(1).scaleb(-18)
 ERROR_CODES = ("task_error", "score_missing", "score_ambiguous", "metric_error", "score_not_numeric", "label_missing")
 REASONS = ("import_unreadable", "import_too_large", "import_duplicate_export", "import_malformed_json",
            "import_wrong_shape", "import_unknown_version", "import_bad_case_id", "import_duplicate_case",
@@ -76,8 +77,9 @@ def value_text(value) -> str | None:
     return None
 
 
-def cost_value(raw, *, strings: bool = False) -> Decimal:
-    """One exact cost value, or import_bad_cost: negative, 10^9 or more, over 18 fractional digits, not a number."""
+def cost_value(raw, *, strings: bool = False, rounded: bool = False) -> Decimal:
+    """One exact cost value, or import_bad_cost: negative, 10^9 or more, over 18 fractional digits, not a number.
+    With rounded (the 0.3 profiles, whose tools write floats) digits after the 18th are rounded half to even."""
     if strings and isinstance(raw, str):
         try:
             raw = _json.loads(raw.encode("utf-8"))
@@ -88,7 +90,9 @@ def cost_value(raw, *, strings: bool = False) -> Decimal:
     value = Decimal(raw)
     if value < 0 or value >= COST_LIMIT:
         fail("import_bad_cost", "a cost is negative or 10^9 or more")
-    if value != 0 and -value.normalize().as_tuple().exponent > 18:
+    if rounded:
+        return value.quantize(_EIGHTEEN, ROUND_HALF_EVEN, context=Context(prec=28))
+    if len(_json.decimal_text(value).partition(".")[2]) > 18:
         fail("import_bad_cost", "a cost has more than 18 fractional digits")
     return value
 
@@ -105,12 +109,13 @@ def cost_sum(values) -> Decimal | None:
     return total
 
 
-def parse_file(data: bytes, *, lines: bool) -> tuple[list, bool, bytes]:
+def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[list, bool, bytes]:
     """Check 4: one strict JSON value, or for profiles that take JSON Lines, one value per nonempty line.
-    Returns the values, whether the input was JSON Lines, and its normalized form."""
+    Returns the values, whether the input was JSON Lines, and its normalized form. With constants (Inspect AI), NaN and
+    the infinities are read too."""
     try:
         if not lines or len([line for line in data.split(b"\n") if line.strip(b" \t\r")]) <= 1:
-            value = _json.loads(data)
+            value = _json.loads(data, constants=constants)
             return [value], False, _json.normalized(value)
         try:
             value = _json.loads(data)
@@ -120,6 +125,11 @@ def parse_file(data: bytes, *, lines: bool) -> tuple[list, bool, bytes]:
             return values, True, b"\n".join(_json.normalized(item) for item in values)
     except TallyLockError as error:
         fail("import_malformed_json", f"not strict JSON: {error.message}")
+
+
+def reading(profile) -> dict:
+    """How a profile's files are read."""
+    return {"lines": profile.JSON_LINES, "constants": getattr(profile, "CONSTANTS", False)}
 
 
 def _decide(row, conditions, booleans: bool) -> tuple[str, str | None, bool]:
@@ -176,7 +186,7 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
     for data in files:
         if len(data) > MAX_FILE_BYTES:
             fail("import_too_large", "an export file is over 64 MiB")
-    parsed = [parse_file(data, lines=profile.JSON_LINES) for data in files]
+    parsed = [parse_file(data, **reading(profile)) for data in files]
     model = profile.parse([values for values, _, _ in parsed], lock)
     if model.count > MAX_ITEMS:
         fail("import_too_large", "the export holds more than 1,000,000 rows and spans")

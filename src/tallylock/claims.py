@@ -12,7 +12,7 @@ from .imports import lock as locks
 
 
 SEPARATOR = " | "
-_PROFILES = "phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1"
+_PROFILES = "|".join(locks.PROFILES)
 _N = "[0-9]{1,16}"
 _TAIL = (rf"(?P<runs>{_N}) runs, (?P<completed>{_N}) completed, (?P<failed>{_N}) failed; "
          rf"via (?P<profile>{_PROFILES}); lock (?P<lock>[0-9a-f]{{8}}) \((?P<cases>{_N}) cases\); "

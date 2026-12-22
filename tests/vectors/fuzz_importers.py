@@ -19,6 +19,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent/"src"))
 
+from tallylock import canonical, importrow  # noqa: E402
 from tallylock.imports import engine, lock as locks, run  # noqa: E402
 
 
@@ -53,14 +54,59 @@ def targets():
                                    cost=dict(usd, scope="task_and_eval"),
                                    interventions={"matchers": [{"field": "span_type", "equals": "tool"}]}),
          [(F/"braintrust/events.json").read_bytes()]),
+        ("cases", locks.build("cases-jsonl-v1", [f"c{n}" for n in range(1, 9)], "set", rule("pass"),
+                              cost=dict(usd, scope="task_and_eval"), interventions={"matchers": [
+                                  {"field": "event_name", "equals": "human"}, {"field": "tag", "equals": "slow"}]}),
+         [cases_file()]),
+        ("inspect", locks.build("inspect-log-v1", [f"arith-{n}" for n in range(1, 9)], "set",
+                                {"conditions": rule("exact")["conditions"] + rule("rubric/tone")["conditions"]},
+                                cost=dict(usd, scope="task_and_eval"), interventions={"matchers": [
+                                    {"field": "attribute", "key": "source", "equals": "human-handoff"}]}),
+         [slim_log()]),
+        ("promptfoo", locks.build("promptfoo-results-v1", [f"arith-{n}" for n in range(1, 9)], "set", rule("success", "automated"),
+                                  cost=usd, interventions={"matchers": [{"field": "metadata", "key": "level", "equals": "2"}]}),
+         [(F/"promptfoo/rated.json").read_bytes()]),
+        ("grid", locks.build("promptfoo-results-v1", grid_names(), "set", rule("score"), cost=usd),
+         [(F/"promptfoo/grid.json").read_bytes()]),
     ]
+
+
+def grid_names() -> list[str]:
+    return [json.dumps([{"question": q}, p, r], separators=(",", ":")) for q in ("2+2", "3*3")
+            for p in ("table-a", "table-b") for r in ("short", "polite")]
+
+
+def cases_file() -> bytes:
+    """A cases file with every field of the profile."""
+    rows = [{"case": f"c{n}", "pass": n % 3 > 0, "scores": {"acc": n / 7, "len": n}, "cost_usd": n / 9000, "human": n % 2 == 0,
+             "tags": ["slow", "sums"], "metadata": {"topic": "sums", "level": n}, "run": "r1"} for n in range(1, 8)]
+    rows += [{"case": 8, "error": "timed out", "human": 2}, {"case": "c8", "error": "", "scores": {"pass": 1}}]
+    return b"".join(json.dumps(row).encode() + b"\n" for row in rows)
+
+
+def slim_log() -> bytes:
+    """The recorded Inspect log without its events but the few the importer can count, so more changes reach the rest."""
+    log = json.loads((F/"inspect/run-1.json").read_bytes())
+    for sample in log["samples"]:
+        sample["events"] = [event for event in sample["events"] if event["event"] in ("info", "approval", "model")][:2]
+        for name in ("messages", "output", "attachments", "error", "events_data"):
+            if name in sample:
+                sample[name] = {"message": "cut"}
+    return json.dumps(log).encode()
 
 
 SPECIAL = [None, True, False, 0, -1, 1e308, "", "x" * 300, "​", [], {}, "NaN", "1e9", 10 ** 30, -0.0, "LLM",
            "HUMAN", "error", "dataset", "gen_ai.evaluation.result", 2, "0" * 32]
+NAMES = ["error", "score", "name", "trace_id", "origin", "tags", "zz", "span_id"]
+# What the 0.3 profiles read, for their targets.
+NEW_SPECIAL = SPECIAL + ["C", "P", "", "started", "human", "\ud83d", float("nan"), float("-inf"), 0.1 + 0.2, 1e-30, 1.0,
+                         {"acc": 1}, [{}], {"graderError": True}, {"type": "human"}, {"cached": True}, "r2"]
+NEW_NAMES = ["pass", "scores", "error", "run", "human", "cost_usd", "history", "invalidation", "error_retries", "epoch", "id",
+             "model_usage", "description", "vars", "label", "metadata", "componentResults", "cached", "repeatIndex", "zz"]
+NEW = ("cases", "inspect", "promptfoo", "grid")
 
 
-def mutate_value(value, rng):
+def mutate_value(value, rng, special=SPECIAL, names=NAMES):
     """One structural change somewhere in a parsed JSON value."""
     value = copy.deepcopy(value)
     nodes = [value]
@@ -71,21 +117,21 @@ def mutate_value(value, rng):
             found.append(node)
             nodes.extend(node.values() if isinstance(node, dict) else node)
     if not found:
-        return rng.choice(SPECIAL)
+        return rng.choice(special)
     node = rng.choice(found)
     keys = list(node) if isinstance(node, dict) else list(range(len(node)))
     action = rng.randrange(6)
     if not keys or action == 0:
         if isinstance(node, dict):
-            node[rng.choice(["error", "score", "name", "trace_id", "origin", "tags", "zz", "span_id"])] = rng.choice(SPECIAL)
+            node[rng.choice(names)] = rng.choice(special)
         else:
-            node.append(copy.deepcopy(rng.choice(node)) if node else rng.choice(SPECIAL))
+            node.append(copy.deepcopy(rng.choice(node)) if node else rng.choice(special))
         return value
     key = rng.choice(keys)
     if action == 1:
         del node[key]
     elif action == 2:
-        node[key] = rng.choice(SPECIAL)
+        node[key] = rng.choice(special)
     elif action == 3 and isinstance(node, list):
         node.insert(key, copy.deepcopy(node[key]))
     elif action == 4:
@@ -96,7 +142,7 @@ def mutate_value(value, rng):
             index = rng.randrange(len(text))
             node[key] = text[:index] + rng.choice(["A", "", "\\", "0", text[index].upper()]) + text[index + 1:]
         else:
-            node[key] = rng.choice(SPECIAL)
+            node[key] = rng.choice(special)
     return value
 
 
@@ -122,6 +168,15 @@ def encode(value, lines, rng) -> bytes:
     return json.dumps(value, indent=rng.choice([None, 1])).encode()
 
 
+def result_problem(data, lock):
+    """What a verifier would say about these case results (I3, I6), or None."""
+    value = canonical.loads(data)
+    problem = importrow.shape_problem(value, lock)
+    if problem is None and not all(item is None or importrow.cost_ok(item) for item in value["cost"] or ()):
+        problem = "cost"
+    return problem
+
+
 class Timeout(Exception):
     pass
 
@@ -130,15 +185,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--count", type=int, default=50000)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--targets", help="Only these targets, separated by commas")
     args = parser.parse_args()
     rng = random.Random(args.seed)
-    found = targets()
+    found = [item for item in targets() if args.targets is None or item[0] in args.targets.split(",")]
     parsed = []
     for name, lock, files in found:
         values = []
         for data in files:
             text = data.decode()
-            lines = name == "otlp"
+            lines = name in ("otlp", "cases")
             values.append(([json.loads(line) for line in text.splitlines() if line.strip()] if lines
                            else json.loads(text), lines))
         parsed.append(values)
@@ -149,14 +205,15 @@ def main():
         name, lock, files = found[which]
         files = list(files)
         slot = rng.randrange(len(files))
+        choices = (NEW_SPECIAL, NEW_NAMES) if name in NEW else (SPECIAL, NAMES)
         if rng.random() < 0.5:
             value, lines = parsed[which][slot]
             if lines:
                 value = list(value)
                 line = rng.randrange(len(value))
-                value[line] = mutate_value(value[line], rng)
+                value[line] = mutate_value(value[line], rng, *choices)
             else:
-                value = mutate_value(value, rng)
+                value = mutate_value(value, rng, *choices)
             files[slot] = encode(value, lines, rng)
         else:
             files[slot] = mutate_bytes(files[slot], rng)
@@ -178,6 +235,10 @@ def main():
             crashes.append({"index": index, "target": name, "error": "nondeterministic"})
         elif first.reason is not None and first.reason not in engine.REASONS:
             crashes.append({"index": index, "target": name, "error": f"unknown reason {first.reason}"})
+        elif first.message is not None and not first.message.isprintable():
+            crashes.append({"index": index, "target": name, "error": "message not printable"})
+        elif first.reason is None and result_problem(first.case_results, lock) is not None:
+            crashes.append({"index": index, "target": name, "error": f"case results: {result_problem(first.case_results, lock)}"})
         key = f"{name} {first.reason or 'completed'}"
         counts[key] = counts.get(key, 0) + 1
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

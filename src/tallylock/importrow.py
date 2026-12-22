@@ -163,8 +163,7 @@ def check(manifest: dict, entries: list, results: list, artifacts: list) -> dict
                 run_ref = value["source"]["declared"]["run_ref"]
                 if first in seen_files:
                     raise _Inconsistent("case_results_duplicate_source", seq, "source.files")
-                if (lock["profile"] in ("langsmith-runs-v1", "braintrust-events-v1") and run_ref is not None
-                        and run_ref in seen_refs):
+                if lock["profile"] in locks.RUN_REF_PROFILES and run_ref is not None and run_ref in seen_refs:
                     raise _Inconsistent("case_results_duplicate_source", seq, "source.declared.run_ref")
                 seen_files.append(first)
                 if run_ref is not None:

@@ -1,0 +1,67 @@
+{
+ "version": 2,
+ "status": "success",
+ "eval": {
+  "eval_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "task": "arith",
+  "dataset": {
+   "name": "golden"
+  },
+  "config": {
+   "epochs": 1
+  },
+  "packages": {
+   "inspect_ai": "0.3.298"
+  }
+ },
+ "samples": [
+  {
+   "id": "c1",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "c2",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  },
+  {
+   "id": "c3",
+   "epoch": 1,
+   "input": "q",
+   "target": "a",
+   "scores": {
+    "acc": {
+     "value": "C",
+     "history": []
+    }
+   },
+   "metadata": {},
+   "events": [],
+   "model_usage": {},
+   "error_retries": []
+  }
+ ]
+}

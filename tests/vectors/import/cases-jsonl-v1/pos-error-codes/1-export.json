@@ -1,0 +1,9 @@
+{"case": "c1", "scores": {"acc": 0.5}}
+{"case": "c2", "scores": {"acc": 0.49}}
+{"case": "c3", "scores": {}}
+{"case": "c4", "scores": {"acc": null}}
+{"case": "c5", "scores": {"acc": "0.9"}}
+{"case": "c6", "scores": {"acc": true}}
+{"case": "c7", "scores": {"acc": [1]}}
+{"case": "c8", "scores": {"acc": 1}, "error": "boom"}
+{"case": "c9", "scores": {"acc": 1}, "error": ""}
