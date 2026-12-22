@@ -30,7 +30,7 @@ tallylock score                                            # the real score, its
 tallylock check "<that line>"                              # recomputes the line from the record
 ```
 
-All runs of one version form a **plan**. The version is your git commit, your changes since then, and the command. If your eval reads a prompt or a config that git ignores, name that file with `--config prompt.yaml`. Otherwise a change in it goes unseen.
+All runs of one version form a **plan**. The version is your git commit, your changes since then, and the command. If your eval reads a prompt or a config that git ignores, name that file with `--config prompt.yaml`, so that a change in it makes a new version too. But never name a file with secrets.
 
 The line to paste shows how many tries are behind the number:
 
