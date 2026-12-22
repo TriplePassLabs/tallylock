@@ -1,23 +1,4 @@
 {"case": "c1", "pass": true}
 {"case": "c2", "pass": true}
 {"case": "c3", "pass": true}
-{"case": "x0", "pass": true, "note": [@@MANY@@0]}
-{"case": "x1", "pass": true, "note": [@@MANY@@0]}
-{"case": "x2", "pass": true, "note": [@@MANY@@0]}
-{"case": "x3", "pass": true, "note": [@@MANY@@0]}
-{"case": "x4", "pass": true, "note": [@@MANY@@0]}
-{"case": "x5", "pass": true, "note": [@@MANY@@0]}
-{"case": "x6", "pass": true, "note": [@@MANY@@0]}
-{"case": "x7", "pass": true, "note": [@@MANY@@0]}
-{"case": "x8", "pass": true, "note": [@@MANY@@0]}
-{"case": "x9", "pass": true, "note": [@@MANY@@0]}
-{"case": "x10", "pass": true, "note": [@@MANY@@0]}
-{"case": "x11", "pass": true, "note": [@@MANY@@0]}
-{"case": "x12", "pass": true, "note": [@@MANY@@0]}
-{"case": "x13", "pass": true, "note": [@@MANY@@0]}
-{"case": "x14", "pass": true, "note": [@@MANY@@0]}
-{"case": "x15", "pass": true, "note": [@@MANY@@0]}
-{"case": "x16", "pass": true, "note": [@@MANY@@0]}
-{"case": "x17", "pass": true, "note": [@@MANY@@0]}
-{"case": "x18", "pass": true, "note": [@@MANY@@0]}
-{"case": "x19", "pass": true, "note": [@@MANY@@0]}
+@@MANY@@

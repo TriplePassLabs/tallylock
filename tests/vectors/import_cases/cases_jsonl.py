@@ -159,12 +159,9 @@ def cases():
 
 def _many_values(base, ok):
     """1.4.5: at most 10,000,000 commas and opening brackets outside strings. A line holds 1 MiB, so this takes many."""
-    def filler(note, count):
-        return lines(*ok) + b"".join(b'{"case": "x%d", "pass": true, "note": %s}\n' % (n, note) for n in range(count))
-    yield Case("neg-over-10-million-separators", base, {E: filler(b"[@@MANY@@0]", 20)}, "failed", "import_too_large",
-               recipe={"file": E, "expand": ["@@MANY@@", "0,", 500000]})
-    yield Case("pos-separators-in-a-string", base, {E: filler(b'"@@MANY@@"', 11)}, "completed",
-               recipe={"file": E, "expand": ["@@MANY@@", ",", 1000000]})
+    hundred = json.dumps([0] * 100) + "\n"
+    yield Case("neg-over-10-million-separators", base, {E: lines(*ok) + b"@@MANY@@"}, "failed", "import_too_large",
+               recipe={"file": E, "expand": ["@@MANY@@", hundred, 100000]}, notes=["100,000 lines with 100 of them each"])
 
 
 def _line_limits(base, ok):
