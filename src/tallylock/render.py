@@ -1,6 +1,9 @@
 """Plain-language rendering of command reports. Exit codes never depend on this module."""
 from __future__ import annotations
 
+from decimal import Decimal
+import os
+
 from .terminal import named, printable
 
 _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
@@ -17,6 +20,12 @@ def _failure(report):
 def _verify(report, context):
     receipt = context.get('receipt') or 'RECEIPT'
     code = report['code']
+    name = named(os.path.relpath(receipt))
+    if context.get('there') is False:
+        return [f'There is no file {name}.']
+    if any(error['message'] == 'manifest is missing' for error in report.get('errors', [])):
+        return [f'The folder {name} holds no receipt: there is no manifest.json in it. To check a receipt file, give the '
+                'file itself.']
     if code == 2:
         head = 'Result: failed. The receipt does not match its recorded contents.'
     elif code == 3:
@@ -143,6 +152,15 @@ def _failures(rows):
     return lines + ([f"{len(runs) - 3} more reasons."] if len(runs) > 4 else ["1 more reason."] if len(runs) == 4 else [])
 
 
+def _recorded(score, cases):
+    """The cases that passed as a fraction, and a printed decimal as one. The eval's own line has all its digits."""
+    places = len(str(score['denominator'])) - 1
+    if cases or score['denominator'] != 10 ** places:
+        return f"{score['numerator']}/{score['denominator']}"
+    value = Decimal(score['numerator']).scaleb(-places)
+    return f'{value:.{min(places, max(6, 3 - value.adjusted()))}f}'
+
+
 def _run(report, context):
     from . import unseen
     notes = unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True) if 'unversioned' in report else []
@@ -175,7 +193,7 @@ def _run(report, context):
         return lines + _waiting(context) + passed + notes + ['Next: tallylock score']
     lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan."]
     if score:
-        lines.append(f"Score: {score['numerator']}/{score['denominator']}.")
+        lines.append(f"Score: {_recorded(score, context.get('cases'))}.")
     elif report['outcome'] == 'completed':
         lines.append("Score: none found. Print a line like 'tallylock: score=0.74' to record one.")
     if report.get('message'):

@@ -268,7 +268,7 @@ class Directory:
             self._fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | (0 if follow else os.O_NOFOLLOW),
                                dir_fd=self._dir_fd)
         except OSError as error:
-            raise _problem(error, f"cannot open directory root {self.root}") from error
+            raise _problem(error, f"cannot open the folder {self.root}") from error
         return self
 
     def __exit__(self, exc_type, exc, traceback) -> None:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import errno
 import hashlib
 import json
 import os
@@ -428,7 +429,10 @@ def _read(path: Path) -> bytes:
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError as error:
-        raise TallyLockError(f"cannot open the receipt file: {error.strerror}", code=5) from None
+        name = named(os.path.relpath(path))
+        raise TallyLockError(f"there is no file {name}" if error.errno == errno.ENOENT else
+                             f"{name} is a link. Give the file itself" if error.errno == errno.ELOOP else
+                             f"cannot open the receipt file {name}: {error.strerror}", code=5) from None
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise TallyLockError("a receipt file must be a regular file", code=2)

@@ -661,6 +661,7 @@ def _dispatch(args, report, phase):
         else:
             # Verifier owns opening/validating its receipt so all invoked failures
             # retain the exact Verification.report rather than a CLI envelope.
+            getattr(args, 'render_context', {})['there'] = os.path.lexists(_path(args.receipt))
             checked = verify.full(_path(args.receipt), **options)
         result = checked.report
         if args.save_evidence and checked.evidence is not None:
@@ -892,6 +893,7 @@ def _tally(command, args, phase):
     from . import ledger, tally
     repo = _repo()
     phase[0] = 'local'
+    getattr(args, 'render_context', {})['cases'] = command == 'import' or getattr(args, 'import_spec', None) is not None
     if command == 'run':
         from . import unseen
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
@@ -1113,6 +1115,8 @@ def _claims_compare(args, phase):
         if _regular_file(value):
             sides.append(receipt._read(_path(value)))
             continue
+        if value.endswith('.json') or os.sep in value:
+            raise _Shown(f"there is no file {named(value)}", code=5)
         try:
             repo = _repo()
             plan_id = _plan_id(repo, value)
@@ -1543,6 +1547,8 @@ def _diagnostic(error, stage):
 def main(argv=None) -> int:
     """Run one explicit command and return its process status."""
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ['help']:
+        argv = [*argv[1:], '--help']
     report = _report(_recognized(argv))
     phase = ['arguments']
     human = _human_mode(argv)

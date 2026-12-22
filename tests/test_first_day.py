@@ -201,6 +201,63 @@ def test_a_command_in_quotes_and_a_script_that_may_not_run(repo, capsys):
     assert code == 5 and "./plain does not say which program reads it" in out
 
 
+@pytest.mark.parametrize("line, said", [
+    ("score=0.5", "0.5"), ("score=1.0", "1.0"), ("score=0", "0"), ("score=0.0", "0.0"), ("score=84.25", "84.25"), ("score=37", "37"),
+    ("score=5/7", "5/7"), ("score=0.8333333333333334", "0.833333"), ("score=1.25e-7", "0.000000125"),
+    ("score=0.00000012345678", "0.0000001235"), ("score=123456789.125", "123456789.125")])
+def test_a_score_is_shown_the_way_it_was_printed(repo, capsys, line, said):
+    """833333333333333/1000000000000000 is right, and nobody reads it."""
+    code, out, _ = run(capsys, "--", sys.executable, "-c", f"print('tallylock: {line}')")
+    assert code == 0 and f"\nScore: {said}.\n" in out
+
+
+def test_a_score_from_cases_is_shown_as_cases(locked, capsys):
+    code, out, _ = run(capsys, "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py",
+                       "results.jsonl", "12")
+    assert code == 0 and "\nScore: 11/12.\n" in out
+    assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "ten.jsonl", "--name", "n", "--out",
+                "ten.json")[0] == 5
+    (locked/"ten.jsonl").write_text("".join((locked/"results.jsonl").read_text().splitlines(True)[:10]))
+    assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "ten.jsonl", "--name", "n", "--out",
+                "ten.json")[0] == 0
+    code, out, _ = run(capsys, "--lock", "ten.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py",
+                       "results.jsonl", "10")
+    assert code == 0 and "\nScore: 9/10.\n" in out
+
+
+def test_a_wrong_file_name_is_named(repo, capsys, monkeypatch):
+    def person(*argv):
+        code = cli.main([*argv, "--human"])
+        return code, capsys.readouterr().out
+    (repo/"old.json").write_text("{}")
+    (repo/"link.json").symlink_to(repo/"old.json")
+    assert person("verify", "new.json") == (5, "There is no file new.json.\n")
+    for argv in (["gate", "old.json", "--baseline", "evals/new.json"], ["share", "evals/new.json"]):
+        code, out = person(*argv)
+        assert code == 5 and "Detail: there is no file evals/new.json\n" in out
+    assert "there is no file evals/new.json\n" in person("compare", "--claims", "evals/new.json", "old.json")[1]
+    assert "there is no file new.json\n" in person("compare", "--claims", "old.json", "new.json")[1]
+    assert "link.json is a link. Give the file itself\n" in person("gate", "link.json", "--baseline", "old.json")[1]
+    code, out = person("verify", "evals")
+    assert code == 2 and out == ("The folder evals holds no receipt: there is no manifest.json in it. To check a receipt file, give the "
+                                 "file itself.\n")
+    # A program gets the same report as before.
+    assert cli.main(["verify", "new.json", "--json"]) == 5
+    assert json.loads(capsys.readouterr().out)["format"] == "prove.verification.v1"
+    assert run(capsys, "--", sys.executable, "-c", "print('tallylock: score=0.5')")[0] == 0
+    plan = call(capsys, "score", "--json")[1]["plan"]["plan_id"]
+    code, out = person("export", plan, "--format", "receipt", "--out", "nodir/new.json")
+    assert code == 5 and "cannot open the folder" in out and "nodir: No such file or directory" in out
+
+
+@pytest.mark.parametrize("argv", [["help"], ["help", "run"], ["help", "lock", "new"]])
+def test_help_is_a_word_too(capsys, argv):
+    assert cli.main(argv) == 0
+    out = capsys.readouterr().out
+    assert cli.main([*argv[1:], "--help"]) == 0
+    assert out == capsys.readouterr().out and "usage: tallylock" in out
+
+
 def receipt(capsys, name, count, lock="lock.json"):
     """Three runs of cases.py with this many cases, exported to a file."""
     code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--repeat", "3", "--lock", lock, "--import",
