@@ -40,7 +40,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 _PROOF = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.ots\Z")
 _TOKEN = re.compile(r"ledger-head-([1-9][0-9]{0,15})\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\.tsr\Z")
 _OLD_STAGING = re.compile(r"[0-9a-f]{32}\Z")
-_LEFTOVER = re.compile(r"\.(?:ledger\.jsonl|ledger-head-.*|stamps-pending\.json|run-started\.json)\.[0-9a-f]{16}\.tmp\Z")
+_LEFTOVER = re.compile(r"\.(?:ledger\.jsonl|ledger-head-.*|stamps-pending\.json)\.[0-9a-f]{16}\.tmp\Z")
 _SETUP_LIMIT = 64 * 1024
 _SETUP_OBJECTS = {"dataset": {"name", "version", "sha256"}, "harness": {"name", "version"},
                   "model": {"name", "revision"}}
@@ -482,7 +482,9 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         recovered.append(seq)
     if recovered:
         _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines))
-    if note is not None and note["seq"] <= len(entries):
+    if note is not None:
+        if note["seq"] > len(entries):
+            raise started.ahead(directory, note["seq"], len(entries))
         started.clear(directory)
     return recovered
 

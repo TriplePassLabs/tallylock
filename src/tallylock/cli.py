@@ -969,7 +969,10 @@ def _note_open_runs(repo):
     """Name every attempt that started and is not in its ledger, so that no count looks complete when it is not."""
     from . import ledger, started
     for plan_id in ledger.list_plans(repo):
-        notice = started.notice(repo/'.tallylock'/'plans'/plan_id)
+        try:
+            notice = started.notice(repo/'.tallylock'/'plans'/plan_id)
+        except TallyLockError as error:
+            raise _Shown(error.message, code=error.code) from None
         _warn(None if notice is None else f'tallylock: note: {notice}\n')
 
 
