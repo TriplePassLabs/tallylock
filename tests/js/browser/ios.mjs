@@ -106,7 +106,7 @@ async function device(udid) {
     await server.start();
     server.requests.length = 0;
     await simctl('openurl', udid, `${base}?back`);
-    await wait(3000);
+    for (let t = 0; t < 30000 && !server.requests.includes(`GET ${HOME}verify.js`); t += 200) await wait(200);
     assert.ok(server.requests.includes(`GET ${HOME}verify.js`), `${name}: back online the page comes from the server`);
     console.log(name, `offline copy: ${worker.files} files in ${worker.names}`);
     await shot('back-online');
