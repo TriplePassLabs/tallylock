@@ -39,6 +39,9 @@ Every field of `tests/vectors/receipt-file/README.md` (1A and 1B: `integrity`, `
   and the exit code is 2. A claim that is one classic line is still checked.
 - A claim set that breaks the fixed order (classic, pass rate, cost, intervention) or repeats a type is
   `not_a_claim`. A trailing ` | ` leaves a trailing space, so the claim field itself fails stage 20 (`malformed`).
+- An attempt that was started and never recorded (`valid-attempt-never-recorded`, 0.3) is `aborted`, has a recovered
+  ledger line, exit code -9, no streams and no files. The import row passes it over, and the classic line counts it as
+  failed.
 - Missing cases always count as unknown cost, whatever the cost column holds; the import row (I6) already requires
   their interventions to be null.
 - I3 requires the case-results bytes to be canonical JSON (RFC 8785) of at most 1 MiB with exactly the fields of

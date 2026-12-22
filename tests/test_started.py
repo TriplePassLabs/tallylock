@@ -12,6 +12,8 @@ import pytest
 
 from tallylock import canonical, ledger, started
 from tallylock.errors import TallyLockError
+from tallylock.imports import lock as locks
+from test_import_cli import deepeval_run
 from test_every_attempt import ENVIRONMENT, Eval, intact, program, tallylock  # noqa: F401 - program is a fixture
 from test_stamps import lines, until
 
@@ -93,6 +95,24 @@ def test_a_run_in_progress_is_called_that(program, quick):
     assert text in json.loads(out)["errors"][0]["message"]
     finish(child, 0)
     assert "Attempt" not in finish(start("score", "--json"), 0)[1]
+
+
+def test_a_killed_import_run_is_counted_and_the_import_row_stays_consistent(program, quick):
+    repo, start = program
+    lock = locks.build("deepeval-test-run-v1", ["c1"], "golden", {"conditions": [
+        {"name": "Exact Match", "source": "any", "test": ">=", "value": "1"}]})
+    (repo/"lock.json").write_bytes(canonical.dumps(lock))
+    (repo/"ready.json").write_bytes(deepeval_run({"c1": 1}))
+    run = ["run", "--json", "--no-anchor", "--lock", "lock.json", "--import", "deepeval-test-run-v1:export.json", "--", "sh",
+           "-c", "cat ready.json > export.json; echo x >> ran; exec sleep ${WAIT:-60}"]
+    child = start(*run)
+    until(lambda: (repo/"ran").exists())
+    child.kill()
+    finish(child)
+    report = json.loads(finish(start(*run), 0)[0])
+    assert (report["seq"], report["recovered"], report["outcome"]) == (2, [1], "completed")
+    checked = intact(repo, report["plan_id"], 2)
+    assert (checked["import"]["state"], checked["claim"]["state"]) == ("consistent", "match")
 
 
 def test_refresh_records_it_too(program, quick):

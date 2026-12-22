@@ -539,13 +539,16 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
 
 def _seal_unrecorded(manifest: dict, receipt: Path, seq: int) -> None:
     """Seal an attempt that started under a run that was killed. Nothing it left can be told apart, so it holds no file."""
-    argv = manifest["metadata"]["tallylock_plan"]["argv"]
-    attempt = {"format": ATTEMPT_FORMAT, "argv": argv, "executed_argv": _executed(argv, seq), "seed": seq,
-               "exit_code": started.EXIT_CODE, "duration_ms": 0, "score": None, "score_source": None, "streams": None,
-               "outputs": None}
     _prepare(manifest, receipt)
     store.seal(receipt, attempt_id=f"run-{seq}", outcome="aborted", reason=started.REASON,
-               metadata={"tallylock_attempt": attempt})
+               metadata={"tallylock_attempt": unrecorded(manifest["metadata"]["tallylock_plan"]["argv"], seq)})
+
+
+def unrecorded(argv: list, seq: int) -> dict:
+    """What an attempt says about itself when nobody saw it end."""
+    return {"format": ATTEMPT_FORMAT, "argv": argv, "executed_argv": _executed(argv, seq), "seed": seq,
+            "exit_code": started.EXIT_CODE, "duration_ms": 0, "score": None, "score_source": None, "streams": None,
+            "outputs": None}
 
 
 def _executed(argv: list, seq: int) -> list:
