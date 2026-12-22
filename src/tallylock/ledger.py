@@ -401,13 +401,21 @@ def split_plans(repo: Path) -> list[list[str]]:
 
 
 def _drop_half_made(plans: Path) -> None:
-    """Remove plan folders without a manifest, a ledger or an attempt that ran: whoever made them was killed first. The
-    caller holds the lock for new plans."""
+    """Remove the plan folders of runs that were killed while they made one. The caller holds the lock for new plans."""
     for folder in list(plans.iterdir()) if plans.is_dir() else ():
-        if (_HEX.fullmatch(folder.name) and folder.is_dir()
-                and all(path.name == "attempts" or _LEFTOVER.fullmatch(path.name) for path in folder.iterdir())
-                and not any(folder.glob("attempts/*/result.json")) and not any(folder.glob("attempts/*/.prove/seal.json"))):
+        if _HEX.fullmatch(folder.name) and folder.is_dir() and _half_made(folder):
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _half_made(folder: Path) -> bool:
+    """Only what _new_plan writes before the plan's manifest. Anything else may be a plan that someone copies in or
+    repairs just now."""
+    first = folder/"attempts"/"run-1"
+    inside = {path.name for path in first.iterdir()} if first.is_dir() else set()
+    return (all(path.name == "attempts" or _LEFTOVER.fullmatch(path.name) for path in folder.iterdir())
+            and all(path == first for path in folder.glob("attempts/*"))
+            and all(name in {".prove", "manifest.json"} or name.startswith(".prove-tmp-") for name in inside)
+            and (not inside or ".prove" in inside) and not (first/".prove"/"seal.json").exists())
 
 
 def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:

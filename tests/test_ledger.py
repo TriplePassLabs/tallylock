@@ -601,6 +601,25 @@ def test_missing_setup_file(tmp_path):
     assert "not found" in error.value.message
 
 
+@pytest.mark.parametrize("files, stays", [
+    ([], False), (["attempts/run-1/.prove/lock"], False),
+    (["attempts/run-1/.prove/lock", "attempts/run-1/.prove-tmp-1f", "attempts/run-1/manifest.json",
+      ".manifest.json.0123456789abcdef.tmp"], False),
+    (["attempts/run-1/manifest.json"], True), (["attempts/run-1/.prove/lock", "attempts/run-1/artifacts/a"], True),
+    (["attempts/run-1/.prove/seal.json"], True), (["attempts/run-1/.prove/lock", "attempts/run-2/manifest.json"], True),
+    (["attempts/run-1/.prove/lock", "ledger.jsonl"], True), (["run.lock"], True), (["notes.txt"], True)])
+def test_a_new_plan_removes_only_what_a_killed_one_left(tmp_path, files, stays):
+    """A plan that is copied in, or whose manifest is gone, is somebody's."""
+    project = Project(tmp_path, [{}])
+    folder = project.repo/".tallylock/plans"/("ab" * 32)
+    folder.mkdir(parents=True)
+    for name in files:
+        (folder/name).parent.mkdir(parents=True, exist_ok=True)
+        (folder/name).write_bytes(b"x")
+    project.plan()
+    assert folder.exists() == stays
+
+
 def crash_after_seal(project, plan):
     """Run once more, then drop the last ledger line as a crash between seal and append would."""
     project.run(plan)
