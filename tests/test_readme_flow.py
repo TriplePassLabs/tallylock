@@ -74,6 +74,21 @@ def test_use_it_on_your_eval(shell):
     assert json.loads(run(check.replace("<that line>", newest(run)["claim"])))["verdict"] == "match"
 
 
+def test_an_eval_with_only_a_score_can_be_compared(shell):
+    repo, run = shell
+    gate = re.search(r"`(tallylock gate [^`]*--score-direction higher)`", README).group(1)
+    record, export = commands("Use it on your eval")[0], commands("See which cases broke")[4]
+    assert export == "tallylock export PLAN_ID --format receipt --out old.json"
+    for name, broken in (("old.json", "{}"), ("new.json", "{1, 2, 3, 4, 6, 7, 8, 9}")):
+        (repo/"eval.py").write_text(EVAL.replace("BROKEN = {}", f"BROKEN = {broken}")
+                                    + "passed, total = sum(cases.values()), len(cases)\n" + PRINT + "\n")
+        run("git add eval.py && git commit -qm 'A version'")
+        run(record)
+        run(export.replace("PLAN_ID", newest(run)["plan"]["plan_id"][:8]).replace("old.json", name))
+    report = json.loads(run(gate, expect=3))
+    assert report["claims"]["score"] == "worse" and report["verdict"] == "blocked"
+
+
 def test_see_which_cases_broke_and_share(shell):
     repo, run = shell
     (repo/"eval.py").write_text(EVAL)

@@ -59,7 +59,9 @@ tallylock export PLAN_ID --format receipt --out new.json
 tallylock gate new.json --baseline old.json
 ```
 
-The exported file is the **receipt**: every run of one version in one file that others can check. A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
+The exported file is the **receipt**: every run of one version in one file that others can check. Does your eval have a score and no cases? Then export both versions the same way, and tell the gate which way is better: `tallylock gate new.json --baseline old.json --score-direction higher`.
+
+A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
 
 ## How sure is it?
 
