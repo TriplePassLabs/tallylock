@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 
 import pytest
@@ -156,7 +157,8 @@ def test_reason_sentences_say_what_happened(name, code, words):
     ("lock-dropped", "This check could not compare the two receipt files,"),
     ("plain-setup-changed", "This check could not compare the two receipt files,"),
     ("same-plan-forked", "This check did not complete, because a receipt file could not be used."),
-    ("plain-dataset-unknown-blocks", "Nothing it tested was shown to be worse. It blocks for another reason,")])
+    ("plain-dataset-unknown-blocks", "Nothing it tested was shown to be worse than the baseline by more than run-to-run "
+                                     "noise and the tolerance. It blocks for another reason,")])
 def test_a_blocked_check_says_which_kind_of_answer_it_is(name, words, tmp_path):
     report, _ = GATES.run(CASES/name, tmp_path, "noise")
     first = report["trust"][0]
@@ -184,10 +186,65 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
     codes = set(re.findall(r'^        "([a-z_]+)": ', sentences, re.MULTILINE))
     other = {"candidate_wrong_commit", "candidate_dirty", "no_timestamp", "too_many_failed_runs", "baseline_wrong_commit",
              "anchor_wrong_commit", "same_plan", "baseline_mutable", "tolerance_widened", "tolerance_narrowed",
-             "replayed_baseline_export", "identical_to_baseline", "identical_case_results", "earlier_plans_blocked",
+             "replayed_baseline_export", "identical_to_baseline", "identical_case_results",
              "cases_broken", "drop_within_tolerance", "setup_differs", "dataset_unknown", "policy_changed"}
-    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline"}
+    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
+                                                                             "earlier_plans_blocked"}
     assert codes - sorted_in == other and sorted_in <= codes
+
+
+@pytest.mark.parametrize("commit", [None, "0" * 40], ids=["as-it-is", "wrong-commit"])
+@pytest.mark.parametrize("case", CASE_DIRS, ids=lambda path: path.name)
+def test_no_check_says_that_nothing_was_worse_when_it_found_something_worse(case, commit, tmp_path):
+    """Every vector, and every vector once more with a reason to block that has nothing to do with the score."""
+    if commit is not None:
+        args = json.loads((case/"args.json").read_text())
+        if "--candidate-commit" not in args:
+            args += ["--candidate-commit", commit]
+        args[args.index("--candidate-commit") + 1] = commit
+        shutil.copytree(case, tmp_path/"copy"/case.name)
+        shutil.copytree(CASES/"roots", tmp_path/"copy"/"roots")
+        case = tmp_path/"copy"/case.name
+        (case/"args.json").write_text(json.dumps(args))
+    report, summary = GATES.run(case, tmp_path, "noise")
+    codes = {item["code"].removeprefix("anchor_") for item in report["reasons"]}
+    found = codes & {"claim_worse", "cases_broken", "drop_within_tolerance", "earlier_plans_blocked"}
+    comment = (tmp_path/"comment.md").read_text() if (tmp_path/"comment.md").exists() else ""
+    said = [text for text in (*report["trust"], *(summary or b"").decode().split("\n"), *comment.split("\n"))
+            if re.search(r"\bnothing\b[^.]*\bworse", text, re.IGNORECASE)]
+    assert not (found and said)
+    if report["verdict"] == "pass" and not found and report["compare"] is not None:
+        assert "by more than run-to-run noise and the tolerance" in report["trust"][0]
+
+
+@pytest.mark.parametrize("name, words", [
+    ("tolerance-holds-a-real-drop", "It found a real change for the worse, but not by more than the tolerance, and cases that "
+                                    "got worse."),
+    ("plain-within-tolerance", "It found a real change for the worse, but not by more than the tolerance."),
+    ("broken-cases-hidden", "It found cases that got worse, more than chance explains, but no average that was shown to be "
+                            "worse by more than run-to-run noise and the tolerance.")])
+def test_a_drop_inside_the_tolerance_or_broken_cases_are_said_first(name, words, tmp_path):
+    report, _ = GATES.run(CASES/name, tmp_path, "noise")
+    assert report["verdict"] == "pass" and words in report["trust"][0]
+
+
+def test_an_earlier_blocked_plan_has_a_sentence_of_its_own():
+    first = gate._noise_first("blocked", False, True, {"all": {"earlier_plans_blocked"}, "block": {"earlier_plans_blocked"}})
+    assert first == ("This check compared the claims in two receipt files under the locked rules. At least one earlier plan "
+                     "since the baseline was blocked, so this check blocks too. The candidate itself was not shown to be worse "
+                     "by more than run-to-run noise and the tolerance.")
+    for verdict, block in (("pass", set()), ("blocked", {"candidate_dirty"})):
+        warned = gate._noise_first(verdict, False, True, {"all": {"earlier_plans_blocked", *block}, "block": block})
+        assert "since the baseline was blocked. The candidate itself" in warned and "nothing" not in warned.lower()
+
+
+def test_a_missing_timestamp_names_the_option_for_people_without_timestamps():
+    options = gate.Options()
+    options.on_no_baseline = "pass"
+    candidate = (CASES/"worse"/"candidate.tallylock.json").read_bytes()
+    report = gate.evaluate(candidate, options, releases=[])  # Without the vectors' own root no token checks out.
+    text = next(item["detail"] for item in report["reasons"] if item["code"] == "no_timestamp")
+    assert "(time row: " in text and "{" not in text and "--no-require-timestamp" in text
 
 
 def test_an_unknown_claim_can_be_allowed_and_an_unclear_one_can_block():

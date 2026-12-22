@@ -617,10 +617,32 @@ _NOT_VALID = {"candidate_not_valid", "candidate_unsupported", "baseline_not_vali
 _NOT_COMPARABLE = {"candidate_no_lock", "baseline_no_lock", "compare_disagrees", "lock_changed", "setup_changed",
                    "command_changed", "scores_too_long"}
 _NO_ANSWER = {"too_few_runs", "claim_unknown", "claim_unclear", "runs_disagree", "unscored_runs"}
+_NOT_WORSE = ("Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the "
+              "tolerance.")
 
 
-def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[str]) -> str:
-    """One answer, the most important one: worse, not comparable, no answer, or a rule that is not about the score."""
+def _found(codes: dict[str, set[str]]) -> str | None:
+    """What a check without a worse claim did find (N-8): a real drop inside the tolerance, cases that broke, or an earlier
+    plan that was blocked. With one of them it must not say that nothing was worse."""
+    main = {code.removeprefix("anchor_") for code in codes["all"]}
+    out = []
+    if "drop_within_tolerance" in main:
+        out.append("It found a real change for the worse, but not by more than the tolerance"
+                   + (", and cases that got worse." if "cases_broken" in main else "."))
+    elif "cases_broken" in main:
+        out.append("It found cases that got worse, more than chance explains, but no average that was shown to be worse by "
+                   "more than run-to-run noise and the tolerance.")
+    if "earlier_plans_blocked" in main:
+        out.append("At least one earlier plan since the baseline was blocked"
+                   + (", so this check blocks too." if "earlier_plans_blocked" in codes["block"] else "."))
+        if len(out) == 1:
+            out.append("The candidate itself was not shown to be worse by more than run-to-run noise and the tolerance.")
+    return " ".join(out) or None
+
+
+def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[str], found: str | None) -> str:
+    """One answer, the most important one: worse, not comparable, no answer, or a rule that is not about the score.
+    codes holds the reasons that block."""
     main = {code.removeprefix("anchor_") for code in codes}
     done = f"This check compared the {what} in two receipt files {rules}."
     if "claim_worse" in codes:
@@ -636,28 +658,35 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
         return "This check had no baseline to compare with, so it does not say whether anything got worse."
     if main & (_NOT_VALID | _NOT_COMPARABLE) or "anchor_wrong_commit" in codes:
         return f"{done} It could not compare the candidate with the anchor."
+    if found is not None:
+        done = f"{done} {found}"
     if main & _NO_ANSWER:
         return f"{done} It could not tell whether {who[0].lower()}{who[1:]} got worse."
+    if "earlier_plans_blocked" in codes:
+        return done
     if compared:
-        return f"{done} Nothing it tested was shown to be worse. It blocks for another reason, named here as Blocked."
+        return (f"{done}{'' if found is not None else ' ' + _NOT_WORSE} It blocks for another reason, named here as "
+                "Blocked.")
     return "This check compared nothing. It blocks for another reason, named here as Blocked."
 
 
-def _noise_first(verdict: str, plain: bool, compared: bool, codes: set[str]) -> str:
+def _noise_first(verdict: str, plain: bool, compared: bool, codes: dict[str, set[str]]) -> str:
     what, rules, who = ("plain scores", "with the direction and tolerance the policy sets", "The candidate") if plain else (
         "claims", "under the locked rules", "At least one claim")
+    found = _found(codes)
     if verdict == "pass":
-        return (f"This check compared the {what} in two receipt files {rules}. Nothing it tested was shown to be worse "
-                "than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got "
-                "worse: read what the check could have seen. It treats the recorded runs as independent of each other.")
-    return _noise_blocked(what, rules, who, compared, codes)
+        answer = (f"{_NOT_WORSE} That is not proof that nothing got worse: read what the check could have seen."
+                  if found is None else f"{found} Read the reasons, and what the check could have seen.")
+        return (f"This check compared the {what} in two receipt files {rules}. {answer} It treats the recorded runs as "
+                "independent of each other.")
+    return _noise_blocked(what, rules, who, compared, codes["block"], found)
 
 
 def _trust(verdict: str, compared: bool, options: Options, context: dict | None, cand: _Side,
-           baseline: _Side | None, checks: dict | None = None, codes=frozenset()) -> list[str]:
+           baseline: _Side | None, checks: dict | None = None, codes: dict | None = None) -> list[str]:
     if options.rule == "noise" and (verdict == "blocked" or compared and verdict == "pass"):
         first = _noise_first(verdict, cand.state is not None and cand.lock is None and
-                             options.score_direction is not None, compared, set(codes))
+                             options.score_direction is not None, compared, codes)
     elif compared and verdict == "pass":
         first = ("This check compared the claims in two receipt files under the locked rules: none of the gated "
                  "claims of this release's recorded runs was worse than the baseline's, by the baseline's tolerance.")
@@ -738,7 +767,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         report["verdict"] = "blocked" if blocked else "recorded" if options.record_only else "pass"
         report["code"] = 3 if blocked else 0
         report["trust"] = _trust(report["verdict"], compared, options, context, cand, base_side, checks,
-                                 {item["code"] for item in reasons.items if item["severity"] == "block"})
+                                 {"all": {item["code"] for item in reasons.items},
+                                  "block": {item["code"] for item in reasons.items if item["severity"] == "block"}})
         return report
 
     # G-1
@@ -757,7 +787,10 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("candidate_dirty", "warn" if options.allow_dirty or options.record_only else "block")
     # G-4
     if options.require_timestamp and cand.report["time"]["state"] != "checked":
-        reasons.add("no_timestamp", soft, time=cand.report["time"]["state"])
+        state = cand.report["time"]["state"]
+        reasons.add("no_timestamp", soft, time=state, text=(
+            f"The candidate's newest ledger head has no checked RFC 3161 timestamp (time row: {state}). If you do without "
+            "timestamps, pass --no-require-timestamp.") if noisy else None)
     # G-5
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
