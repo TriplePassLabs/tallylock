@@ -478,6 +478,18 @@ def test_reading_the_commit_and_the_changes_does_not_wait_for_it_either(repo, tm
         os.kill(int(pid.read_text()), 9)
 
 
+def test_git_is_read_where_nothing_can_be_written(repo, monkeypatch):
+    """As in a read-only container: score and check only read."""
+    head = ledger._git(repo, ["rev-parse", "HEAD"])
+
+    def refused(*args, **options):
+        raise FileNotFoundError(2, "No usable temporary directory found")
+    monkeypatch.setattr(ledger.tempfile, "TemporaryFile", refused)
+    assert ledger._git(repo, ["rev-parse", "HEAD"]) == head and len(head) == 41
+    with pytest.raises(TallyLockError, match="no-such-command"):
+        ledger._git(repo, ["no-such-command"])
+
+
 def test_the_words_for_several_files_are_grammatical():
     def words(*names, count=None, **more):
         found = {**NOTHING, "changed": list(names), "changed_count": count or len(names), **more}

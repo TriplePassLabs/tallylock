@@ -99,15 +99,19 @@ def _git(repo: Path, args: list[str]) -> bytes:
     """What git prints. It goes into files and not into pipes: a program that git starts and that goes on, such as a file
     monitor, could hold a pipe open for good."""
     try:
-        with tempfile.TemporaryFile() as printed, tempfile.TemporaryFile() as said:
-            code = subprocess.run(["git", *args], cwd=repo, stdin=subprocess.DEVNULL, stdout=printed, stderr=said).returncode
-            printed.seek(0)
-            said.seek(0)
-            data, message = printed.read(), said.read()
+        files = tempfile.TemporaryFile(), tempfile.TemporaryFile()
+    except OSError:  # Nothing can be written here, as in a read-only container.
+        files = subprocess.PIPE, subprocess.PIPE
+    try:
+        done = subprocess.run(["git", *args], cwd=repo, stdin=subprocess.DEVNULL, stdout=files[0], stderr=files[1])
     except OSError as error:
         raise TallyLockError(f"cannot run git: {error.strerror}", code=5) from error
-    _require(code == 0, message.decode(errors="replace").strip() or "git failed", code=5)
-    return data
+    printed, said = done.stdout, done.stderr
+    if printed is None:
+        with files[0], files[1]:
+            printed, said = (file.seek(0) or file.read() for file in files)
+    _require(done.returncode == 0, said.decode(errors="replace").strip() or "git failed", code=5)
+    return printed
 
 
 def _decimal(digits: int, places: int) -> dict:
