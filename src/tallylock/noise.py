@@ -270,7 +270,7 @@ def _pair(base, cand, **more) -> dict:
 
 
 def _mean(values: list) -> Fraction | None:
-    return sum(values, Fraction(0)) / len(values) if values else None
+    return tally.statistics(values)["mean"]
 
 
 def _rates(side: list, cases: int) -> list[Fraction]:
