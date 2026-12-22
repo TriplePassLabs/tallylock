@@ -73,7 +73,8 @@ def _from_git(file: Path, data: bytes, source: Source) -> tuple[str, str, str]:
         except TallyLockError:
             remote = ""
         match = _REMOTE.match(remote)
-        _require(match, "the origin remote is not a GitHub repository. Give --github OWNER/REPO")
+        _require(match, "the origin remote is not a GitHub repository, and a link needs a public one. Give --github OWNER/REPO, "
+                        "or send the file itself: the reader opens it at https://triplepasslabs.com/tallylock/verify/")
         github = f"{match[1]}/{match[2]}"
     if root is not None and COMMIT.match(commit):
         try:
