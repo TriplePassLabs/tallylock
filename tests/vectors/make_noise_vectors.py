@@ -1,0 +1,493 @@
+"""Write the vectors of the 0.3 noise rule (docs/roadmap/V0.3_FLAGSHIP.md Parts 1, 2.1 and Q-4) into three folders:
+
+noise/          the rule alone: per-run results in, every evidence field out. No receipt files.
+compare-noise/  pairs of receipt files and the whole tallylock.claim-compare.v2 result.
+gate-noise/     receipt files, arguments and the tallylock.release-gate.v2 verdict, reasons and texts.
+
+Run it in the worker: python tests/vectors/make_noise_vectors.py
+No clock and no network; random numbers come from fixed seeds, so running it again gives byte-identical files.
+See the README.md in each folder.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from fractions import Fraction
+import json
+from pathlib import Path
+import random
+import shutil
+import sys
+
+HERE = Path(__file__).resolve().parent
+for _path in (HERE.parent.parent/"src", HERE.parent, HERE):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+import make_claim_vectors as build  # noqa: E402
+import make_compare_vectors as pairs  # noqa: E402
+import make_gate_vectors as gates  # noqa: E402
+import make_receipt_vectors as base  # noqa: E402
+from tallylock import canonical, ledger, noise, noisecompare  # noqa: E402
+
+
+FOLDERS = ("noise", "compare-noise", "gate-noise")
+BASE, CAND = "baseline.tallylock.json", "candidate.tallylock.json"
+MIX = (1, 1, 1, 1, .8, .5, .2, 0)
+
+
+# noise/: the rule alone.
+
+def rows(*texts):
+    """Runs from one text per case: '111/000' is three baseline passes, then three candidate failures."""
+    sides = [text.split("/") for text in texts]
+    return tuple(["".join(side[index][run] for side in sides) for run in range(len(sides[0][index]))]
+                 for index in (0, 1))
+
+
+def drawn(seed, cases, na, nb, *, hard=0.0, soft=0.0, mix=MIX):
+    rng = random.Random(seed)
+    rates = [rng.choice(mix) for _ in range(cases)]
+    after = [0 if rng.random() < hard else max(0, rate - soft) for rate in rates]
+    return tuple(["".join(str(int(rng.random() < q)) for q in chances) for _ in range(runs)]
+                 for chances, runs in ((rates, na), (after, nb)))
+
+
+def flags(runs):
+    return [[int(char) for char in run] for run in runs]
+
+
+SAME3, SAME5 = ["111/111"] * 30, ["11111/11111"] * 30
+
+
+def pass_rate_cases():
+    """(name, sides, tolerance, other inputs)."""
+    yield "same-results", rows(*SAME3), "0", {}
+    yield "one-case-a-little-worse", rows("111/110", "101/101", "000/000", *SAME3), "0", {}
+    yield "one-case-a-little-worse-within-tolerance", rows("111/110", "101/101", "000/000", *SAME3), "0.1", {}
+    yield "drop-equal-to-the-tolerance", rows("1111/0110", "1111/1001", *["1111/1111"] * 38), "0.025", {}
+    yield "drop-just-over-the-tolerance", rows("1111/0110", "1111/1001", *["1111/1111"] * 38), "0.0249", {}
+    clear = [*["111/100", "111/010", "111/001"] * 5, *SAME3]
+    yield "clear-drop", rows(*clear), "0", {}
+    yield "clear-drop-within-tolerance", rows(*clear), "0.5", {}
+    hidden = [*["111/000"] * 3, *["000/111"] * 3, *SAME3]
+    yield "broken-cases-hidden-by-fixed-ones", rows(*hidden), "0", {}
+    yield "broken-cases-and-a-small-drop", rows(*hidden[:5], *SAME3), "0", {}
+    yield "broken-cases-and-a-drop-within-tolerance", rows(*hidden[:5], *SAME3), "0.05", {}
+    yield "both-tests", rows(*["11111/00000"] * 6, *SAME5), "0", {}
+    yield "two-broken-of-fifty", rows(*["111/000"] * 2, *["111/111"] * 48), "0", {}
+    yield "one-broken-of-fifty-with-three-runs", rows("111/000", *["111/111"] * 49), "0", {}
+    yield "one-broken-of-fifty-with-five-runs", rows("11111/00000", *["11111/11111"] * 49), "0", {}
+    yield "newly-fixed-cases", rows(*["000/111"] * 5, *SAME3), "0", {}
+    # N-8a: a clear gain widens its own null (c is 4 of 30 and 3 of 20) and is not held back by the floor.
+    yield "clear-gain-on-thirty-cases", rows(*["000/111"] * 15, *["111/111"] * 15), "0", {}
+    yield "clear-gain-on-twenty-cases", rows(*["00000/11111"] * 6, *["11111/11111"] * 14), "0", {}
+    yield "small-gain-on-twenty-cases", rows("000/111", "000/001", *["111/111"] * 17, "001/010"), "0", {}
+    yield "run-guard-disagrees", rows(*["11111/11110"] * 20, *SAME5), "0", {}
+    yield "run-guard-agrees-without-spread", rows(*["111/100", "111/010", "111/001"] * 4, *SAME3), "0", {}
+    # N-2: under 3 runs the tests are shown and decide nothing.
+    yield "one-run-a-side", rows(*["1/0"] * 9, "0/1", *["1/1"] * 30), "0", {}
+    yield "two-runs-a-side", rows(*["11/00"] * 9, *["11/11"] * 30), "0", {}
+    yield "three-runs-against-two", rows(*["111/00"] * 9, *["111/11"] * 30), "0", {}
+    yield "no-baseline-runs", ([], ["10"]), "0", {}
+    yield "no-candidate-runs", (["10"], []), "0", {}
+    # N-6a and N-8a: what the check would notice.
+    yield "nineteen-steady-cases-are-too-few", rows(*["111/111"] * 19), "0", {}
+    yield "twenty-steady-cases-are-enough", rows(*["111/111"] * 20), "0", {}
+    yield "nineteen-steady-cases-with-a-wider-tolerance", rows(*["111/111"] * 19), "0.2", {}
+    yield "nineteen-steady-cases-with-a-wider-floor", rows(*["111/111"] * 19), "0", {"min_detectable": "0.2"}
+    yield "thirty-cases-with-a-tighter-floor", rows(*SAME3), "0", {"min_detectable": "0.05"}
+    yield "one-case-notices-nothing", rows("111/111"), "0", {}
+    yield "too-weak-but-shown-to-be-worse", rows(*["11111/00000"] * 3, *["11111/11111"] * 9), "0", {}
+    yield "too-weak-with-a-small-drop", rows("111/110", "101/011", *["111/111"] * 12), "0", {}
+    yield "every-case-broken", rows(*["111/000"] * 60), "0", {}
+    yield "case-ids-in-utf8-order", rows(*["111/000"] * 4), "0", {"case_ids": ["b", "\U0001f600", "a", "\uffee"]}
+    yield "uneven-runs", rows(*["11111/010"] * 6, "10101/111", *["11111/111"] * 30), "0", {}
+    yield "uneven-runs-the-other-way", rows(*["111/01101"] * 6, "100/11111", *["111/11111"] * 30), "0", {}
+    for seed, (cases, na, nb, change) in enumerate((
+            (30, 5, 5, {}), (30, 3, 5, {}), (100, 3, 3, {}), (100, 3, 3, {"hard": .1}), (100, 5, 5, {}),
+            (100, 5, 5, {"soft": .1}), (100, 5, 3, {"hard": .05}), (40, 10, 10, {}), (40, 10, 10, {"soft": .1}),
+            (12, 20, 4, {"hard": .2}), (9, 3, 9, {"soft": .3}), (200, 3, 3, {"soft": .1}), (60, 4, 7, {}))):
+        yield f"drawn-{seed + 1}-{cases}-cases-{na}-against-{nb}", drawn(f"pass {seed}", cases, na, nb, **change), \
+            "0" if seed % 3 else "0.02", {}
+    # N-4: K * bitlen(C(n, nB)) * (sum of min(m, nB) + 1) is 4,190,512 with 1447 changed cases and 4,196,304 with 1448.
+    for cases in (1447, 1448):
+        yield f"work-bound-{cases}-changed-cases", rows(*["1/0"] * (cases // 2 + 30), *["0/1"] * (
+            cases - cases // 2 - 30)), "0", {}
+    # The bound may also be passed while N-6a adds cases.
+    flaky = (.8, .5, .2)
+    yield "work-bound-passed-by-the-added-cases", drawn("added", 455, 5, 5, mix=flaky), "0", {}
+    yield "normal-form-no-change", drawn("normal quiet", 700, 5, 5, mix=flaky), "0", {}
+    yield "normal-form-soft-drop", drawn("normal soft", 700, 5, 5, mix=flaky, soft=.05), "0", {}
+
+
+def intervention_cases():
+    calm = ["000/000"] * 40
+    yield "same-results", rows("010/001", "111/111", *calm), "0", {}
+    yield "one-more", rows("000/010", "111/111", *calm), "0", {}
+    risen = [*["000/011", "000/101", "000/110"] * 4, *calm]
+    yield "clear-rise", rows(*risen), "0", {}
+    yield "clear-rise-within-tolerance", rows(*risen), "0.4", {}
+    yield "significant-at-1-percent-only", rows(*["000/010", "000/001", "000/100"] * 2, "000/100", "000/011", *calm), \
+        "0", {}
+    yield "fewer-needed", rows(*["111/000"] * 5, *calm), "0", {}
+    yield "run-guard-disagrees", rows(*["00000/00001"] * 20, *["00000/00000"] * 20), "0", {}
+    yield "too-few-cases", rows(*["000/000"] * 19), "0", {}
+    yield "two-runs-a-side", rows(*["00/11"] * 9, *["00/00"] * 20), "0", {}
+    yield "no-candidate-runs", (["10"], []), "0", {}
+    for seed, (cases, na, nb, change) in enumerate(((50, 5, 5, {}), (50, 5, 5, {"soft": -.1}), (50, 3, 4, {}))):
+        yield f"drawn-{seed + 1}", drawn(f"human {seed}", cases, na, nb, mix=(0, 0, 0, .1, .3), **change), "0", {}
+
+
+def cost_cases():
+    def runs(*items):
+        return [{"cost_usd": total, "finished": finished, "unknown": unknown} for total, finished, unknown in items]
+    steady = runs(("0.100", 10, 0), ("0.110", 10, 0), ("0.090", 10, 0), ("0.100", 10, 0))
+    dear = runs(("0.200", 10, 0), ("0.210", 10, 0), ("0.190", 10, 0), ("0.200", 10, 0))
+    near = runs(("0.100", 10, 0), ("0.115", 10, 0), ("0.090", 10, 0), ("0.100", 10, 0))
+    uneven = runs(("0.100", 10, 0), ("0.160", 10, 0), ("0.050", 10, 0), ("0.090", 10, 0))
+    part = runs(("0.200", 10, 1))
+
+    def least(items):
+        return [{**item, "unknown": 1} for item in items]
+    yield "same", steady, steady, "0"
+    yield "clear-rise", steady, dear, "0"
+    yield "clear-rise-within-tolerance", steady, dear, "1"
+    yield "clear-fall", dear, steady, "0"
+    yield "small-rise", steady, near, "0"
+    yield "too-uneven-to-judge", steady, uneven, "0"
+    yield "uneven-inside-a-wide-tolerance", steady, uneven, "2"
+    yield "different-finished-counts", steady, runs(("0.100", 5, 0), ("0.110", 7, 0), ("0.105", 6, 0)), "0"
+    yield "two-runs-a-side", steady[:2], dear[:2], "0"
+    yield "two-usable-candidate-runs", steady, [*dear[:2], *runs(("0.1", 0, 0))], "0"
+    yield "no-spread", runs(("0.1", 10, 0)) * 3, runs(("0.11", 10, 0)) * 3, "0"
+    yield "no-spread-no-change", runs(("0.1", 10, 0)) * 3, runs(("0.1", 10, 0)) * 3, "0"
+    yield "free-baseline", runs(("0", 10, 0)) * 3, runs(("0", 10, 0), ("0", 10, 0), ("0.1", 10, 0)), "0"
+    yield "baseline-lower-bound", [*steady, *part], dear, "0"
+    yield "baseline-finished-nothing", runs(("0.1", 0, 0)) * 3, dear, "0"
+    yield "candidate-lower-bound-under-the-bar", steady, [*runs(("0.05", 10, 0)) * 3, *runs(("0.01", 10, 3))], "0"
+    yield "candidate-lower-bound-clearly-over-the-bar", steady, least(dear), "0"
+    yield "candidate-lower-bound-in-one-run", steady, [*dear[:2], *part], "0"
+    yield "candidate-lower-bound-just-over-the-bar", steady, least(near), "0"
+    yield "candidate-lower-bound-inside-the-tolerance", steady, least(dear), "1.5"
+    yield "candidate-lower-bound-with-two-finishing-runs", steady, [*dear[:1], *part, *runs(("0.1", 0, 1))], "0"
+    yield "candidate-finished-nothing", steady, runs(("0.1", 0, 0)) * 3, "0"
+    yield "one-candidate-run-finished-nothing", steady, [*runs(("0.1", 0, 0)), *dear], "0"
+    yield "no-candidate-runs", steady, [], "0"
+
+
+def score_cases():
+    """(name, baseline, candidate, direction, tolerance, other inputs)."""
+    high, low = ["9/10", "91/100", "89/100", "9/10"], ["7/10", "71/100", "69/100", "7/10"]
+    near, noisy = ["89/100", "9/10", "22/25", "9/10"], ["99/100", "3/5", "19/20", "9/10"]
+    yield "higher-clear-fall", high, low, "higher", "0", {}
+    yield "higher-clear-rise", low, high, "higher", "0", {}
+    yield "lower-clear-rise", low, high, "lower", "0", {}
+    yield "lower-clear-fall", high, low, "lower", "0", {}
+    yield "higher-within-tolerance", high, low, "higher", "0.2", {}
+    yield "higher-just-over-tolerance", high, low, "higher", "0.199", {}
+    yield "higher-within-noise", high, near, "higher", "0", {}
+    yield "too-uneven-to-judge", high, noisy, "higher", "0", {}
+    yield "uneven-with-a-wider-floor", high, noisy, "higher", "0", {"min_detectable": "0.3"}
+    yield "uneven-with-a-wide-tolerance", high, noisy, "higher", "0.3", {}
+    yield "two-runs-a-side", high[:2], low[:2], "higher", "0", {}
+    yield "one-candidate-run", high, low[:1], "higher", "0", {}
+    yield "no-candidate-runs", high, [], "higher", "0", {}
+    yield "no-spread", ["1/2", "1/2", "1/2"], ["1/3", "1/3", "1/3"], "higher", "0", {}
+    yield "one-side-without-spread", ["1/2", "1/2", "1/2"], ["1/3", "2/5", "3/8"], "higher", "0", {}
+    yield "baseline-mean-of-zero", ["0", "0", "0"], ["0", "1/2", "0"], "lower", "0", {}
+    yield "large-scores", ["1500", "1510", "1495"], ["1490", "1502", "1470"], "higher", "5", {}
+    yield "uneven-run-counts", ["1/2", "3/5", "11/20", "1/2", "3/5", "13/25", "14/25"], ["1/2", "9/20", "12/25"], \
+        "higher", "0", {}
+
+
+def rule_vectors() -> dict:
+    def ids(count):
+        return [f"c{index:04d}" for index in range(count)]
+
+    out = {"constants": {
+        "levels": {"pass_rate": noise.PASS_RATE, "broken_cases": noise.BROKEN, "interventions": noise.INTERVENTIONS,
+                   "cost": noise.COST, "score": noise.SCORE},
+        "z": {"0.025": "1.959963984540054", "0.005": "2.5758293035489004"},
+        "exact_bits": noise.EXACT_BITS, "fewest_runs": noise.FEWEST_RUNS, "shown_cases": noise.SHOWN_CASES,
+        "min_detectable": noise.MIN_DETECTABLE, "cost_half_width_share": str(noise.COST_SHARE),
+        "t_levels": list(noise._LEVELS), "t": {str(row): list(values) for row, values in noise._T.items()}}}
+    out["pass_rate"] = []
+    for name, (left, right), tolerance, more in pass_rate_cases():
+        names, floor = more.get("case_ids", ids(len((left or right)[0]))), more.get("min_detectable", "0.10")
+        out["pass_rate"].append({"name": name, "baseline": left, "candidate": right, "tolerance": tolerance,
+                                 "min_detectable": floor, "case_ids": names, "expected": noise.pass_rate(
+                                     flags(left), flags(right), tolerance, names, floor)})
+    out["interventions"] = [
+        {"name": name, "baseline": left, "candidate": right, "cases": len((left or right)[0]), "tolerance": tolerance,
+         "min_detectable": "0.10", "expected": noise.interventions(flags(left), flags(right), tolerance,
+                                                                   len((left or right)[0]))}
+        for name, (left, right), tolerance, _ in intervention_cases()]
+
+    def money(side):
+        return [(Fraction(item["cost_usd"]), item["finished"], item["unknown"]) for item in side]
+    out["cost"] = [{"name": name, "baseline": left, "candidate": right, "tolerance": tolerance,
+                    "expected": noise.cost(money(left), money(right), tolerance)}
+                   for name, left, right, tolerance in cost_cases()]
+    out["score"] = []
+    for name, left, right, direction, tolerance, more in score_cases():
+        floor = more.get("min_detectable", "0.10")
+        out["score"].append({"name": name, "baseline": left, "candidate": right, "direction": direction,
+                             "tolerance": tolerance, "min_detectable": floor, "expected": noise.score(
+                                 [Fraction(value) for value in left], [Fraction(value) for value in right], direction,
+                                 tolerance, floor)})
+    return out
+
+
+# Receipt files for compare-noise/ and gate-noise/.
+
+def verdicts(side):
+    """A run of '1' and '0' as the p and f that make_compare_vectors.runs reads."""
+    return ["".join("p" if char == "1" else "f" for char in run) for run in side]
+
+
+class Files(gates.Sides):
+    """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
+
+    def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
+                manifest=None, extra=()) -> bytes:
+        names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
+        lock = build.make_lock(case_ids=names, tolerance=tolerance)
+        specs = pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag) + list(extra)
+        return self.file(lock, specs, head, n=n or max(len(specs), 1), manifest=manifest)
+
+    def plain(self, scores, head, *, argv=None, setup=None, n=None, manifest=None, extra=(), outputs=False) -> bytes:
+        """A plan without a lock: one completed attempt per score, None for a run that printed no score."""
+        specs = [{} if value is None else {"score": value} for value in scores] + list(extra)
+        with command(argv or base.ARGV):
+            manifest = manifest or plain_plan(head, n or len(specs), setup)
+            return base.encode(self.builder.doc(specs, manifest=manifest, heads=(len(specs),),
+                                                outputs=range(1, len(specs) + 1) if outputs else ()))
+
+
+@contextmanager
+def command(argv):
+    saved, base.ARGV = base.ARGV, argv
+    try:
+        yield
+    finally:
+        base.ARGV = saved
+
+
+def plain_plan(head, n, setup=None):
+    manifest = base.plan(n, setup=setup)
+    info = manifest["metadata"]["tallylock_plan"]
+    identity = {"format": ledger.KEY_FORMAT, **{key: value for key, value in info.items()
+                                                if key not in ("format", "plan_number", "key")}, "head": head}
+    info.update(head=head, key=canonical.digest(identity))
+    return manifest
+
+
+
+FLAKY = ["11111/11111", "10110/01101", "11011/10111", "01000/00100"]
+WORSE = rows(*["11111/00000"] * 4, *["11111/10100", "11111/01011"] * 3, *FLAKY * 2, *["11111/11111"] * 12)
+QUIET = rows(*FLAKY * 3, *["11111/11111"] * 18)
+UNCLEAR = rows("11111/11110", "11111/10111", *FLAKY * 3, *["11111/11111"] * 16)
+BETTER = rows(*["00000/11111"] * 4, *FLAKY * 2, *["11111/11111"] * 18)
+SWAPPED = rows(*["11111/00000"] * 3, *["00000/11111"] * 3, *FLAKY * 2, *["11111/11111"] * 16)
+HIDDEN = rows(*["11111/00000"] * 3, *["00000/11111"] * 2, *FLAKY * 2, *["11111/11111"] * 17)
+
+
+def compare_pairs(files: Files):
+    """(name, baseline, candidate) of the locked comparisons; the gate cases use the same files."""
+    b, c = gates.BASE_HEAD, gates.CAND_HEAD
+
+    def pair(side, **options):
+        shared = {key: options.pop(key) for key in ("tolerance", "names") if key in options}
+        left, right = ({key[2:]: value for key, value in options.items() if key.startswith(mark)}
+                       for mark in ("b_", "c_"))
+        return files.imports(side[0], b, **shared, **left), files.imports(side[1], c, tag="c", **shared, **right)
+
+    yield "worse", *pair(WORSE)
+    yield "broken-cases-only", *pair(HIDDEN)
+    yield "broken-cases-hidden", *pair(SWAPPED)
+    yield "unclear", *pair(UNCLEAR)
+    yield "not-worse", *pair(QUIET)
+    yield "better", *pair(BETTER)
+    yield "tolerance-holds", *pair(UNCLEAR, tolerance=pairs.tol("0.05"))
+    yield "tolerance-hides-broken-cases", *pair(HIDDEN, tolerance=pairs.tol("0.05"))
+    yield "tolerance-holds-a-real-drop", *pair(WORSE, tolerance=pairs.tol("0.25", "0.5"))
+    yield "tolerance-passed", *pair(WORSE, tolerance=pairs.tol("0.1"))
+    yield "one-run-a-side", *pair(rows(*["1/0"] * 3, "0/1", *["1/1"] * 16))
+    yield "too-few-cases", *pair(rows(*["111/111"] * 12))
+    yield "run-guard-disagrees", *pair(rows(*["11111/11110"] * 20, *["11111/11111"] * 20))
+    yield "work-bound-normal-form", *pair(drawn("receipt normal", 470, 5, 5, mix=(.8, .5, .2)))
+    cheap, dear = ([[price] * 20 for price in prices] for prices in (("0.001", "0.0011", "0.0009", "0.001"),
+                                                                     ("0.002", "0.0021", "0.0019", "0.002")))
+    twenty = rows(*["1111/1111"] * 20)
+    yield "cost-worse", *pair(twenty, b_costs=cheap, c_costs=dear)
+    yield "cost-unclear", *pair(twenty, b_costs=cheap, c_costs=[["0.001"] * 20, ["0.00115"] * 20, *cheap[2:]])
+    unknown = [*dear[:3], [None, *dear[3][1:]]]
+    yield "cost-candidate-lower-bound-worse", *pair(twenty, b_costs=cheap, c_costs=unknown)
+    yield "cost-baseline-lower-bound-unknown", *pair(twenty, b_costs=unknown, c_costs=dear)
+    human = [[int((case + run) % 7 < 5 and case < 20) for case in range(30)] for run in range(3)]
+    yield "interventions-worse", *pair(rows(*["111/111"] * 30), c_counts=human)
+    plan = gates.plan(build.make_lock(case_ids=[f"case-{k + 1:03d}" for k in range(len(WORSE[0][0]))]), 10, c)
+    both = files.imports(WORSE[0] + WORSE[1], c, tag="l", manifest=plan, n=10)
+    first = files.imports(WORSE[0], c, tag="l", manifest=plan, n=10)
+    yield "same-plan-later-runs-worse", first, both
+    yield "same-plan-no-later-run", first, first
+    yield "same-plan-one-later-run", first, files.imports([*WORSE[0], WORSE[1][0]], c, tag="l", manifest=plan, n=10)
+    yield "same-plan-forked", first, files.imports(WORSE[1], c, tag="f", manifest=plan, n=10)
+
+
+def gate_cases(files: Files):
+    """(name, files, args, intended verdict)."""
+    b, c = gates.BASE_HEAD, gates.CAND_HEAD
+    both = ["--summary-md", "./summary.md", "--comment-md", "./comment.md"]
+    context = {**gates.CONTEXT, "run_url": "https://github.com/example/agent/actions/runs/101",
+               "receipt_url": "https://github.com/example/agent/actions/runs/101/artifacts/7"}
+
+    def case(left, right, args=(), **more):
+        return {BASE: left, CAND: right, "context.json": context, **more}, [*gates.RELEASE_ARGS, *args]
+
+    same = [*gates.RELEASE_ARGS[:5], "--baseline-commit", c, *gates.RELEASE_ARGS[7:]]
+    found = {name: (left, right) for name, left, right in compare_pairs(files)}
+    for name, intent in (("worse", "blocked"), ("broken-cases-only", "blocked"), ("broken-cases-hidden", "pass"),
+                         ("unclear", "pass"), ("not-worse", "pass"), ("better", "pass"), ("tolerance-holds", "pass"),
+                         ("tolerance-hides-broken-cases", "pass"), ("tolerance-holds-a-real-drop", "pass"),
+                         ("tolerance-passed", "blocked"), ("one-run-a-side", "blocked"), ("too-few-cases", "blocked"),
+                         ("run-guard-disagrees", "blocked"), ("work-bound-normal-form", "pass"),
+                         ("cost-worse", "blocked"), ("cost-baseline-lower-bound-unknown", "blocked"),
+                         ("interventions-worse", "blocked")):
+        yield name, *case(*found[name], both), intent
+    yield "unclear-blocks", *case(*found["unclear"], ["--on-unclear", "block"]), "blocked"
+    yield "too-few-runs-allowed", *case(*found["one-run-a-side"], ["--allow-unknown",
+                                                                   "pass_rate,cost,interventions"]), "pass"
+    yield "too-few-cases-with-a-wider-floor", *case(*found["too-few-cases"], ["--min-detectable", "0.2"]), "pass"
+    yield "earlier-verdicts", *case(*found["not-worse"], [*both, "--earlier-verdicts", "./earlier-verdicts.json"], **{
+        "earlier-verdicts.json": [{"run_id": 99, "run_attempt": 1, "verdict": "blocked"},
+                                  {"run_id": 99, "run_attempt": 2, "verdict": "pass"}]}), "pass"
+    for name, intent in (("same-plan-later-runs-worse", "blocked"), ("same-plan-no-later-run", "blocked"),
+                         ("same-plan-one-later-run", "blocked"), ("same-plan-forked", "blocked")):
+        yield name, case(*found[name])[0], [*same, *both], intent
+    worse = files.imports(WORSE[1], gates.ANCHOR_HEAD, tag="a")
+    better = files.imports(WORSE[0], gates.ANCHOR_HEAD, tag="a")
+    now = files.imports(WORSE[1], c, tag="c")
+    yield "anchor-worse", *case(worse, now, ["--anchor", "./anchor.tallylock.json", "--anchor-commit",
+                                             gates.ANCHOR_HEAD, "--anchor-ancestor", "--baseline-commit",
+                                             gates.ANCHOR_HEAD, "--comment-md", "./comment.md"],
+                                **{"anchor.tallylock.json": better}), "blocked"
+
+    # Plain scores.
+    high = [(90, 100), (91, 100), (89, 100), (90, 100)]
+    low = [(70, 100), (71, 100), (69, 100), (70, 100)]
+    near = [(89, 100), (90, 100), (88, 100), (90, 100)]
+    noisy = [(99, 100), (60, 100), (95, 100), (90, 100)]
+    up = ["--score-direction", "higher"]
+    setup = {"dataset": {"name": "golden.jsonl", "sha256": "d1" * 32}, "model": {"name": "small"}}
+
+    def plain(left, right, args=(), *, b_=None, c_=None):
+        known = {"setup": setup}
+        return case(files.plain(left, b, **(known if b_ is None else b_)),
+                    files.plain(right, c, **(known if c_ is None else c_)), args)
+
+    yield "plain-higher-worse", *plain(high, low, [*up, *both]), "blocked"
+    yield "plain-higher-not-worse", *plain(low, high, [*up, *both]), "pass"
+    yield "plain-lower-worse", *plain(low, high, ["--score-direction", "lower"]), "blocked"
+    yield "plain-lower-not-worse", *plain(high, low, ["--score-direction", "lower"]), "pass"
+    yield "plain-unclear", *plain(high, near, [*up, *both]), "pass"
+    yield "plain-too-uneven", *plain(high, noisy, [*up, *both]), "blocked"
+    yield "plain-too-uneven-with-a-wider-floor", *plain(high, noisy, [*up, "--min-detectable", "0.3"]), "pass"
+    yield "plain-within-tolerance", *plain(high, low, [*up, "--score-tolerance", "0.2"]), "pass"
+    yield "plain-no-direction", *plain(high, low, both), "blocked"
+    yield "plain-too-few-runs", *plain(high, low[:1], [*up, *both]), "blocked"
+    yield "plain-unscored-runs", *plain(high, [*high[:3], None], up), "blocked"
+    other = {"argv": ["python3", "eval.py", "--fast", "--seed", "{seed}"], "setup": setup}
+    yield "plain-command-changed", *plain(high, high, up, c_=other), "blocked"
+    yield "plain-command-changed-accepted", *plain(high, high, [*up, "--on-command-change", "accept"], c_=other), "pass"
+    changed = {**setup, "dataset": {"name": "golden.jsonl", "sha256": "d2" * 32}}
+    yield "plain-setup-changed", *plain(high, high, up, c_={"setup": changed}), "blocked"
+    swapped = {**setup, "model": {"name": "large"}}
+    yield "plain-model-changed", *plain(high, high, up, c_={"setup": swapped}), "pass"
+    yield "plain-dataset-unknown", *plain(high, high, [*up, *both], c_={}), "pass"
+    yield "plain-dataset-unknown-blocks", *plain(high, high, [*up, "--on-dataset-unknown", "block"], b_={}, c_={}), \
+        "blocked"
+    first = files.plain(high, gates.EARLIER_HEAD, outputs=True)
+
+    def stored(direction, tolerance):
+        report = {**gates.stored_gate("pass"), "format": "tallylock.release-gate.v2",
+                  "policy": {"score_direction": direction, "score_tolerance": tolerance}}
+        return {"store": (json.loads(first), {"100-1-release.json": report})}
+    kept = [*up, "--score-tolerance", "0.02", "--store", "./store"]
+    yield "plain-policy-kept", *case(files.plain(high, b, setup=setup), files.plain(high, c, setup=setup), kept,
+                                     **stored("higher", "0.02")), "pass"
+    yield "plain-policy-direction-changed", *case(files.plain(high, b, setup=setup), files.plain(high, c, setup=setup),
+                                                  kept, **stored("lower", "0.02")), "pass"
+    yield "plain-policy-tolerance-widened", *case(files.plain(high, b, setup=setup), files.plain(high, c, setup=setup),
+                                                  kept, **stored("higher", "0.01")), "pass"
+    locked = files.imports(QUIET[0], b)
+    yield "lock-dropped", *case(locked, files.plain(high, c), up), "blocked"
+    yield "lock-added", *case(files.plain(high, b), files.imports(QUIET[1], c, tag="c"), up), "blocked"
+    plan = plain_plan(c, 6)
+    yield "plain-same-plan-later-runs", case(files.plain(high[:3], c, manifest=plan),
+                                             files.plain([*high[:3], *low[:3]], c, manifest=plan))[0], [*same, *up], \
+        "blocked"
+
+    # Case names from a file never reach Markdown as Markdown, a mention or a link.
+    names = ["@org/team", "[x](http://e)", "a|b", "`tick`", "``", "<img src=x>", "#1", "https://example.com/x",
+             "plain name", "x" * 128]
+    sides = rows(*["1111/0000"] * len(names))
+    yield "hostile-case-names", *case(files.imports(sides[0], b, names=names),
+                                      files.imports(sides[1], c, tag="c", names=names), both), "blocked"
+
+
+def expected_gate(report: dict) -> dict:
+    out = {**gates.verdict(report), "compare": report["compare"]}
+    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail")} for item in report["reasons"]]
+    return out
+
+
+def _dump(path: Path, value) -> None:
+    path.write_text(json.dumps(value, indent=1, ensure_ascii=True) + "\n")
+
+
+def generate(out: Path = HERE) -> list[str]:
+    for folder in FOLDERS:
+        (out/folder).mkdir(parents=True, exist_ok=True)
+        for old in (out/folder).iterdir():
+            if old.is_dir():
+                shutil.rmtree(old)
+    written = []
+    for name, value in rule_vectors().items():
+        _dump(out/"noise"/f"{name}.json", value)
+        written.append(name)
+    with base.fixed_forge() as forge:
+        files = Files(forge)
+        for name, left, right in compare_pairs(files):
+            folder = out/"compare-noise"/name
+            folder.mkdir()
+            (folder/BASE).write_bytes(left)
+            (folder/CAND).write_bytes(right)
+            _dump(folder/"expected.json", noisecompare.compare(left, right))
+            written.append(name)
+        root, wrong = out/"gate-noise", []
+        (root/"roots").mkdir()
+        (root/"roots"/"ROOTS").write_text("1\n")
+        (root/"roots"/"1.der").write_bytes(forge.root)
+        for name, made, args, intent in gate_cases(files):
+            gates._write(root/name, made, args)
+            scratch = root/".scratch"
+            scratch.mkdir()
+            report, summary = gates.run(root/name, scratch, "noise")
+            comment = (scratch/"comment.md").read_bytes() if (scratch/"comment.md").exists() else None
+            shutil.rmtree(scratch)
+            if report.get("verdict") != intent:
+                wrong.append(f"{name}: expected {intent}, got {report.get('verdict')}: {report.get('reasons', report)}")
+                continue
+            _dump(root/name/"expected.json", expected_gate(report))
+            for text, data in (("expected-summary.md", summary), ("expected-comment.md", comment)):
+                if data is not None:
+                    (root/name/text).write_bytes(data)
+            written.append(name)
+    if wrong:
+        raise SystemExit("\n".join(wrong))
+    return written
+
+
+if __name__ == "__main__":
+    print(f"wrote {len(generate())} noise rule vectors")

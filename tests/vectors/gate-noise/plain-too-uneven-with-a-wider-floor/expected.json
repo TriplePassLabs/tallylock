@@ -1,0 +1,85 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "setup_differs",
+   "severity": "note",
+   "claim": "score",
+   "detail": "Also different, and taken as the change under test: code version."
+  },
+  {
+   "code": "claim_unclear",
+   "severity": "warn",
+   "claim": "score",
+   "detail": "The score fell from 0.900 to 0.860. That is within run-to-run noise: with nothing changed, a drop this large shows up as much as 35% of the time."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "unclear"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0,
+   "compared": 4
+  },
+  "min_detectable": "0.3",
+  "pass_rate": null,
+  "cost": null,
+  "interventions": null,
+  "score": {
+   "state": "unclear",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "9/10",
+    "candidate": "43/50",
+    "worse_by": "1/25"
+   },
+   "worst": {
+    "baseline": "89/100",
+    "candidate": "3/5"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "0.3414",
+    "significant": false,
+    "method": "welch",
+    "df": 3,
+    "half_width": "0.208730"
+   },
+   "unscored": {
+    "baseline": 0,
+    "candidate": 0
+   }
+  },
+  "setup": {
+   "command_changed": false,
+   "blocking": [],
+   "changed": [
+    "code version"
+   ],
+   "one_side_only": [],
+   "dataset_known": true
+  }
+ }
+}

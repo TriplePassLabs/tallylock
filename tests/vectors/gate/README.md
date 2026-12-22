@@ -4,6 +4,9 @@ Python only: `tallylock gate` (Part 5, `tallylock.release-gate.v1`), the release
 comparison. Written by `tests/vectors/make_gate_vectors.py` with no clock and no network, so running it again gives
 byte-identical files; `tests/test_gate.py` checks that and every case through the real command line.
 
+These are the 0.2 cases. Since 0.3 the noise rule is the default, so every case here runs with `--rule exact` added to
+its `args.json`. The cases of the noise rule are in `tests/vectors/gate-noise/`.
+
 Each case folder holds:
 
 | File | Meaning |

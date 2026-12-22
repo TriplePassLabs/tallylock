@@ -1,0 +1,1882 @@
+[
+ {
+  "name": "same",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/100",
+    "worse_by": "0"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "11/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.5000",
+    "significant": false,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "clear-rise",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/50",
+    "worse_by": "1/100"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "clear-rise-within-tolerance",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "1",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "1",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/50",
+    "worse_by": "1/100"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "clear-fall",
+  "baseline": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": true,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/50",
+    "candidate": "1/100",
+    "worse_by": "-1/100"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "21/1000",
+    "candidate": "11/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "small-rise",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.115",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unclear",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "81/8000",
+    "worse_by": "1/8000"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "23/2000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.4284",
+    "significant": false,
+    "method": "welch",
+    "df": 5,
+    "half_width": "0.002213"
+   }
+  }
+ },
+ {
+  "name": "too-uneven-to-judge",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.160",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.050",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/100",
+    "worse_by": "0"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "2/125"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.5000",
+    "significant": false,
+    "method": "welch",
+    "df": 3,
+    "half_width": "0.010487"
+   }
+  }
+ },
+ {
+  "name": "uneven-inside-a-wide-tolerance",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.160",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.050",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "2",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "2",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/100",
+    "worse_by": "0"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "2/125"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.5000",
+    "significant": false,
+    "method": "welch",
+    "df": 3,
+    "half_width": "0.010487"
+   }
+  }
+ },
+ {
+  "name": "different-finished-counts",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 5,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 7,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.105",
+    "finished": 6,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "7/400",
+    "worse_by": "3/400"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "1/50"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0138",
+    "significant": false,
+    "method": "welch",
+    "df": 2,
+    "half_width": "0.009112"
+   }
+  }
+ },
+ {
+  "name": "two-runs-a-side",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 2,
+    "candidate": 2
+   },
+   "usable_runs": {
+    "baseline": 2,
+    "candidate": 2
+   },
+   "observed": {
+    "baseline": "21/2000",
+    "candidate": "41/2000",
+    "worse_by": "1/100"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0025",
+    "significant": true,
+    "method": "welch",
+    "df": 2,
+    "half_width": "0.004925"
+   }
+  }
+ },
+ {
+  "name": "two-usable-candidate-runs",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 2
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "51/2000",
+    "worse_by": "31/2000"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "unbounded"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0019",
+    "significant": true,
+    "method": "welch",
+    "df": 2,
+    "half_width": "0.004496"
+   }
+  }
+ },
+ {
+  "name": "no-spread",
+  "baseline": [
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.11",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.11",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.11",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "11/1000",
+    "worse_by": "1/1000"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/100",
+    "candidate": "11/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": null,
+    "significant": true,
+    "method": "welch",
+    "df": null,
+    "half_width": "0.000000"
+   }
+  }
+ },
+ {
+  "name": "no-spread-no-change",
+  "baseline": [
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/100",
+    "worse_by": "0"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/100",
+    "candidate": "1/100"
+   },
+   "test": {
+    "level": "0.01",
+    "p": null,
+    "significant": false,
+    "method": "welch",
+    "df": null,
+    "half_width": "0.000000"
+   }
+  }
+ },
+ {
+  "name": "free-baseline",
+  "baseline": [
+   {
+    "cost_usd": "0",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unclear",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "observed": {
+    "baseline": "0",
+    "candidate": "1/300",
+    "worse_by": "1/300"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "1/100"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.2114",
+    "significant": false,
+    "method": "welch",
+    "df": 2,
+    "half_width": "0.023216"
+   }
+  }
+ },
+ {
+  "name": "baseline-lower-bound",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "3/250",
+    "candidate": "1/50",
+    "worse_by": "1/125"
+   },
+   "at_least": {
+    "baseline": true,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/50",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "baseline-finished-nothing",
+  "baseline": [
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 3,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 0,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": null,
+    "candidate": "1/50",
+    "worse_by": null
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "unbounded",
+    "candidate": "21/1000"
+   },
+   "test": null
+  }
+ },
+ {
+  "name": "candidate-lower-bound-under-the-bar",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.05",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.05",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.05",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.01",
+    "finished": 10,
+    "unknown": 3
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/250",
+    "worse_by": "-3/500"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": true
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "1/200"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.9943",
+    "significant": false,
+    "method": "welch",
+    "df": 3,
+    "half_width": "0.004905"
+   }
+  }
+ },
+ {
+  "name": "candidate-lower-bound-clearly-over-the-bar",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/50",
+    "worse_by": "1/100"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": true
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "candidate-lower-bound-in-one-run",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "61/3000",
+    "worse_by": "31/3000"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": true
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 5,
+    "half_width": "0.001774"
+   }
+  }
+ },
+ {
+  "name": "candidate-lower-bound-just-over-the-bar",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.115",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 1
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "81/8000",
+    "worse_by": "1/8000"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": true
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "23/2000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.4284",
+    "significant": false,
+    "method": "welch",
+    "df": 5,
+    "half_width": "0.002213"
+   }
+  }
+ },
+ {
+  "name": "candidate-lower-bound-inside-the-tolerance",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   }
+  ],
+  "tolerance": "1.5",
+  "expected": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "1.5",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/50",
+    "worse_by": "1/100"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": true
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "21/1000"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "candidate-lower-bound-with-two-finishing-runs",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 1
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 1
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "cost_unknown",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 2
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "1/40",
+    "worse_by": "3/200"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": true
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "unbounded"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 3,
+    "half_width": "0.001854"
+   }
+  }
+ },
+ {
+  "name": "candidate-finished-nothing",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 3
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 0
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": null,
+    "worse_by": null
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "unbounded"
+   },
+   "test": null
+  }
+ },
+ {
+  "name": "one-candidate-run-finished-nothing",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [
+   {
+    "cost_usd": "0.1",
+    "finished": 0,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.210",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.190",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.200",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "tolerance": "0",
+  "expected": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 5
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": "9/400",
+    "worse_by": "1/80"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": "unbounded"
+   },
+   "test": {
+    "level": "0.01",
+    "p": "0.0001",
+    "significant": true,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.001815"
+   }
+  }
+ },
+ {
+  "name": "no-candidate-runs",
+  "baseline": [
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.110",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.090",
+    "finished": 10,
+    "unknown": 0
+   },
+   {
+    "cost_usd": "0.100",
+    "finished": 10,
+    "unknown": 0
+   }
+  ],
+  "candidate": [],
+  "tolerance": "0",
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 0
+   },
+   "usable_runs": {
+    "baseline": 4,
+    "candidate": 0
+   },
+   "observed": {
+    "baseline": "1/100",
+    "candidate": null,
+    "worse_by": null
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "11/1000",
+    "candidate": null
+   },
+   "test": null
+  }
+ }
+]

@@ -1,0 +1,79 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "setup_differs",
+   "severity": "note",
+   "claim": "score",
+   "detail": "Also different, and taken as the change under test: code version."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_worse"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0,
+   "compared": 4
+  },
+  "min_detectable": "0.10",
+  "pass_rate": null,
+  "cost": null,
+  "interventions": null,
+  "score": {
+   "state": "not_worse",
+   "reason": null,
+   "better": true,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 4
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "7/10",
+    "candidate": "9/10",
+    "worse_by": "-1/5"
+   },
+   "worst": {
+    "baseline": "69/100",
+    "candidate": "89/100"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "1.0000",
+    "significant": false,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.011219"
+   },
+   "unscored": {
+    "baseline": 0,
+    "candidate": 0
+   }
+  },
+  "setup": {
+   "command_changed": false,
+   "blocking": [],
+   "changed": [
+    "code version"
+   ],
+   "one_side_only": [],
+   "dataset_known": true
+  }
+ }
+}

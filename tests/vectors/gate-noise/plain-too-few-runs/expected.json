@@ -1,0 +1,78 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "setup_differs",
+   "severity": "note",
+   "claim": "score",
+   "detail": "Also different, and taken as the change under test: code version."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "block",
+   "claim": "score",
+   "detail": "Too few runs to judge: the baseline has 4 scored runs and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "unknown"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 1,
+   "completed": 1,
+   "failed": 0,
+   "compared": 1
+  },
+  "min_detectable": "0.10",
+  "pass_rate": null,
+  "cost": null,
+  "interventions": null,
+  "score": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 4,
+    "candidate": 1
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "9/10",
+    "candidate": "7/10",
+    "worse_by": "1/5"
+   },
+   "worst": {
+    "baseline": "89/100",
+    "candidate": "7/10"
+   },
+   "test": null,
+   "unscored": {
+    "baseline": 0,
+    "candidate": 0
+   }
+  },
+  "setup": {
+   "command_changed": false,
+   "blocking": [],
+   "changed": [
+    "code version"
+   ],
+   "one_side_only": [],
+   "dataset_known": true
+  }
+ }
+}

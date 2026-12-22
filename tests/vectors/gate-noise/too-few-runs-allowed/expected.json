@@ -1,0 +1,156 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "too_few_runs",
+   "severity": "warn",
+   "claim": "pass_rate",
+   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "warn",
+   "claim": "cost",
+   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "warn",
+   "claim": "interventions",
+   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+  }
+ ],
+ "claims": {
+  "pass_rate": "unknown",
+  "cost": "unknown",
+  "interventions": "unknown",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "baseline": {
+   "runs": 1,
+   "completed": 1,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 1,
+   "completed": 1,
+   "failed": 0,
+   "compared": 1
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 1,
+    "candidate": 1
+   },
+   "causes": [],
+   "cases": 20,
+   "observed": {
+    "baseline": "19/20",
+    "candidate": "17/20",
+    "worse_by": "1/10"
+   },
+   "worst": {
+    "baseline": "19/20",
+    "candidate": "17/20"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.3125",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 4,
+    "run_guard": "not_possible",
+    "would_notice": 8
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "0.3125",
+    "significant": false,
+    "eligible": 4,
+    "count": 3,
+    "cases": [
+     "case-001",
+     "case-002",
+     "case-003"
+    ],
+    "left_out": 0
+   },
+   "fixed": {
+    "count": 1,
+    "cases": [
+     "case-004"
+    ],
+    "left_out": 0
+   }
+  },
+  "cost": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 1,
+    "candidate": 1
+   },
+   "usable_runs": {
+    "baseline": 1,
+    "candidate": 1
+   },
+   "observed": {
+    "baseline": "1/950",
+    "candidate": "1/850",
+    "worse_by": "1/8075"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/950",
+    "candidate": "1/850"
+   },
+   "test": null
+  },
+  "interventions": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 1,
+    "candidate": 1
+   },
+   "cases": 20,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "not_possible",
+    "would_notice": 8
+   }
+  },
+  "score": null,
+  "setup": null
+ }
+}

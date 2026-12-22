@@ -1,0 +1,46 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "lock_changed",
+   "severity": "block",
+   "claim": null,
+   "detail": "The baseline has a lock and the candidate has none, so no claim was compared."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_compared"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": "different_lock",
+  "same_plan": false,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 4,
+   "completed": 4,
+   "failed": 0,
+   "compared": 0
+  },
+  "min_detectable": null,
+  "pass_rate": {
+   "state": "not_comparable"
+  },
+  "cost": {
+   "state": "not_comparable"
+  },
+  "interventions": {
+   "state": "not_comparable"
+  },
+  "score": null,
+  "setup": null
+ }
+}

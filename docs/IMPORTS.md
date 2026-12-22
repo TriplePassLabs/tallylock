@@ -275,20 +275,31 @@ Next: tallylock score
 
 ### Compare a candidate with a baseline
 
-`tallylock compare BASELINE CANDIDATE --claims` takes two receipt files (or two plan IDs in one repository) made under the same lock, apart from tolerance. It says, for each claim type, `worse`, `not_worse`, `unknown` or `not_comparable`. It uses the baseline's tolerance. It exits 0 only when every claim is `not_worse`.
+`tallylock compare BASELINE CANDIDATE --claims` takes two receipt files (or two plan IDs in one repository) made under the same lock, apart from tolerance. It says, for each claim type, `worse`, `unclear`, `not_worse`, `unknown` or `not_comparable`. It uses the baseline's tolerance. A claim is `worse` only when run-to-run noise does not explain the difference; [METHODS.md](METHODS.md#when-is-a-new-result-worse) says how. It exits 3 when a claim is worse, unknown or not comparable, else 0. Record at least 3 runs a side, better 5: with fewer, every claim is `unknown`.
 
-Here the candidate export is the same DeepEval run with `arith-5` answered wrong, imported at a later commit (so it is a new plan with the same lock):
+Here the two files come from the test vectors (`tests/vectors/compare-noise/worse/`), renamed. Each holds 5 runs of 30 cases:
 
 ```text
-$ tallylock compare a61efe8c.tallylock.json f5959a79.tallylock.json --claims --json
-{"format":"tallylock.claim-compare.v1","reason":null,"baseline":{"runs":1,"completed":1,"failed":0},"candidate":{"runs":1,"completed":1,"failed":0},"pass_rate":{"state":"worse","mean":"worse","worst":"worse"},"cost":{"state":"unknown","per":"unknown","worst":"unknown"},"interventions":{"state":"not_worse","rate":"not_worse","worst":"not_worse"},"code":3}
+$ tallylock compare v1.4.0.tallylock.json v1.5.0.tallylock.json --claims --human
+Pass rate: worse. The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 4 of 30 cases passed every baseline run and no candidate run.
+Cost per finished task: worse. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.07% of the time.
+Human intervention rate: not worse. 0.000 before, 0.000 after.
+Broken cases (4). They passed every baseline run and no candidate run:
+- case-001
+- case-002
+- case-003
+- case-004
+What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000200 USD, or if about 1 of 30 cases that never needed a human started to need one.
+Baseline: 5 runs, 5 completed, 0 failed.
+Candidate: 5 runs, 5 completed, 0 failed.
+Exit code 3: at least one claim type is worse or unknown.
 ```
 
-The pass rate fell, so it is `worse`. Cost is `unknown` because the baseline's cost is a lower bound (one case had no cost), so no real comparison is possible. Each claim is judged on its headline value and on its `worst` value.
+A cost is `unknown` when the baseline's cost is a lower bound, because some case had no recorded cost. `--rule exact` gives the 0.2 rule, where any drop of the headline or of the worst run is `worse`, and its `tallylock.claim-compare.v1` output.
 
 ### Gate a release on the comparison
 
-`tallylock gate CANDIDATE --baseline BASELINE` (arrives in 0.2.0b2) puts this comparison in front of a release: a worse claim blocks, and so by default do an unknown claim, a lock change, a wider tolerance, a dirty tree and a missing timestamp. It reads files only. See [Gate a release](../README.md#gate-a-release) in the README for the GitHub workflow, and [the release gate](PROTOCOL.md#release-gate-step-3) in the protocol for every step and reason code.
+`tallylock gate CANDIDATE --baseline BASELINE` puts this comparison in front of a release: a worse claim blocks, and so by default do an unknown claim, too few runs, a lock change, a wider tolerance, a dirty tree and a missing timestamp. An unclear claim warns. It reads files only. See [Gate a release](../README.md#gate-a-release) in the README for the GitHub workflow, and [the release gate](PROTOCOL.md#release-gate-step-3) and [the noise rule](PROTOCOL.md#the-noise-rule-03) in the protocol for every step and reason code.
 
 ## Phoenix: `phoenix-experiment-v1`
 

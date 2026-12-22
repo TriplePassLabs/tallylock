@@ -30,6 +30,29 @@ This says 14 attempts ran under plan 3f2a9c1d. Twelve completed and two failed. 
 
 `tallylock check` finds the plan and ledger line, rechecks the ledger and every attempt receipt, recomputes each number and reports match, mismatch with the fields that differ, or not found. If more plans have been created since the claim, the plan count no longer matches and the check says so.
 
+## When is a new result worse?
+
+`tallylock gate` and `tallylock compare --claims` answer this for two sets of runs. An eval of a language model gives a slightly different result every time, so a lower number alone means little. In a simulation with 100 cases, half of them flaky or failing, and nothing changed, a rule that blocks on any drop blocks about half of all releases. TallyLock asks a different question: if nothing had changed, how often would chance alone give a result this bad?
+
+**Two tests for the pass rate.** Both look at each case on its own, so a hard case is compared only with itself.
+
+- The whole set. Take a case that passed 7 of its 10 runs, 5 on each side. If the change did nothing, those 7 passes were dealt to the two sides at random. TallyLock counts every way to deal every case's passes and asks how many of them leave the candidate with as few passes as it has. This is the exact Cochran-Mantel-Haenszel test. It must be under 2.5%. The run totals must agree in a second, plain t test, so that one bad run (an outage, a slow server) cannot look like a real drop.
+- Broken cases. A case that passed every baseline run and no candidate run is rare by chance. With 5 runs a side, 1 in 252 such cases happens by luck. TallyLock counts them and asks whether there are more than luck explains, at 1%. This test finds a few cases that broke outright in a large set, where the average hardly moves.
+
+The human intervention rate uses the first test at 0.5%. Cost per finished task and plain scores use Welch's t test on one number per run, at 1% and 5%.
+
+**Five answers.** `worse`: a test says so and the drop is larger than your tolerance. `unclear`: it looks worse, but chance does that too often to say. `not worse`: no drop beyond the tolerance. `better`: the same tests, the other way round. `not enough runs`: the check could not have seen a real problem, so it refuses to call the result safe.
+
+**Too few runs is not a pass.** Fewer than 3 runs a side is always "not enough runs". Above that, TallyLock works out how many always passing cases would have to break before it noticed. If that is more than 10% of the set (`--min-detectable`), the answer is again "not enough runs". Use 5 runs a side and at least 30 cases. Three runs see less for the same cases.
+
+**How often it is wrong.** When nothing changed and the runs are independent, one comparison of pass rate, cost and interventions says `worse` at most 5% of the time, and 1 to 2% in simulation. With 100 cases and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 78% at 5 runs a side. The numbers are checked in `tests/test_noise.py`.
+
+**Runs that go bad together.** The tests treat the runs of one side as independent. If whole runs swing together, because of a shared seed, a cache or a service that has good and bad hours, the first test is guarded and the second is not. With 400 cases, 3 runs a side and a swing of 20 points shared by every flaky case, the rule says `worse` 6.7% of the time with nothing changed. Spread the runs out, and use 5.
+
+**Two comparisons are two chances.** An anchor release is a second comparison with its own 5%. So is every re-run of a check: running it again until it passes is the best-of-N problem in another place. The pull request comment keeps the earlier verdicts for that reason.
+
+The worst run is still shown for every claim. It no longer decides: the worst of five runs gets worse by adding runs.
+
 ## What it cannot tell you
 
 - It cannot show that the command did what its name says, or that the score is computed correctly. TallyLock records what the command printed.

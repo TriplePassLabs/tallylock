@@ -1,0 +1,140 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "same_plan",
+   "severity": "warn",
+   "claim": null,
+   "detail": "The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger."
+  },
+  {
+   "code": "identical_to_baseline",
+   "severity": "warn",
+   "claim": null,
+   "detail": "2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
+  },
+  {
+   "code": "identical_case_results",
+   "severity": "warn",
+   "claim": null,
+   "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "block",
+   "claim": "pass_rate",
+   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "block",
+   "claim": "cost",
+   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side."
+  },
+  {
+   "code": "too_few_runs",
+   "severity": "block",
+   "claim": "interventions",
+   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side."
+  }
+ ],
+ "claims": {
+  "pass_rate": "unknown",
+  "cost": "unknown",
+  "interventions": "unknown",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": true,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 0
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 0
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "68/75",
+    "candidate": null,
+    "worse_by": null
+   },
+   "worst": {
+    "baseline": "13/15",
+    "candidate": null
+   },
+   "test": null,
+   "broken": null,
+   "fixed": null
+  },
+  "cost": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 0
+   },
+   "usable_runs": {
+    "baseline": 5,
+    "candidate": 0
+   },
+   "observed": {
+    "baseline": "3/2720",
+    "candidate": null,
+    "worse_by": null
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "3/2600",
+    "candidate": null
+   },
+   "test": null
+  },
+  "interventions": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 0
+   },
+   "cases": 30,
+   "observed": {
+    "baseline": "0",
+    "candidate": null,
+    "worse_by": null
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": null
+   },
+   "test": null
+  },
+  "score": null,
+  "setup": null
+ }
+}

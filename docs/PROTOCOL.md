@@ -684,7 +684,7 @@ The math in brief:
 - Display. Rates to 3 decimals and money to 6 decimals, half to even on the exact fraction, except lower bounds, which round down.
 - Comparing. Integers as integers, rates and half widths as integer thousandths, money as integer millionths; `profile`, `lock`, `cases` and `rule` against the lock; every grammar group on its own. Segments out of order or repeated are `not_a_claim`. A new segment on a plan without a lock is a mismatch on `lock`.
 
-`tallylock compare BASELINE CANDIDATE --claims` (`tallylock.claim-compare.v1`) gives each claim `worse`, `not_worse`, `unknown` or `not_comparable`. Both files must verify with a consistent import row and have locks equal apart from `tolerance`. Each claim is tested on its headline value and its `worst`, with exact values and the baseline's tolerance (spec Part 4).
+`tallylock compare BASELINE CANDIDATE --claims --rule exact` (`tallylock.claim-compare.v1`) gives each claim `worse`, `not_worse`, `unknown` or `not_comparable`. Both files must verify with a consistent import row and have locks equal apart from `tolerance`. Each claim is tested on its headline value and its `worst`, with exact values and the baseline's tolerance (spec Part 4). Since 0.3 the default is [the noise rule](#the-noise-rule-03), which writes `tallylock.claim-compare.v2`.
 
 #### What verifiers check and do not check
 
@@ -697,6 +697,8 @@ They do not check that the tool's scores, costs or human-intervention records ar
 Added for TallyLock 0.2.0b2. Source: docs/roadmap/V0.2_STEP3_RELEASE_CHECK.md (Part 4 the ledger store, Part 5 the gate). This section is the short form; code a third implementation from the spec. The receipt file, protocol v1 and the Part 4 comparison of step 2 are unchanged: `tallylock gate` calls `claimcompare.compare` as it is, and adds policy around it.
 
 `tallylock gate CANDIDATE` reads files only. It runs no git, no network and no eval. Whatever needs git or GitHub (which release is the baseline, ancestry, whether a release is immutable, which stored plans came since the baseline) is decided by the caller and passed in: `--baseline FILE`, `--candidate-commit`, `--baseline-commit`, `--releases FILE`, `--store DIR`, `--earlier-plans FILE`, `--context FILE`. The context is a closed object of declared strings, shown and never used as evidence that a run happened.
+
+Steps and report below are the 0.2 form, which `--rule exact` still writes byte for byte. The default since 0.3 keeps every step and changes how a claim is judged: see [the noise rule](#the-noise-rule-03).
 
 #### The report: `tallylock.release-gate.v1`
 
@@ -731,6 +733,66 @@ Steps run in order; a step whose input failed adds nothing.
 8. G-18: each plan in `--earlier-plans` is built into a receipt file from `--store` and compared with the baseline, adding no reasons. It counts as blocked when a claim is `worse` (a plan under another lock only by its stored report) or its newest stored gate report says `blocked`. Any blocked plan adds `earlier_plans_blocked`, warn or block with `--on-earlier-blocked block`.
 
 `--summary-md PATH` writes the GitHub job summary: at most 900 KiB, every string from a file or the context escaped (control and bidi characters as `\u` escapes, Markdown characters with a backslash, at most 200 characters), no raw HTML, and the claim set in a fence longer than any backtick run inside it.
+
+### The noise rule (0.3)
+
+Source: docs/roadmap/V0.3_FLAGSHIP.md, Part 1, Part 2.1 and A-5. It is the default of `tallylock gate` and `tallylock compare --claims`; `--rule exact` is the 0.2 rule. The vectors in `tests/vectors/noise/` give per-run results and every field that must come out, and their README fixes the order of the decision. They are enough to check a second implementation.
+
+Both sides share one lock. `nA` and `nB` are the completed runs of the baseline and the candidate, and `n` is their sum. `x_i` and `y_i` count the runs in which case `i` passed; `m_i` is their sum. When both files hold the same plan, only the candidate's runs after the baseline's last ledger line count.
+
+| Claim | Test | Level |
+|---|---|---|
+| Pass rate, test D | Given `m_i`, `y_i` is hypergeometric. The p value is the exact lower tail of the sum of `y_i` over cases with `0 < m_i < n`. A one-sided pooled t test on passes per run (the run guard) must agree at the same level | 2.5% |
+| Pass rate, test B | Among the cases with `m_i = nA`, the binomial tail of the cases that passed every baseline run and no candidate run, each with chance `1 / C(n, nB)` | 1% |
+| Human intervention rate | Test D and its guard, on cases that needed a human or are missing | 0.5% |
+| Cost per finished task | One-sided Welch test on the cost per finished task of each usable run | 1% |
+| Plain score | One-sided Welch test on the scores | 5% |
+
+Everything that decides is an integer or an exact fraction. When the exact convolution of test D would be larger than 2^22 bits, a normal form with a continuity correction replaces it and `p` is null.
+
+A claim is, in this order:
+
+1. `unknown`, `too_few_runs`, with fewer than 3 completed runs on a side.
+2. `worse`, when a test is significant and the headline moved the wrong way beyond the baseline's tolerance.
+3. `not_worse` and `better`, when the headline moved the right way and the same test with the sides swapped is significant.
+4. `unknown`, `too_few_runs`, when the check is too weak: `would_notice` cases (the fewest always passing cases that would have to break for test D to be significant) are more than `--min-detectable` of the set, default 0.10, or the tolerance when that is larger. For a cost the bound is a Welch half width of 25% of the baseline cost, for a score `--min-detectable` times the baseline mean.
+5. `unclear`, when the headline moved the wrong way beyond tolerance.
+6. `not_worse`.
+
+Unknown costs keep a cost `unknown` as in 0.2, with one change: a candidate whose cost is only a lower bound is `worse` only when at least 3 runs show it by the same Welch test on their known costs.
+
+#### `tallylock.claim-compare.v2` and `tallylock.release-gate.v2`
+
+`tallylock.claim-compare.v2` is `{format, reason, same_plan, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed. Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs. `tests/vectors/noise/README.md` lists every field.
+
+`tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Readers of stored gate reports accept v1 and v2.
+
+New reasons:
+
+| Code | Severity |
+|---|---|
+| `too_few_runs` | block, or warn when the claim is in `--allow-unknown` |
+| `claim_unclear` | warn, or block with `--on-unclear block` |
+| `cases_broken` | warn: test B is significant and the average did not fall beyond tolerance |
+| `drop_within_tolerance` | note: test D is significant and the drop is within tolerance |
+
+#### Plain scores
+
+A plan without a lock is compared by its plain score when `--score-direction higher|lower` is given; without it, `candidate_no_lock` blocks. `--score-tolerance` is the largest move of the mean the wrong way that is accepted, default 0.
+
+| Code | Meaning | Severity |
+|---|---|---|
+| `lock_changed` | one side has a lock and the other has none | block, or warn with `--on-lock-change accept` |
+| `command_changed` | the command templates differ | block, or warn with `--on-command-change accept` |
+| `setup_changed` | the recorded dataset, harness, prompt template or decoding settings differ, or a recorded setup cannot be read | block |
+| `dataset_unknown` | a side did not record the SHA-256 of its dataset. `tallylock run --dataset FILE` records it | warn, or block with `--on-dataset-unknown block` |
+| `setup_differs` | the model, config files or commit differ: that is the change under test | note |
+| `unscored_runs` | a completed run carries no score | block |
+| `policy_changed` | with `--store`, an earlier gate report of this name used another direction or a smaller tolerance | warn |
+
+#### The pull request comment
+
+`--comment-md PATH` writes one screen of Markdown: the verdict (`worse`, `worse than the anchor`, `better`, `no clear change`, `not enough runs`, `not compared`), a table, up to 10 broken cases, what the check could have seen, and links from the declared `receipt_url` and `run_url`. Text from a file or the context stands only inside code spans, with control and bidi characters escaped, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit; the comment keeps one line for each.
 
 #### The ledger store and `merge-ledger`
 

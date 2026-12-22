@@ -1,0 +1,12 @@
+{
+  "repository": "example/agent",
+  "ref": "refs/tags/v1.4.0",
+  "event": "push",
+  "run_id": "101",
+  "run_attempt": "1",
+  "baseline_tag": "v1.3.0",
+  "baseline_immutable": "true",
+  "ledger_store": "branch, redacted",
+  "run_url": "https://github.com/example/agent/actions/runs/101",
+  "receipt_url": "https://github.com/example/agent/actions/runs/101/artifacts/7"
+}

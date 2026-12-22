@@ -146,7 +146,8 @@ def test_human_output_says_the_verdict_reasons_and_trust(tmp_path, capsys):
     with GENERATOR.vector_roots(case):
         code = cli.main(["gate", str(case/"candidate.tallylock.json"), "--baseline", str(case/"baseline.tallylock.json"),
                          "--candidate-commit", GENERATOR.CAND_HEAD, "--baseline-commit", GENERATOR.BASE_HEAD,
-                         "--allow-unknown", "cost", "--context", str(case/"context.json"), "--human"])
+                         "--allow-unknown", "cost", "--context", str(case/"context.json"), "--rule", "exact",
+                         "--human"])
     lines = capsys.readouterr().out.splitlines()
     assert code == 0 and lines[0] == "TallyLock release check: passed."
     assert lines[1].startswith("pass rate: not worse; candidate ")
@@ -248,7 +249,7 @@ def test_a_required_immutable_baseline_blocks_unless_declared_true(tmp_path):
     with GENERATOR.vector_roots(case):
         from tallylock import receipt
         options = gate.Options(candidate_commit=GENERATOR.CAND_HEAD, baseline_commit=GENERATOR.BASE_HEAD,
-                               baseline="file")
+                               baseline="file", rule="exact")
         loose = gate.evaluate(receipt._read(case/"candidate.tallylock.json"), options,
                               baseline=receipt._read(case/"baseline.tallylock.json"),
                               context={"baseline_tag": "v1.3.0"})
