@@ -233,7 +233,7 @@ def test_whichever_flush_fails_after_the_command_nothing_is_lost_silently(tmp_pa
     monkeypatch.setattr(filesystem, "DURABLE", False)
     (tmp_path/"whole").mkdir()
     _, flushes = broken_disk(monkeypatch, Eval(tmp_path/"whole", "pass"), 0, 0)
-    assert flushes > 40
+    assert flushes > 30
     ends = set()
     # A lasting failure is the same from one step to the next, so fewer of those will do.
     for number in range(1, flushes + 1, 4 if lasting else 1):

@@ -559,10 +559,10 @@ class Directory:
             if replace:
                 self._touched(parent, final)
                 os.replace(temp, final, src_dir_fd=parent, dst_dir_fd=parent)
-                self._renamed(parent, final)
             else:
                 os.link(temp, final, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
                 os.unlink(temp, dir_fd=parent)
+            self._renamed(parent, final)
             self._sync(parent)
         except OSError as error:
             raise _problem(error, f"cannot publish destination {final!r}") from error

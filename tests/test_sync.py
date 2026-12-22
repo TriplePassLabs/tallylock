@@ -31,8 +31,9 @@ def synced(monkeypatch):
 def test_under_the_lock_unchanged_bytes_are_read_again_but_not_flushed_again(tmp_path, synced):
     with Directory(tmp_path) as directory, WriterLock(directory):
         directory.atomic_write("folder/file", b"durable")
-        assert directory.persist_file("folder/file") == (hashlib.sha256(b"durable").hexdigest(), 7)
+        # The file got its name by a link, which changes its times. Its bytes were flushed before that.
         del synced[:]
+        assert directory.persist_file("folder/file") == (hashlib.sha256(b"durable").hexdigest(), 7)
         assert directory.persist_file("folder/file") == (hashlib.sha256(b"durable").hexdigest(), 7)
         assert synced == []
         (tmp_path/"folder/file").write_bytes(b"changed by someone else")
@@ -347,4 +348,4 @@ def test_one_attempt_needs_few_flushes(tmp_path, synced):
     del synced[:]
     project.run(plan)
     # 0.2.0 needed 168 for the same attempt. Two of these are for the note that it has started.
-    assert len(synced) <= 61
+    assert len(synced) <= 54
