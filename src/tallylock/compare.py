@@ -119,6 +119,8 @@ def _blocking_command(old: str, new: str, info_a: dict, info_b: dict, other_comm
     """The gate for these two plans, as it has to be typed; or why a gate would not compare them."""
     from . import receipt
     from .imports import lock as locks
+    if old == new:
+        return ["Both sides are the same plan, so tallylock gate would have no new runs to judge."]
     held, way, more = [info.get("lock") for info in (info_a, info_b)], "", []
     if (held[0] is None) != (held[1] is None):
         return ["Only one of the two plans has a lock, so tallylock gate would not compare them. Record both with the lock, or both "
@@ -166,7 +168,8 @@ def compare(left, right) -> dict:
         else:
             verdict = "left is higher" if result["positive"] else "right is higher"
             up, answer = ("lower", "worse") if result["positive"] else ("higher", "better")
-            plain.append(f"Plan {new} scored {up} than plan {old}, by more than run-to-run noise. "
+            plain.append(f"Plan {new} scored {up} than plan {old}, by more than run-to-run noise: with nothing changed, "
+                         "a gap like this shows up at most 5% of the time. "
                          f"If a higher score is better, it got {answer}.")
         plain.append(f"The average of plan {new} minus that of plan {old} is {_minus(difference['mean'])}, "
                      f"with a 95% range of {_minus(difference['high'])} to {_minus(difference['low'])}.")

@@ -459,6 +459,71 @@ def test_earlier_verdicts_keep_one_line_each():
     assert "- run 99, attempt 1: **blocked**\n- run 99, attempt 2: passed\n" in text
 
 
+def blocks(name, **changes):
+    """The lines under the table for one vector's comparison, with some of its evidence changed."""
+    compare = json.loads((CASES/name/"expected.json").read_text())
+    compare = json.loads(json.dumps(compare.get("report", compare)))["compare"]
+    for path, value in changes.items():
+        *way, last = path.split("__")
+        item = compare
+        for key in way:
+            item = item[key]
+        item[last] = value
+    return compare
+
+
+def test_no_case_broke_is_said_only_where_it_answers_the_question():
+    def said(compare, **options):
+        return " ".join(line for block in gatewords.evidence_lines(compare, str, 10, **options) for line in block)
+    whole = "No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run."
+    assert whole in said(blocks("not-worse"))
+    assert "No case broke against the baseline. 21 of 30" in said(blocks("not-worse"), anchored=True)
+    # Two runs a side, runs that disagree, or no case that could have broken: nothing is said.
+    for changes in ({"pass_rate__runs__candidate": 2}, {"pass_rate__broken__steady": 0},
+                    {"pass_rate__runs_disagree": {"side": "candidate", "runs": []}}):
+        assert "passed every baseline run, and" not in said(blocks("not-worse", **changes))
+    # A case that now always needs a human did not hold, so only the passing is stated.
+    text = said(blocks("not-worse", interventions__broken__count=1, interventions__broken__cases=["c"]))
+    assert "No case broke" not in text and "21 of 30 cases passed every baseline run, and each of them" in text
+    assert "1 of 1 case passed every baseline run, and it passed" in said(blocks("not-worse", pass_rate__broken__steady=1, pass_rate__cases=1))
+    assert "All 30 cases passed" in said(blocks("not-worse", pass_rate__broken__steady=30))
+    assert "No case broke against the baseline." in (CASES/"anchor-worse"/"expected-comment.md").read_text()
+
+
+def test_the_cases_that_fell_are_named_by_state_and_place():
+    def said(**options):
+        return [line for block in gatewords.evidence_lines(compare, str, 10, **options) for line in block]
+    rows = [{"case": f"c{index}", "baseline": 5, "candidate": 1} for index in range(12)]
+    compare = blocks("not-worse", pass_rate__fell={"count": 12, "cases": rows, "left_out": 0}, pass_rate__state="worse")
+    title = "Cases that passed less often (12). The largest moves come first, and one case alone can also move by chance:"
+    assert title in said() and "- c0: 5 of 5 runs before, 1 of 5 now" in said() and "- and 2 more" in said()
+    assert "- and 7 more" in said(brief=True)
+    for state, shown in (("unclear", True), ("not_worse", False), ("unknown", False)):
+        compare["pass_rate"]["state"] = state
+        assert (title in said()) is shown
+    assert title in said(fell=("unknown",))
+    compare["pass_rate"].update(state="worse", broken={**compare["pass_rate"]["broken"], "count": 1, "cases": ["x"]})
+    assert title.replace("Cases", "Other cases") in said()
+    compare["pass_rate"]["broken"]["significant"] = True
+    assert title.replace("Cases", "Other cases") in said() and not any("less often" in line for line in said(brief=True))
+    compare["pass_rate"]["fell"] = {"count": 1, "cases": rows[:1], "left_out": 0}
+    assert "Other case that passed less often (1). One case alone can also move by chance:" in said()
+    compare["interventions"].update(state="worse", fell={"count": 1, "cases": [{"case": "h", "baseline": 0, "candidate": 3}],
+                                                         "left_out": 0})
+    assert "Case that needed a human more often (1). One case alone can also move by chance:" in said()
+    assert "- h: 0 of 5 runs before, 3 of 5 now" in said()
+
+
+def test_a_worse_rate_says_how_many_cases_are_behind_it():
+    item = blocks("worse")["pass_rate"]
+    assert gatewords.worse("pass_rate", item, "baseline").endswith(
+        " 10 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run.")
+    item["broken"]["count"] = 0
+    assert gatewords.worse("pass_rate", item, "baseline").endswith("% of the time. 6 of 30 cases passed less often than before.")
+    item["broken"]["count"], item["fell"]["count"] = 4, 0
+    assert gatewords.worse("pass_rate", item, "baseline").endswith("% of the time. 4 of 30 cases passed every baseline run and no candidate run.")
+
+
 def test_human_output_reads_as_plain_sentences(capsys):
     case = CASES/"worse"
     with GATES.vector_roots(case):
@@ -474,7 +539,7 @@ def test_human_output_reads_as_plain_sentences(capsys):
                      "--human"])
     text = capsys.readouterr().out
     assert code == 3 and text.startswith("Pass rate: worse. The pass rate fell from 0.907 to 0.673.")
-    assert "Exit code 3: at least one claim type is worse or unknown." in text
+    assert "Exit code 3: at least one result is worse or unknown." in text
     other = VECTORS/"compare"/"different-case-ids"
     cli.main(["compare", str(other/"baseline.tallylock.json"), str(other/"candidate.tallylock.json"), "--claims",
               "--human"])

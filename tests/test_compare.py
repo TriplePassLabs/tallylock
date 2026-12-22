@@ -52,9 +52,11 @@ def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
     low = make(tmp_path, "low", ["0.1", "0.2", "0.3"], SETUP)
     one, two = high[1][:8], low[1][:8]
     down, up = compare.compare(high, low), compare.compare(low, high)
-    assert down["plain"][0] == (f"Plan {two} scored lower than plan {one}, by more than run-to-run noise. "
+    assert down["plain"][0] == (f"Plan {two} scored lower than plan {one}, by more than run-to-run noise: with nothing changed, a gap "
+                                "like this shows up at most 5% of the time. "
                                 "If a higher score is better, it got worse.")
-    assert up["plain"][0] == (f"Plan {one} scored higher than plan {two}, by more than run-to-run noise. "
+    assert up["plain"][0] == (f"Plan {one} scored higher than plan {two}, by more than run-to-run noise: with nothing changed, a gap "
+                                "like this shows up at most 5% of the time. "
                               "If a higher score is better, it got better.")
     # The numbers of the report stay left minus right; the sentence turns them round.
     assert down["difference"]["mean"] == "0.400000" and down["difference"]["low"].startswith("0.")

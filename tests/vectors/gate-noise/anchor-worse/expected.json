@@ -12,7 +12,7 @@
    "code": "anchor_claim_worse",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "Compared with the anchor: The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 4 of 30 cases passed every anchor run and no candidate run."
+   "detail": "Compared with the anchor: The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 30 cases passed less often than before. 4 of them passed every anchor run and no candidate run."
   },
   {
    "code": "anchor_claim_worse",

@@ -1,6 +1,7 @@
 """What people do on their first day with TallyLock: each of these once failed without saying why, or did nothing silently."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -406,6 +407,12 @@ def test_the_gate_command_for_plans_with_a_lock(locked, capsys):
     out = capsys.readouterr().out
     fell = report["compare"]["pass_rate"]["fell"]["cases"]
     assert fell and f"- {fell[0]['case']}: {fell[0]['baseline']} of 3 runs before, {fell[0]['candidate']} of 3 now" in out
+    # The other way round nothing is worse, and compare still names the cases that B loses to A; the gate does not.
+    both = {"small": 0, "broken": 0}
+    (locked/"swap.py").write_text(MODELS.replace("(n * 5 + seed) % 12 < passes", "(n * 5 + seed) % 12 < passes if n else model == 'small'"))
+    both = {model: record(capsys, "swap.py", model, "{seed}", options=with_lock) for model in both}
+    assert cli.main(["compare", both["broken"][:8], both["small"][:8], "--claims", "--human"]) == 0
+    assert "Pass rate: better." in capsys.readouterr().out
     # A gate would refuse these pairs, so compare says so and prints no command that cannot work.
     plain = record(capsys, "models.py", "small", "{seed}")
     text, ran = typed(capsys, small, plain)
@@ -438,21 +445,35 @@ def test_score_lists_every_plan_with_what_tells_it_from_the_others(repo, capsys)
     assert lines[1] == f"{large[:8]}  3 runs  score 0.752 ± 0.003  commit {head}  {command}"
     assert lines[2].startswith(f"{small[:8]}  3 runs  score 0.585 ± 0.003  commit {head}  ")
     assert lines[3] == f"To compare two of them, the older one first: tallylock compare {small[:8]} {large[:8]}"
+    assert call(capsys, "score", "--all", "--plan", large, "--json")[0] == 2 == call(capsys, "score", "--all", "--online", "--json")[0]
+    # Plans that look the same say what differs between them.
+    assert all(row["differs"] == [] for row in call(capsys, "score", "--all", "--json")[1]["plans"])
+    (repo/"prompt.txt").write_text("one")
+    record(capsys, "models.py", "large", "{seed}", options=["--config", "prompt.txt"])
+    (repo/"prompt.txt").write_text("two")
+    record(capsys, "models.py", "large", "{seed}", options=["--config", "prompt.txt", "--max-attempts", "7"])
+    seven, hundred, first, other = [row["differs"] for row in call(capsys, "score", "--all", "--json")[1]["plans"]]
+    assert first == ["no config", "at most 100 runs"] and hundred[1:] == ["at most 100 runs"] and seven[1:] == ["at most 7 runs"]
+    assert seven[0].startswith("config ") and hundred[0].startswith("config ") and seven[0] != hundred[0] and other == []
+    assert cli.main(["score", "--all", "--human"]) == 0
+    assert f"  commit {head}, {seven[0]}, at most 7 runs  " in capsys.readouterr().out
     # The one that runs again comes first; a failed run and uncommitted changes show.
     (repo/"cases.py").write_text("raise SystemExit(1)")
     call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--", sys.executable, "cases.py")
     code, report, _ = call(capsys, "score", "--all", "--json")
-    assert code == 0 and [row["uncommitted_changes"] for row in report["plans"]] == [True, False, False]
+    assert code == 0 and [row["uncommitted_changes"] for row in report["plans"]] == [True, False, False, False, False]
     assert report["plans"][0]["command"] == [sys.executable, "cases.py"] and report["plans"][0]["mean"] is None
     assert cli.main(["score", "--all", "--human"]) == 0
-    assert f"1 run, 1 failed  no score             commit {head} and changes  " in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"1 run, 1 failed  no score             commit {head} and changes" in out
+    # The hint names two plans that have scores to compare.
+    assert re.search(r"tallylock compare ([0-9a-f]{8}) ([0-9a-f]{8})\n$", out).group(2) == report["plans"][1]["plan_id"][:8]
     # One damaged record does not hide the others.
     ledger = repo/".tallylock"/"plans"/small/"ledger.jsonl"
     ledger.write_text(ledger.read_text().replace('"exit_code":0', '"exit_code":7', 1))
     assert cli.main(["score", "--all", "--human"]) == 2
     out = capsys.readouterr().out
     assert f"{small[:8]}  its record fails its check" in out and large[:8] in out
-    assert call(capsys, "score", "--all", "--plan", large, "--json")[0] == 2
 
 
 def test_an_option_behind_the_dashes_is_named_when_the_command_fails(repo, capsys):

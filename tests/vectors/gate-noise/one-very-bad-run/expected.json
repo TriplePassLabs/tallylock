@@ -6,7 +6,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 1.000 to 0.802. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time."
+   "detail": "The pass rate fell from 1.000 to 0.802. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 70 of 100 cases passed less often than before."
   },
   {
    "code": "too_few_runs",

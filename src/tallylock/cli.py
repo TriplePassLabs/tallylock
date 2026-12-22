@@ -937,14 +937,25 @@ def _last_run(repo, plan_id):
 def _plans(repo):
     """Every plan with what tells it from the others, the one that ran last first."""
     import hashlib
-    from . import ledger, tally
-    rows = []
+    from . import canonical, ledger, tally
+    rows, alike = [], {}
     for plan in tally.repo_summary(repo)['plans']:
         info = ledger.load_plan(repo, plan['plan_id'])['metadata']['tallylock_plan']
         half = tally._fields(plan, 0)['half'] if plan.get('attempts') else None
         rows.append({**plan, 'command': info['argv'], 'commit': info['head'],
                      'uncommitted_changes': info['diff_sha256'] != hashlib.sha256(b'').hexdigest(),
-                     'lock': info['lock']['set']['name'] if 'lock' in info else None, 'half_display': half})
+                     'lock': info['lock']['set']['name'] if 'lock' in info else None, 'half_display': half, 'differs': []})
+        alike.setdefault((info['head'], rows[-1]['uncommitted_changes'], *info['argv']), []).append((rows[-1]['differs'], info))
+    # Plans that look the same in the list: name what differs between them.
+    for group in alike.values():
+        for word, key in (('changes', 'diff_sha256'), ('lock', 'lock'), ('config', 'configs'), ('setup', 'setup')):
+            found = [None if not info.get(key) else canonical.digest(info[key])[:8] for _, info in group]
+            if len(set(found)) > 1:
+                for (differs, _), digest in zip(group, found):
+                    differs.append(f'no {word}' if digest is None else f'{word} {digest}')
+        if len({info['max_attempts'] for _, info in group}) > 1:
+            for differs, info in group:
+                differs.append(f"at most {info['max_attempts']} runs")
     rows.sort(key=lambda item: _last_run(repo, item['plan_id']), reverse=True)
     return {'format': 'tallylock.plan-list.v1', 'code': 2 if any(item['state'] != 'valid' for item in rows) else 0,
             'plans': rows}
@@ -1437,7 +1448,7 @@ def _hub(command, args, phase):
     if command in ('registry.verify', 'registry.migrate', 'board') and not (args.registry/'entries').is_dir():
         # A wrong folder must not pass as a registry without entries.
         raise _Shown(f"{located(args.registry)} is no registry: it has no folder named entries. Give the folder that tallylock "
-                     "registry add wrote to" if args.registry.is_dir() else f"there is no folder {located(args.registry)}", code=2)
+                     "registry add wrote to. A new registry gets it with its first entry" if args.registry.is_dir() else f"there is no folder {located(args.registry)}", code=2)
     if command == 'registry.add':
         from . import registry
         plan_id = _plan_id(args.source, args.plan)

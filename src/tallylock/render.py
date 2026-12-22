@@ -140,13 +140,17 @@ def _waiting(context):
             'Finish it with: tallylock refresh']
 
 
+def _sentence(text):
+    return text[:1].upper() + text[1:]
+
+
 def _failures(rows):
     """Why attempts of a repeat failed, each reason once."""
     runs = {}
     for row in rows:
         if row['outcome'] != 'completed':
             reason = str(row['reason'] or row['outcome']).removeprefix('import ')
-            runs.setdefault(f"{reason}. {row['import_message']}" if row['import_message'] else f"{reason}.", []).append(row['seq'])
+            runs.setdefault(f"{reason}. {_sentence(row['import_message'])}" if row['import_message'] else f"{reason}.", []).append(row['seq'])
     lines = []
     for reason, seqs in list(runs.items())[:3]:
         names = [str(seq) for seq in seqs[:5]] + ([f"{len(seqs) - 5} more"] if len(seqs) > 5 else [])
@@ -189,7 +193,7 @@ def _run(report, context):
                 'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
         code = report['reason'][len('import '):]
-        lines = [f"Import failed: {code}. {report.get('import_message') or 'No further detail.'}",
+        lines = [f"Import failed: {code}. {_sentence(report.get('import_message') or 'No further detail.')}",
                  f"The export was committed as failed attempt {report['seq']} of this plan, so it still counts."]
         state = report['anchor']['state']
         lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
@@ -200,7 +204,7 @@ def _run(report, context):
     if score:
         lines.append(f"Score: {_recorded(score, context.get('cases'))}.")
     elif report['outcome'] == 'completed':
-        lines.append("Score: none found. Print a line like 'tallylock: score=0.74' to record one.")
+        lines.append("Score: none found. The warning above says what to print.")
     if report.get('message'):
         lines.insert(1, f"{'The outputs were' if 'outputs' in str(report['reason']) else 'Something was'} not stored: "
                         f"{report['message']}.")
@@ -277,14 +281,16 @@ def _plan_list(report):
             half = f" ± {plan['half_display']}" if plan['half_display'] is not None else ''
             score = 'no score' if plan['mean'] is None else f"score {plan['mean_display']}{half}"
         rows.append((plan['plan_id'][:8], runs, score,
-                     f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"))
+                     f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"
+                     + ''.join(f', {item}' for item in plan['differs'])))
     wide = [max(len(row[place]) for row in rows) for place in range(4)]
     one = len(plans) == 1
     lines = [f"{len(plans)} {'plan' if one else 'plans, the one that ran last first'}:"]
     lines += ['  '.join([*(cell.ljust(width) for cell, width in zip(row, wide)), _one_line(plan['command'])])
               for row, plan in zip(rows, plans)]
-    if not one:
-        lines.append(f"To compare two of them, the older one first: tallylock compare {rows[1][0]} {rows[0][0]}")
+    ready = [plan['plan_id'][:8] for plan in plans if plan['state'] == 'valid' and plan['scored'] > 1]
+    if len(ready) > 1:
+        lines.append(f"To compare two of them, the older one first: tallylock compare {ready[1]} {ready[0]}")
     return lines
 
 

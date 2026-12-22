@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not enough runs | 0.001497, worst 0.004167 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Blocked: `claim_worse`. The pass rate fell from 1.000 to 0.668. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time.
+- Blocked: `claim_worse`. The pass rate fell from 1.000 to 0.668. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 92 of 100 cases passed less often than before.
 - Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.003034 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
 No case broke. All 100 cases passed every baseline run, and each of them passed at least one candidate run.
@@ -26,7 +26,47 @@ Cases that passed less often (92). The largest moves come first, and one case al
 - `case-023`: 5 of 5 runs before, 2 of 5 now
 - `case-024`: 5 of 5 runs before, 2 of 5 now
 - `case-025`: 5 of 5 runs before, 2 of 5 now
-- and 82 more
+- `case-003`: 5 of 5 runs before, 3 of 5 now
+- `case-005`: 5 of 5 runs before, 3 of 5 now
+- `case-006`: 5 of 5 runs before, 3 of 5 now
+- `case-007`: 5 of 5 runs before, 3 of 5 now
+- `case-009`: 5 of 5 runs before, 3 of 5 now
+- `case-011`: 5 of 5 runs before, 3 of 5 now
+- `case-013`: 5 of 5 runs before, 3 of 5 now
+- `case-017`: 5 of 5 runs before, 3 of 5 now
+- `case-018`: 5 of 5 runs before, 3 of 5 now
+- `case-019`: 5 of 5 runs before, 3 of 5 now
+- `case-022`: 5 of 5 runs before, 3 of 5 now
+- `case-026`: 5 of 5 runs before, 3 of 5 now
+- `case-027`: 5 of 5 runs before, 3 of 5 now
+- `case-028`: 5 of 5 runs before, 3 of 5 now
+- `case-029`: 5 of 5 runs before, 3 of 5 now
+- `case-030`: 5 of 5 runs before, 3 of 5 now
+- `case-031`: 5 of 5 runs before, 3 of 5 now
+- `case-032`: 5 of 5 runs before, 3 of 5 now
+- `case-033`: 5 of 5 runs before, 3 of 5 now
+- `case-034`: 5 of 5 runs before, 3 of 5 now
+- `case-035`: 5 of 5 runs before, 3 of 5 now
+- `case-036`: 5 of 5 runs before, 3 of 5 now
+- `case-038`: 5 of 5 runs before, 3 of 5 now
+- `case-041`: 5 of 5 runs before, 3 of 5 now
+- `case-043`: 5 of 5 runs before, 3 of 5 now
+- `case-044`: 5 of 5 runs before, 3 of 5 now
+- `case-045`: 5 of 5 runs before, 3 of 5 now
+- `case-048`: 5 of 5 runs before, 3 of 5 now
+- `case-049`: 5 of 5 runs before, 3 of 5 now
+- `case-050`: 5 of 5 runs before, 3 of 5 now
+- `case-051`: 5 of 5 runs before, 3 of 5 now
+- `case-052`: 5 of 5 runs before, 3 of 5 now
+- `case-053`: 5 of 5 runs before, 3 of 5 now
+- `case-057`: 5 of 5 runs before, 3 of 5 now
+- `case-059`: 5 of 5 runs before, 3 of 5 now
+- `case-061`: 5 of 5 runs before, 3 of 5 now
+- `case-063`: 5 of 5 runs before, 3 of 5 now
+- `case-064`: 5 of 5 runs before, 3 of 5 now
+- `case-066`: 5 of 5 runs before, 3 of 5 now
+- `case-067`: 5 of 5 runs before, 3 of 5 now
+- and 42 more
 
 What this check could see: it would usually notice if 1 of 100 cases that always passed broke, or if 1 of 100 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.003034 USD would look like noise.
 

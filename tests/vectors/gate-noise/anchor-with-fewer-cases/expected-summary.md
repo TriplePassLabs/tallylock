@@ -15,7 +15,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `anchor_cases_added`. 1 case is new in the candidate's lock and passed 5 of 5 times. The anchor does not have it, so it was not compared there.
 - Note: `anchor_identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a anchor attempt.
 
-No case broke. 22 of 31 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke against the baseline. 22 of 31 cases passed every baseline run, and each of them passed at least one candidate run.
 
 What this check could see: it would usually notice if 1 of 31 cases that always passed broke, or if 1 of 31 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000218 USD would look like noise.
 

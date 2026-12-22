@@ -57,6 +57,8 @@ tallylock score --all              # every plan with its ID, score, commit and c
 tallylock compare OLD_ID NEW_ID    # says which one is better, or that nobody can tell yet
 ```
 
+To see which questions differ, record both with a lock, as below, and add `--claims`.
+
 ## See which cases got worse
 
 Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code. You can add cases later with a new lock: the old ones are still compared.
@@ -74,7 +76,7 @@ tallylock export PLAN_ID --format receipt --out new.json
 tallylock gate new.json --baseline old.json
 ```
 
-The gate names the cases that broke: they passed every run before and none now. It also names those that passed less often.
+The gate names the cases that broke: they passed every run before and none now. When the pass rate fell, it also names those that passed less often.
 
 The exported file is the **receipt**: every run of one version in one file that others can check. Does your eval have a score and no cases? Then export both versions the same way, and tell the gate which way is better: `tallylock gate new.json --baseline old.json --score-direction higher`.
 

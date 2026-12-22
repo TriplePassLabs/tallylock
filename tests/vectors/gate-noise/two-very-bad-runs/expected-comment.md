@@ -1,6 +1,6 @@
 ### TallyLock (release): worse, check blocked
 
-The pass rate fell from 1.000 to 0.668. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time.
+The pass rate fell from 1.000 to 0.668. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 92 of 100 cases passed less often than before.
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.003034 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 

@@ -64,8 +64,8 @@ def test_the_first_run_without_a_score_warns_before_the_second_one_starts(repo, 
 
 def test_no_early_warning_when_the_first_run_has_a_score_or_failed(repo, capsys):
     for script in ("import sys; print('tallylock: score=0.5' if sys.argv[1] in '14' else 'x')", "raise SystemExit(1)"):
-        err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c", script, "{seed}")[2]
-        assert "Ctrl-C" not in err
+        code, report, err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c", script, "{seed}")
+        assert "Ctrl-C" not in err and len(report["repeat"]) == 3 and code == ("sys.argv" not in script)
 
 
 def test_repeats_get_one_warning_with_the_count(repo, capsys):

@@ -25,7 +25,17 @@ Cases that passed less often (21). The largest moves come first, and one case al
 - `case-030`: 4 of 5 runs before, 2 of 5 now
 - `case-002`: 5 of 5 runs before, 4 of 5 now
 - `case-005`: 4 of 5 runs before, 3 of 5 now
-- and 11 more
+- `case-006`: 4 of 5 runs before, 3 of 5 now
+- `case-007`: 4 of 5 runs before, 3 of 5 now
+- `case-008`: 5 of 5 runs before, 4 of 5 now
+- `case-012`: 4 of 5 runs before, 3 of 5 now
+- `case-014`: 4 of 5 runs before, 3 of 5 now
+- `case-015`: 4 of 5 runs before, 3 of 5 now
+- `case-021`: 4 of 5 runs before, 3 of 5 now
+- `case-022`: 4 of 5 runs before, 3 of 5 now
+- `case-023`: 4 of 5 runs before, 3 of 5 now
+- `case-024`: 4 of 5 runs before, 3 of 5 now
+- `case-027`: 5 of 5 runs before, 4 of 5 now
 
 What this check could see: it would usually notice if 1 of 100 cases that always passed broke, or if 1 of 100 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001871 USD would look like noise.
 

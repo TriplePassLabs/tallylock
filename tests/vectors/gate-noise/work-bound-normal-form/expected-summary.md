@@ -26,7 +26,47 @@ Cases that passed less often (163). The largest moves come first, and one case a
 - `case-316`: 4 of 5 runs before, 1 of 5 now
 - `case-322`: 5 of 5 runs before, 2 of 5 now
 - `case-329`: 4 of 5 runs before, 1 of 5 now
-- and 153 more
+- `case-374`: 3 of 5 runs before, 0 of 5 now
+- `case-383`: 3 of 5 runs before, 0 of 5 now
+- `case-442`: 3 of 5 runs before, 0 of 5 now
+- `case-444`: 5 of 5 runs before, 2 of 5 now
+- `case-468`: 4 of 5 runs before, 1 of 5 now
+- `case-013`: 3 of 5 runs before, 1 of 5 now
+- `case-020`: 3 of 5 runs before, 1 of 5 now
+- `case-036`: 4 of 5 runs before, 2 of 5 now
+- `case-058`: 2 of 5 runs before, 0 of 5 now
+- `case-064`: 4 of 5 runs before, 2 of 5 now
+- `case-065`: 2 of 5 runs before, 0 of 5 now
+- `case-073`: 3 of 5 runs before, 1 of 5 now
+- `case-084`: 4 of 5 runs before, 2 of 5 now
+- `case-095`: 2 of 5 runs before, 0 of 5 now
+- `case-096`: 5 of 5 runs before, 3 of 5 now
+- `case-100`: 3 of 5 runs before, 1 of 5 now
+- `case-103`: 5 of 5 runs before, 3 of 5 now
+- `case-104`: 5 of 5 runs before, 3 of 5 now
+- `case-112`: 2 of 5 runs before, 0 of 5 now
+- `case-124`: 5 of 5 runs before, 3 of 5 now
+- `case-132`: 2 of 5 runs before, 0 of 5 now
+- `case-152`: 2 of 5 runs before, 0 of 5 now
+- `case-155`: 4 of 5 runs before, 2 of 5 now
+- `case-174`: 5 of 5 runs before, 3 of 5 now
+- `case-176`: 5 of 5 runs before, 3 of 5 now
+- `case-212`: 3 of 5 runs before, 1 of 5 now
+- `case-222`: 5 of 5 runs before, 3 of 5 now
+- `case-236`: 5 of 5 runs before, 3 of 5 now
+- `case-239`: 4 of 5 runs before, 2 of 5 now
+- `case-241`: 5 of 5 runs before, 3 of 5 now
+- `case-263`: 3 of 5 runs before, 1 of 5 now
+- `case-264`: 4 of 5 runs before, 2 of 5 now
+- `case-270`: 4 of 5 runs before, 2 of 5 now
+- `case-286`: 2 of 5 runs before, 0 of 5 now
+- `case-308`: 3 of 5 runs before, 1 of 5 now
+- `case-324`: 5 of 5 runs before, 3 of 5 now
+- `case-342`: 5 of 5 runs before, 3 of 5 now
+- `case-345`: 3 of 5 runs before, 1 of 5 now
+- `case-354`: 4 of 5 runs before, 2 of 5 now
+- `case-378`: 3 of 5 runs before, 1 of 5 now
+- and 113 more
 
 What this check could see: it would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000202 USD would look like noise.
 

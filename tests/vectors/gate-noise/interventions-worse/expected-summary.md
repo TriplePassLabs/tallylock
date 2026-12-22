@@ -10,9 +10,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001000, worst 0.001000 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | worse | 0.478, worst 0.500 | 0.000, worst 0.000 | 0 |
 
-- Blocked: `claim_worse`. The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 9 of 30 cases needed a human in no baseline run and in every candidate run.
+- Blocked: `claim_worse`. The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 20 of 30 cases needed a human more often than before. 9 of them needed a human in no baseline run and in every candidate run.
 
-No case broke. All 30 cases passed every baseline run, and each of them passed at least one candidate run.
+All 30 cases passed every baseline run, and each of them passed at least one candidate run.
 
 Cases that now always need a human (9). They needed one in no baseline run and in every candidate run:
 - `case-001`
@@ -36,7 +36,7 @@ Other cases that needed a human more often (11). The largest moves come first, a
 - `case-012`: 0 of 3 runs before, 1 of 3 now
 - `case-013`: 0 of 3 runs before, 1 of 3 now
 - `case-019`: 0 of 3 runs before, 1 of 3 now
-- and 1 more
+- `case-020`: 0 of 3 runs before, 1 of 3 now
 
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
 Five runs a side can see smaller changes than three.

@@ -282,10 +282,10 @@ Importing one export again cannot add a run. The attempt is still recorded, as a
 
 ```text
 $ tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
-Run 2 failed (import import_duplicate_export). Recorded as attempt 2 of this plan.
-Score: none found. Print a line like 'tallylock: score=0.74' to record one.
+Import failed: import_duplicate_export. This export has the same bytes as attempt 1. Every attempt needs its own run.
+The export was committed as failed attempt 2 of this plan, so it still counts.
 Timestamp: not requested.
-Exit code 3, from your command.
+Exit code 3: the import failed.
 Next: tallylock score
 ```
 
@@ -318,7 +318,7 @@ Here the two files come from the test vectors (`tests/vectors/compare-noise/wors
 
 ```text
 $ tallylock compare v1.4.0.tallylock.json v1.5.0.tallylock.json --claims --human
-Pass rate: worse. The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 4 of 30 cases passed every baseline run and no candidate run.
+Pass rate: worse. The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run.
 Cost per finished task: worse. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.07% of the time.
 Human intervention rate: not worse. 0.000 before, 0.000 after.
 Broken cases (4). They passed every baseline run and no candidate run:
@@ -336,7 +336,7 @@ Other cases that passed less often (6). The largest moves come first, and one ca
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
-Exit code 3: at least one claim type is worse or unknown.
+Exit code 3: at least one result is worse or unknown.
 ```
 
 A cost is `unknown` when the baseline's cost is a lower bound, because some case had no recorded cost. `--rule exact` gives the 0.2 rule, where any drop of the headline or of the worst run is `worse`, and its `tallylock.claim-compare.v1` output.

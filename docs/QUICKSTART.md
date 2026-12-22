@@ -101,7 +101,7 @@ tallylock export PLAN --format receipt --with-outputs --out before.tallylock.jso
 tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: not worse; exit 3: blocked
 ```
 
-The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run before and none now, and those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run before and none now. When the pass rate fell, it also names those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
 
 An eval that has only a score, and no cases, needs no lock. Export both versions, and say which way is better: `tallylock gate after.tallylock.json --baseline before.tallylock.json --score-direction higher`. Give your test set to every run with `--dataset FILE`. Then the gate sees when it changed.
 

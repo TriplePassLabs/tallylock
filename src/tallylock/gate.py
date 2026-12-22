@@ -845,8 +845,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     if cand.info.get("diff_sha256") != EMPTY_SHA256:
         blocks = not (options.allow_dirty or options.record_only)
         reasons.add("candidate_dirty", "block" if blocks else "warn", text=(
-            "The candidate plan was recorded with uncommitted changes to tracked files. Commit them and record the runs again, or "
-            "pass --allow-dirty.") if noisy and blocks else None)
+            "The candidate plan was recorded with uncommitted changes to tracked files. Commit them and record the runs again. "
+            "Or, if a version that is in no commit is good enough, pass --allow-dirty.") if noisy and blocks else None)
     # G-4
     if options.require_timestamp and cand.report["time"]["state"] != "checked":
         state = cand.report["time"]["state"]
@@ -1133,7 +1133,7 @@ def summary(report: dict, figures: dict) -> str:
                 for item, text in details]
         out.append("")
     if noisy:
-        for block in gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES):
+        for block in gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None):
             out += [*block, ""]
     for key in ("base", "cand", "earlier"):
         if parts[key]:
@@ -1177,8 +1177,8 @@ def human_lines(report: dict, figures: dict | None = None) -> list[str]:
         out.append(line + ".")
     out += [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in _listed(report)]
     if report["format"] == NOISE_FORMAT:
-        out += [line for block in gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES)
-                for line in block]
+        out += [line for block in gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES,
+                                                           anchored=report["anchor"] is not None) for line in block]
     for key in ("base", "cand", "earlier"):
         if parts[key]:
             out.append(parts[key])

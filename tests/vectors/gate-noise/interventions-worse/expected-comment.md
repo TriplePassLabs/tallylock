@@ -1,6 +1,6 @@
 ### TallyLock (release): worse, check blocked
 
-The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 9 of 30 cases needed a human in no baseline run and in every candidate run.
+The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 20 of 30 cases needed a human more often than before. 9 of them needed a human in no baseline run and in every candidate run.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ The human intervention rate rose from 0.000 to 0.478. That is more than run-to-r
 
 3 baseline runs and 3 candidate runs of 30 cases.
 
-No case broke. All 30 cases passed every baseline run, and each of them passed at least one candidate run.
+All 30 cases passed every baseline run, and each of them passed at least one candidate run.
 
 Cases that now always need a human (9). They needed one in no baseline run and in every candidate run:
 
