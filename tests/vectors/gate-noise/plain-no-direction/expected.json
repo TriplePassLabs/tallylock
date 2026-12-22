@@ -6,7 +6,7 @@
    "code": "candidate_no_lock",
    "severity": "block",
    "claim": null,
-   "detail": "The candidate plan has no lock, so there is no rule for worse. Import the results under a lock (tallylock lock new), or pass --score-direction higher or lower to compare its plain score."
+   "detail": "The candidate holds plain scores, and a plain score does not say which way is better. To compare it, pass --score-direction higher or lower. To see the cases that broke as well, record the results under a lock: tallylock lock new."
   }
  ],
  "claims": {

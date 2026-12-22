@@ -1,6 +1,6 @@
 ## TallyLock release check: blocked.
 
-This check compared the claims in two receipt files under the locked rules: at least one was worse than the baseline by more than run-to-run noise, could not be compared, or the check did not complete.
+This check did not complete, because a receipt file could not be used. It does not say whether anything got worse.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
 The baseline is the receipt attached to release v1.3.0. It did not pass its own check, so this check blocked and compared nothing with it.
 

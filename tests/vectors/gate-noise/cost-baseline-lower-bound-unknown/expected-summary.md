@@ -1,6 +1,6 @@
 ## TallyLock release check: blocked, the cost is not known.
 
-This check compared the claims in two receipt files under the locked rules: at least one was worse than the baseline by more than run-to-run noise, could not be compared, or the check did not complete.
+This check compared the claims in two receipt files under the locked rules. It could not tell whether at least one claim got worse.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
 The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
 
