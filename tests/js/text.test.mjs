@@ -53,4 +53,17 @@ test('display escaping makes bidi and invisible characters visible', () => {
   assert.equal(escapeForDisplay('<b>hi</b>'), '<b>hi</b>');
   assert.equal(escapeForDisplay('tab\there'), 'tab\\u{0009}here');
   assert.equal(escapeForDisplay('\u{e0001}'), '\\u{E0001}');
+  // The text rule allows these in a case ID, and a reader could not tell 'a' from 'a' with one of them.
+  for (const cp of [0x34f, 0x115f, 0x1160, 0x17b4, 0x180b, 0x2800, 0x3164, 0xfe00, 0xfe0f, 0xffa0, 0x1bca0, 0x1d17a, 0xe0100, 0xe01ef, 0xe0fff]) {
+    const c = String.fromCodePoint(cp);
+    assert.equal(escapeForDisplay(`a${c}`), `a\\u{${cp.toString(16).toUpperCase().padStart(4, '0')}}`);
+    assert.equal(passesTextRule(c), true, 'only the display changes, not what a receipt may hold');
+  }
+  // Every character Unicode calls ignorable is covered, and letters, marks and emoji are left alone.
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const c = String.fromCodePoint(cp);
+    if (/\p{Default_Ignorable_Code_Point}/u.test(c)) assert.notEqual(escapeForDisplay(c), c, cp.toString(16));
+  }
+  assert.equal(escapeForDisplay('é e\u0301 日本 हिन्दी 😀 ß'), 'é e\u0301 日本 हिन्दी 😀 ß');
 });

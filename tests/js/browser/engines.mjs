@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
-import { pageServer, ROOT, HOME } from './server.mjs';
+import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
 import { makeFixtures, MADE, HOSTILE } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { headline } from '../../../web/verify/words.js';
@@ -236,6 +236,44 @@ async function run(engine) {
     console.log(`${engine}: offline copy`);
   } else console.log(`${engine}: no service worker here, so the offline copy was not tested`);
   await page.context().close();
+
+  // Steps that hang: a save that gets no answer, a checking worker that starts and then says nothing, one
+  // that never arrives, and a server that takes a visit and never answers it. The page must go on.
+  const sample = join(ROOT, 'web', 'verify', 'sample.tallylock.json');
+  const works = async (p) => {
+    await p.setInputFiles('#file', sample);
+    await checked(p);
+    assert.equal(await verdict(p), 'The file is intact and its claim matches its data.');
+  };
+  Object.assign(server.edit, hasty({ 'worker.js': 'self.postMessage({ ready: true });' }));
+  server.hold(SAVING);
+  page = await open();
+  await works(page);
+  // The page's own requests still get through beside the stuck one.
+  await page.click('#sample');
+  await checked(page, 'Checked the sample');
+  if (active) {
+    // The save is given up, and nothing half-done is left in charge.
+    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()) === undefined, null, { timeout: 15000, polling: 200 });
+    server.hold((name) => name === 'worker.js');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await works(page);
+    server.hold(() => false);
+    delete server.edit['worker.js'];
+    // The list in sw.js holds the real files, so the page goes back to them for a save that ends well.
+    delete server.edit['check.js'];
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    server.hold((name) => name === '');
+    await page.goto(server.url());
+    assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
+    await works(page);
+    assert.equal(await page.isVisible('#offline'), true);
+  }
+  server.hold(() => false);
+  for (const name of Object.keys(server.edit)) delete server.edit[name];
+  await page.context().close();
+  console.log(`${engine}: steps that hang`);
   const strange = requests.map(([u]) => new URL(u).origin).filter((o) => o !== `http://127.0.0.1:${server.port}` && o !== RAW);
   assert.deepEqual(strange, []);
   await browser.close();

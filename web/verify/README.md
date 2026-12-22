@@ -48,7 +48,7 @@ Added in 0.3:
 - `noise.js`: the noise rule, and which two receipts can be compared. Exact BigInt integers and fractions only, written from the spec apart from `src/tallylock/noise.py`.
 - `words.js`: the verdict line of a receipt and the sentences of a comparison.
 - `share.js`: the share link grammar and the one request it allows.
-- `check.js`, `worker.js`, `jobs.js`: a check runs in a web worker, so the page stays usable while it reads a large file. When a worker cannot start within 4 seconds, the same code runs in the page.
+- `check.js`, `worker.js`, `jobs.js`: a check runs in a web worker, so the page stays usable while it reads a large file. When a worker does not start within 4 seconds, or says nothing for 20 seconds while a job waits, the same code runs in the page.
 - `sw.js`: the service worker that keeps the offline copy. Partly generated.
 - `manifest.webmanifest`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: for "Add to Home Screen".
 
@@ -70,9 +70,9 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 305 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 303,803 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 308 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 307,795 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The 0.3 part is about 84 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (9 KB), the offline copy (7 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The 0.3 part is about 88 KB: the three profile readers (`reimport.js`, 22 KB), the noise rule (18 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (14 KB), the sentences (11 KB), the offline copy (9 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (3 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
@@ -110,7 +110,7 @@ Keep the other headers of that block as they are. `no-transform` matters: a chan
 
 The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). It shows better, worse, no clear change or not enough runs, the cases that broke or were fixed, and how large a loss it could have noticed. The rule and its numbers are those of `tallylock compare --claims`. The page has no options: the smallest loss to notice is the default, 10%.
 
-What the page leaves out: plain scores without a lock (Part 2.1), the worst single run, and the p of a cost. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
+What the page leaves out: plain scores without a lock (Part 2.1; the page says so and names the `tallylock gate` command that compares them), the worst single run, and the p of a cost. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
 
 ## The offline copy
 
@@ -120,6 +120,20 @@ On the first visit the browser saves the page's files. After that the page opens
 2. Without one, a visit goes to `saved/VERSION/`, and only the saved copy answers there. The page then says that it is the saved copy and which version.
 3. The copy is saved only when every file has the SHA-256 listed in `sw.js`. A half-finished update leaves the old copy in place.
 4. Each file is checked against the list again when it is served. A changed or missing file gives an error, not a checker.
+
+Nothing here may hold up the page, so every step has a time limit, and a step past it counts as failed:
+
+| Step | Limit | Then |
+|---|---|---|
+| Saving the files | 60 seconds in all, one file at a time | nothing is saved; the next visit tries again |
+| The server's answer to a visit | 20 seconds | the saved copy |
+| The question whether a network is back | 5 seconds | the saved copy |
+| Reading the cache | 10 seconds | an error page |
+| Deleting an old copy | 10 seconds | the worker starts anyway |
+
+Files are saved one at a time because a browser opens only about six connections to a server over HTTP/1.1. Thirty stuck requests at once would leave none for the page. The page never waits for the save: it registers the worker and goes on. Where a browser has static routes (Chromium, Safari 27), page files do not pass through the worker at all, and a visit takes the network's answer if it comes first.
+
+On a phone that has just started, Safari can take long to save the copy. It runs a service worker in a process of its own, with background priority. In one recorded start of the iOS 27.2 Simulator that process needed 21 seconds before it ran the first line of `sw.js`, and then saved everything in 0.1 seconds. No code here can shorten that, and none waits for it.
 
 VERSION is the start of the SHA-256 of that list. Receipts, the sample and anything from other sites are never saved. The copy cannot be fresher than the last visit with a network.
 
@@ -165,4 +179,7 @@ Choices where the spec was silent, for 0.3:
 5. A baseline that cost nothing has no share to measure, so the power floor of N-8a is skipped for it, as in the shared vectors.
 6. A candidate run whose first export file is also in the baseline is named as a copy (0.2, G-14).
 7. A file whose case results do not follow from its own export keeps the exit code of `tallylock verify`, but its headline is red and it cannot be compared.
-8. A lower-bound cost counts the runs it looked at, as in the shared vectors, not the "usable" runs of N-7.
+8. N-8b holds inside the tolerance too: when the drop is significant but the runs disagree, the claim is unclear. The power floor of N-8a comes first.
+9. "Better overall, but N cases broke" is said when at least one case broke, also when that could be chance.
+10. The better test of A-6 swaps the sides in the run guard as well, so there the baseline's lowest run may be left out.
+11. Names from a file show invisible characters as `\u{...}`: those the text rule refuses, Unicode's ignorable characters and the blank Braille pattern.

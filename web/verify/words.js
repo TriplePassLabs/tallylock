@@ -32,12 +32,17 @@ const percent = (p) => `${Number(p.replace('.', '').slice(0, -2))}.${p.slice(-2)
 
 const REASONS = {
   not_valid: (side) => `The ${side} did not pass its own check, so nothing was compared with it.`,
-  no_lock: (side) => `The ${side} has no locked case list, so there are no cases to compare. This page compares receipts made with a lock.`,
+  no_lock: (side) => (side === null ? 'This page does not compare plain scores, which is all that receipts without a locked case list hold; '
+    + 'tallylock gate CANDIDATE --baseline BASELINE --score-direction higher --no-require-timestamp --human does (use lower when less is better).'
+    : `The ${side} has no locked case list and the other receipt has one, so they do not measure the same thing.`),
   different_lock: () => 'The two receipts use different locks: the case list or the rules differ. Their numbers do not measure the same thing.',
   forked: () => "Both files are the same plan, but the baseline's ledger is not an earlier copy of the candidate's. Nothing was compared.",
 };
 
 const tooFew = (c) => c.reason === 'too_few_runs';
+const within = (c) => c.state === 'not_worse' && (c.notes ?? []).includes('drop_within_tolerance');
+const disagree = (c) => (c.notes ?? []).includes('runs_disagree');
+const brokeIn = (c) => (c.better && c.broken ? c.broken.broken : 0);
 
 // [headline, class] of the whole comparison, worst news first.
 export function compareHeadline(got) {
@@ -51,34 +56,39 @@ export function compareHeadline(got) {
   return say('Worse', 'state-bad', (c) => c.state === 'worse')
     ?? say('Not enough runs', 'state-warn', tooFew, true)
     ?? say('Not known', 'state-warn', (c) => c.state === 'unknown')
+    ?? say('The runs disagree with each other', 'state-warn', disagree)
+    ?? say('A real drop, inside your tolerance', 'state-warn', (c) => within(c) && c === got.claims.pass_rate)
+    ?? say('A real rise, inside your tolerance', 'state-warn', within)
     ?? (on.some(([, c]) => c.state === 'unclear') ? ['No clear change', 'state-warn'] : null)
+    ?? (brokeIn(got.claims.pass_rate) ? [`Better overall, but ${count(brokeIn(got.claims.pass_rate), 'case')} broke`, 'state-warn'] : null)
     ?? say('Better', 'state-ok', (c) => c.better)
     ?? ['No clear change', null];
 }
 
 const RARE = 'If nothing had changed, that would happen by chance';
+const CANNOT_TELL = 'This check cannot tell that change from noise.';
 // The normal form gives no p, only its level.
 const chance = (test, level) => (test.p === null ? `${RARE} in at most ${level} of comparisons.` : `${RARE} in at most ${percent(test.p)} of comparisons.`);
-const BROKE = 'passed every baseline run and no candidate run';
+// What a broken case is, for each of the two counting claims.
+const BROKE = ['passed every baseline run and no candidate run', 'needed a human in every candidate run and in no baseline run'];
 
 // The sentences under one counting claim. up: the claim reads as a share that should stay low.
 function countLines(c, cases, up) {
   if (c.drop === undefined) return [];
   const flat = c.drop[0] === 0n;
+  const broke = `${count(c.broken.broken, 'case')} ${BROKE[Number(up)]}`;
   const out = [flat ? `It stayed at ${rate(c.baseline)}.` : `It ${(c.drop[0] > 0n) === up ? 'rose' : 'fell'} from ${rate(c.baseline)} to ${rate(c.candidate)}.`];
   if (c.state === 'worse') {
     if (c.by.includes('D')) out.push(chance(c.test, up ? '0.5%' : '2.5%'));
-    if (c.by.includes('B')) out.push(`${count(c.broken.broken, 'case')} ${BROKE}. ${chance(c.broken)}`);
+    if (c.by.includes('B')) out.push(`${broke}. ${chance(c.broken)}`);
   }
-  if (c.state === 'unclear') {
-    out.push(c.test.significant && c.guard !== 'agrees' ? 'The runs of one side differ so much from each other that one odd run can cause this.'
-      : 'A difference this large can happen by chance, so this comparison does not blame the change.');
-  }
-  if (c.notes.includes('cases_broken')) out.push(`Look at the broken cases below: ${count(c.broken.broken, 'case')} ${BROKE}, more than chance explains, while other cases improved.`);
-  if (c.notes.includes('drop_within_tolerance')) out.push(`The change is more than chance explains, but within the tolerance of ${rate(c.tolerance)} set in the lock.`);
+  if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
+  else if (c.state === 'unclear') out.push(CANNOT_TELL);
+  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${broke}. That is more than chance explains, though other cases improved.`);
+  if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
-    out.push(c.test.seen === null ? `This check could not notice a loss even if every one of the ${cases} cases broke.`
-      : `This check would only notice a loss if about ${c.test.seen} of ${cases} cases that always went well broke. That is too coarse to call it fine.`, 'Use more runs or more cases.');
+    out.push(c.seen === null ? `This check could miss a loss even if every one of the ${cases} cases broke.`
+      : `This check would usually notice a loss only if ${c.seen} of ${cases} cases that always ${up ? 'went without a human' : 'passed'} broke. That is too coarse to call it fine.`, 'Use more runs or more cases.');
   }
   return out;
 }
@@ -90,8 +100,9 @@ function costLines(c) {
   if (c.candidate === null) return ['The candidate finished no task.'];
   const same = c.baseline[0] * c.candidate[1] === c.candidate[0] * c.baseline[1];
   const out = [same ? `It stayed at ${usd(c.baseline)}.` : `It went from ${usd(c.baseline)} to ${usd(c.candidate, c.bounds[1])}.`];
-  if (c.state === 'worse') out.push(`${RARE} in at most 1% of comparisons.`);
-  if (c.state === 'unclear') out.push('The cost differs from run to run so much that this can happen by chance.');
+  if (c.state === 'worse') out.push(`${RARE} in at most 0.5% of comparisons.`);
+  if (c.state === 'unclear') out.push(CANNOT_TELL);
+  if (within(c)) out.push(`This is a real rise, more than chance explains. It is inside the tolerance of ${rate([c.tolerance[0] * 100n, c.tolerance[1]])}% set in the lock.`);
   if (tooFew(c) && c.enough) out.push(Math.min(...c.usable) < RUNS_MIN ? `Fewer than ${RUNS_MIN} runs on a side finished a task.` : 'The cost differs from run to run so much that a real rise could hide in it. Use more runs.');
   else if (c.state === 'unknown') out.push('Some costs in the candidate are unknown.');
   return out;
@@ -105,7 +116,9 @@ export function claimRows(got) {
   if (got.claims === null) return [];
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, found]) => {
     const c = { ...found, enough: enoughRuns(got) };
-    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', 'state-ok'] : WORDS[c.state];
+    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', 'state-ok']
+      : disagree(c) ? ['The runs disagree with each other.', 'state-warn']
+        : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : WORDS[c.state];
     return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions') };
   });
 }
@@ -121,8 +134,8 @@ export function compareNotes(got) {
     out.push(`Each side needs at least ${RUNS_MIN} completed runs, and 5 is better. Fewer runs cannot tell a bad day from a bad version, so this is not a pass and not a fail.`);
     return out;
   }
-  const { test } = got.claims.pass_rate;
-  if (test.seen !== null) out.push(`This check would notice if about ${test.seen} of ${count(got.cases, 'case')} that always passed broke.`);
+  const { seen } = got.claims.pass_rate;
+  if (seen !== null) out.push(`This check would usually notice if ${seen} of ${count(got.cases, 'case')} that always passed broke.`);
   if (Math.min(a, b) < 5) out.push('With 5 runs on each side it would notice smaller losses.');
   out.push('When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.');
   return out;

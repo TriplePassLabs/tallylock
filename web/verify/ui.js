@@ -459,10 +459,13 @@ async function compare() {
     row.append(el('dt', name), dd);
     return row;
   }));
-  const p = got.claims && got.claims.pass_rate;
+  const { pass_rate: p, interventions: h } = got.claims ?? {};
   $('moved').replaceChildren(...(p && p.newly_broken ? [
     ...caseList('Cases that passed every baseline run and no candidate run', p.newly_broken),
     ...caseList('Cases that passed no baseline run and every candidate run', p.newly_fixed),
+  ] : []), ...(h && h.newly_broken ? [
+    ...caseList('Cases that needed a human in every candidate run and in no baseline run', h.newly_broken),
+    ...caseList('Cases that needed a human in no candidate run and in every baseline run', h.newly_fixed),
   ] : []));
   $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
   title.focus();

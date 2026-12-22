@@ -16,7 +16,7 @@ const read = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const ran = {};
 
 const text = (f) => (f === null ? null : f[1] === 1n ? `${f[0]}` : `${f[0]}/${f[1]}`);
-const LEVELS = { pass_rate: '0.025', interventions: '0.005', cost: '0.01' };
+const LEVELS = { pass_rate: ['0.025', '0.01'], interventions: ['0.005', '0.005'] };
 
 // One claim of the page in the words of the vectors; `usable` are the per-run costs for the Welch numbers.
 function claimOf(key, c, got, tolerance) {
@@ -24,18 +24,16 @@ function claimOf(key, c, got, tolerance) {
   if (key === 'cost') {
     if (c.usable === undefined) return out;
     const by = c.baseline === null || c.candidate === null ? null : text(sub(c.candidate, c.baseline));
-    return { ...out, usable_runs: { baseline: c.usable[0], candidate: c.usable[1] }, observed: { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: by },
+    return { ...out, compared_runs: { baseline: c.usable[0], candidate: c.usable[1] }, observed: { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: by },
       at_least: { baseline: c.bounds[0], candidate: c.bounds[1] } };
   }
   out.cases = got.cases;
   if (c.drop === undefined) return out;
   out.observed = { baseline: text(c.baseline), candidate: text(c.candidate), worse_by: text(c.drop) };
-  out.test = { level: LEVELS[key], p: c.test.p, significant: c.test.significant, method: c.test.method, informative_cases: c.test.informative, run_guard: c.guard, would_notice: c.test.seen };
-  if (key === 'pass_rate') {
-    out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
-    out.broken = { level: '0.01', p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
-    out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
-  }
+  out.test = { level: LEVELS[key][0], p: c.test.p, significant: c.test.significant, method: c.test.method, informative_cases: c.test.informative, run_guard: c.guard, would_notice: c.seen };
+  out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
+  out.broken = { level: LEVELS[key][1], p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
+  out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
   return out;
 }
 function sub(a, b) {
@@ -97,7 +95,7 @@ for (const [key, leaves] of [['pass_rate', ['worst']], ['interventions', ['worst
 function costTest(v) {
   const perTask = (runs) => runs.filter((r) => r.finished > 0).map((r) => [atto(r.cost_usd), BigInt(r.finished) * 10n ** 18n]);
   const { test: want } = v.expected;
-  const got = welch(perTask(v.baseline.filter((r) => r.unknown === 0)), perTask(v.candidate), '1');
+  const got = welch(perTask(v.baseline.filter((r) => r.unknown === 0)), perTask(v.candidate), '0.5');
   assert.equal(got.significant, want.significant, `${v.name}: significant`);
   // half_width is rounded up to 6 places: the exact one is at most that and over the step below it.
   const half = atto(want.half_width);
@@ -135,7 +133,8 @@ test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }
   const off = [];
   for (const [df, row] of Object.entries(c.t)) {
     assert.equal(tRowFor(Number(df))[0], Number(df));
-    ['2.5', '1', '0.5'].forEach((level, i) => { if (tValue(level, Number(df)) !== row[i + 1]) off.push([Number(df), level, tValue(level, Number(df)), row[i + 1]]); });
+    const columns = { 2.5: row[1], 0.5: row[3] };
+    for (const [level, want] of Object.entries(columns)) if (tValue(level, Number(df)) !== want) off.push([Number(df), level, tValue(level, Number(df)), want]);
   }
   assert.equal(Object.keys(c.t).length, 36);
   assert.deepEqual(off, [], 'rows that differ');

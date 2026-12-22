@@ -31,14 +31,26 @@ function site(edit = {}) {
 
 // One browser: a cache store that outlives workers, a server, and a switch for the network.
 function browser(files = site()) {
-  const state = { files, online: true, stores: new Map(), asked: [], worker: null };
+  // stuck: 'server', 'cache' or a server path that takes a request and never answers.
+  const state = { files, online: true, stores: new Map(), asked: [], worker: null, stuck: null, open: 0, clock: 0, timers: new Map() };
+  const never = new Promise(() => {});
+  const setTimeout = (fn, ms) => { state.timers.set(fn, state.clock + ms); return fn; };
+  const clearTimeout = (fn) => state.timers.delete(fn);
+  // Let `ms` pass, after everything that can run without the clock has run.
+  state.pass = async (ms) => {
+    for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); });
+    state.clock += ms;
+    for (const [fn, at] of [...state.timers]) if (at <= state.clock) { state.timers.delete(fn); fn(); }
+    for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); });
+  };
   const caches = {
     async open(name) {
+      if (state.stuck === 'cache') return never;
       if (!state.stores.has(name)) state.stores.set(name, new Map());
       const store = state.stores.get(name);
       return { async put(k, r) { store.set(k, Buffer.from(await r.arrayBuffer())); }, async match(k) { return store.has(k) ? new Response(store.get(k)) : undefined; } };
     },
-    async keys() { return [...state.stores.keys()]; },
+    async keys() { return state.stuck === 'cache' ? never : [...state.stores.keys()]; },
     async delete(name) { return state.stores.delete(name); },
   };
   async function serve(request, opts = {}) {
@@ -46,6 +58,11 @@ function browser(files = site()) {
     state.asked.push([opts.method ?? 'GET', url.pathname]);
     assert.equal(url.origin, ORIGIN);
     if (!state.online) throw new TypeError('no network');
+    if (state.stuck === 'server' || state.stuck === url.pathname) {
+      state.open += 1;
+      if (opts.signal) opts.signal.addEventListener('abort', () => { state.open -= 1; });
+      return never;
+    }
     return state.files.has(url.pathname) ? new Response(state.files.get(url.pathname)) : new Response('no', { status: 404 });
   }
   // Install and activate a worker script the way a browser does: the old one stays when install fails.
@@ -54,7 +71,7 @@ function browser(files = site()) {
     const waits = [];
     const event = { waitUntil: (p) => waits.push(p) };
     const self = { location: new URL(`${ORIGIN}${HOME}sw.js`), addEventListener: (t, fn) => { on[t] = fn; }, skipWaiting() {} };
-    vm.runInNewContext(source, { self, caches, fetch: serve, URL, Response, crypto, Uint8Array, Object, Promise, Error });
+    vm.runInNewContext(source, { self, caches, fetch: serve, URL, Response, crypto, Uint8Array, Object, Promise, Error, AbortController, setTimeout, clearTimeout });
     on.install(event);
     await Promise.all(waits);
     on.activate(event);
@@ -152,6 +169,92 @@ test('a failed update keeps the old set whole, and a finished one replaces it wh
   // An open page of the old copy gets errors, never a file of the new one; a new visit gets the new set.
   assert.equal((await b.request(`${SAVED}tamper.js`)).status, 404);
   assert.equal((await b.visit(SAVED))[0], `${HOME}saved/0123456789ab/`);
+});
+
+// How a promise stands: 'waiting', or its value or error.
+const state = async (p) => Promise.race([p.then((v) => v, (e) => e), new Promise((r) => { setImmediate(r, 'waiting'); })]);
+
+test('a save that hangs fails after a minute, and a page of the network is never held up by it', async () => {
+  for (const stuck of [`${HOME}noise.js`, 'server', 'cache']) {
+    const b = browser();
+    b.stuck = stuck;
+    const save = b.update();
+    save.catch(() => {});
+    await b.pass(59999);
+    assert.equal(await state(save), 'waiting', stuck);
+    // It never takes more than one of the browser's few connections, and gives that one back.
+    assert.equal(b.open, stuck === 'cache' ? 0 : 1, stuck);
+    await b.pass(1);
+    assert.equal((await state(save)).message, 'no answer in time', stuck);
+    assert.equal(b.open, 0);
+    assert.equal(b.worker, null, 'a worker that did not install answers nothing');
+    // The next visit starts over.
+    b.stuck = null;
+    await b.update();
+    b.online = false;
+    assert.equal((await b.visit(HOME))[0], SAVED);
+  }
+});
+
+test('a server that takes a visit and never answers: the saved copy after 20 seconds', async () => {
+  const b = browser();
+  await b.update();
+  b.stuck = 'server';
+  const visit = b.request(HOME, { visit: true });
+  await b.pass(19999);
+  assert.equal(await state(visit), 'waiting');
+  await b.pass(1);
+  const reply = await state(visit);
+  assert.deepEqual([reply.status, new URL(reply.headers.get('location')).pathname], [302, SAVED]);
+  // There the question whether a network is back gets 5 seconds.
+  const copy = b.request(SAVED, { visit: true });
+  await b.pass(5000);
+  assert.equal((await state(copy)).status, 200);
+});
+
+test('a cache that never answers gives an error in 15 seconds, and never stops the worker from starting', async () => {
+  const b = browser();
+  await b.update();
+  b.stuck = 'cache';
+  for (const visit of [true, false]) {
+    b.online = false;
+    const reply = b.request(SAVED + (visit ? '' : 'verify.js'), { visit });
+    await b.pass(15000);
+    assert.equal((await state(reply)).status, 404);
+  }
+  b.online = true;
+  assert.equal((await b.visit(HOME))[1].status, 200, 'online, nothing waits for the cache');
+  // Activation: a browser holds back every request until it ends.
+  const on = {};
+  vm.runInNewContext(SOURCE, { self: { location: new URL(`${ORIGIN}${HOME}sw.js`), addEventListener: (t, fn) => { on[t] = fn; } }, caches: { keys: () => new Promise(() => {}) }, URL, Promise, Error, AbortController,
+    setTimeout: (fn, ms) => { assert.equal(ms, 10000); setImmediate(fn); }, clearTimeout: () => {} });
+  let done;
+  on.activate({ waitUntil: (p) => { done = p; } });
+  assert.equal(await done, undefined);
+});
+
+test('static routes, where a browser has them: page files never wait for the worker, saved ones always go to it', () => {
+  const on = {};
+  vm.runInNewContext(SOURCE, { self: { location: new URL(`${ORIGIN}${HOME}sw.js`), addEventListener: (t, fn) => { on[t] = fn; }, skipWaiting() {} }, caches: {}, fetch: async () => { throw new TypeError('no'); }, URL, Promise, Error, Object, AbortController, setTimeout: () => 0, clearTimeout: () => {} });
+  let rules;
+  // A browser that refuses the rules still installs the worker.
+  on.install({ waitUntil: (p) => p.catch(() => {}), addRoutes: async (list) => { rules = JSON.parse(JSON.stringify(list)); throw new TypeError('not these'); } });
+  assert.deepEqual(rules, [
+    { condition: { urlPattern: `${HOME}saved/*` }, source: 'fetch-event' },
+    { condition: { requestMode: 'navigate' }, source: 'race-network-and-fetch-handler' },
+    { condition: { urlPattern: `${HOME}*` }, source: 'network' },
+  ]);
+});
+
+test('no step leaves a timer behind', async () => {
+  const b = browser();
+  await b.update();
+  await b.visit(HOME);
+  b.online = false;
+  await b.visit(HOME);
+  await b.request(`${SAVED}verify.js`);
+  await b.pass(0);
+  assert.equal(b.timers.size, 0);
 });
 
 test('a changed, missing or extra file in the cache is never served', async () => {

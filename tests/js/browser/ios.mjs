@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pageServer, ROOT, HOME } from './server.mjs';
+import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
 import { makeFixtures, MADE, HOSTILE } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { headline } from '../../../web/verify/words.js';
@@ -42,11 +42,11 @@ async function device(udid) {
   try { simctl('boot', udid); } catch { /* already booted */ }
   simctl('bootstatus', udid);
   const shot = async (what) => { await wait(1200); simctl('io', udid, 'screenshot', join(OUT, `${name}-${what}.png`)); };
-  const scene = async (what, ms = 180000) => {
-    server.reports.length = 0;
-    simctl('openurl', udid, `${base}?drive=${what}`);
-    for (let t = 0; t < ms && server.reports.length === 0; t += 200) await wait(200);
-    const got = server.reports[0];
+  const scene = async (what, on = server) => {
+    on.reports.length = 0;
+    simctl('openurl', udid, `http://127.0.0.1:${on.port}${HOME}?drive=${what}`);
+    for (let t = 0; t < 180000 && on.reports.length === 0; t += 200) await wait(200);
+    const got = on.reports[0];
     assert.ok(got, `${name}: no report of ${what}`);
     assert.ok(got.ok, `${name}: ${what}: ${got.error}`);
     return got;
@@ -104,6 +104,13 @@ async function device(udid) {
     assert.ok(server.requests.includes(`GET ${HOME}verify.js`), `${name}: back online the page comes from the server`);
     console.log(name, `offline copy: ${worker.files} files in ${worker.names}`);
     await shot('back-online');
+    // A save that never gets an answer and a checking worker that starts and says nothing: the page goes on.
+    const stuck = await pageServer({ drive: true, edit: hasty({ 'worker.js': 'self.postMessage({ ready: true });' }), stall: SAVING }).start();
+    const held = await scene('look', stuck);
+    await stuck.stop();
+    assert.deepEqual([held.verdict, held.tampered], [first.verdict, first.tampered]);
+    assert.equal(held.compared[0], first.compared[0]);
+    console.log(name, 'steps that hang do not stop a check');
   } finally {
     simctl('ui', udid, 'appearance', 'light');
     simctl('ui', udid, 'content_size', 'large');
