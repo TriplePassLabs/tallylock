@@ -522,6 +522,21 @@ def test_a_claim_mismatch_stays_exit_three_with_a_passing_label(monkeypatch, tmp
     assert text.rstrip().endswith("Exit 3 because: the claim line does not match this file.")
 
 
+@needs_extra
+def test_a_damaged_timestamp_stays_exit_three_with_a_passing_label(monkeypatch, tmp_path):
+    sample = json.loads((VECTORS.parents[1]/"web"/"verify"/"sample.tallylock.json").read_text())
+    token = sample["heads"][0]["tsr"][0]
+    sample["heads"][0]["tsr"][0] = token[:-12] + ("A" if token[-12] != "A" else "B") + token[-11:]
+    receipt_file = tmp_path/"damaged.tallylock.json"
+    receipt_file.write_text(json.dumps(sample))
+    passing = GENERATOR.run(_case("prod-github-builder"))
+    monkeypatch.setattr(label, "verify", lambda *args, **kwargs: dict(passing))
+    code, text = _run(["verify", str(receipt_file), "--signed-label", str(_case("prod-github-builder")/"label.sigstore.json"),
+                       "--github", DEMO, "--human"])
+    assert code == 3 and "timestamp 1 of attempt 1" in text
+    assert text.rstrip().endswith("Exit 3 because: a timestamp in this file is damaged or not genuine.")
+
+
 def test_a_label_next_to_the_receipt_is_named_and_never_checked(tmp_path):
     case = _case("prod-github-builder")
     receipt = tmp_path/"3f2a9c1d.tallylock.json"

@@ -518,6 +518,12 @@ def _time_row(heads: list[dict], m: int, roots, budget: rfc3161.SignatureBudget 
     return row
 
 
+def damaged(time: dict) -> bool:
+    """Whether the time row holds a token that fails its check: damaged, or not genuine. A token from a service
+    that this check does not trust, or in a form that it does not support, is not judged."""
+    return any(item["reason"] not in (None, "untrusted", "unsupported") for item in time.get("tokens", []))
+
+
 def observe_online(heights, **options):
     """The online header check of a receipt file: the height and request limits, then observe and check.
 
@@ -674,6 +680,8 @@ def verify_state(data: bytes, *, check_proofs: bool = False, chain_cache: dict |
         report["consistency"] = (f"A timestamp proof on head {m} was checked, so attempts 1 to {m} "
                                  "existed by the time it shows.")
     if report["bitcoin"]["checked_against"] is not None and report["bitcoin"]["state"] != "anchored":
+        report["code"] = max(report["code"], 3)
+    if damaged(report["time"]):
         report["code"] = max(report["code"], 3)
     if inconsistent:
         # Precedence (5.3): an inconsistent import row or a re-derivation difference stays exit 2.

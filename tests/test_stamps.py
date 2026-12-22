@@ -23,6 +23,10 @@ from test_transport import reply
 
 SCORE = {"stdout": "tallylock: score=0.5\n"}
 SRC = Path(__file__).resolve().parents[1]/"src"
+# Every kind that makes the check of a receipt file fail, and what a run says when a service sends it.
+DAMAGED = {"malformed": "ends early", "rejected": "refused the request", "digest": "changed after signing",
+           "binding": "names a different signing certificate", "signature": "signature is not valid",
+           "expired": "not valid at the stamped time"}
 
 
 class Service:
@@ -75,7 +79,8 @@ class Service:
             return
         digest, size = body[24:56], body[57]
         nonce = int.from_bytes(body[58:58 + size], "big")
-        data = self.forge.reply(digest, nonce=nonce + (behavior == "wrong"))
+        data = (self.forge.failing(behavior, digest, nonce=nonce) if behavior in DAMAGED else
+                self.forge.reply(digest, nonce=nonce + (behavior == "wrong")))
         handler.send_response(200)
         handler.send_header("Content-Length", str(len(data)))
         handler.end_headers()
@@ -221,7 +226,8 @@ def test_the_wait_ends_and_a_hanging_service_stays_pending_until_refresh(tmp_pat
     assert service.most["sometimes"] == 1
 
 
-@pytest.mark.parametrize("behavior,reason", [("wrong", "does not answer this request"), ("refuse", "unsuccessful status")])
+@pytest.mark.parametrize("behavior,reason", [("wrong", "does not answer this request"), ("refuse", "unsuccessful status"),
+                                             *DAMAGED.items()])
 def test_a_wrong_or_refused_stamp_is_never_stored_and_can_be_finished(tmp_path, service, behavior, reason):
     project = Project(tmp_path, [SCORE])
     plan = project.plan()

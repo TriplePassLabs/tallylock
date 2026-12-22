@@ -290,7 +290,7 @@ _TOKEN_WORDS = {
 
 
 def _bad_tokens(row):
-    """A person must see every timestamp that failed, also when another one is good and the exit code stays 0."""
+    """A person must see every timestamp that failed, also when another one is good."""
     bad, seen = [], {}
     for item in row.get('tokens') or []:
         number = seen[item['seq']] = seen.get(item['seq'], 0) + 1
@@ -366,8 +366,11 @@ def _receipt_file(report):
 
 def _exit_three(report):
     # V-6a: the row that set exit 3.
+    from .receipt import damaged
     if report['claim']['state'] in ('mismatch', 'not_a_claim'):
         return 'the claim line does not match this file.'
+    if damaged(report['time']):
+        return 'a timestamp in this file is damaged or not genuine.'
     if report['bitcoin'].get('checked_against') is not None and report['bitcoin']['state'] != 'anchored':
         return 'the Bitcoin check you asked for did not find head M anchored.'
     return "the signed label's signer is not the one you named."

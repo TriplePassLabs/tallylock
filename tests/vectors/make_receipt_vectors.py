@@ -683,12 +683,12 @@ def cases_1b(build: Builder):
                proofs={"time.state": "older_head", "time.seq": 1, "code": 0})
     broken = b64(forge.reply(bytes.fromhex(digests[2]), break_signature=True))
     yield case("proofs-time-verified-and-rejected-on-head-m", changed(base, lambda d: d["heads"][0]["tsr"].append(broken)),
-               roots, proofs={"time.state": "checked", "time.tokens.1.reason": "signature"})
+               roots, proofs={"time.state": "checked", "time.tokens.1.reason": "signature", "code": 3})
     other = b64(forge.reply(bytes.fromhex(digests[1])))
     yield case("proofs-time-token-for-another-head", changed(base, lambda d: d["heads"][0].update(tsr=[other])), roots,
                proofs={"time.state": "mismatch", "proof_mismatch_kind": "tsr_imprint", "proof_mismatch_seq": 3, "code": 2})
     yield case("proofs-time-broken-signature-only", changed(base, lambda d: d["heads"][0].update(tsr=[broken])), roots,
-               proofs={"time.state": "not_verified", "bitcoin.state": "pending"})
+               proofs={"time.state": "not_verified", "bitcoin.state": "pending", "code": 3})
 
     # Bitcoin row.
     yield case("proofs-ots-pending-on-head-m", base, proofs={"bitcoin.state": "pending", "time.state": "not_verified"})
@@ -782,6 +782,25 @@ def cases_1b(build: Builder):
     yield case("budget-ots-keccak-weight-exceeded", ots_budget(2, lambda seq, d: ops_budget_proof(d, 91000, b"\x67")),
                no_requests, proofs={"bitcoin.state": "unsupported", "code": 4},
                proofs_online={"bitcoin.state": "unsupported", "code": 4})
+
+    # A damaged or forged token fails the check, also beside a good one (0.3). Last, so older cases keep their bytes.
+    def beside(token, claim=None):
+        def add(doc):
+            doc["heads"][0]["tsr"].append(b64(token))
+            doc["claim"] = claim or doc["claim"]
+        return changed(base, add)
+
+    head = bytes.fromhex(digests[2])
+    yield case("proofs-time-malformed-beside-a-good-token", beside(forge.failing("malformed", head)), roots,
+               proofs={"time.state": "checked", "time.tokens.1.reason": "malformed", "code": 3})
+    yield case("proofs-time-digest-beside-a-good-token", beside(forge.failing("digest", head)), roots,
+               proofs={"time.state": "checked", "time.tokens.1.reason": "digest", "code": 3})
+    unknown_service = test_rfc3161.Forge(label="Unknown", root_key=_key("unknown root"), signer_key=_key("unknown signer"))
+    yield case("proofs-time-untrusted-beside-a-good-token", beside(unknown_service.reply(head)), roots,
+               proofs={"time.state": "checked", "time.tokens.1.reason": "untrusted", "code": 0})
+    yield case("proofs-time-damaged-token-and-changed-claim",
+               beside(forge.failing("signature", head), base["claim"].replace("0.742 best", "0.743 best")), roots,
+               claim="mismatch", proofs={"time.state": "checked", "time.tokens.1.reason": "signature", "code": 3})
 
 
 def _write_case(directory: Path, data, extras: dict | None = None) -> None:

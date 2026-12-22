@@ -76,6 +76,11 @@ Row texts are never compared. Optional files in a case folder:
 0.2.0a1 board build) with the provider replies recorded on 2026-12-16
 (`tests/fixtures/headers/sample-replies.json`).
 
+Since 0.3 a token that is damaged or not genuine makes `code` at least 3, also beside a good one:
+`proofs-time-malformed-beside-a-good-token`, `proofs-time-digest-beside-a-good-token` and the two older
+cases with a broken signature. `untrusted` and `unsupported` do not count
+(`proofs-time-untrusted-beside-a-good-token`).
+
 The budget cases are large on purpose. `budget-time-signature-exceeded` holds 130 tokens on 17 heads;
 each token's pool is its own signer and 31 CA certificates named as the signer's issuer that did not sign
 it, so each token costs 32 counted checks and the budget stops at the 126th. `budget-ots-bytes-*` hold one

@@ -53,6 +53,17 @@ def test_only_receipts_that_pass_are_shared(path, capsys):
         assert "link" not in out
 
 
+def test_a_receipt_with_a_damaged_timestamp_is_not_shared(tmp_path, capsys):
+    data = (Path(__file__).parents[1]/"web"/"verify"/"sample.tallylock.json").read_text()
+    file, doc = tmp_path/"damaged.tallylock.json", json.loads(data)
+    file.write_text(data)
+    assert run(capsys, file, *HERE)[0] == 0
+    doc["heads"][0]["tsr"][0] = "AAAA"
+    file.write_text(json.dumps(doc))
+    code, out = run(capsys, file, *HERE)
+    assert code == 3 and "link" not in out and "does not pass its own check" in out["errors"][0]["message"]
+
+
 @pytest.mark.parametrize("option, value", [
     ("--github", "owner"), ("--github", "a/b/c"), ("--github", "-a/b"), ("--github", "a/.."), ("--github", "a b/c"),
     ("--github", "a/b#x"), ("--github", "é/b"), ("--commit", "main"), ("--commit", SHA[:12]), ("--commit", SHA.upper()),

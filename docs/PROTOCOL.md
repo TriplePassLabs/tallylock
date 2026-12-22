@@ -349,10 +349,11 @@ Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rf
 
 | Result | Exit |
 |---|---|
-| Integrity intact, claim `match` or no claim, and no Bitcoin check requested or head M anchored | 0 |
+| Integrity intact, claim `match` or no claim, no damaged token, and no Bitcoin check requested or head M anchored | 0 |
 | Integrity broken | 2 |
 | Integrity intact but a token or OTS proof in the file does not match its ledger head, as in directory verification | 2 |
 | Integrity intact but the claim row is `mismatch` or not a TallyLock claim line | 3 |
+| Integrity intact but an RFC 3161 token in the file fails its check with `malformed`, `rejected`, `digest`, `binding`, `signature` or `expired` (from 0.3) | 3 |
 | Integrity intact, `--chain-cache` or `--online` given, and head M is not anchored (this includes a failed online check) | 3 |
 | `unsupported` or `too_large` | 4 |
 | Integrity intact, no proof mismatch, and a proof row is `unsupported` because a check budget ran out (from 1B) | 4 |
@@ -479,7 +480,7 @@ The page ships them in `web/verify/tsa-roots.js` and checks each digest at load.
 
 Token kinds: `malformed`, `rejected`, `unsupported`, `imprint`, `nonce`, `digest`, `untrusted`, `binding`, `signature` and `expired`. `imprint` is a mismatch for the whole report. Any other kind rejects only that token: `{seq, state: "rejected", time: null, signer: null, root_sha256: null, reason: <kind>}`. A token that passes is `{seq, state: "verified", time, signer, root_sha256, reason: null}`.
 
-A rejected token does not change the exit code: the other rows decide it. So that a reader cannot miss it, `tallylock verify FILE` and the page name each rejected token in a sentence of its own before the time, five at most, and then say how many more there are.
+A token that fails with `malformed`, `rejected`, `digest`, `binding`, `signature` or `expired` is damaged or not genuine. It makes the exit code at least 3, also when another token is good (from 0.3; before, it did not count). TallyLock checks each reply before it stores it, so an honest run never leaves such a token. `untrusted` and `unsupported` do not change the exit code, because this check cannot judge such a token. So that a reader cannot miss one, `tallylock verify FILE` and the page name each rejected token in a sentence of its own before the time, five at most, and then say how many more there are.
 
 Time row (spec 7.3). The row carries `tokens`, every item in order.
 
@@ -585,7 +586,7 @@ The row has `state`, `checked_against` (`online`, `chain_cache` or null), `provi
 
 The page keeps these states and uses its own sentences where the CLI names flags or raw states (spec 7.3 and 7.4). Vectors compare states and fields, never texts.
 
-Exit precedence for proofs, in one place: a mismatch gives 2; else an `unsupported` row gives at least 4; else a Bitcoin row checked against something but not `anchored` gives at least 3. Integrity and claim codes come first, as in "Exit codes" above.
+Exit precedence for proofs, in one place: a mismatch gives 2; else an `unsupported` row gives at least 4; else a damaged token (see "Token kinds"), or a Bitcoin row checked against something but not `anchored`, gives at least 3. Integrity and claim codes come first, as in "Exit codes" above.
 
 #### Outputs: `--with-outputs` and stage 18 (spec Part 5)
 

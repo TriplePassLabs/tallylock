@@ -220,6 +220,16 @@ class Forge:
         parts = [seq(integer(status)), token if status in (0, 1) else b""]
         return seq(*(response(parts) if response else parts))
 
+    BAD = {"rejected": {"status": 2}, "digest": {"wrong_message_digest": True}, "binding": {"wrong_binding": True},
+           "signature": {"break_signature": True}, "expired": {"gen_time": "20400101000000Z"},
+           "unsupported": {"tst": lambda fields: [integer(2), *fields[1:]]}}
+
+    def failing(self, kind, digest, **options):
+        """A reply for digest that fails its check with this kind."""
+        maker = Forge(label="Unknown") if kind == "untrusted" else self
+        data = maker.reply(digest, **self.BAD.get(kind, {}), **options)
+        return data[:-1] if kind == "malformed" else data
+
 
 @pytest.fixture(scope="module")
 def forge():

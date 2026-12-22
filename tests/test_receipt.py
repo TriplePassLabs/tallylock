@@ -365,7 +365,7 @@ def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys)
     def shown(*which):
         code, text = call(capsys, "verify", "--human", str(damaged(tmp_path, *which)))
         lines = text.splitlines()
-        assert code == 0 and lines[0].startswith("Integrity: intact.")
+        assert code == (3 if which else 0) and lines[0].startswith("Integrity: intact.")
         end = next(index for index, item in enumerate(lines) if item.startswith("This file holds"))
         return lines[1:end], next(item for item in lines if item.startswith("Time (RFC 3161): "))
     assert shown() == ([], shown((3, 1))[1])
@@ -383,7 +383,67 @@ def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys)
 
 def test_a_timestamp_with_a_changed_signature_is_named_as_that(tmp_path, capsys):
     code, text = call(capsys, "verify", "--human", str(damaged(tmp_path, (4, 1), at=-12)))
-    assert code == 0 and "timestamp 1 of attempt 4 has a signature that is not valid (signature)." in text
+    assert code == 3 and "timestamp 1 of attempt 4 has a signature that is not valid (signature)." in text
+
+
+FAILS = ("malformed", "rejected", "digest", "binding", "signature", "expired")
+NOT_JUDGED = ("untrusted", "unsupported")
+
+
+@pytest.fixture(scope="module")
+def signed():
+    """A test service, a receipt file of three runs with its good token on the latest head, and that head's digest."""
+    forge = Forge(label="Receipt")
+    doc = GENERATOR.Builder(forge).doc([{"score": (1, 2)}, {"exit": 1}, {"score": (3, 4)}], heads=(3,))
+    return forge, doc, hashlib.sha256(doc["ledger"][2].encode()).digest()
+
+
+def with_token(signed, kind, *, good=True, change=None):
+    """The report on that file with one more token, which fails its check with this kind."""
+    forge, doc, digest = signed
+    doc = json.loads(json.dumps(doc))
+    head = doc["heads"][0]
+    head["tsr"] = (head["tsr"] if good else []) + [GENERATOR.b64(forge.failing(kind, digest))]
+    if change is not None:
+        change(doc)
+    report = receipt.verify_data(GENERATOR.encode(doc), check_proofs=True, roots=[forge.root])
+    assert [item["reason"] for item in report["time"].get("tokens", [])] in ([None, kind], [kind], [])
+    return report
+
+
+@pytest.mark.parametrize("kind", FAILS)
+def test_a_damaged_or_forged_timestamp_fails_the_check_also_beside_a_good_one(signed, kind):
+    beside, alone = with_token(signed, kind), with_token(signed, kind, good=False)
+    assert (beside["code"], beside["integrity"], beside["claim"]["state"]) == (3, "intact", "match")
+    assert beside["time"]["state"] == "checked" and alone["time"]["state"] == "not_verified" and alone["code"] == 3
+
+
+@pytest.mark.parametrize("kind", NOT_JUDGED)
+def test_a_timestamp_that_this_check_cannot_judge_does_not_fail_it(signed, kind):
+    assert with_token(signed, kind)["code"] == with_token(signed, kind, good=False)["code"] == 0
+
+
+def test_every_kind_either_fails_the_check_or_is_not_judged():
+    assert {*FAILS, *NOT_JUDGED} == set(render._TOKEN_WORDS)
+
+
+def test_a_damaged_timestamp_never_hides_a_worse_result(signed, monkeypatch):
+    def claim(doc):
+        doc["claim"] = doc["claim"].replace("0.750 best", "0.751 best")
+    report = with_token(signed, "signature", change=claim)
+    assert (report["code"], report["claim"]["state"]) == (3, "mismatch")
+    unreadable = with_token(signed, "signature", change=lambda doc: doc["heads"][0].update(ots=GENERATOR.b64(b"not a proof")))
+    assert (unreadable["code"], unreadable["proof_mismatch_kind"]) == (2, "ots_unreadable")
+    doc = json.loads((VECTORS/"claims"/"import-i5-aggregate"/"receipt.tallylock.json").read_text())
+    doc["heads"] = [{"seq": 1, "ots": None, "tsr": [GENERATOR.b64(b"not a reply")]}]
+    report = receipt.verify_data(GENERATOR.encode(doc), check_proofs=True)
+    assert (report["code"], report["time"]["tokens"][0]["reason"], report["import"]["state"]) == (2, "malformed", "inconsistent")
+    # The good token takes two signature checks and the damaged one takes one, so the next token is over the limit.
+    monkeypatch.setattr(rfc3161, "MAX_SIGNATURE_CHECKS", 3)
+    forge, _, digest = signed
+    stopped = with_token(signed, "signature",
+                         change=lambda doc: doc["heads"][0]["tsr"].append(GENERATOR.b64(forge.reply(digest))))
+    assert (stopped["code"], stopped["time"]["state"]) == (4, "unsupported")
 
 
 def test_every_kind_of_bad_timestamp_has_the_same_words_here_and_on_the_page():
