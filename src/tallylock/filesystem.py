@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
-from .errors import TallyLockError
+from .errors import Exists, TallyLockError
 from .canonical import MAX_SAFE_INTEGER
 from .paths import validate_path, validate_paths
 from .terminal import named
@@ -566,6 +566,8 @@ class Directory:
                 os.unlink(temp, dir_fd=parent)
                 self._touched(parent, final)  # Whoever counts on this file flushes it once more under its final name.
             self._sync(parent)
+        except FileExistsError as error:
+            raise Exists(f"{named(final)} exists already") from error
         except OSError as error:
             raise _problem(error, f"cannot publish destination {final!r}") from error
 

@@ -14,9 +14,10 @@ _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
 
 
 def _failure(report):
-    lines = [f"Failed (exit {report['code']}). {_CODES.get(report['code'], 'The command failed.')}"]
-    lines += [f"Detail: {error['message']}" for error in report.get('errors', [])]
-    return lines
+    errors = report.get('errors', [])
+    written = report['code'] != 2 or not any(error['stage'] == 'output' for error in errors)
+    what = _CODES.get(report['code'], 'The command failed.') if written else 'The output could not be written.'
+    return [f"Failed (exit {report['code']}). {what}", *[f"Detail: {error['message']}" for error in errors]]
 
 
 def _verify(report, context):

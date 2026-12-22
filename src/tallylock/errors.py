@@ -12,3 +12,7 @@ class TallyLockError(Exception):
         super().__init__(message)
         self.message = message
         self.code = code
+
+
+class Exists(TallyLockError):
+    """A new file has the name of something that is there already. The message holds that name and nothing else."""

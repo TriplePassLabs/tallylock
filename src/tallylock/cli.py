@@ -10,7 +10,7 @@ import re
 import sys
 
 from . import __version__
-from .errors import TallyLockError
+from .errors import Exists, TallyLockError
 from .terminal import located, named, printable
 
 
@@ -852,7 +852,7 @@ class _Shown(TallyLockError):
 def _tally_command(command, args, phase):
     try:
         return _tally(command, args, phase)
-    except _Shown:
+    except (_Shown, Exists):
         raise
     except TallyLockError as error:
         raise _Shown(error.message, code=error.code) from None
@@ -1437,7 +1437,7 @@ def _plan_id(repo, prefix):
 def _hub_command(command, args, phase):
     try:
         return _hub(command, args, phase)
-    except _Shown:
+    except (_Shown, Exists):
         raise
     except TallyLockError as error:
         raise _Shown(error.message, code=error.code) from None
@@ -1595,6 +1595,8 @@ def _diagnostic(error, stage):
                 'output': 'Output could not be published'}[stage]
     if isinstance(error, _Shown) and isinstance(error.message, str):
         return error.message
+    if isinstance(error, Exists):
+        return error.message + ('. TallyLock never overwrites a file: delete it, or give another name' if stage == 'output' else '')
     if not isinstance(error, TallyLockError) or stage in ('arguments', 'anchor'):
         return fallback
     text = error.message

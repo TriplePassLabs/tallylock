@@ -8,6 +8,7 @@ import sys
 import pytest
 
 from tallylock import cli, gate
+from tallylock.errors import Exists
 from test_cli_tally import call
 
 
@@ -527,3 +528,26 @@ def test_what_changed_in_a_lock(change, said):
     old = {"set": {"case_ids": ["a", "b"], "content_sha256": "1"}, **dict.fromkeys(("tolerance", "cost", "options", "pass_rule",
                                                                                  "interventions", "profile"))}
     assert f"since the anchor ({said}), so nothing was compared." in gate._lock_changed(old, {**old, **change}, "anchor")
+
+
+def test_an_output_file_that_is_there_already_is_named_and_kept(repo, capsys):
+    assert run(capsys, "--repeat", "3", "--", sys.executable, "evals/mine.py")[0] == 0
+    plan = next((repo/".tallylock"/"plans").iterdir()).name
+    export = ["export", plan, "--out", "a.json", "--format"]
+    assert call(capsys, *export, "receipt")[0] == 0
+    (repo/"b.svg").write_text("mine")
+    kept = [(repo/name).read_bytes() for name in ("a.json", "b.svg")]
+    gated = ["gate", "a.json", "--baseline", "a.json", "--no-require-timestamp"]
+    for argv in ([*export, "receipt"], [*export, "intoto"], [*gated, "--summary-md", "a.json"], [*gated, "--comment-md", "a.json"],
+                 ["share", "a.json", "--github", "o/r", "--commit", "a"*40, "--path", "a.json", "--badge", "b.svg"]):
+        assert cli.main([*argv, "--human"]) == 2, argv
+        assert capsys.readouterr().out == (
+            "Failed (exit 2). The output could not be written.\n"
+            f"Detail: {argv[-1] if argv[-1] == 'b.svg' else 'a.json'} exists already. TallyLock never overwrites a file: delete it, "
+            "or give another name\n"), argv
+        assert [(repo/name).read_bytes() for name in ("a.json", "b.svg")] == kept
+
+
+def test_nobody_is_told_to_delete_a_file_of_the_store():
+    """Only an output file is the user's to delete."""
+    assert cli._diagnostic(Exists("ledger.jsonl exists already"), "local") == "ledger.jsonl exists already"
