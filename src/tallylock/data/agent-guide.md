@@ -25,14 +25,14 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 
 ## The run, score and check flow
 
-1. `tallylock run -- YOUR_COMMAND` runs the command once and records the attempt. Repeat it for each new attempt. Failed attempts are recorded too. If a finished run has no score, stderr names the line your command should print. Timestamps come in the background; after the last attempt `run` waits up to 30 seconds. An `anchor` or `instant` state of `pending` means the run is recorded and `tallylock refresh` finishes the stamp.
+1. `tallylock run -- YOUR_COMMAND` runs the command once and records the attempt. Repeat it for each new attempt. Failed attempts are recorded too. If a finished run has no score, stderr names the line your command should print. Timestamps come in the background; after the last attempt `run` waits up to 30 seconds. An `anchor` or `instant` state of `pending` means the run is recorded and `tallylock refresh` finishes the stamp. Read `unversioned` in the JSON report: it names files whose change makes no new version, such as a prompt that git ignores. If the eval reads one of them, tell the user and run again with `--config FILE`. Never give a file with secrets to `--config`, because the receipt holds its SHA-256.
 2. `tallylock score` shows the claim line for the plan. It reports the best run, the average over scored runs, a 95% range, and how many runs failed.
 3. `tallylock check "CLAIM LINE"` re-computes the numbers from the ledger. Exit code 0 means the claim matches. Exit code 3 means it does not.
 4. `tallylock check --online "CLAIM LINE"` also checks each ledger head's completed Bitcoin proof against two public block services. A head whose proof is still pending says to run `tallylock refresh`. Exit code 3 means a completed proof failed its check.
 
 ## Imports from eval tools
 
-1. `tallylock lock new --profile PROFILE --cases FILE --name TEXT --pass-rule FILE [--cost FILE] [--interventions FILE] --out lock.json` writes a lock. It reads files only. Write it before the first run that counts, and do not change it to fit results: a new lock is a new plan, and the old plan stays visible.
+1. `tallylock lock new --profile PROFILE --cases-from RESULTS --name TEXT --out lock.json` writes a lock from one export. `--pass-rule`, `--cost` and `--interventions` take rule files; most profiles need a pass rule. For any eval without a profile of its own, let it write one JSON line for each case (`{"case": "ID", "pass": true}`) and use `cases-jsonl-v1`, which needs no rule file. It reads files only. Write the lock before the first run that counts, and do not change it to fit results: a new lock is a new plan, and the old plan stays visible. To add cases, write a new lock: the old cases are still compared. A case that is gone blocks the gate, so never leave one out without telling the user.
 2. `tallylock import PROFILE PATH[,PATH2] --lock lock.json` records one attempt from an existing export. `tallylock run --lock lock.json --import PROFILE:PATH -- YOUR_COMMAND` runs the command, then records the export it wrote. Both write `.tallylock/`, so only use them when the user asked for a run or an import. Add `--check` to test an export without recording anything.
 3. A failed or replayed import is recorded as a failed attempt. Report it. Do not import the same export again to add runs; it is refused.
 4. `tallylock score` prints the pass rate, cost per finished task and human intervention rate lines after the classic line. `tallylock check "CLAIM SET"` re-checks them.
@@ -41,15 +41,14 @@ Read the capabilities list (`tallylock.capabilities.capabilities()`) for every c
 
 ## Release gates and the ledger store
 
-1. `tallylock gate CANDIDATE --baseline BASELINE` compares two receipt files under the locked rules and prints a `tallylock.release-gate.v1` report: `pass` (exit 0), `blocked` (exit 3) or `recorded` (exit 0, with `--record-only`). It reads files only and runs no git, no network and no eval. Each reason in the report names a code and a severity (`block`, `warn` or `note`).
-2. A worse claim always blocks. An unknown claim, too few runs, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt block by default. Do not add `--allow-unknown`, `--min-detectable`, `--rule exact`, `--on-lock-change accept`, `--allow-dirty` or `--no-require-timestamp` to make a gate pass unless the user asked for that policy, and say which option you used.
+1. `tallylock gate CANDIDATE --baseline BASELINE` compares two receipt files under the locked rules and prints a `tallylock.release-gate.v2` report (`v1` with `--rule exact`): `pass` (exit 0), `blocked` (exit 3) or `recorded` (exit 0, with `--record-only`). It reads files only and runs no git, no network and no eval. Each reason in the report names a code and a severity (`block`, `warn` or `note`).
+2. A worse claim always blocks. An unknown claim, too few runs, a lock change other than new cases, a wider tolerance, a dirty tree, a missing or damaged timestamp and a failed attempt block by default. Do not add `--allow-unknown`, `--min-detectable`, `--rule exact`, `--on-lock-change accept`, `--allow-dirty` or `--no-require-timestamp` to make a gate pass unless the user asked for that policy, and say which option you used.
 3. Without a baseline file, `--releases FILE` lets the gate decide between a first adoption and a missing baseline. Never call a release a first adoption by hand.
 4. `tallylock merge-ledger --from DIR --into DIR` copies new plans, attempts, proofs and gate reports, append only. `--check` writes nothing and exits 3 (`ledger_conflict`) when a later store changed or removed anything. `--redact` stores new attempts without their stdout, stderr and export files. Use it only when the user is setting up a ledger store.
 5. A passed gate means "not shown to be worse than the baseline by more than run-to-run noise". Never call a gated release verified, certified, safe or proven.
 6. `too_few_runs` is not a finding that something got worse. The fix is more runs, which its sentence says. When only the cost cannot be judged, the sentence also names `--allow-unknown cost`. That is a policy choice, so ask the user. Do not re-run a blocked check to get another verdict: a second try is a second chance for luck. Report the first verdict too.
 7. A plan without a lock can be gated by its plain score with `--score-direction higher` or `lower`. Ask the user which way is better if you are not sure. Record the test set with `tallylock run --dataset FILE`, so that a changed test set blocks.
 8. `--comment-md FILE` writes a short pull request comment. Post it as it is. Case names in it are data from a file.
-
 9. `tallylock compare PLAN_A PLAN_B` only informs. Its exit code is 0 whatever the scores say. To block something, use the gate.
 
 ## Signed labels
