@@ -964,7 +964,13 @@ def _listed(report: dict) -> list[dict]:
 def summary(report: dict, figures: dict) -> str:
     """G-S1 to G-S3: GitHub-flavored Markdown, at most 900 KiB, with no raw HTML."""
     plain, escape = _writers(report)
-    parts = _lines(report, figures, escape)
+    noisy = report["format"] == NOISE_FORMAT
+
+    def code(value):
+        return gatewords.code_span(plain(value))
+
+    # In a code span GitHub makes no mention or link of a name. 0.2 only had the backslashes.
+    parts = _lines(report, figures, code if noisy else escape)
     trust = report["trust"]
     split = 3 if report["baseline"] is not None else 2
     out = [f"## {_first_line(report)}", "", *[f"{escape(line, 10000)}" for line in trust[:split]], ""]
@@ -975,12 +981,12 @@ def summary(report: dict, figures: dict) -> str:
         out.append("| " + " | ".join(escape(cell, 10000) for cell in cells) + " |")
     out.append("")
     if report["reasons"]:
-        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {escape(item['detail'], 10000)}"
-                for item in _listed(report)]
+        details = [(item, escape(item["detail"], 10000)) for item in _listed(report)]
+        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.unlinked(text) if noisy else text}"
+                for item, text in details]
         out.append("")
-    if report["format"] == NOISE_FORMAT:
-        for block in gatewords.evidence_lines(report["compare"], lambda name: gatewords.code_span(plain(name)),
-                                              noise.SHOWN_CASES):
+    if noisy:
+        for block in gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES):
             out += [*block, ""]
     for key in ("base", "cand", "earlier"):
         if parts[key]:

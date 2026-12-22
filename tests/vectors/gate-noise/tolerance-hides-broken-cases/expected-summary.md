@@ -25,15 +25,15 @@ Broken cases (3). They passed every baseline run and no candidate run:
 
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 27b106609a940201de4cdd6d369cd42fc738617bd8eda1f3d3e3e16303786565; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 27b106609a940201de4cdd6d369cd42fc738617bd8eda1f3d3e3e16303786565; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan dcf5e445 at commit c0c0c0c0, set golden set, lock 2a6a1d6e; 5 runs, 5 completed, 0 failed; file SHA-256 b2303e31fc93321c137ed0b25474d3434f4e63dd1694ae5eae608ae4d7117a18.
+Candidate: plan dcf5e445 at commit c0c0c0c0, set `golden set`, lock 2a6a1d6e; 5 runs, 5 completed, 0 failed; file SHA-256 b2303e31fc93321c137ed0b25474d3434f4e63dd1694ae5eae608ae4d7117a18.
 
 0 earlier plans since the baseline, 0 blocked.
 
-Ledger store (declared): branch, redacted.
+Ledger store (declared): `branch, redacted`.
 
-Run 101, attempt 1 (declared).
+Run `101`, attempt `1` (declared).
 
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.

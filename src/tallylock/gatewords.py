@@ -354,7 +354,7 @@ def code_span(value: str) -> str:
     return f"{fence}{pad}{value}{pad}{fence}"
 
 
-def _unlinked(text: str) -> str:
+def unlinked(text: str) -> str:
     """GitHub turns www.x.y into a link; a backslash before the dot stops that. A reason may name a release tag, which
     holds only letters, digits and . _ + / -."""
     return re.sub(r"\.(?=[A-Za-z])", r"\\.", text)
@@ -403,7 +403,7 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     rest.sort(key=lambda item: item["severity"] != "block")
     if rest:
         words = {"block": "Blocked", "warn": "Warning"}
-        out += [f"- {words[item['severity']]}: {_unlinked(escape(item['detail'], 1000))}"
+        out += [f"- {words[item['severity']]}: {unlinked(escape(item['detail'], 1000))}"
                 for item in rest[:COMMENT_REASONS]]
         if len(rest) > COMMENT_REASONS:
             out.append(f"- and {len(rest) - COMMENT_REASONS} more in the job summary")

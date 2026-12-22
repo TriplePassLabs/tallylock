@@ -601,6 +601,19 @@ def test_the_summary_shows_case_ids_in_code_spans(tmp_path):
     assert "@org" not in bare and "https://example.com/x" not in bare
 
 
+def test_the_summary_makes_no_mention_or_link_of_any_name_from_a_file_or_the_context(tmp_path):
+    report, _ = GATES.run(CASES/"hostile-case-names", tmp_path, "noise")
+    name = "@org/team https://example.com/x www.example.com `x`"
+    report["candidate"]["set_name"] = name
+    report["baseline"]["source"] = "release"
+    report["context"].update(baseline_tag=name, ledger_store=name, run_id=name, run_attempt=name)
+    report["reasons"].append({"code": "baseline_mutable", "severity": "note", "claim": None, "detail": "Release www.x.y may change."})
+    text = gate.summary(report, {})
+    assert text.count(f"`` {name} ``") == 5 and r"Release www\.x\.y may" in text
+    bare = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", text)
+    assert "@" not in bare and "example.com" not in bare
+
+
 DISPLAY = json.loads((VECTORS/"display"/"invisible.json").read_text())
 
 
@@ -631,7 +644,8 @@ def test_the_exact_rule_keeps_the_0_2_escapes(tmp_path, capsys):
         cli.main(["gate", str(case/"candidate.tallylock.json"), "--no-baseline", "not_requested", "--context",
                   str(context), "--rule", rule, "--summary-md", str(tmp_path/f"{rule}.md"), "--human"])
         assert f"Ledger store (declared): {shown}." in capsys.readouterr().out
-        assert shown.replace("\\", "\\\\") in (tmp_path/f"{rule}.md").read_text()
+        written = shown.replace("\\", "\\\\") if rule == "exact" else f"`{shown}`"
+        assert f"Ledger store (declared): {written}." in (tmp_path/f"{rule}.md").read_text()
 
 
 def test_each_file_is_checked_once_and_its_plan_is_validated_once(monkeypatch, capsys):
@@ -717,7 +731,7 @@ def test_a_check_that_gave_no_answer_has_its_line(tmp_path):
 def test_a_branch_baseline_is_named_as_what_it_is():
     where = "the receipt recorded by this repository's own run on `main` at b0b0b0b0"
     summary, comment = ((CASES/"branch-baseline"/f"expected-{name}.md").read_text() for name in ("summary", "comment"))
-    assert "Baseline: the receipt recorded by this repository's own run on main at b0b0b0b0; file SHA-256" in summary
+    assert "Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256" in summary
     assert "The baseline is the receipt recorded by this repository's own run on main at b0b0b0b0." in summary
     line = summary.partition("Baseline: ")[2].partition("\n")[0]
     assert "chosen by the team" not in summary and "release" not in line
