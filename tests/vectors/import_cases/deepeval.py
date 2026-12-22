@@ -4,7 +4,8 @@ from __future__ import annotations
 import copy
 import json
 
-from _shared import Case, cost, json_negatives, lock, many_keys, matchers, raw_lock, replay, score, text
+from _shared import (Case, LONG, cost, json_negatives, lock, long_decimals, many_keys, matchers, raw_lock, replay,
+                     score, text)
 from make_import_vectors import FIXTURES
 
 
@@ -136,6 +137,11 @@ def cases():
     yield Case("neg-too-large-string", base, {E: text(run(ok + [case("c9", metric("@@LONG@@", 1))]))}, "failed",
                "import_too_large", recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
     yield from replay(base, run(ok, identifier="nightly"), E)
+    yield from long_decimals(
+        (one, {E: text(run([case("c1", metric("acc", 1), token_cost=LONG)]))}),
+        (dict(one, interventions=matchers({"field": "metadata", "key": "rate", "equals": "0.1"})),
+         {E: text(run([case("c1", metric("acc", 1), metadata={"rate": LONG})]))}),
+        (base, {E: text(run(ok, runDuration=LONG))}))
     yield Case("replay-identifier-repeats-imports", base, {E: text(run(ok[::-1], identifier="nightly"))}, "completed",
                prior={"files": ["0" * 64], "run_refs": ["nightly"]},
                notes=["DeepEval identifiers are chosen by the user and never compared"])

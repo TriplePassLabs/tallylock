@@ -22,7 +22,7 @@ export function headline(res) {
 }
 
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };
-const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // A fraction of 0 or more, in the spelling of the claim lines.
 const rate = ([n, d]) => formatThousandths(scaled(n, d, 1000n));
@@ -42,27 +42,26 @@ const REASONS = {
 const tooFew = (c) => c.reason === 'too_few_runs';
 const within = (c) => c.state === 'not_worse' && (c.notes ?? []).includes('drop_within_tolerance');
 const disagree = (c) => (c.notes ?? []).includes('runs_disagree');
-const brokeIn = (c) => (c.better && c.broken.significant ? c.broken.broken : 0);
+// Cases that broke for sure (test B), whatever the average did.
+const broke = (c) => (c && c.broken && c.broken.significant ? c.broken.broken : 0);
 
-// [headline, class] of the whole comparison, worst news first.
+// [headline, class] of the whole comparison, worst news first. The words are those of the pull request
+// comment, so a reader finds the same line in both places; the rows below say which claim it is.
 export function compareHeadline(got) {
   if (got.reason !== null) return ['Not compared', 'state-warn'];
-  const on = Object.entries(got.claims).filter(([, c]) => c !== null);
-  // The claims are named, except where one word holds for all of them.
-  const say = (word, cls, test, whole = false) => {
-    const names = on.filter(([, c]) => test(c)).map(([k]) => NAMES[k]);
-    return names.length ? [whole && names.length === on.length ? word : `${word}: ${list(names)}`, cls] : null;
-  };
-  return say('Worse', 'state-bad', (c) => c.state === 'worse')
-    ?? say('Not enough runs', 'state-warn', tooFew, true)
-    ?? say('Not known', 'state-warn', (c) => c.state === 'unknown')
-    ?? say('The runs disagree with each other', 'state-warn', disagree)
-    ?? say('A real drop, inside your tolerance', 'state-warn', (c) => within(c) && c === got.claims.pass_rate)
-    ?? say('A real rise, inside your tolerance', 'state-warn', within)
-    ?? (on.some(([, c]) => c.state === 'unclear') ? ['No clear change', 'state-warn'] : null)
-    ?? (brokeIn(got.claims.pass_rate) ? [`Better overall, but ${count(brokeIn(got.claims.pass_rate), 'case')} broke`, 'state-warn'] : null)
-    ?? say('Better', 'state-ok', (c) => c.better)
-    ?? ['No clear change', null];
+  const { pass_rate: passed, interventions } = got.claims;
+  const on = Object.values(got.claims).filter((c) => c !== null);
+  if (on.some((c) => c.state === 'worse')) return ['Worse', 'state-bad'];
+  if (on.some(tooFew)) return ['Not enough runs', 'state-warn'];
+  if (on.some((c) => c.state === 'unknown')) return ['The cost is not known', 'state-warn'];
+  if (on.some(disagree)) return ['The runs disagree with each other', 'state-warn'];
+  const real = on.find(within);
+  if (real) return [`A real ${real === passed ? 'drop' : 'rise'}, inside your tolerance`, 'state-warn'];
+  const unclear = on.some((c) => c.state === 'unclear');
+  const [word, cls] = !unclear && on.some((c) => c.better) ? ['Better', 'state-ok'] : ['No clear change', unclear ? 'state-warn' : null];
+  if (broke(passed)) return [`${word} overall, but ${count(broke(passed), 'case')} broke`, 'state-warn'];
+  const n = broke(interventions);
+  return n ? [`${word} overall, but ${count(n, 'case')} now always ${n === 1 ? 'needs' : 'need'} a human`, 'state-warn'] : [word, cls];
 }
 
 const RARE = 'If nothing had changed, that would happen by chance';
@@ -76,15 +75,15 @@ const BROKE = ['passed every baseline run and no candidate run', 'needed a human
 function countLines(c, cases, up) {
   if (c.drop === undefined) return [];
   const flat = c.drop[0] === 0n;
-  const broke = `${count(c.broken.broken, 'case')} ${BROKE[Number(up)]}`;
+  const which = `${count(c.broken.broken, 'case')} ${BROKE[Number(up)]}`;
   const out = [flat ? `It stayed at ${rate(c.baseline)}.` : `It ${(c.drop[0] > 0n) === up ? 'rose' : 'fell'} from ${rate(c.baseline)} to ${rate(c.candidate)}.`];
   if (c.state === 'worse') {
     if (c.by.includes('D')) out.push(chance(c.test, up ? '0.5%' : '2.5%'));
-    if (c.by.includes('B')) out.push(`${broke}. ${chance(c.broken)}`);
+    if (c.by.includes('B')) out.push(`${which}. ${chance(c.broken)}`);
   }
   if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
   else if (c.state === 'unclear') out.push(CANNOT_TELL);
-  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${broke}. That is more than chance explains, though other cases improved.`);
+  if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${which}. That is more than chance explains, though other cases improved.`);
   if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
     out.push(c.seen === null ? `This check could miss a loss even if every one of the ${cases} cases broke.`
@@ -109,6 +108,7 @@ function costLines(c) {
 }
 
 const WORDS = { worse: ['Worse.', 'state-bad'], unclear: ['No clear change.', 'state-warn'], unknown: ['Not known.', 'state-warn'], not_worse: ['No clear change.', null] };
+const warned = ([word, cls], c) => [word, cls ?? (broke(c) ? 'state-warn' : null)];
 const enoughRuns = ({ runs }) => Math.min(runs.baseline, runs.candidate) >= RUNS_MIN;
 
 // One entry per claim the lock turns on: {name, word, cls, lines}.
@@ -116,20 +116,22 @@ export function claimRows(got) {
   if (got.claims === null) return [];
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, found]) => {
     const c = { ...found, enough: enoughRuns(got) };
-    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', 'state-ok']
+    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : 'state-ok']
       : disagree(c) ? ['The runs disagree with each other.', 'state-warn']
-        : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : WORDS[c.state];
+        : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
     return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions') };
   });
 }
 
+const COPIES_MAX = 20;
 // What stands behind the verdict and what the comparison could have seen (N-17).
 export function compareNotes(got) {
   if (got.reason !== null) return [REASONS[got.reason](got.side)];
   const { baseline: a, candidate: b } = got.runs;
   const out = [`Compared ${count(b, 'run')} of the candidate with ${count(a, 'run')} of the baseline, on ${count(got.cases, 'case')} in the locked set.`];
   if (got.same_plan) out.push("Both files are the same plan. Only the runs after the baseline's last run count as the candidate's.");
-  for (const c of got.copies) out.push(`Candidate attempt ${c.seq} holds the same results file as baseline attempt ${c.same_as}. It is a copy, not a new run, so nothing was tested again.`);
+  for (const c of got.copies.slice(0, COPIES_MAX)) out.push(`Candidate attempt ${c.seq} holds the same results file as baseline attempt ${c.same_as}. It is a copy, not a new run, so nothing was tested again.`);
+  if (got.copies.length > COPIES_MAX) out.push(`And ${got.copies.length - COPIES_MAX} more copies like these.`);
   if (!enoughRuns(got)) {
     out.push(`Each side needs at least ${RUNS_MIN} completed runs, and 5 is better. Fewer runs cannot tell a bad day from a bad version, so this is not a pass and not a fail.`);
     return out;
@@ -139,4 +141,12 @@ export function compareNotes(got) {
   if (Math.min(a, b) < 5) out.push('With 5 runs on each side it would notice smaller losses.');
   out.push('When nothing changed and the runs are independent, at most 5% of comparisons say "worse". Runs that go bad together, as in an outage, can raise that.');
   return out;
+}
+
+// The outcome of one attempt in the list. The next run records an attempt whose TallyLock was killed, with
+// exit code -9 because nobody saw the real one, and without files.
+export function outcomeText(a) {
+  if (!a.recovered) return a.outcome;
+  const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
+  return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }

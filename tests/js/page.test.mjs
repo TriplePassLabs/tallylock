@@ -32,7 +32,7 @@ test('page code stays under its budget', () => {
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
     'headers.js', 'difficulty.js', 'proofs.js', 'imports.js', 'reimport.js', 'noise.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 309 * 1000, `${total} bytes`);
+  assert.ok(total < 314 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {
@@ -49,7 +49,7 @@ test('index.html: no inline script, handlers or style attributes', () => {
   assert.match(html, /Content-Security-Policy/);
   // The policy allows same-origin requests (the sample, the offline copy), the two providers and, since
   // 0.3, GitHub's file server for share links (S-3), the page's own workers (I-5, I-6), manifest and icons.
-  assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; `
+  assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; `
     + `connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; `
     + `worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"`));
 });
@@ -167,4 +167,10 @@ test('I-2 and I-3: what the page needs on a phone', () => {
   assert.ok(html.includes('<label for="link">'));
   assert.match(html, /<h2 id="result-title" tabindex="-1">/);
   assert.match(html, /<h2 id="comparison-title" tabindex="-1">/);
+  // What changes without a focus is said by a live region that is there from the start.
+  for (const id of ['status', 'state-base', 'state-cand', 'compare-status']) assert.match(html, new RegExp(`<p id="${id}" class="status" role="status" aria-live="polite">`), id);
+  assert.ok(html.indexOf('id="compare-status"') < html.indexOf('id="comparison"'), 'outside the part that is hidden');
+  // A part that scrolls can be reached and named without a mouse.
+  assert.ok(html.includes('<h3 id="attempts-title">Attempts in this file</h3>'));
+  assert.ok(html.includes('<div class="table-wrap" tabindex="0" role="region" aria-labelledby="attempts-title">'));
 });

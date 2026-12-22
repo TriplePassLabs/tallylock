@@ -5,7 +5,7 @@ import copy
 import hashlib
 import json
 
-from _shared import Case, cost, lock, matchers, normalized_sha, raw_lock, reorder, score, text
+from _shared import Case, LONG, cost, lock, long_decimals, matchers, normalized_sha, raw_lock, reorder, score, text
 
 
 PROFILE = "cases-jsonl-v1"
@@ -131,6 +131,10 @@ def cases():
                    recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
     yield from _line_limits(base, ok)
     yield from _headers(base, ok)
+    yield from long_decimals((one, {E: lines(row("c1", cost_usd=LONG))}), (dict(one, cost=None, interventions=matchers(
+        {"field": "metadata", "key": "rate", "equals": "0.1"})), {E: lines(row("c1", metadata={"rate": LONG}))}),
+        (base, {E: lines(*ok[:2], row("c3", note=LONG))}), exact=True)
+    yield from _many_values(base, ok)
     yield Case("neg-file-over-64-mib", base, {E: lines(*ok)}, "failed", "import_too_large",
                recipe={"file": E, "pad_spaces_to": 64 * 1024 * 1024 + 1})
     data = lines(*ok)
@@ -151,6 +155,13 @@ def cases():
                          ("options", {"options": {"provider": None, "prompt": None}})):
         bad = {**copy.deepcopy(base), **change}
         yield Case(f"lock-refused-{name}", bad, {E: lines(*ok)}, "lock_refused", "lock_invalid", raw_lock=raw_lock(bad))
+
+
+def _many_values(base, ok):
+    """1.4.5: at most 10,000,000 commas and opening brackets outside strings. A line holds 1 MiB, so this takes many."""
+    hundred = json.dumps([0] * 100) + "\n"
+    yield Case("neg-over-10-million-separators", base, {E: lines(*ok) + b"@@MANY@@"}, "failed", "import_too_large",
+               recipe={"file": E, "expand": ["@@MANY@@", hundred, 100000]}, notes=["100,000 lines with 100 of them each"])
 
 
 def _line_limits(base, ok):

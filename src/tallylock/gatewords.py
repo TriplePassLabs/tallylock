@@ -9,7 +9,7 @@ from decimal import ROUND_CEILING, Decimal
 from fractions import Fraction
 import re
 
-from .noise import fewest_lost
+from .noise import fewest_lost, runs_needed
 
 
 TITLES = {"pass_rate": "pass rate", "cost": "cost per finished task", "interventions": "human intervention rate",
@@ -156,8 +156,10 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
     count, most = evidence["test"]["would_notice"], fewest_lost(cases, evidence["tolerance"], min_detectable)
     seen = (f"It would not notice even if every case that {_BREAK[name]}" if count is None else
             f"It would usually notice only if {count} of {counted(cases, 'case')} that {_BREAK[name]}")
+    broken = evidence["broken"]
+    enough = runs_needed(broken["eligible"] - broken["count"], most, broken["level"])
     return (f"{start} {seen}, and the policy wants it to notice a loss of {counted(most, 'case')} ({_percent(share)} "
-            "of the set). Record more runs.")
+            f"of the set). Record at least {enough} runs a side: for cases like these that should be enough.")
 
 
 def _up(value: str, name: str) -> str:
@@ -187,10 +189,11 @@ def broken_hidden(name: str, evidence: dict, side: str) -> str:
 
 
 def _held(name: str, evidence: dict) -> bool:
-    """A change for the worse that is real by its own test and inside the tolerance (N-8)."""
+    """A change for the worse that is real by its own test and inside the tolerance (N-8). A test on single runs can be
+    significant while the mean over the tasks did not get worse."""
     test = evidence["test"]
     return (evidence["state"] == "not_worse" and test is not None and test["significant"]
-            and test.get("run_guard", "agrees") == "agrees")
+            and test.get("run_guard", "agrees") == "agrees" and Fraction(evidence["observed"]["worse_by"]) > 0)
 
 
 def within_tolerance(name: str, evidence: dict) -> str:
@@ -205,7 +208,7 @@ def notes(name: str, evidence: dict, side: str) -> list[tuple[str, str]]:
     out = []
     if disagree(name, evidence):
         out.append(("runs_disagree", f"The runs disagree with each other about the {TITLES[name]}, even without the "
-                    "candidate's worst run. Something such as an outage may have hit some of them. Run it again."))
+                    "candidate's worst runs. Something such as an outage may have hit some of them. Run it again."))
     if name in _BROKE and evidence["broken"]["significant"]:
         out.append(("cases_broken", broken_hidden(name, evidence, side)))
     if _held(name, evidence):

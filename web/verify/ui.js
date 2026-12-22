@@ -9,7 +9,7 @@ import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, compareHeadline, claimRows, compareNotes } from './words.js';
+import { headline, compareHeadline, claimRows, compareNotes, outcomeText } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -23,11 +23,13 @@ const NET = {
 const SAMPLE_URL = 'sample.tallylock.json';
 // The last file checked, sample or chosen; "Tamper with it" always starts from it.
 let original = null;
-// The file shown now with its offline result, and the online run in progress (an AbortController).
+// The file shown now with the result on show and its offline one, and the online run in progress (an AbortController).
 let shownNow = null;
 let running = null;
 // The two files of a comparison, as {bytes, name}, or null.
 const slots = { base: null, cand: null };
+// The downloads of share links that run now; "Stop" ends them.
+const links = new Set();
 // The newest run of each part of the page. An older one that ends later shows nothing.
 const newest = {};
 function begin(part) {
@@ -37,16 +39,38 @@ function begin(part) {
   return { signal: ctrl.signal, abort: () => ctrl.abort(), current: () => newest[part] === ctrl };
 }
 
-// File text for display: escaped, and cut short when very long.
-function shown(s) {
-  const chars = [...String(s)];
-  const head = escapeForDisplay(chars.slice(0, SHOW_MAX).join(''));
-  return chars.length > SHOW_MAX ? `${head} … (${chars.length - SHOW_MAX} more characters)` : head;
+// File text for display: escaped, cut short when very long, and between two marks for put(). escapeForDisplay
+// leaves neither mark in the text itself.
+const shown = (value) => `\u2068${cut(value)}\u2069`;
+function cut(value) {
+  const s = String(value);
+  // A character is one or two units, so the start of a long text is enough.
+  const head = [...s.slice(0, 2 * SHOW_MAX)].slice(0, SHOW_MAX).join('');
+  if (head.length === s.length) return escapeForDisplay(s);
+  let left = 0;
+  for (const _ of s.slice(head.length)) left += 1;
+  return `${escapeForDisplay(head)} … (${left} more characters)`;
+}
+
+// A file decides how long its lists are, and a browser stands still over very many rows: the first ones
+// are shown, with the number of the rest.
+const ROWS_MAX = 200;
+const some = (list, max = 50) => list.slice(0, max).join(', ') + (list.length > max ? ` and ${list.length - max} more` : '');
+
+// Sets a node's text. File text goes into a <bdi>, so that letters written from right to left cannot move
+// the digits and words beside it; the marks themselves never reach the page or a copied text.
+function put(node, text) {
+  node.replaceChildren(...String(text).split(/\u2068([^\u2069]*)\u2069/).flatMap((part, i) => {
+    if (i % 2 === 0) return part === '' ? [] : [part];
+    const own = document.createElement('bdi');
+    own.textContent = part;
+    return [own];
+  }));
 }
 
 function el(tag, text, cls) {
   const node = document.createElement(tag);
-  if (text !== undefined && text !== null) node.textContent = text;
+  if (text !== undefined && text !== null) put(node, text);
   if (cls) node.className = cls;
   return node;
 }
@@ -100,7 +124,7 @@ function renderImport(res) {
   if (same.length) {
     // Build note 15: one attempt gets the singular sentence.
     const one = same.length === 1;
-    dd.append(el('p', `${one ? 'Attempt' : 'Attempts'} ${same.map((x) => x.seq).join(', ')} ${one ? 'has' : 'have'} the same case results as ${one ? 'an earlier attempt' : 'earlier attempts'} (${same.map((x) => `${x.seq} as ${x.same_as}`).join(', ')}). `
+    dd.append(el('p', `${one ? 'Attempt' : 'Attempts'} ${some(same.map((x) => x.seq))} ${one ? 'has' : 'have'} the same case results as ${one ? 'an earlier attempt' : 'earlier attempts'} (${some(same.map((x) => `${x.seq} as ${x.same_as}`))}). `
       + 'This can mean a fully repeatable system or the same results imported twice; this check cannot tell which.', 'note'));
   }
   dd.append(...reimportLines(res.reimport).map(([text, cls]) => el('p', text, cls)));
@@ -163,7 +187,8 @@ function renderRows(res) {
 
 // One paragraph per line; later lines are notes.
 function lines(dd, list, cls) {
-  dd.replaceChildren(...list.map((text, i) => el('p', shown(text), i === 0 ? cls : 'note')));
+  const more = list.length - ROWS_MAX;
+  dd.replaceChildren(...[...list.slice(0, ROWS_MAX), ...(more > 0 ? [`And ${more} more lines, not shown here.`] : [])].map((text, i) => el('p', shown(text), i === 0 ? cls : 'note')));
 }
 
 // 4.1: the button, what it sends, and its progress.
@@ -172,7 +197,7 @@ function onlineBox(res) {
   if (plan === null) return;
   const box = el('div', null, 'online');
   box.append(
-    el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${plan.heights.join(', ')}. `
+    el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${some(plan.heights)}. `
       + 'It sends no part of your file. These servers see your IP address and the heights. '
       + `This makes at most ${plan.requests} requests.`, 'note'),
   );
@@ -216,13 +241,28 @@ async function checkOnline() {
   try {
     res = await verifyReceiptBytes(now.bytes, { online: deps });
   } catch (e) {
-    if (!ctrl.signal.aborted) $('status').textContent = `The online check could not run: ${errorText(e)}`;
+    if (!ctrl.signal.aborted) put($('status'), `The online check could not run: ${errorText(e)}`);
   }
   running = null;
   if (shownNow !== now) return;
-  renderRows(ctrl.signal.aborted || res === null ? now.res : res);
-  if (!ctrl.signal.aborted && res !== null) $('status').textContent = `Online check done. Bitcoin: ${res.proofs ? res.proofs.bitcoin.state : 'not checked'}.`;
-  if ($('online')) $('online').focus();
+  if (ctrl.signal.aborted || res === null) {
+    shownNow = { ...now, res: now.offline };
+    verdict(now.offline);
+  } else {
+    shownNow = { ...now, res };
+    verdict(res);
+    const line = bitcoinLines(res.proofs, res.attempts_in_file)[0];
+    const against = res.proofs.proof_mismatch_kind !== null;
+    $('status').textContent = res.proofs.bitcoin.state === 'failed' ? line : `Online check done. ${against ? headline(res)[0] : line}`;
+    if (against) contradicted(now.bytes, res);
+  }
+  ($('online') ?? $('result-title')).focus();
+}
+
+// A comparison checks its files without a network, so one that a server's answer contradicts leaves it.
+function contradicted(bytes, res) {
+  usable(false);
+  for (const side of ['base', 'cand']) if (slots[side] === bytes) empty(side, headline(res)[0]);
 }
 
 function renderDetails(res) {
@@ -239,9 +279,11 @@ function renderDetails(res) {
   fact(facts, 'Plan number', String(p.plan_number));
   fact(facts, 'Attempts allowed', String(p.max_attempts));
   fact(facts, 'Command (argv)', shown(json(p.argv)));
-  fact(facts, 'Model', shown(`${p.model.id} (${p.model.evidence})${p.model.sha256 ? `, sha256 ${p.model.sha256}` : ''}`));
-  fact(facts, 'Dataset', shown(`${p.dataset.name}${p.dataset.sha256 ? `, sha256 ${p.dataset.sha256}` : ', no digest'}`));
-  for (const [k, v] of Object.entries(p.plan_fields)) fact(facts, shown(k), shown(json(v)));
+  fact(facts, 'Model', `${shown(p.model.id)} (${shown(p.model.evidence)})${p.model.sha256 ? `, sha256 ${shown(p.model.sha256)}` : ''}`);
+  fact(facts, 'Dataset', `${shown(p.dataset.name)}${p.dataset.sha256 ? `, sha256 ${shown(p.dataset.sha256)}` : ', no digest'}`);
+  const fields = Object.entries(p.plan_fields);
+  for (const [k, v] of fields.slice(0, ROWS_MAX)) fact(facts, shown(k), shown(json(v)));
+  if (fields.length > ROWS_MAX) fact(facts, 'More fields', `and ${fields.length - ROWS_MAX} more, not shown here`, false);
   const l = res.lock;
   if (l) {
     fact(facts, 'Locked set', shown(l.name), false);
@@ -255,16 +297,21 @@ function renderDetails(res) {
   $('output-line').textContent = res.output_line;
   const body = $('attempts').tBodies[0];
   body.replaceChildren();
-  for (const a of res.attempts) {
+  for (const a of res.attempts.slice(0, ROWS_MAX)) {
     const tr = document.createElement('tr');
-    const outcome = a.recovered ? `${a.outcome} (recovered after a crash)` : a.outcome;
     const checked = a.artifacts.filter((x) => x.status === 'checked').length - (a.score === null ? 0 : 1);
     const other = a.artifacts.length - checked - (a.score === null ? 0 : 1);
     const parts = [];
     if (a.score !== null) parts.push('score artifact checked');
     if (checked) parts.push(`${checked} output files checked`);
     if (other) parts.push(`${other} committed, bytes not included`);
-    tr.append(el('td', String(a.seq)), el('td', outcome), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
+    tr.append(el('td', String(a.seq)), el('td', outcomeText(a)), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
+    body.append(tr);
+  }
+  if (res.attempts.length > ROWS_MAX) {
+    const [tr, td] = [document.createElement('tr'), el('td', `and ${res.attempts.length - ROWS_MAX} more attempts, not shown here`, 'note')];
+    td.colSpan = 4;
+    tr.append(td);
     body.append(tr);
   }
 
@@ -283,15 +330,25 @@ function renderDetails(res) {
   details.hidden = false;
 }
 
+// The heading and the rows always come from the same result.
+function verdict(res) {
+  [$('result-title').textContent, $('result-title').className] = headline(res);
+  renderRows(res);
+}
+
+// "Use the receipt above" is there while the file above is one a reader gave the page.
+function usable(on) {
+  for (const id of ['use-base', 'use-cand']) $(id).disabled = !on;
+}
+
 // The verdict comes first and takes the focus, so a screen reader starts there.
 function show(res, bytes, line, note, done) {
   if (running) running.abort();
-  shownNow = { bytes, res };
-  [$('result-title').textContent, $('result-title').className] = headline(res);
-  $('file-name').textContent = line;
+  shownNow = { bytes, res, offline: res };
+  put($('file-name'), line);
   $('source-note').textContent = note;
   $('source-note').hidden = note === '';
-  renderRows(res);
+  verdict(res);
   renderDetails(res);
   $('result').hidden = false;
   $('status').textContent = done(res);
@@ -309,7 +366,8 @@ function clearResult() {
   if (running) running.abort();
   original = null;
   shownNow = null;
-  for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = true;
+  $('tamper').disabled = true;
+  usable(false);
   $('result').hidden = true;
   $('signed-label').hidden = true;
 }
@@ -335,9 +393,10 @@ async function checkOriginal(load, what, hash = '') {
     }
     show(res, bytes, line, note, () => `Checked ${what}. Integrity: ${res.integrity}.`);
     original = { bytes, name };
-    for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = false;
+    $('tamper').disabled = false;
+    usable(true);
   } catch (e) {
-    if (run.current()) status.textContent = `This page could not check ${what}: ${errorText(e)}`;
+    if (run.current()) put(status, `This page could not check ${what}: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }
@@ -356,12 +415,27 @@ const check = (file) => checkOriginal(() => readFile(file), 'the file');
 // S-3: the one file a share link names, from GitHub.
 async function readShared(ref, run) {
   const late = setTimeout(run.abort, LINK_SECONDS * 1000);
+  links.add(run);
+  $('stop').hidden = false;
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
     return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref) };
+  } catch (e) {
+    throw run.stopped ? new Error('you stopped the download.') : e;
   } finally {
     clearTimeout(late);
+    links.delete(run);
+    $('stop').hidden = links.size === 0;
   }
+}
+
+function stopLinks() {
+  for (const run of links) {
+    run.stopped = true;
+    run.abort();
+  }
+  // The button goes away, so the focus moves to the first way to go on.
+  $('pick').focus();
 }
 
 const hashOf = ({ owner, repo, commit, path }) => `${owner}/${repo}/${commit}/${path}`;
@@ -389,6 +463,7 @@ function openAddress() {
   }
   begin('file');
   clearResult();
+  for (const side of ['base', 'cand']) empty(side, 'No file yet.');
   progress(null);
   $('status').textContent = 'This is not a valid share link, so nothing was loaded. Ask for the link again, or choose the file here.';
 }
@@ -417,22 +492,29 @@ function paste(e) {
   e.preventDefault();
 }
 
-// I-4: one side of the comparison. With both sides there, the comparison runs.
-async function fill(side, load) {
-  const run = begin(side);
-  const state = $(`state-${side}`);
+// Takes one file out of the comparison, and so the comparison off the page.
+function empty(side, words) {
+  begin(side);
   begin('compare');
   slots[side] = null;
   $('comparison').hidden = true;
-  state.textContent = 'Checking…';
+  $('compare-status').textContent = '';
+  $(`state-${side}`).textContent = words;
+}
+
+// I-4: one side of the comparison. With both sides there, the comparison runs.
+async function fill(side, load) {
+  empty(side, 'Checking…');
+  const run = begin(side);
+  const state = $(`state-${side}`);
   try {
     const { bytes, line, note = '' } = await load(run);
     const res = await runJob('check', [bytes], () => {});
     if (!run.current()) return;
-    state.textContent = `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line} ${note}`.trim();
+    put(state, `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line} ${note}`.trim());
     if (!res.signed_label) slots[side] = bytes;
   } catch (e) {
-    if (run.current()) state.textContent = `This page could not check the file: ${errorText(e)}`;
+    if (run.current()) put(state, `This page could not check the file: ${errorText(e)}`);
   }
   if (run.current() && slots.base !== null && slots.cand !== null) await compare();
 }
@@ -440,14 +522,13 @@ async function fill(side, load) {
 async function compare() {
   const run = begin('compare');
   const title = $('comparison-title');
-  [title.textContent, title.className] = ['Comparing…', ''];
-  for (const id of ['claims', 'moved', 'comparison-notes']) $(id).replaceChildren();
-  $('comparison').hidden = false;
+  const state = $('compare-status');
+  state.textContent = 'Comparing…';
   let got;
   try {
     got = await runJob('compare', [slots.base, slots.cand], () => {});
   } catch (e) {
-    if (run.current()) title.textContent = `This browser could not finish the comparison: ${errorText(e)} Run tallylock compare BASELINE CANDIDATE --claims instead.`;
+    if (run.current()) put(state, `This browser could not finish the comparison (${errorText(e)}). Run tallylock compare BASELINE CANDIDATE --claims instead.`);
     return;
   }
   if (!run.current()) return;
@@ -470,6 +551,8 @@ async function compare() {
     ...caseList('Cases that needed a human in no candidate run and in every baseline run', h.newly_fixed),
   ] : []));
   $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
+  state.textContent = '';
+  $('comparison').hidden = false;
   title.focus();
 }
 
@@ -503,9 +586,13 @@ async function tamper() {
   progress(0);
   try {
     const res = await runJob('check', [t.bytes], (x) => { if (run.current()) progress(x); });
-    if (run.current()) show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
+    if (!run.current()) return;
+    // The changed copy is not the file of a share link, and not one to compare.
+    address('');
+    usable(false);
+    show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', () => tamperText(t, res));
   } catch (e) {
-    if (run.current()) $('status').textContent = `This page could not check the changed copy: ${errorText(e)}`;
+    if (run.current()) put($('status'), `This page could not check the changed copy: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }
@@ -533,7 +620,7 @@ function fileInput(target, button, input, take) {
 
 // I-5: with no network, sw.js serves the saved copy of this page under saved/VERSION/.
 function offline() {
-  const saved = /\/saved\/([0-9a-f]{12})\/$/.exec(location.pathname);
+  const saved = /\/saved\/([0-9a-f]{12})/.exec(location.pathname);
   if (saved === null) {
     if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
     return;
@@ -556,6 +643,7 @@ function setup() {
   $('status').textContent = '';
   $('sample').addEventListener('click', trySample);
   $('tamper').addEventListener('click', tamper);
+  $('stop').addEventListener('click', stopLinks);
   fileInput($('drop'), $('pick'), $('file'), check);
   for (const side of ['base', 'cand']) {
     // A file chosen by hand ends what a comparison link in the address says.

@@ -149,7 +149,7 @@ Broken cases (2). They passed every baseline run and no candidate run:
 Exit code 3: blocked.
 ```
 
-Any number of cases works at the default 5 runs when the cases are steady. With 3 runs you need at least 11, and flaky cases need more runs.
+Any number of cases works at the default 5 runs when the cases are steady. With 3 runs you need at least 11. A set of up to 10 cases with flaky ones can need 7 runs on each side; the message says how many should be enough.
 
 ### The line TallyLock adds to the file
 
@@ -288,7 +288,7 @@ The claim lines now say `2 runs, 1 completed, 1 failed`. The same export pretty-
 
 `tallylock run --lock L --import PROFILE:PATH -- CMD` runs your command, then imports the export it wrote at PATH. This is the stronger form: the command that makes the export is locked in the plan. The attempt is completed exactly when the import succeeds, whatever the command's exit code, because test runners such as pytest exit non-zero when tests fail.
 
-The command must write the file. If PATH is the same file before and after the command (same size, times and inode), the attempt fails with `import_unreadable` and "the command did not write FILE during this run". Otherwise an eval that crashes early would have its last results counted again.
+The command must write the file. If PATH did not change during the command, or its modification time is older than the run, the attempt fails with `import_unreadable` and "the command did not write FILE during this run". Otherwise an eval that crashes early would have its last results counted again. An older file moved in place, or copied with its old time (`cp -p`, `rsync -t`), counts as old too. TallyLock cannot tell `touch` or a plain `cp` from a rewrite, so do not put those in the command.
 
 In this example `eval.sh` stands in for your eval: it copies the recorded export to `.deepeval/.latest_run_full.json` and prints `eval done`.
 

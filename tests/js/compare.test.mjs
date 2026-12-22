@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { outcomeText } from '../../web/verify/words.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
@@ -127,6 +128,54 @@ test('N-5: one very bad run cannot hide a drop in the others', async () => {
   const p = (await both(base, [lose(10, 25), lose(40, 27), lose(5, 80)])).claims.pass_rate;
   assert.deepEqual([p.state, p.guard, p.by.includes('D')], ['worse', 'agrees', true]);
   assert.equal((await both(base, [lose(10, 9), lose(40, 10), lose(5, 80)])).claims.pass_rate.state, 'unclear');
+});
+
+test('N-5: up to half of the runs may be very bad without hiding a drop in the others', async () => {
+  const lose = (from, n) => run(Array.from({ length: 100 }, (_, i) => ((i - from + 100) % 100 < n ? 'F' : 'P')).join(''));
+  const base = [lose(0, 8), lose(30, 9), lose(60, 10), lose(45, 9), lose(80, 8)];
+  const [good, bad] = [[lose(10, 16), lose(40, 17), lose(70, 16)], [lose(5, 80), lose(25, 85)]];
+  const p = (await both(base, [...good, ...bad])).claims.pass_rate;
+  assert.deepEqual([p.state, p.guard, p.by, p.notes], ['worse', 'agrees', ['D'], []]);
+  // The same runs as the baseline: the sides are swapped as a whole, so the new version is better.
+  const q = (await both([...good, ...bad], base)).claims.pass_rate;
+  assert.deepEqual([q.state, q.better], ['not_worse', true]);
+  // Three good runs like the baseline's and two bad ones: the runs disagree.
+  const r = (await both(base, [lose(10, 9), lose(40, 8), lose(70, 9), ...bad])).claims.pass_rate;
+  assert.deepEqual([r.state, r.guard, r.notes], ['unclear', 'disagrees', ['runs_disagree']]);
+});
+
+test('N-8b: with fewer than 3 runs the guard says nothing, so nothing says that the runs disagree', async () => {
+  for (const [n, m] of [[2, 2], [5, 2], [2, 5]]) {
+    const p = (await both(times(n, P(60)), times(m, F(20) + P(40)))).claims.pass_rate;
+    assert.deepEqual([p.reason, p.test.significant, p.guard, p.notes], ['too_few_runs', true, 'not_possible', []], `${n} and ${m} runs`);
+  }
+});
+
+test('N-8: a drop inside the tolerance is only named when the mean moved the wrong way', async () => {
+  let seed = 7;
+  const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  let [named, rose] = [0, 0];
+  for (let i = 0; i < 150; i++) {
+    const [p, q] = [0.5 + next() / 2, 0.5 + next() / 2];
+    const side = (n, rate) => Array.from({ length: n }, () => run(Array.from({ length: 40 }, () => (next() < (next() < 0.2 ? rate / 4 : rate) ? 'P' : 'F')).join('')));
+    const c = (await both(side(3 + (i % 4), p), side(3 + (i % 3), q), { tol: '0.4' })).claims.pass_rate;
+    if (c.notes.includes('drop_within_tolerance')) { named += 1; assert.equal(c.drop[0] > 0n, true); }
+    if (c.drop[0] <= 0n) rose += 1;
+  }
+  assert.ok(named > 10 && rose > 10, `${named} named, ${rose} rose`);
+});
+
+test('a killed run is no completed run: it is named in the receipt and not compared', async () => {
+  const killed = { killed: true, verdict: [] };
+  const [a, b] = [await check(await receipt(times(3, P(20)))), await check(await receipt([run(P(20)), killed, run(P(20)), run(P(20))]))];
+  assert.deepEqual([b.integrity, b.import.state, b.recovered], ['intact', 'consistent', [2]]);
+  const got = compareReceipts(a, b);
+  assert.deepEqual([got.reason, got.runs, got.claims.pass_rate.state], [null, { baseline: 3, candidate: 3 }, 'not_worse']);
+  assert.equal(outcomeText(b.attempts[1]), 'aborted (recovered after a crash): TallyLock stopped before it could record this run, so its result is not known and no file was kept');
+  assert.equal(outcomeText(b.attempts[0]), 'completed');
+  // A finished seal that a later run added to the ledger has its result.
+  assert.equal(outcomeText({ ...b.attempts[0], recovered: true }), 'completed (recovered after a crash)');
+  assert.equal(outcomeText({ ...b.attempts[1], recovered: false }), 'aborted');
 });
 
 test('N-8: broken cases under a mean that did not fall are a warning, not worse', async () => {

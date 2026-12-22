@@ -17,6 +17,7 @@ _SIGNED = re.compile(r"-?" + UNSIGNED + r"\Z")
 _FIELDS = ("format", "profile", "set", "pass_rule", "cost", "interventions", "options", "tolerance")
 _SET = ("name", "tool_ref", "content_sha256", "case_count", "case_ids")
 _TESTS = (">=", ">", "<=", "<", "==")
+MAX_CASE_ID_BYTES = 128
 _MATCHERS = {"span_name": ("equals",), "attribute": ("key", "equals"), "event_name": ("equals",),
              "span_type": ("equals",), "tag": ("equals",), "metadata": ("key", "equals")}
 
@@ -68,7 +69,7 @@ def _scalars(value, limit: int) -> bool:
 
 def case_id_ok(value) -> bool:
     """1 to 128 bytes as UTF-8, the 1A text rule, no leading or trailing space; compared byte for byte."""
-    return _text(value, 128) and len(value.encode("utf-8")) <= 128
+    return _text(value, MAX_CASE_ID_BYTES) and len(value.encode("utf-8")) <= MAX_CASE_ID_BYTES
 
 
 def unsigned(value) -> bool:

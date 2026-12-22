@@ -101,7 +101,7 @@ def parse(values: list, lock: dict) -> Model:
         held = latest.get(event["id"])
         if held is None or key > held[0]:
             latest[event["id"]] = (key, event)
-        elif key == held[0] and _json.normalized(event) != _json.normalized(held[1]):
+        elif key == held[0] and _json.normalized_sha256([event]) != _json.normalized_sha256([held[1]]):
             problems.append("two events share an id and an _xact_id but differ")
     events = [event for _, event in sorted(latest.values(), key=lambda item: item[1]["id"].encode("utf-8"))]
     traces = {}

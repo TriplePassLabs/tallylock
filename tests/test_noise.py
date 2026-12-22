@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import random
 import sys
+import time
 
 import pytest
 
@@ -67,9 +68,12 @@ def reference_guard(base, cand):
             return gap > 1e-12
         df = len(a) + len(b) - 2
         return upper_tail(gap / math.sqrt(spread / df * (1 / len(a) + 1 / len(b))), df) <= .025
-    b_without_worst = list(b)
-    b_without_worst.remove(min(b))
-    return "agrees" if agrees(a, b) or agrees(a, b_without_worst) else "disagrees"
+    kept = [b]
+    while len(kept) <= len(b) // 2:  # up to half of the candidate's runs may be left out, the lowest first
+        rest = list(kept[-1])
+        rest.remove(min(rest))
+        kept.append(rest)
+    return "agrees" if any(agrees(a, rest) for rest in kept) else "disagrees"
 
 
 def reference_drop(base, cand, level):
@@ -119,10 +123,10 @@ def random_runs(rng, cases, runs, rates):
 MIX = (1, 1, 1, 1, .8, .5, .2, 0)
 
 
-@pytest.mark.parametrize("seed", range(80))
+@pytest.mark.parametrize("seed", range(100))
 def test_every_field_equals_the_brute_force_reference_on_small_tables(seed):
     rng = random.Random(seed)
-    cases, na, nb = rng.randint(1, 9), rng.randint(1, 5), rng.randint(1, 5)
+    cases, na, nb = rng.randint(1, 9), rng.randint(1, 5), rng.randint(1, 5 if seed < 80 else 7)
     rates = [rng.choice(MIX) for _ in range(cases)]
     broken = [0 if rng.random() < .3 else rate for rate in rates]
     base, cand = random_runs(rng, cases, na, rates), random_runs(rng, cases, nb, broken)
@@ -274,21 +278,43 @@ def test_the_run_guard_stops_a_drop_that_one_or_two_bad_runs_made():
     assert out["test"]["run_guard"] == "agrees" and out["state"] == "worse" and out["causes"] == ["drop"]
 
 
-def test_one_very_bad_run_does_not_hide_a_real_drop():
-    """N-5: 30 of 100 steady cases now pass 70% and the last candidate run passes 30% of everything."""
-    rng, found = random.Random("one bad run"), 0
+@pytest.mark.parametrize("runs, bad", [(3, 1), (5, 1), (4, 2), (5, 2), (6, 2), (6, 3), (10, 5)])
+def test_a_few_very_bad_runs_do_not_hide_a_real_drop(runs, bad):
+    """N-5: 30 of 100 steady cases now pass 70% and up to half of the candidate runs pass 30% of everything."""
+    rng, found = random.Random(f"{bad} bad of {runs}"), 0
     for _ in range(40):
-        base = [[1] * 100 for _ in range(5)]
-        cand = [[int(rng.random() < .7) for _ in range(30)] + [1] * 70 for _ in range(4)]
-        cand.append([int(rng.random() < .3) for _ in range(100)])
-        found += noise.pass_rate(base, cand, "0", ids(100))["state"] == "worse"
-        # The same for better: the sides are swapped as a whole, so the baseline's lowest run may be left out.
-        assert noise.pass_rate(cand, base, "0", ids(100))["better"]
-    assert found == 40
-    # The guard sums up only what is left without the lowest run: with 3 runs that is 2, and 3 degrees of freedom.
-    assert noise.run_guard([10, 10, 10], [9, 9, 0]) == "agrees"
-    assert noise.run_guard([10, 10, 10], [10, 10, 0]) == "disagrees"
-    assert noise.run_guard([10, 10], [0, 0, 0]) == "not_possible"
+        base = [[1] * 100 for _ in range(runs)]
+        cand = [[int(rng.random() < .7) for _ in range(30)] + [1] * 70 for _ in range(runs - bad)]
+        cand += [[int(rng.random() < .3) for _ in range(100)] for _ in range(bad)]
+        worse = noise.pass_rate(base, cand, "0", ids(100))
+        found += worse["state"] == "worse"
+        # The same for better: the sides are swapped as a whole, so the baseline's lowest runs may be left out.
+        assert noise.pass_rate(cand, base, "0", ids(100))["better"] == (worse["state"] == "worse")
+    # In 1,000 trials the rule found 96.5% with one bad run of 3 and at least 99.2% of the others.
+    assert found >= (36 if runs == 3 else 38)
+
+
+@pytest.mark.parametrize("base, cand, guard", [
+    # What is left without the lowest run of 3 is 2 runs, and 3 degrees of freedom.
+    ([10] * 3, [9, 9, 0], "agrees"), ([10] * 3, [10, 10, 0], "disagrees"), ([10] * 2, [0] * 3, "not_possible"),
+    # Of 5 runs at most 2 are left out: without 3 of them these would agree.
+    ([10] * 3, [0, 0, 0, 9, 9], "disagrees"), ([10] * 3, [0, 0, 9, 9, 9], "agrees"),
+    # Every number up to the half counts, not only the largest: here one run, and here two of a possible three.
+    ([100] * 6, [100, 93, 0, 93, 100, 93], "agrees"), ([100] * 8, [92, 0, 100, 0, 92, 100], "agrees"),
+    ([100] * 6, [100, 93, 0, 100, 100, 93], "disagrees"),
+    # The baseline's runs all count.
+    ([10, 10, 10, 10, 0], [9] * 5, "disagrees")])
+def test_the_guard_leaves_out_up_to_half_of_the_candidate_runs(base, cand, guard):
+    assert noise.run_guard(base, cand) == guard
+    assert reference_guard([[1] * total + [0] * (100 - total) for total in base],
+                           [[1] * total + [0] * (100 - total) for total in cand]) == guard
+
+
+def test_a_guard_over_thousands_of_runs_is_quick():
+    started = time.monotonic()
+    assert noise.run_guard([100] * 10**4, [100, 50] * (10**4 // 2)) == "agrees"
+    assert noise.run_guard([100] * 10**4, [100] * 5000 + [101] * 5000) == "disagrees"
+    assert time.monotonic() - started < 10
 
 
 def test_exactly_the_level_is_significant():
@@ -492,7 +518,7 @@ def test_plain_scores_too_uneven_to_judge_are_too_few_runs():
     assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
     assert noise.score(high, noisy, "higher", "0", "0.3")["state"] == "unclear"
     assert noise.score(high, noisy, "higher", "0.3")["state"] == "not_worse"
-    # C-3: the share is of the largest absolute score of either side, so a mean near 0 does not matter.
+    # C-3: the share is of the largest absolute score of the baseline, so a mean near 0 does not matter.
     around = scores("-1", "0", "1")
     assert noise.score(around, around, "higher", "0")["reason"] == "too_few_runs"
     near = scores("-0.01", "0.01", "0", "0.01")
@@ -504,6 +530,39 @@ def test_plain_scores_too_uneven_to_judge_are_too_few_runs():
     assert noise.score(zero, zero, "higher", "0")["state"] == "not_worse"
     below = scores("-0.9", "-0.91", "-0.89")
     assert noise.score(below, scores("-0.9", "-0.92", "-0.89"), "higher", "0")["state"] == "unclear"
+
+
+def test_a_candidate_cannot_widen_the_floor_it_is_judged_by():
+    """C-3: 20 runs at 0.80 and one of 1000 against 0.90. The mean rose, and nothing can be said."""
+    out = noise.score(scores(*["0.9"] * 5), scores(*["0.8"] * 20, "1000"), "higher", "0")
+    assert (out["state"], out["reason"], out["better"]) == ("unknown", "too_few_runs", False)
+    out = noise.score(scores(*["0.9"] * 5), scores(*["1"] * 20, "-1000"), "lower", "0")
+    assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
+    # A baseline of zeros has no share to give, so the floor is the tolerance.
+    zero, uneven = scores("0", "0", "0"), scores("0", "0.5", "0")
+    assert noise.score(zero, uneven, "lower", "0")["reason"] == "too_few_runs"
+    assert noise.score(zero, uneven, "lower", "0.4")["reason"] == "too_few_runs"
+    assert noise.score(zero, uneven, "lower", "0.5")["state"] == "not_worse"
+    assert noise.score(zero, zero, "lower", "0")["state"] == "not_worse"
+
+
+@pytest.mark.parametrize("settled, most, level, runs", [
+    (0, 1, "0.01", 5), (0, 1, "0.005", 5), (0, 2, "0.01", 3), (1, 1, "0.01", 5), (2, 1, "0.01", 6), (8, 1, "0.01", 6),
+    (9, 1, "0.01", 7), (10, 1, "0.01", 7), (10, 1, "0.005", 7), (8, 2, "0.01", 4), (10**4, 1, "0.005", 12)])
+def test_the_runs_that_would_be_enough_for_these_cases(settled, most, level, runs):
+    """N-8a turned round: the smallest equal number of runs a side with which the check would notice that few cases."""
+    assert noise.runs_needed(settled, most, level) == runs
+    assert noise.would_notice(settled, most, math.comb(2 * runs, runs), level) is not None
+    if runs > noise.FEWEST_RUNS:
+        assert noise.would_notice(settled, most, math.comb(2 * runs - 2, runs - 1), level) is None
+
+
+def test_seven_runs_a_side_are_enough_for_any_small_set():
+    """The docs say so: up to 10 cases, every one of them flaky, and every count of cases that chance can break."""
+    for cases in range(1, 11):
+        for settled in range(cases + 1):
+            for level in ("0.01", "0.005"):
+                assert noise.runs_needed(settled, noise.fewest_lost(cases, "0", "0.10"), level) <= 7
 
 
 def test_scores_whose_exact_mean_is_too_long_are_not_comparable():
@@ -607,7 +666,7 @@ def rate_of(state, rng, trials, cases, na, nb, *, hard=0.0, soft=0.0, shared=0.0
 
 QUIET = [("three runs", 100, 3, 3, {}, .05), ("five runs", 100, 5, 5, {}, .05), ("ten runs", 100, 10, 10, {}, .05),
          ("uneven", 100, 5, 3, {}, .05), ("small set", 30, 5, 5, {}, .05), ("large set", 400, 3, 3, {}, .05),
-         # Runs that go bad together. In 1,000 or more trials these gave 6.9%, 2.6%, 4.0%, 2.7%, 4.1% and 1.5%; N-11
+         # Runs that go bad together. In 1,000 or more trials these gave 6.9%, 2.3%, 4.0%, 3.6%, 4.1% and 2.1%; N-11
          # states 7.3% for the first. The bounds add the noise of 200 trials.
          ("shared 20 points, 400 cases, three runs", 400, 3, 3, {"shared": .20}, .10),
          ("shared 20 points, 400 cases, five runs", 400, 5, 5, {"shared": .20}, .08),
@@ -622,7 +681,7 @@ def test_no_change_is_rarely_called_worse(name, cases, na, nb, options, bound):
     assert rate_of("worse", random.Random(f"quiet {name}"), 200, cases, na, nb, **options) <= bound
 
 
-# In 1,000 trials the rule found 93%, 77%, 98%, 97% and 89% of these; the floors leave room for 200 trials.
+# In 1,000 trials the rule found 93%, 76%, 98%, 98% and 86% of these; the floors leave room for 200 trials.
 PLANTED = [("one case in ten broken, three runs", 100, 3, 3, {"hard": .10}, .85),
            ("one case in twenty broken, five runs", 100, 5, 5, {"hard": .05}, .65),
            ("one case in twenty broken, 400 cases, three runs", 400, 3, 3, {"hard": .05}, .93),

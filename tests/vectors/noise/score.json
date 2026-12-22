@@ -660,6 +660,162 @@
   }
  },
  {
+  "name": "one-huge-candidate-score",
+  "baseline": [
+   "9/10",
+   "9/10",
+   "9/10",
+   "9/10",
+   "9/10"
+  ],
+  "candidate": [
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "1000"
+  ],
+  "direction": "higher",
+  "tolerance": "0",
+  "min_detectable": "0.10",
+  "expected": {
+   "state": "unknown",
+   "reason": "too_few_runs",
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 21
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "9/10",
+    "candidate": "1016/21",
+    "worse_by": "-9971/210"
+   },
+   "worst": {
+    "baseline": "9/10",
+    "candidate": "4/5"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "0.8349",
+    "significant": false,
+    "method": "welch",
+    "df": 20,
+    "half_width": "82.063735"
+   }
+  }
+ },
+ {
+  "name": "one-huge-baseline-score",
+  "baseline": [
+   "9/10",
+   "9/10",
+   "9/10",
+   "9/10",
+   "1000"
+  ],
+  "candidate": [
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5",
+   "4/5"
+  ],
+  "direction": "higher",
+  "tolerance": "0",
+  "min_detectable": "0.7",
+  "expected": {
+   "state": "unclear",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "direction": "higher",
+   "observed": {
+    "baseline": "5018/25",
+    "candidate": "4/5",
+    "worse_by": "4998/25"
+   },
+   "worst": {
+    "baseline": "9/10",
+    "candidate": "4/5"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "0.1869",
+    "significant": false,
+    "method": "welch",
+    "df": 4,
+    "half_width": "425.985628"
+   }
+  }
+ },
+ {
+  "name": "baseline-of-zeros-and-a-tolerance",
+  "baseline": [
+   "0",
+   "0",
+   "0"
+  ],
+  "candidate": [
+   "0",
+   "1/2",
+   "0"
+  ],
+  "direction": "lower",
+  "tolerance": "2",
+  "min_detectable": "0.10",
+  "expected": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "2",
+   "runs": {
+    "baseline": 3,
+    "candidate": 3
+   },
+   "direction": "lower",
+   "observed": {
+    "baseline": "0",
+    "candidate": "1/6",
+    "worse_by": "1/6"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "1/2"
+   },
+   "test": {
+    "level": "0.05",
+    "p": "0.2114",
+    "significant": false,
+    "method": "welch",
+    "df": 2,
+    "half_width": "0.486665"
+   }
+  }
+ },
+ {
   "name": "baseline-mean-of-zero",
   "baseline": [
    "0",

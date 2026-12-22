@@ -19,6 +19,17 @@ mkdirSync(OUT, { recursive: true });
 const run = promisify(execFile);
 const simctl = async (...args) => (await run('xcrun', ['simctl', ...args], { encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 26 })).stdout;
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+// On a busy Mac the Simulator can take too long to take an address. Only that is tried again.
+async function openurl(udid, url) {
+  for (let i = 1; ; i++) {
+    try {
+      return await simctl('openurl', udid, url);
+    } catch (e) {
+      if (i === 3 || !/Operation timed out/.test(e.stderr)) throw e;
+      console.log(`the Simulator did not take the address (try ${i})`);
+    }
+  }
+}
 const sizes = await makeFixtures();
 const files = ['receipt-file', 'claims'].flatMap((family) => readdirSync(join(ROOT, 'tests', 'vectors', family))
   .map((name) => `tests/vectors/${family}/${name}/receipt.tallylock.json`)).filter((f) => existsSync(join(ROOT, f)));
@@ -47,7 +58,7 @@ async function device(udid) {
   const shot = async (what) => { await wait(1200); await simctl('io', udid, 'screenshot', join(OUT, `${name}-${what}.png`)); };
   const scene = async (what, on = server) => {
     on.reports.length = 0;
-    await simctl('openurl', udid, `http://127.0.0.1:${on.port}${HOME}?drive=${what}`);
+    await openurl(udid, `http://127.0.0.1:${on.port}${HOME}?drive=${what}`);
     for (let t = 0; t < 180000 && on.reports.length === 0; t += 200) await wait(200);
     const got = on.reports[0];
     assert.ok(got, `${name}: no report of ${what}`);
@@ -61,7 +72,7 @@ async function device(udid) {
     console.log(name, first.agent);
     for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${part}`, first[part]);
     assert.deepEqual([first.verdict, first.tampered, first.focus], ['The file is intact and its claim matches its data.', 'This receipt is broken.', 'result-title']);
-    assert.equal(first.compared[0], 'Worse: pass rate and cost per finished task');
+    assert.equal(first.compared[0], 'Worse');
     assert.deepEqual([...first.compared[1]].sort(), [...HOSTILE.slice(0, 4), 'case-0000', 'case-0001'].sort());
     assert.equal(first.markup, 0);
     await shot('compare-light');
@@ -84,8 +95,12 @@ async function device(udid) {
     assert.equal(big.size, sizes['large.json']);
     assert.ok(big.longest < 500, `${name}: the page stood still for ${big.longest} ms`);
     console.log(name, `${big.size} bytes in ${Math.round(big.took)} ms, longest pause ${Math.round(big.longest)} ms`);
+    const crowd = await scene('crowd');
+    assert.deepEqual([crowd.verdict, crowd.size, crowd.rows, crowd.facts < 230], ['The file is intact. It makes no claim.', sizes['crowd.json'], 201, true]);
+    assert.ok(crowd.longest < 1000, `${name}: the page stood still for ${crowd.longest} ms`);
+    console.log(name, `${crowd.size} bytes of long lists in ${Math.round(crowd.took)} ms, longest pause ${Math.round(crowd.longest)} ms`);
     await simctl('ui', udid, 'appearance', 'light');
-    await simctl('openurl', udid, `${base}${LIVE}`);
+    await openurl(udid, `${base}${LIVE}`);
     await wait(5000);
     await shot('live-share-link');
     // On a busy Mac WebKit sometimes makes the service worker and never sends it the install event (README.md).
@@ -102,12 +117,16 @@ async function device(udid) {
     assert.equal(worker.ready, true, worker.why);
     // Offline: the server is gone. The page can only come from the saved copy.
     await server.stop();
-    await simctl('openurl', udid, base);
+    await openurl(udid, base);
     await wait(4000);
     await shot('offline');
+    // Under its file name the saved page must say the same.
+    await openurl(udid, `${base}saved/${worker.names[0].split('-').pop()}/index.html`);
+    await wait(3000);
+    await shot('offline-index');
     await server.start();
     server.requests.length = 0;
-    await simctl('openurl', udid, `${base}?back`);
+    await openurl(udid, `${base}?back`);
     for (let t = 0; t < 30000 && !server.requests.includes(`GET ${HOME}verify.js`); t += 200) await wait(200);
     assert.ok(server.requests.includes(`GET ${HOME}verify.js`), `${name}: back online the page comes from the server`);
     console.log(name, `offline copy: ${worker.files} files in ${worker.names}`);

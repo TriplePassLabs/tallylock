@@ -5,7 +5,8 @@ import copy
 import json
 import uuid
 
-from _shared import (Case, cost, json_negatives, label, lock, many_keys, matchers, raw_lock, replay, score, text)
+from _shared import (Case, LONG, cost, json_negatives, label, lock, long_decimals, many_keys, matchers, raw_lock,
+                     replay, score, text)
 from make_import_vectors import FIXTURES
 
 
@@ -158,6 +159,11 @@ def cases():
     yield Case("neg-too-large-string", base, files(roots(3) + [run("@@LONG@@", n=9)]), "failed", "import_too_large",
                recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
     yield from replay(base, roots(3), E, {S: text(passing(3))})
+    yield from long_decimals(
+        (one, files([run("root-1", n=1, total_cost=str(LONG))])),
+        (dict(one, interventions=matchers({"field": "metadata", "key": "rate", "equals": "0.1"})),
+         files([run("root-1", n=1, metadata={"rate": LONG})])),
+        (base, files([dict(roots(1)[0], total_cost=LONG), *roots(3)[1:]])))
     renamed = [dict(item, id=uid(f"rerun-{n}"), trace_id=uid(f"rerun-{n}")) for n, item in enumerate(roots(3), 1)]
     yield Case("replay-same-run-ref", base, files(renamed), "failed", "import_duplicate_export",
                prior={"files": ["0" * 64], "run_refs": [SESSION]})

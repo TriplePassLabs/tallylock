@@ -13,6 +13,7 @@ from .engine import Model, cost_sum, cost_value
 JSON_LINES = False
 BOOLEANS = True
 RUN_REF = True
+RULES_03 = True
 # EvaluateResult fields in dist/src/index.d.ts; anything else is listed in ignored_keys.
 _KNOWN = ("id", "description", "promptIdx", "testIdx", "testCase", "promptId", "provider", "prompt", "vars", "response",
           "error", "failureReason", "success", "score", "latencyMs", "gradingResult", "namedScores", "cost",
@@ -82,7 +83,7 @@ class _Row:
         return cost_sum([None if raw is None else cost_value(raw, rounded=True)])
 
     def interventions(self, matchers):
-        return count(matchers, [({"metadata": lambda m: metadata_hit(self._row.get("metadata"), m)}, ())])
+        return count(matchers, [({"metadata": lambda m: metadata_hit(self._row.get("metadata"), m, exact=True)}, ())])
 
 
 def _check(row) -> None:
@@ -106,9 +107,18 @@ def _check(row) -> None:
         stack += parts or []
 
 
+def _case_id(test) -> str:
+    """The case ID of one test (4.3): its text, or a digest when that is too long or not text. A long one is never held."""
+    if isinstance(test, str):
+        text, digest = test, hashlib.sha256(test.encode("utf-8")).hexdigest()
+    else:
+        text = (_json.normalized(test, exact=True, limit=locks.MAX_CASE_ID_BYTES) or b"").decode("utf-8")
+        digest = _json.normalized_sha256([test], exact=True)
+    return text if locks.case_id_ok(text) else f"sha256-{digest[:32]}"
+
+
 def _case_ids(rows: list) -> list[str]:
-    """Each row's case ID (4.3): the test, with the provider and prompt where the file holds more than one. An ID that
-    is too long or not text becomes a digest."""
+    """Each row's case ID: the test, with the provider and prompt where the file holds more than one."""
     providers = len({_provider(row) for row in rows}) > 1
     prompts = len({row["prompt"]["label"] for row in rows}) > 1
     found = []
@@ -116,8 +126,7 @@ def _case_ids(rows: list) -> list[str]:
         test = row["testCase"].get("description") or row["testCase"].get("vars") or {}
         if providers or prompts:
             test = [test, _provider(row) if providers else None, row["prompt"]["label"] if prompts else None]
-        text = test if isinstance(test, str) else _json.normalized(test).decode("utf-8")
-        found.append(text if locks.case_id_ok(text) else f"sha256-{hashlib.sha256(text.encode('utf-8')).hexdigest()[:32]}")
+        found.append(_case_id(test))
     return found
 
 

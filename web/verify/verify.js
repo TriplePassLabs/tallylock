@@ -407,7 +407,8 @@ function buildResult(st, f, row = null) {
       })),
     };
   });
-  const extra = {};
+  // Without a prototype, a field named __proto__ is a field like any other.
+  const extra = Object.create(null);
   for (const k of Object.keys(tp)) {
     if (!['format', 'plan_number', 'max_attempts', 'argv'].includes(k) && !(k === 'lock' && row.lock)) extra[k] = tp[k];
   }

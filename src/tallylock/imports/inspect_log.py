@@ -13,6 +13,7 @@ from .engine import Model, cost_sum, cost_value
 JSON_LINES = False
 BOOLEANS = True
 RUN_REF = True
+RULES_03 = True
 CONSTANTS = True
 _LETTERS = {"C": 1, "I": 0, "P": Decimal("0.5"), "N": 0}
 # EvalSample fields in inspect_ai/log/_log.py; anything else is listed in ignored_keys.
@@ -81,10 +82,10 @@ class _Row:
         sample = self._sample
 
         def spans():
-            yield {"metadata": lambda m: metadata_hit(sample.get("metadata"), m)}, ()
+            yield {"metadata": lambda m: metadata_hit(sample.get("metadata"), m, exact=True)}, ()
             for event in sample.get("events") or ():
                 yield {"event_name": lambda m, e=event: e.get("event") == m["equals"],
-                       "attribute": lambda m, e=event: text_equals(e.get(m["key"]), m)}, ()
+                       "attribute": lambda m, e=event: text_equals(e.get(m["key"]), m, exact=True)}, ()
         return count(matchers, spans())
 
 

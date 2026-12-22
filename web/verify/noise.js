@@ -140,19 +140,25 @@ function beyondT(gap, spread, t) {
   return gap[0] > 0n && !above(mul(mul(bar, bar), spread), mul(gap, gap));
 }
 
-// One-sided pooled t test on run totals: is b below a?
-function fell(a, b) {
-  const df = a.length + b.length - 2;
-  const [A, B] = [a, b].map((side) => moments(side.map((v) => [BigInt(v), 1n])));
-  const pooled = mul(add(A.squares, B.squares), [1n, BigInt(df)]);
+// One-sided pooled t test on run totals, given as count, sum and sum of squares: is B below A?
+function fell(A, B) {
+  const df = A.n + B.n - 2n;
+  const pooled = mul(add(...[A, B].map((s) => frac(s.n * s.squares - s.sum * s.sum, s.n))), [1n, df]);
   const spread = mul(pooled, add([1n, A.n], [1n, B.n]));
-  return beyondT(sub(A.mean, B.mean), spread, tValue(GUARD_LEVEL, df));
+  return beyondT(sub(frac(A.sum, A.n), frac(B.sum, B.n)), spread, tValue(GUARD_LEVEL, Number(df)));
 }
 
-// N-5: the run totals of the two sides must differ too, with or without the candidate's worst run.
+// N-5: the run totals of the two sides must differ too, with all runs or without up to half of the
+// candidate's, the lowest ones.
 export function runGuard(a, b) {
   if (Math.min(a.length, b.length) < RUNS_MIN) return 'not_possible';
-  return fell(a, b) || fell(a, [...b].sort((p, q) => p - q).slice(1)) ? 'agrees' : 'disagrees';
+  const [A, B] = [a, b].map((side) => side.reduce((s, v) => ({ n: s.n + 1n, sum: s.sum + BigInt(v), squares: s.squares + BigInt(v * v) }), { n: 0n, sum: 0n, squares: 0n }));
+  if (fell(A, B)) return 'agrees';
+  for (const v of [...b].sort((p, q) => p - q).slice(0, Math.floor(b.length / 2))) {
+    Object.assign(B, { n: B.n - 1n, sum: B.sum - BigInt(v), squares: B.squares - BigInt(v * v) });
+    if (fell(A, B)) return 'agrees';
+  }
+  return 'disagrees';
 }
 
 // P(at least `broken` of J cases by chance), as [n, d] that are not reduced: chance breaks a case once in `all`.
@@ -236,7 +242,7 @@ function countClaim(a, b, K, tol, level) {
   else if (beyond) {
     out.state = 'unclear';
     // N-8b: more than case noise, but not in every run.
-    if (d.significant) out.notes.push('runs_disagree');
+    if (d.significant && guard === 'disagrees') out.notes.push('runs_disagree');
   }
   return out;
 }
@@ -304,7 +310,11 @@ function costClaim(a, b, tol) {
 
 // A candidate run whose main export file is also a baseline run's is a copy, not a new run (0.2 G-14).
 const firstFile = (r) => r.cr.source.files[0].sha256;
-const copies = (a, b) => b.flatMap((r) => a.filter((x) => firstFile(x) === firstFile(r)).slice(0, 1).map((x) => ({ seq: r.seq, same_as: x.seq })));
+const copies = (a, b) => {
+  const first = new Map();
+  for (const r of a) if (!first.has(firstFile(r))) first.set(firstFile(r), r.seq);
+  return b.filter((r) => first.has(firstFile(r))).map((r) => ({ seq: r.seq, same_as: first.get(firstFile(r)) }));
+};
 
 const withoutTolerance = (lock) => canonicalize(Object.fromEntries(Object.entries(lock).filter(([k]) => k !== 'tolerance')));
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'

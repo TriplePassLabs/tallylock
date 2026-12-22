@@ -5,7 +5,8 @@ import copy
 import json
 import uuid
 
-from _shared import Case, cost, json_negatives, lock, many_keys, matchers, raw_lock, replay, score, text
+from _shared import (Case, LONG, cost, json_negatives, lock, long_decimals, many_keys, matchers, raw_lock, replay,
+                     score, text)
 from make_import_vectors import FIXTURES
 
 
@@ -154,6 +155,15 @@ def cases():
     yield Case("neg-too-large-string", base, {E: fetch(roots(3) + [event("x", root="x", n=9, span_name="@@LONG@@")])},
                "failed", "import_too_large", recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
     yield from replay(base, {"events": roots(3), "cursor": None}, E)
+    yield from long_decimals(
+        (one, {E: fetch([roots(1)[0], event("llm-1", root="root-1", parents=["root-1"], kind="llm", cost_value=LONG)])}),
+        (dict(one, interventions=matchers({"field": "metadata", "key": "rate", "equals": "0.1"})),
+         {E: fetch([dict(roots(1)[0], metadata={"rate": LONG})])}),
+        (base, {E: fetch([dict(roots(1)[0], metrics={"start": LONG}), *roots(3)[1:]])}))
+    twins = [dict(roots(1)[0], metrics={"start": LONG}), dict(roots(1)[0], metrics={"start": 0.123456}), *roots(3)[1:]]
+    twins = fetch(twins).replace(b"0.987654", b"0.1" + b"0" * 29 + b"1").replace(b"0.123456", b"0.1" + b"0" * 29 + b"2")
+    yield Case("pos-equal-versions-31st-digit-differs", base, {E: twins}, "completed",
+               notes=["the two copies of root-1 are equal in their first 28 digits, so 0.2 reads one event"])
     again = [dict(item, id=uid(f"again-{n}"), _xact_id="2000") for n, item in enumerate(roots(3), 1)]
     yield Case("replay-same-experiment-update-true", base, {E: fetch(again)}, "failed", "import_duplicate_export",
                prior={"files": ["0" * 64], "run_refs": [EXPERIMENT]},

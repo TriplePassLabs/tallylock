@@ -1,21 +1,25 @@
 """The 0.3 import profiles: cases-jsonl-v1, inspect-log-v1 and promptfoo-results-v1, around their shared vectors."""
 from decimal import Decimal, localcontext
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
-from tallylock import canonical, claims, cli, importrow, ledger
+from tallylock import canonical, claims, cli, importrow, ledger, started
 from tallylock.adapters import _json, import_inspect
 from tallylock.errors import TallyLockError
-from tallylock.imports import case_ids_from, engine, lock as locks, name_run, profile, run
+from tallylock.imports import case_ids_from, engine, lock as locks, name_run, normalized_sha256, profile, run
 from test_ledger import FakeGit
 
 
 FIXTURES = Path(__file__).parent/"fixtures"/"imports"
+VECTORS = Path(__file__).parent/"vectors"
 NEW = ("cases-jsonl-v1", "inspect-log-v1", "promptfoo-results-v1")
 EXACT = {"conditions": [{"name": "exact", "source": "any", "test": ">=", "value": "1"}]}
 PASS = {"conditions": [{"name": "pass", "source": "any", "test": "==", "value": "1"}]}
@@ -52,17 +56,33 @@ def test_every_profile_is_known_everywhere():
 
 
 def test_numbers_keep_every_digit_whatever_the_decimal_context():
-    """0.2 rounded value text and the normalized form to 28 digits, and let a cost with 30 fractional digits pass."""
+    """The three profiles of 0.3 write every digit. The five of 0.2 keep the 28 digits that 0.2.0 kept."""
     text = "0.1234567890123456789012345678901234567890"
     with localcontext() as context:
         context.prec = 5
-        assert _json.decimal_text(Decimal(text + "00")) == text[:-1]
-        assert _json.normalized([Decimal("12345678901234567890123456789012.50")]) == b"[12345678901234567890123456789012.5]"
+        assert _json.decimal_text(Decimal(text + "00"), exact=True) == text[:-1]
+        assert _json.decimal_text(Decimal(text + "00")) == "0.1234567890123456789012345679"
+        long = [Decimal("12345678901234567890123456789012.50"), 12345678901234567890123456789012]
+        assert _json.normalized(long, exact=True) == b"[12345678901234567890123456789012.5,12345678901234567890123456789012]"
+        assert _json.normalized(long) == b"[12345678901234567890123456790000,12345678901234567890123456789012]"
         assert _json.decimal_text(Decimal("1200E+3")) == "1200000" and _json.decimal_text(Decimal("-0.0")) == "0"
         assert engine.cost_value(Decimal("0.0000000000000000015"), rounded=True) == Decimal("0.000000000000000002")
+        assert engine.value_text(Decimal("0.1000000000000000000000000000001")) == "0.1"
+    # A cost of a 0.2 profile that 0.2.0 took, and one that it refused.
+    assert engine.cost_value(Decimal("1.000000000000000000000000000001")) == Decimal("1.000000000000000000000000000001")
     with pytest.raises(engine.ImportFailure) as caught:
-        engine.cost_value(Decimal("1.000000000000000000000000000001"))
+        engine.cost_value(Decimal("1.0000000000000000001"))
     assert caught.value.reason == "import_bad_cost"
+
+
+@pytest.mark.parametrize("name", cli.PROFILES)
+def test_an_import_and_the_reading_of_an_earlier_receipt_give_one_digest(name):
+    """And only the three new profiles tell two numbers apart that are equal in their first 28 digits."""
+    long = [normalized_sha256({"profile": name}, b"[0.1%s%d]" % (b"0" * 29, last)) for last in (1, 2)]
+    assert (long[0] != long[1]) is (name in cli.PROFILES[-3:])
+    case = VECTORS/"import"/name/"pos-cost-31-digits"
+    lock, data = locks.loads((case/"lock.json").read_bytes()), [path.read_bytes() for path in sorted(case.glob("[12]-*"))]
+    assert run(lock, data).normalized_sha256 == normalized_sha256(lock, data[0])
 
 
 def test_the_three_constants_are_read_for_inspect_only():
@@ -459,14 +479,87 @@ def test_every_profile_needs_its_files_written_by_the_command(repo, capsys, name
     assert code == 3 and report["reason"] == "import import_duplicate_export"
 
 
-def test_a_file_put_in_place_by_a_rename_counts_as_written(repo, capsys):
+OLDER = ("the command did not write results.jsonl during this run: its modification time is older than the run. A copy that "
+         "keeps the old time (cp -p, rsync -t) counts as old too")
+
+
+@pytest.mark.parametrize("code, message", [
+    ("os.chmod(OUT, 0o600)", "the command did not write results.jsonl during this run"),
+    ("os.link(OUT, OUT + '.link')", "the command did not write results.jsonl during this run"),
+    ("os.replace(SPARE, OUT)", OLDER), ("shutil.copy2(SPARE, OUT)", OLDER),
+    # The first moment of the run counts, and the one before it does not.
+    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(START, START))", None),
+    ("os.replace(SPARE, OUT); os.utime(OUT, ns=(START, START - 1))", OLDER),
+    ("open(OUT, 'ab').write(b' '); os.utime(OUT, (1, 1))", OLDER),
+    ("shutil.copyfile(SPARE, SPARE + '.new'); os.replace(SPARE + '.new', OUT)", None),
+    ("shutil.copyfile(SPARE, OUT)", None), ("open(OUT, 'ab').write(b' ')", None), ("os.utime(OUT)", None)])
+def test_only_a_file_written_during_the_run_counts(repo, capsys, code, message):
+    """A changed mode or link count, an older file moved in place and a copy that keeps its old time are not new."""
+    check_written(repo, capsys, repo, code, message)
+
+
+def check_written(repo, capsys, folder, code, message):
+    """Run code as the command. OUT and SPARE in folder are older than the run, which began at START."""
     (repo/"lock.json").write_bytes(canonical.dumps(locks.build("cases-jsonl-v1", ["a", "b"], "set", PASS)))
-    out, spare = repo/"results.jsonl", repo/"spare.jsonl"
-    out.write_bytes(lines(*ROWS))
-    spare.write_bytes(lines(*ROWS))
-    times = (out.stat().st_atime_ns, out.stat().st_mtime_ns)
-    code = f"import os; os.utime({str(spare)!r}, ns={times}); os.replace({str(spare)!r}, {str(out)!r})"
-    assert run_import(capsys, repo, "cases-jsonl-v1", out, "-c", code)[0] == 0
+    out, spare = folder/"results.jsonl", folder/"spare.jsonl"
+    for path, rows, old in ((out, ROWS, 10**18), (spare, ROWS[::-1], 11 * 10**17)):
+        path.write_bytes(lines(*rows))
+        os.utime(path, ns=(old, old))
+    head = (f"import os, pathlib, shutil, subprocess; OUT, SPARE = {str(out)!r}, {str(spare)!r}; "
+            f"START = next(pathlib.Path({str(repo)!r}).rglob('run.lock')).stat().st_mtime_ns; ")
+    status, report = run_import(capsys, repo, "cases-jsonl-v1", out, "-c", head + code)
+    assert report["exit_code"] == 0
+    assert report["import_message"] == message
+    assert (status, report["outcome"]) == ((0, "completed") if message is None else (3, "failed"))
+    assert report["reason"] == (None if message is None else "import import_unreadable")
+
+
+def test_an_extended_attribute_does_not_make_a_file_new(repo, capsys):
+    probe = repo/"probe"
+    probe.write_bytes(b"")
+    write = {"darwin": "subprocess.run(['xattr', '-w', 'user.note', 'x', {}], check=True)"}.get(
+        sys.platform, "os.setxattr({}, 'user.note', b'x')")
+    before = probe.stat()
+    if subprocess.run([sys.executable, "-c", "import os, subprocess; " + write.format(repr(str(probe)))]).returncode:
+        pytest.skip("this file system keeps no extended attributes")
+    assert (probe.stat().st_ctime_ns, probe.stat().st_mtime_ns) != (before.st_ctime_ns, before.st_mtime_ns)
+    check_written(repo, capsys, repo, write.format("OUT"), "the command did not write results.jsonl during this run")
+
+
+@pytest.mark.parametrize("code, message", [
+    ("open(OUT, 'ab').write(b' ')", None), ("shutil.copyfile(SPARE, OUT)", None), ("os.replace(SPARE, OUT)", OLDER),
+    ("os.chmod(OUT, 0o600)", "the command did not write results.jsonl during this run")])
+@pytest.mark.parametrize("volume", ["pretended", "memory"])
+def test_the_same_holds_for_an_export_on_another_volume(repo, capsys, monkeypatch, tmp_path, volume, code, message):
+    folder = tmp_path
+    if volume == "pretended":
+        written, mark = ledger._written, started.mark
+        monkeypatch.setattr(ledger, "_written", lambda path: (-1, *written(path)[1:]))
+        # The clock of the plan's volume must not matter here, so it says that every file is too old.
+        monkeypatch.setattr(started, "mark", lambda directory, seq: mark(directory, seq) + 10**15)
+    else:
+        memory = Path("/dev/shm")
+        if not memory.is_dir() or memory.stat().st_dev == repo.stat().st_dev:
+            pytest.skip("no second volume here")
+        folder = Path(tempfile.mkdtemp(dir=memory))
+    try:
+        check_written(repo, capsys, folder, code, message)
+    finally:
+        if folder != tmp_path:
+            shutil.rmtree(folder)
+
+
+def test_a_file_on_another_volume_is_compared_with_the_system_clock(tmp_path):
+    """There the clock, or its rounding, may be up to two seconds behind. Here a file must not be older at all."""
+    path, second = tmp_path/"results.jsonl", 10**9
+    path.write_bytes(lines(*ROWS))
+    device, now = path.stat().st_dev, 10**18
+    for here, age, stale in ((True, 0, False), (True, 1, True), (False, 2 * second, False), (False, 2 * second + 1, True)):
+        # The other clock says something that would give the wrong answer.
+        start = ledger._Start([None], now if here else 0, device if here else device + 1, 0 if here else now)
+        os.utime(path, ns=(now - age, now - age))
+        assert (start.missed(0, path) == OLDER) is stale
+    assert start.missed(0, tmp_path/"absent") is None
 
 
 def test_a_file_that_names_its_run_is_committed_unchanged_and_import_never_adds_a_line(repo, capsys):

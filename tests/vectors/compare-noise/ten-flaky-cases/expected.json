@@ -1,0 +1,142 @@
+{
+ "format": "tallylock.claim-compare.v2",
+ "reason": null,
+ "same_plan": false,
+ "baseline": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0
+ },
+ "candidate": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0,
+  "compared": 5
+ },
+ "min_detectable": "0.10",
+ "pass_rate": {
+  "state": "unknown",
+  "reason": "too_few_runs",
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "causes": [],
+  "cases": 10,
+  "observed": {
+   "baseline": "1/2",
+   "candidate": "1/2",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "0",
+   "candidate": "0"
+  },
+  "test": {
+   "level": "0.025",
+   "p": "0.5756",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 10,
+   "run_guard": "disagrees",
+   "would_notice": 2
+  },
+  "broken": {
+   "level": "0.01",
+   "p": "1.0000",
+   "significant": false,
+   "eligible": 10,
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  }
+ },
+ "cost": {
+  "state": "unknown",
+  "reason": "too_few_runs",
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "compared_runs": {
+   "baseline": 3,
+   "candidate": 4
+  },
+  "observed": {
+   "baseline": "1/500",
+   "candidate": "1/500",
+   "worse_by": "0"
+  },
+  "at_least": {
+   "baseline": false,
+   "candidate": false
+  },
+  "worst": {
+   "baseline": "unbounded",
+   "candidate": "unbounded"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "0.1870",
+   "significant": false,
+   "method": "welch",
+   "df": 4,
+   "half_width": "0.001919"
+  }
+ },
+ "interventions": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "causes": [],
+  "cases": 10,
+  "observed": {
+   "baseline": "0",
+   "candidate": "0",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "0",
+   "candidate": "0"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 0,
+   "run_guard": "disagrees",
+   "would_notice": 1
+  },
+  "broken": {
+   "level": "0.005",
+   "p": "1.0000",
+   "significant": false,
+   "eligible": 0,
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  }
+ },
+ "score": null,
+ "setup": null
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)">
@@ -33,6 +33,7 @@
     <p class="note">A share link makes this page load that one file from GitHub. A file you choose, drop or paste stays on your device.</p>
     <progress id="progress" max="1" aria-label="Checking" hidden></progress>
     <p id="status" class="status" role="status" aria-live="polite">The code of this page has not started. If this line stays, reload the page.</p>
+    <button type="button" id="stop" class="secondary" hidden>Stop</button>
   </section>
 
   <section id="signed-label" class="result" aria-labelledby="signed-label-title" hidden>
@@ -59,9 +60,9 @@
       <p class="note">Who made this file and what actually ran are not proven.</p>
       <dl id="facts" class="facts"></dl>
 
-      <h3>Attempts in this file</h3>
+      <h3 id="attempts-title">Attempts in this file</h3>
       <p id="output-line" class="note"></p>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="attempts-title">
         <table id="attempts">
           <thead><tr><th scope="col">Seq</th><th scope="col">Outcome</th><th scope="col">Score</th><th scope="col">Artifacts</th></tr></thead>
           <tbody></tbody>
@@ -90,6 +91,7 @@
         <p id="state-cand" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>
     </div>
+    <p id="compare-status" class="status" role="status" aria-live="polite"></p>
     <div id="comparison" class="result" hidden>
       <h2 id="comparison-title" tabindex="-1">Comparison</h2>
       <dl id="claims" class="rows"></dl>

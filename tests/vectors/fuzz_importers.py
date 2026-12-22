@@ -97,7 +97,11 @@ def slim_log() -> bytes:
     return json.dumps(log).encode()
 
 
-SPECIAL = [None, True, False, 0, -1, 1e308, "", "x" * 300, "​", [], {}, "NaN", "1e9", 10 ** 30, -0.0, "LLM",
+# A Python float cannot hold a long decimal: encode writes one of LONG where this number stands.
+MARK = 0.987654321
+LONG = [b"0.1" + b"0" * 29 + b"1", b"0.1234567890123456785000000000001", b"999999999.99999999999999999999", b"1e-30",
+        b"0.123456789012345678", b"1234567890123456789012345678.95", b"0.5000000000000000000000000000000000001"]
+SPECIAL = [MARK, MARK, None, True, False, 0, -1, 1e308, "", "x" * 300, "​", [], {}, "NaN", "1e9", 10 ** 30, -0.0, "LLM",
            "HUMAN", "error", "dataset", "gen_ai.evaluation.result", 2, "0" * 32]
 NAMES = ["error", "score", "name", "trace_id", "origin", "tags", "zz", "span_id"]
 # What the 0.3 profiles read, for their targets.
@@ -165,9 +169,8 @@ def mutate_bytes(data: bytes, rng) -> bytes:
 
 
 def encode(value, lines, rng) -> bytes:
-    if lines:
-        return b"\n".join(json.dumps(item).encode() for item in value)
-    return json.dumps(value, indent=rng.choice([None, 1])).encode()
+    data = "\n".join(map(json.dumps, value)) if lines else json.dumps(value, indent=rng.choice([None, 1]))
+    return data.encode().replace(str(MARK).encode(), rng.choice(LONG))
 
 
 def result_problem(data, lock):
