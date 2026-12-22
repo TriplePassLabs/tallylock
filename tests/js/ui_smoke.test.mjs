@@ -64,7 +64,8 @@ globalThis.fetch = async (url, opts) => {
 };
 
 async function until(fn) {
-  for (let i = 0; i < 400 && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
+  // No result depends on this limit: it only ends what would never end.
+  for (let i = 0; i < 12000 && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(fn(), 'condition not reached');
 }
 

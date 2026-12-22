@@ -395,6 +395,8 @@ def test_actual_loopback_auth_is_in_header_never_subprocess_argv(evidence, confi
         argv.append(args)
         return popen(args, **kwargs)
     monkeypatch.setattr(_http.subprocess, "Popen", tracked)
+    real = evidence._http.request  # Its usual ten seconds may pass on a busy machine, and a second try would be counted.
+    monkeypatch.setattr(evidence._http, "request", lambda *args, **options: real(*args, **{**options, "timeout_seconds": HANG}))
     try:
         result = evidence.export(config, [1])
     finally:

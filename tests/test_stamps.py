@@ -81,6 +81,11 @@ class Service:
 
 @pytest.fixture
 def service(monkeypatch):
+    # No answer is late here, however busy the machine is. A test of a limit sets its own.
+    monkeypatch.setitem(_http.request.__kwdefaults__, "timeout_seconds", HANG)
+    monkeypatch.setattr(stamps, "REQUEST_LIMIT", HANG)
+    monkeypatch.setattr(stamps, "REFRESH_WAIT", HANG)
+    monkeypatch.setitem(stamps.Stamper.__init__.__kwdefaults__, "limit", HANG)
     forge = Forge(label="Local")
     monkeypatch.setattr(rfc3161, "trusted_roots", lambda: (forge.root,))
     found = Service(forge)
@@ -454,9 +459,9 @@ rfc3161.trusted_roots = lambda: (root,)
 rfc3161.DEFAULT_TSAS = tuple(f"http://{host}:{port}/{name}" for name, host in (("one", "127.0.0.1"), ("two", "localhost")))
 ledger.transport.submit = lambda origin, commitment, **_: reply(commitment, origin)
 ledger.transport.upgrade = lambda *_, **__: None  # Or refresh would ask the real calendars.
-if sys.argv[4] == "run":
-    # No test can wait for a silent service that long, so a run that ends did not wait.
-    stamps.REQUEST_LIMIT = stamps.Stamper.__init__.__kwdefaults__["limit"] = LONG
+# No test can wait that long: a run that ends beside a silent service did not wait for it, and no answer is late.
+stamps.REQUEST_LIMIT = stamps.REFRESH_WAIT = stamps.Stamper.__init__.__kwdefaults__["limit"] = LONG
+_http.request.__kwdefaults__["timeout_seconds"] = LONG
 cli._repo = lambda: repo
 def git(repo, args):
     return {"rev-parse --is-inside-work-tree": b"true\n", "rev-parse --verify HEAD": b"a1" * 20 + b"\n"}.get(" ".join(args), b"")

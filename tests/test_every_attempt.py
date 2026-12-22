@@ -449,11 +449,9 @@ def test_a_second_signal_does_not_wait(program):
     child.send_signal(signal.SIGINT)
     until(lambda: (repo/"signals").exists() and len((repo/"signals").read_text().splitlines()) == 2)
     assert child.poll() is None and not any(map(gone, processes))
-    # It counts from one second after TallyLock saw the first one, and nobody else can tell when that was.
-    end = time.monotonic() + HANG
-    while child.poll() is None and time.monotonic() < end:
-        child.send_signal(signal.SIGINT)
-        time.sleep(.3)
+    # TallyLock noted the time before it passed the first one on, so now this is long enough at any speed.
+    time.sleep(command.AGAIN)
+    child.send_signal(signal.SIGINT)
     child.communicate(timeout=HANG)
     assert child.returncode == 130 and all(map(gone, processes))
     assert recorded(repo)[0][0]["outcome"] == "aborted"
