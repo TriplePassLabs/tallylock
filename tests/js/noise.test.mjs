@@ -1,0 +1,235 @@
+// The noise rule (0.3 Part 1) against brute force: the reference here enumerates every way to deal a
+// case's runs to the two sides and knows none of the formulas in noise.js.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  dropTest, brokenTest, runGuard, welch, tValue, normalTail, choose, frac, compareReceipts, PASS, HUMAN,
+} from '../../web/verify/noise.js';
+import { tRowFor } from '../../web/verify/claim.js';
+
+// All subsets of 0..n-1 with k members, as lists.
+const subsets = (n, k, from = 0) => (k === 0 ? [[]]
+  : Array.from({ length: n - from - k + 1 }, (_, i) => from + i).flatMap((i) => subsets(n, k - 1, i + 1).map((s) => [i, ...s])));
+
+// Counts of deals by the candidate's total: every case's m passes sit in the first m of n runs, and
+// each deal hands nB of the n runs to the candidate, case by case.
+function deals(ms, n, nB) {
+  let counts = new Map([[0, 1n]]);
+  const hands = subsets(n, nB);
+  for (const m of ms) {
+    const next = new Map();
+    for (const [s, c] of counts) {
+      for (const hand of hands) {
+        const y = hand.filter((run) => run < m).length;
+        next.set(s + y, (next.get(s + y) ?? 0n) + c);
+      }
+    }
+    counts = next;
+  }
+  return counts;
+}
+const tailOf = (counts, S) => [...counts].filter(([s]) => s <= S).reduce((a, [, c]) => a + c, 0n);
+const sumOf = (counts) => [...counts].reduce((a, [, c]) => a + c, 0n);
+const up4 = (n, d) => {
+  let q = 0n;
+  while (q * d < n * 10000n) q += 1n;
+  return (Number(q) / 10000).toFixed(4);
+};
+
+// A small fixed generator (mulberry32), so a failure can be repeated.
+function rng(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const int = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+
+test('test D agrees with enumeration on random small tables', () => {
+  const r = rng(1);
+  let significant = 0;
+  for (let round = 0; round < 1500; round++) {
+    const [nA, nB] = [int(r, 1, 4), int(r, 1, 4)];
+    const n = nA + nB;
+    const K = int(r, 1, 7);
+    const tilt = r();
+    const x = Array.from({ length: K }, () => (r() < tilt ? nA : int(r, 0, nA)));
+    const y = Array.from({ length: K }, () => (r() < tilt ? 0 : int(r, 0, nB)));
+    const useful = x.map((v, i) => [v + y[i], y[i]]).filter(([m]) => m !== 0 && m !== n);
+    const counts = deals(useful.map(([m]) => m), n, nB);
+    const S = useful.reduce((a, [, v]) => a + v, 0);
+    const all = sumOf(counts);
+    for (const level of [PASS, HUMAN]) {
+      const got = dropTest(x, y, nA, nB, level);
+      const tail = tailOf(counts, S);
+      assert.equal(got.method, 'exact');
+      assert.equal(got.informative, useful.length);
+      assert.equal(got.observed, S);
+      assert.equal(got.significant, tail * level.limit <= all, JSON.stringify({ x, y, nA, nB }));
+      assert.equal(got.p, up4(tail, all));
+      const sig = [...counts.keys()].filter((s) => tailOf(counts, s) * level.limit <= all);
+      assert.equal(got.least, sig.length ? Math.max(...sig) : null);
+      if (got.significant) significant += 1;
+    }
+  }
+  assert.ok(significant > 100, `${significant} significant tables`);
+});
+
+test('test B agrees with enumeration on random small tables', () => {
+  const r = rng(2);
+  let significant = 0;
+  for (let round = 0; round < 800; round++) {
+    const [nA, nB] = [int(r, 1, 4), int(r, 1, 4)];
+    const K = int(r, 1, 6);
+    const x = Array.from({ length: K }, () => (r() < 0.7 ? nA : int(r, 0, nA)));
+    const y = Array.from({ length: K }, () => (r() < 0.6 ? 0 : int(r, 0, nB)));
+    const J = x.filter((v, i) => v + y[i] === nA).length;
+    const b = x.filter((v, i) => v === nA && y[i] === 0).length;
+    // Deal nA of n runs to the baseline; the case looks broken when they are exactly its nA passes.
+    const hands = subsets(nA + nB, nA).map((h) => h.every((run) => run < nA));
+    let counts = new Map([[0, 1n]]);
+    for (let k = 0; k < J; k++) {
+      const next = new Map();
+      for (const [s, c] of counts) for (const hit of hands) next.set(s + (hit ? 1 : 0), (next.get(s + (hit ? 1 : 0)) ?? 0n) + c);
+      counts = next;
+    }
+    const all = sumOf(counts);
+    const tail = all - tailOf(counts, b - 1);
+    const got = brokenTest(x, y, nA, nB);
+    assert.deepEqual([got.eligible, got.broken], [J, b]);
+    assert.equal(got.significant, tail * 100n <= all);
+    assert.equal(got.p, up4(tail, all));
+    if (got.significant) significant += 1;
+  }
+  assert.ok(significant > 100, `${significant} significant tables`);
+});
+
+test('the limits are inclusive', () => {
+  // 3 and 3 runs: a case with 3 passes and one with 1, all on the baseline side: 10 of 400 deals, 1/40.
+  assert.deepEqual([dropTest([3, 1], [0, 0], 3, 3, PASS).p, dropTest([3, 1], [0, 0], 3, 3, PASS).significant], ['0.0250', true]);
+  assert.equal(dropTest([3, 1], [0, 0], 3, 3, HUMAN).significant, false);
+  // One case, 99 runs against 1: 1/100.
+  assert.deepEqual(brokenTest([99], [0], 99, 1), { eligible: 1, broken: 1, p: '0.0100', significant: true });
+  assert.deepEqual(brokenTest([98], [0], 98, 1), { eligible: 1, broken: 1, p: '0.0102', significant: false });
+});
+
+test('one run a side is the exact McNemar test', () => {
+  // 10 cases flip down and 2 flip up: P(Bin(12, 1/2) <= 2) = 79/4096.
+  const x = [...Array(10).fill(1), 0, 0, 1, 1, 0];
+  const y = [...Array(10).fill(0), 1, 1, 1, 1, 0];
+  const got = dropTest(x, y, 1, 1, PASS);
+  assert.deepEqual([got.informative, got.observed, got.p, got.significant, got.least], [12, 2, up4(79n, 4096n), true, 2]);
+});
+
+test('Q-2: order, idle cases and fewer passes', () => {
+  const r = rng(3);
+  for (let round = 0; round < 200; round++) {
+    const [nA, nB] = [int(r, 1, 5), int(r, 1, 5)];
+    const K = int(r, 2, 30);
+    const x = Array.from({ length: K }, () => int(r, 0, nA));
+    const y = Array.from({ length: K }, () => int(r, 0, nB));
+    const d = dropTest(x, y, nA, nB, PASS);
+    const b = brokenTest(x, y, nA, nB);
+    assert.deepEqual(dropTest([...x].reverse(), [...y].reverse(), nA, nB, PASS), d);
+    assert.deepEqual(brokenTest([...x].reverse(), [...y].reverse(), nA, nB), b);
+    assert.deepEqual(dropTest([...x, 0, nA], [...y, 0, nB], nA, nB, PASS), d);
+    assert.deepEqual(brokenTest([...x, 0, nA], [...y, 0, nB], nA, nB), b);
+    // Move one pass from the candidate to the baseline in one case: same m, so p can only fall.
+    const i = x.findIndex((v, k) => v < nA && y[k] > 0);
+    if (i >= 0) {
+      const [x2, y2] = [[...x], [...y]];
+      x2[i] += 1;
+      y2[i] -= 1;
+      assert.ok(Number(dropTest(x2, y2, nA, nB, PASS).p) <= Number(d.p));
+    }
+  }
+});
+
+test('N-4: the normal form takes over past the work bound and agrees with the exact form near it', () => {
+  // One run a side: K * 2 bits * (K + 1) passes 2^22 between 1447 and 1448 informative cases.
+  const at = (K, down) => dropTest(Array.from({ length: K }, (_, i) => (i < down ? 1 : 0)), Array.from({ length: K }, (_, i) => (i < down ? 0 : 1)), 1, 1, PASS);
+  assert.equal(at(1447, 700).method, 'exact');
+  assert.equal(at(1448, 700).method, 'normal');
+  for (const extra of [0, 20, 37, 38, 39, 60]) {
+    const [a, b] = [at(1447, 724 + extra), at(1448, 724 + extra)];
+    assert.ok(Math.abs(Number(a.p) - Number(b.p)) < 0.02, `${extra}: ${a.p} ${b.p}`);
+  }
+  assert.ok(Math.abs(at(1447, 800).least - at(1448, 800).least) <= 1);
+  // The point where it turns significant is found exactly: least is, least + 1 is not.
+  const { least } = at(1448, 700);
+  assert.equal(at(1448, 1448 - least).significant, true);
+  assert.equal(at(1448, 1448 - least - 1).significant, false);
+  assert.equal(at(1448, 1448).p, '0.0001');
+});
+
+test('the normal tail', () => {
+  for (const [z, p] of [[0, 0.5], [1, 0.15865525393145705], [1.959963984540054, 0.025], [2.326347874040841, 0.01], [3, 0.0013498980316300946], [6, 9.865876450376946e-10], [-1, 0.8413447460685429]]) {
+    assert.ok(Math.abs(normalTail(z) - p) < 1e-15, `${z}: ${normalTail(z)}`);
+  }
+  assert.ok(Math.abs(normalTail(6) / 9.865876450376946e-10 - 1) < 1e-10);
+  assert.ok(Math.abs(normalTail(2.9999999) - normalTail(3.0000001)) < 1e-9);
+});
+
+// P(|T| <= t) for whole degrees of freedom, in closed form (Abramowitz and Stegun 26.7.3 and 26.7.4).
+function within(t, v) {
+  const a = Math.atan(t / Math.sqrt(v));
+  const [s, c] = [Math.sin(a), Math.cos(a)];
+  if (v === 1) return (2 * a) / Math.PI;
+  let term = v % 2 ? c : 1;
+  let sum = term;
+  for (let k = v % 2 ? 3 : 2; k <= v - 2; k += 2) sum += term *= (c * c * (k - 1)) / k;
+  return v % 2 ? (2 / Math.PI) * (a + s * sum) : s * sum;
+}
+
+test('the t tables hold the quantiles they name', () => {
+  for (const [level, inside] of [['2.5', 0.95], ['1', 0.98], ['0.5', 0.99]]) {
+    for (let df = 1; df <= 130; df++) {
+      const row = tRowFor(df)[0];
+      const t = Number(tValue(level, df));
+      assert.ok(within(t - 2e-7, row) < inside && within(t + 2e-7, row) > inside, `${level}% df ${df}: ${t}`);
+    }
+  }
+});
+
+test('N-5: the run guard', () => {
+  assert.equal(runGuard([9, 9], [1, 1, 1], PASS), 'not_possible');
+  assert.equal(runGuard([9, 9, 9], [1, 1], PASS), 'not_possible');
+  assert.equal(runGuard([9, 9, 9], [8, 8, 8], PASS), 'agrees');
+  assert.equal(runGuard([9, 9, 9], [9, 9, 9], PASS), 'disagrees');
+  assert.equal(runGuard([8, 8, 8], [9, 9, 9], PASS), 'disagrees');
+  // t = 3 / sqrt(1 * 2/3) = 3.674 with 4 df: past 2.776, not past 3.747.
+  assert.equal(runGuard([11, 12, 13], [8, 9, 10], PASS), 'agrees');
+  assert.equal(runGuard([11, 12, 13], [8, 9, 10], HUMAN), 'disagrees');
+  // One bad run among good ones does not carry the side.
+  assert.equal(runGuard([90, 91, 89], [90, 90, 20], PASS), 'disagrees');
+});
+
+test('N-7: Welch on per-run costs, one-sided, degrees of freedom rounded down', () => {
+  const f = (list) => list.map((v) => frac(BigInt(Math.round(v * 1000)), 1000n));
+  assert.equal(welch(f([1]), f([2, 2]), '0.5'), null);
+  assert.equal(welch(f([1, 1]), f([2, 2]), '0.5'), true);
+  assert.equal(welch(f([1, 1]), f([1, 1]), '0.5'), false);
+  assert.equal(welch(f([2, 2]), f([1, 1]), '0.5'), false);
+  const r = rng(4);
+  let yes = 0;
+  for (let round = 0; round < 300; round++) {
+    const [a, b] = [Array.from({ length: int(r, 2, 8) }, () => int(r, 900, 1100) / 1000), Array.from({ length: int(r, 2, 8) }, () => int(r, 900, 1500) / 1000)];
+    const stat = (s) => {
+      const m = s.reduce((p, v) => p + v, 0) / s.length;
+      return [m, s.reduce((p, v) => p + (v - m) ** 2, 0) / (s.length - 1) / s.length, s.length];
+    };
+    const [[ma, va, na], [mb, vb, nb]] = [stat(a), stat(b)];
+    if (va + vb === 0) continue;
+    const df = (va + vb) ** 2 / (va ** 2 / (na - 1) + vb ** 2 / (nb - 1));
+    const t = (mb - ma) / Math.sqrt(va + vb);
+    if (Math.abs(df - Math.round(df)) < 1e-6) continue;
+    const want = t >= Number(tValue('0.5', Math.floor(df)));
+    assert.equal(welch(f(a), f(b), '0.5'), want, JSON.stringify({ a, b }));
+    if (want) yes += 1;
+  }
+  assert.ok(yes > 20 && yes < 280, `${yes}`);
+});

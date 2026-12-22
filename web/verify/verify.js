@@ -372,6 +372,7 @@ function buildResult(st, f, row = null) {
     import: null,
     lock: null,
     identical_case_results: [],
+    evidence: null,
   };
   if (f !== null) return out;
 
@@ -442,6 +443,8 @@ function buildResult(st, f, row = null) {
   out.import = { state: row.state, reason: row.reason, seq: row.seq, field: row.field };
   out.identical_case_results = row.identical;
   const L = row.lock;
+  // For the comparison of two receipts (noise.js): never shown and never part of a report.
+  out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes };
   if (L) {
     out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
   }
