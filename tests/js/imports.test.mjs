@@ -7,6 +7,7 @@ import { makeImportReceipt, baseLock, tailOf, ruleOf, check, checkFull, verdicts
 import { lockError } from '../../web/verify/imports.js';
 import { parseClaimSet, scaled, atto, formatMillionths, CLAIM_TYPES } from '../../web/verify/claim.js';
 import { headline } from '../../web/verify/words.js';
+import { SAID } from './helpers/verdicts.mjs';
 
 const K200 = 200;
 
@@ -165,7 +166,7 @@ test('import row: one case per reason I1 to I8, first failure in seq order', asy
   const [outer] = cases.at(-1);
   outer.heads = [{ seq: 1, ots: null, tsr: ['AAAA'] }];
   const r = await checkFull(outer);
-  assert.deepEqual([r.proofs.code, r.proofs.time.tokens[0].reason, headline(r)], [2, 'malformed', ['The recorded runs are intact, but the import check of this file failed.', 'state-bad']]);
+  assert.deepEqual([r.proofs.code, r.proofs.time.tokens[0].reason, headline(r)], [2, 'malformed', [SAID.import, 'state-bad']]);
 });
 
 test('import row: replays, run references and the pair cases', async () => {

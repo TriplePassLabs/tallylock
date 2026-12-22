@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pageServer, ROOT, HOME } from './server.mjs';
+import { SAID } from '../helpers/verdicts.mjs';
 
 const [OUT, ...DEVICES] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const PORT = 4799;
@@ -56,7 +57,7 @@ async function device(type) {
     // In a Simulator that has just started, the driver answers before the page is there.
     for (let i = 0; i < 100 && !(await run('() => document.readyState === "complete" && document.getElementById("sample") !== null')); i++) await wait(200);
     await tap('#sample');
-    await until('result-title', 'The file is intact and its claim matches its data.');
+    await until('result-title', SAID.good);
     await tap('#tamper');
     await until('result-title', 'This receipt is broken.');
     await shot('tampered');
@@ -64,7 +65,7 @@ async function device(type) {
     await until('status', 'Checked the file.');
     await run('(text) => { document.getElementById("link").value = text; document.getElementById("open").click(); }', `#gh=${REF}`);
     await until('source-note', 'Loaded from GitHub, addressed through TriplePassLabs/tallylock.');
-    assert.equal(await text('result-title'), 'The file is intact and its claim matches its data.');
+    assert.equal(await text('result-title'), SAID.good);
     assert.equal(await run('() => location.hash'), `#gh=${REF}`);
     await shot('share-link');
     // Nothing zoomed when the field took the focus, and the page does not scroll sideways.

@@ -11,6 +11,8 @@ import { differs } from '../../web/verify/reimport.js';
 import { headline, compareHeadline, claimRows, compareNotes } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
+import { SAID, VERDICTS } from './helpers/verdicts.mjs';
+import { rootsOverride } from './helpers/vector_io.mjs';
 
 const VECTORS = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors');
 
@@ -24,7 +26,7 @@ test('over every shared receipt, the good line appears exactly where the check p
       const [text, cls] = headline(res);
       const passes = res.integrity === 'intact' && res.proofs.code === 0 && !differs(res.reimport);
       assert.equal(cls === 'state-ok', passes, `${family}/${name}: ${text}`);
-      assert.equal(/claim matches|makes no claim/.test(text), passes, `${family}/${name}: ${text}`);
+      assert.equal([SAID.good, SAID.no_claim].includes(text), passes, `${family}/${name}: ${text}`);
       if (passes) good += 1;
       else bad += 1;
     }
@@ -32,26 +34,37 @@ test('over every shared receipt, the good line appears exactly where the check p
   assert.ok(good > 20 && bad > 100, `${good} good, ${bad} bad`);
 });
 
+test('every intact shared receipt gets the sentence that tallylock verify prints', async () => {
+  const seen = new Set();
+  for (const [at, key] of Object.entries(VERDICTS.receipts)) {
+    const res = await verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, at, 'receipt.tallylock.json'))), { roots: rootsOverride(join(VECTORS, at)) });
+    // The page always derives the case results again, the command only with --reimport.
+    const mine = differs(res.reimport) ? 'export' : key;
+    assert.equal(headline(res)[0], SAID[mine], at);
+    seen.add(mine);
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(SAID).sort());
+});
+
 test('the verdict of one receipt: every sentence, and which one wins', () => {
-  const but = (what, cls = 'state-bad') => [`The recorded runs are intact, but ${what}`, cls];
   const res = { integrity: 'intact', import: { state: 'not an import plan' }, reimport: null, claim: 'match',
     proofs: { proof_mismatch_kind: null, damaged: false, time: { state: 'checked' }, bitcoin: { state: 'no_proof' } } };
   // Each step adds one more fault to the same result, and that fault takes over.
-  for (const [fault, want] of [
-    [() => {}, ['The file is intact and its claim matches its data.', 'state-ok']],
-    [() => { res.claim = 'no_claim'; }, ['The file is intact. It makes no claim.', 'state-ok']],
-    [() => { res.proofs.bitcoin.state = 'unsupported'; }, but('some of the proofs in this file could not be checked.', 'state-warn')],
-    [() => { res.proofs.damaged = true; }, but('a timestamp in this file is damaged or not genuine.')],
-    [() => { res.claim = 'not_a_claim'; }, but('the claim in this file is not a TallyLock claim line.')],
-    [() => { res.claim = 'mismatch'; }, but('the claim in this file does not match them.')],
-    [() => { res.proofs.proof_mismatch_kind = 'ots_digest'; }, but('a timestamp in this file is damaged or not genuine.')],
-    [() => { res.reimport = [{ seq: 1, state: 'differs', reason: null }]; }, but('the case results do not follow from the export in this file.')],
-    [() => { res.import.state = 'inconsistent'; }, but('the import check of this file failed.')],
-    [() => { res.integrity = 'unsupported'; }, ['This page cannot check this file.', 'state-warn']],
-    [() => { res.integrity = 'broken'; }, ['This receipt is broken.', 'state-bad']],
+  for (const [fault, want, cls] of [
+    [() => {}, SAID.good, 'state-ok'],
+    [() => { res.claim = 'no_claim'; }, SAID.no_claim, 'state-ok'],
+    [() => { res.proofs.bitcoin.state = 'unsupported'; }, SAID.unchecked, 'state-warn'],
+    [() => { res.proofs.damaged = true; }, SAID.timestamp, 'state-bad'],
+    [() => { res.claim = 'not_a_claim'; }, SAID.not_a_claim, 'state-bad'],
+    [() => { res.claim = 'mismatch'; }, SAID.claim, 'state-bad'],
+    [() => { res.proofs.proof_mismatch_kind = 'ots_digest'; }, SAID.timestamp, 'state-bad'],
+    [() => { res.reimport = [{ seq: 1, state: 'differs', reason: null }]; }, SAID.export, 'state-bad'],
+    [() => { res.import.state = 'inconsistent'; }, SAID.import, 'state-bad'],
+    [() => { res.integrity = 'unsupported'; }, 'This page cannot check this file.', 'state-warn'],
+    [() => { res.integrity = 'broken'; }, 'This receipt is broken.', 'state-bad'],
   ]) {
     fault();
-    assert.deepEqual(headline(res), want);
+    assert.deepEqual(headline(res), [want, cls]);
   }
 });
 

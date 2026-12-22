@@ -8,8 +8,9 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN, NOT_GENUINE } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
+import { SAID } from '../helpers/verdicts.mjs';
 
 const OUT = resolve(process.argv[2] || 'engine-screenshots');
 const ENGINES = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', 'firefox', 'webkit'];
@@ -125,7 +126,7 @@ async function run(engine) {
     await layout(page, `${name} start`);
     await page.click('#sample');
     await checked(page);
-    assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+    assert.equal(await verdict(page), SAID.good);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'result-title');
     await layout(page, `${name} sample`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-sample.png`), fullPage: true });
@@ -138,11 +139,11 @@ async function run(engine) {
     await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('bad-token'));
     assert.deepEqual((await page.locator('#row-time p').allInnerTexts()).slice(0, 3), BAD_TOKEN);
     assert.equal(await page.locator('#row-time p').first().getAttribute('class'), 'state-warn');
-    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [NOT_GENUINE, 'state-bad']);
+    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [SAID.timestamp, 'state-bad']);
     await page.setInputFiles('#file-base', join(MADE, 'bad-token.json'));
     await page.setInputFiles('#file-cand', SAMPLE_FILE);
     await compared(page);
-    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `${NOT_GENUINE} File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
+    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `${SAID.timestamp} File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
     await layout(page, `${name} bad timestamp`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-bad-timestamp.png`), fullPage: true });
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
@@ -174,7 +175,7 @@ async function run(engine) {
   requests.length = 0;
   page = await open({}, `#gh=${link('r/sample.json')}`);
   await checked(page);
-  assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+  assert.equal(await verdict(page), SAID.good);
   assert.equal(await text(page, '#file-name'), `File: r/sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
   assert.equal(await text(page, '#source-note'), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
   const outside = requests.filter(([u]) => new URL(u).origin !== new URL(server.url()).origin);
@@ -212,8 +213,8 @@ async function run(engine) {
   await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('wrong-online'));
   assert.equal(await page.getAttribute('#result-title', 'class'), 'state-ok');
   await page.click('#online');
-  await checked(page, `Online check done. ${NOT_GENUINE}`);
-  assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [NOT_GENUINE, 'state-bad']);
+  await checked(page, `Online check done. ${SAID.timestamp}`);
+  assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [SAID.timestamp, 'state-bad']);
   await page.context().close();
   console.log(`${engine}: share links, Stop and the online check`);
 
@@ -231,7 +232,7 @@ async function run(engine) {
   await checked(page);
   const took = Date.now() - start;
   const { longest, bars } = await page.evaluate(() => ({ longest: window.longest, bars: window.bars.size }));
-  assert.equal(await verdict(page), 'The file is intact. It makes no claim.');
+  assert.equal(await verdict(page), SAID.no_claim);
   assert.ok(longest < 500, `the page stood still for ${longest} ms`);
   assert.ok(bars > 5, `${bars} progress steps`);
   await page.setInputFiles('#file', join(MADE, 'over.json'));
@@ -313,7 +314,7 @@ async function run(engine) {
       assert.deepEqual([page.url(), await page.isVisible('#offline')], [copy, true]);
       await page.setInputFiles('#file', SAMPLE_FILE);
       await checked(page);
-      assert.equal(await verdict(page), 'The file is intact and its claim matches its data.');
+      assert.equal(await verdict(page), SAID.good);
       await page.screenshot({ path: join(OUT, `${engine}-offline.png`) });
       await page.click('#sample');
       await checked(page, 'This page could not check the sample');
@@ -334,7 +335,7 @@ async function run(engine) {
   const works = async (p) => {
     await p.setInputFiles('#file', SAMPLE_FILE);
     await checked(p);
-    assert.equal(await verdict(p), 'The file is intact and its claim matches its data.');
+    assert.equal(await verdict(p), SAID.good);
   };
   await part('steps that hang', async () => {
     Object.assign(server.edit, hasty({ 'worker.js': 'self.postMessage({ ready: true });' }));

@@ -8,8 +8,9 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
-import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN, NOT_GENUINE } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, HOSTILE, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
+import { SAID } from '../helpers/verdicts.mjs';
 
 const [OUT, ...UDIDS] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const QUICK = process.env.QUICK === '1';
@@ -64,8 +65,8 @@ async function device(udid) {
   // A forged timestamp beside a good one: the heading says it, here and in a comparison, and its row names it first.
   const badTimestamp = async (what) => {
     const got = await scene('token');
-    assert.deepEqual([got.verdict, got.time.slice(0, 3), got.mark], [NOT_GENUINE, BAD_TOKEN, 'state-warn'], `${name} ${what}`);
-    assert.deepEqual(got.compared, ['Not compared', `${NOT_GENUINE} File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
+    assert.deepEqual([got.verdict, got.time.slice(0, 3), got.mark], [SAID.timestamp, BAD_TOKEN, 'state-warn'], `${name} ${what}`);
+    assert.deepEqual(got.compared, ['Not compared', `${SAID.timestamp} File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
     fits(`${name} ${what}`, got.page);
     await shot(what);
   };
@@ -75,7 +76,7 @@ async function device(udid) {
     const first = await scene('look');
     console.log(name, first.agent);
     for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${part}`, first[part]);
-    assert.deepEqual([first.verdict, first.tampered, first.focus], ['The file is intact and its claim matches its data.', 'This receipt is broken.', 'result-title']);
+    assert.deepEqual([first.verdict, first.tampered, first.focus], [SAID.good, 'This receipt is broken.', 'result-title']);
     assert.equal(first.compared[0], 'Worse');
     assert.deepEqual([...first.compared[1]].sort(), [...HOSTILE.slice(0, 4), 'case-0000', 'case-0001'].sort());
     assert.equal(first.markup, 0);
@@ -98,12 +99,12 @@ async function device(udid) {
     assert.deepEqual(all.got, want);
     console.log(name, `${files.length} receipts give Node's verdict`);
     const big = await scene('large');
-    assert.equal(big.verdict, 'The file is intact. It makes no claim.');
+    assert.equal(big.verdict, SAID.no_claim);
     assert.equal(big.size, sizes['large.json']);
     assert.ok(big.longest < 500, `${name}: the page stood still for ${big.longest} ms`);
     console.log(name, `${big.size} bytes in ${Math.round(big.took)} ms, longest pause ${Math.round(big.longest)} ms`);
     const crowd = await scene('crowd');
-    assert.deepEqual([crowd.verdict, crowd.size, crowd.rows, crowd.facts < 230], ['The file is intact. It makes no claim.', sizes['crowd.json'], 201, true]);
+    assert.deepEqual([crowd.verdict, crowd.size, crowd.rows, crowd.facts < 230], [SAID.no_claim, sizes['crowd.json'], 201, true]);
     assert.ok(crowd.longest < 1000, `${name}: the page stood still for ${crowd.longest} ms`);
     console.log(name, `${crowd.size} bytes of long lists in ${Math.round(crowd.took)} ms, longest pause ${Math.round(crowd.longest)} ms`);
     await simctl('ui', udid, 'appearance', 'light');

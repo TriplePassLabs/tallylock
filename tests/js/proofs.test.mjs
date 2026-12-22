@@ -17,6 +17,7 @@ import { seq, int, octet } from './helpers/der_build.mjs';
 import { makeToken, makeCert, pki, keyPair, name, caExts, tsaExts, attr, OIDS } from './helpers/forge.mjs';
 import { proof, bitcoin, pending, op, TAG, varuint } from './helpers/ots_build.mjs';
 import { fakeNet } from './helpers/fake_net.mjs';
+import { SAID } from './helpers/verdicts.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SAMPLE = new Uint8Array(readFileSync(join(REPO, 'web', 'verify', 'sample.tallylock.json')));
@@ -96,7 +97,7 @@ test('time row states with synthetic roots', async () => {
   assert.equal(r.proofs.time.text, 'Attempts 1 to 1 signed at 2026-11-07T21:32:18Z by Test TSA.');
 });
 
-const NOT_GENUINE = ['The recorded runs are intact, but a timestamp in this file is damaged or not genuine.', 'state-bad'];
+const NOT_GENUINE = [SAID.timestamp, 'state-bad'];
 
 test('a damaged or forged timestamp fails the check, also beside a good one; one that this check cannot judge does not', async () => {
   const [late, stranger] = [await pki({ signerOpts: { na: '261107213217Z' } }), await pki()];
@@ -118,7 +119,7 @@ test('a damaged or forged timestamp fails the check, also beside a good one; one
       const bytes = await receipt(1, async (d) => [{ seq: 1, ots: null, tsr: await Promise.all([make, ...good].map((token) => token(d[1]))) }]);
       const r = await run(bytes, { roots: [...PKI.roots, ...late.roots] });
       assert.deepEqual([r.proofs.time.tokens[0].reason, r.proofs.time.state, r.proofs.code, r.exit_code], [reason, state, fails ? 3 : 0, 0]);
-      assert.deepEqual(headline(r), fails ? NOT_GENUINE : ['The file is intact and its claim matches its data.', 'state-ok'], reason);
+      assert.deepEqual(headline(r), fails ? NOT_GENUINE : [SAID.good, 'state-ok'], reason);
       assert.equal(badTokenLines(r.proofs).length, 1 + good.length, `${reason}: named in the time row`);
     }
   }

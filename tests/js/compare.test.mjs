@@ -343,7 +343,7 @@ test('r3.6: only new cases are allowed, nothing else', async () => {
     ['a case is gone', ['b', 'd']], ['one gone, two new', ['a', 'b', 'c', 'd']], ['one renamed', ['b', 'd', 'g']],
     ['the same cases under another name', ['b', 'd', 'f'], (l) => { l.set.name = 'grown'; }],
     ['a new case and another pass rule', ['a', 'b', 'd', 'f'], (l) => { l.pass_rule.conditions[0].value = '0.5'; }],
-    ['a new case and a claim more', ['a', 'b', 'd', 'f'], (l) => { l.interventions = { matchers: [{ field: 'tag', equals: 'x' }] }; }],
+    ['a new case and a claim more', ['a', 'b', 'd', 'f'], (l) => { l.interventions = baseLock().interventions; }],
   ]) assert.equal(await reason(names, more), 'different_lock', what);
   assert.equal(compareReceipts(await of(['a', 'b', 'd', 'f']), base).reason, 'different_lock', 'the baseline has more cases');
 });

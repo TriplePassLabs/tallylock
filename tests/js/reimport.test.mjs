@@ -14,6 +14,7 @@ import { canonicalize } from '../../web/verify/canonical.js';
 import { encodeBase64 } from '../../web/verify/base64.js';
 import { makeImportReceipt } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
+import { SAID } from './helpers/verdicts.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
 const utf8 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
@@ -426,7 +427,7 @@ test('P-5: the page derives the case results again, and a file that does not fol
   // Hashes, ledger and claim math all agree here; only the export says otherwise.
   const forged = await receiptWith(three('r'), { edit: (cr) => { cr.verdict[2] = 'pass'; cr.aggregate.numerator = 3; } });
   assert.deepEqual([forged.integrity, forged.import.state, forged.reimport], ['intact', 'consistent', [1, 2, 3].map((seq) => ({ seq, state: 'differs', reason: null }))]);
-  assert.deepEqual(headline(forged), ['The recorded runs are intact, but the case results do not follow from the export in this file.', 'state-bad']);
+  assert.deepEqual(headline(forged), [SAID.export, 'state-bad']);
   assert.deepEqual([compareReceipts(good, forged).reason, compareReceipts(good, forged).side], ['not_valid', 'candidate']);
   assert.equal(good.exit_code, forged.exit_code, 'the exit code is that of verify without --reimport');
 });
