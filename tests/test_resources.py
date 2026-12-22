@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from portable import HANG
 
 
 def test_generic_packaged_examples_match_source():
@@ -29,6 +30,6 @@ def test_installed_resource_lookup_without_pythonpath_or_repository_cwd(tmp_path
               "root.joinpath('data/conformance/cases/bad-profile.json').is_file()]))")
     environment = {key: value for key, value in os.environ.items() if key != 'PYTHONPATH'}
     result = subprocess.run([sys.executable, '-I', '-c', script], cwd=tmp_path,
-                            env=environment, capture_output=True, text=True, timeout=10)
+                            env=environment, capture_output=True, text=True, timeout=HANG)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [True, True]

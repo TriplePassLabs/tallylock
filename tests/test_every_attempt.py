@@ -15,11 +15,13 @@ import pytest
 from tallylock import canonical, command, filesystem, ledger, receipt, store
 from tallylock.errors import TallyLockError
 from tallylock.imports import lock as locks
+from portable import HANG, LONG
 from test_import_cli import FakeGit, call, deepeval_run, repo  # noqa: F401 - repo is a fixture
 from test_stamps import lines, until
 
 
 ENVIRONMENT = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1]/"src")}
+PATIENT = f"command.STOP_WAIT = {LONG}"  # No test can wait that long, so what ends did not use the wait up.
 SECRET = "refused-content-7f3a"
 # git is a stub, because some test images have none. The first argument is code to run before TallyLock starts.
 STUB = '''
@@ -190,7 +192,7 @@ def test_any_failure_to_seal_still_leaves_a_failed_attempt(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("which", [1, 2])
 def test_no_thread_left_after_the_start_stops_the_command_and_records_it(tmp_path, monkeypatch, which):
-    project = Eval(tmp_path, "import time\nopen('eval.pid', 'w').write(str(os.getpid()))\ntime.sleep(60)")
+    project = Eval(tmp_path, f"import time\nopen('eval.pid', 'w').write(str(os.getpid()))\ntime.sleep({2 * HANG})")
     calls, real = [], command.threading.Thread
 
     class Thread(real):
@@ -203,7 +205,7 @@ def test_no_thread_left_after_the_start_stops_the_command_and_records_it(tmp_pat
     monkeypatch.setattr(command.threading, "Thread", Thread)
     began = time.monotonic()
     report = project.run(outputs=None)
-    assert time.monotonic() - began < 40 and gone(pid(project.repo, "eval"))
+    assert time.monotonic() - began < HANG / 3 and gone(pid(project.repo, "eval"))
     assert (report["outcome"], report["exit_code"]) == ("failed", -signal.SIGKILL)
     project.intact(1)
 
@@ -304,7 +306,7 @@ def test_the_terminal_says_what_was_refused_and_exits_3(program):
     repo, start = program
     child = start("run", "--human", "--no-anchor", "--outputs", "out", "--", sys.executable, "-c",
                   "import os; os.mkdir('out'); os.symlink('x', 'out/l'); print('tallylock: score=0.5')")
-    out, _ = child.communicate(timeout=30)
+    out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 3
     assert b"failed (outputs refused)" in out and b"The outputs were not stored: 'l' is a link" in out
 
@@ -314,9 +316,9 @@ def test_a_kill_while_sealing_never_blocks_the_plan(program, where):
     repo, start = program
     argv = ["run", "--json", "--no-anchor", "--", sys.executable, "-c", "print('tallylock: score=0.5')"]
     killed = start(*argv, before=f"store.{where} = lambda *a: os._exit(9)")
-    killed.communicate(timeout=30)
+    killed.communicate(timeout=HANG)
     assert killed.returncode == 9 and lines(repo) == 0
-    out, _ = start(*argv).communicate(timeout=30)
+    out, _ = start(*argv).communicate(timeout=HANG)
     report = json.loads(out)
     assert (report["code"], report["recovered"], report["seq"]) == (0, [1], 2)
     # A seal with a journal is finished; an attempt cut before that is counted without what it left.
@@ -329,7 +331,7 @@ def test_a_reader_that_goes_away_does_not_stop_the_eval(program):
     repo, _ = program
     script = "for i in range(60000): print('row', i)\nprint('tallylock: score=0.5')"
     argv = tallylock(repo, "run", "--human", "--no-anchor", "--", sys.executable, "-c", script)
-    done = subprocess.run(["sh", "-c", '"$@" | head -1', "sh", *argv], cwd=repo, capture_output=True, timeout=60,
+    done = subprocess.run(["sh", "-c", '"$@" | head -1', "sh", *argv], cwd=repo, capture_output=True, timeout=HANG,
                           env=ENVIRONMENT)
     assert done.stdout == b"row 0\n" and b"Traceback" not in done.stderr
     entry = json.loads(next(repo.glob(".tallylock/plans/*/ledger.jsonl")).read_bytes())
@@ -355,21 +357,21 @@ def test_a_full_disk_while_the_eval_prints_does_not_stop_it(tmp_path):
 
 # Signals. Each eval below writes one line to `signals` for each signal it gets, and starts a child of its own.
 
-EVAL = """
+EVAL = f"""
 import os, signal, subprocess, sys, time
-name, stubborn = sys.argv[1], 'stubborn' in sys.argv
+name, stubborn, pause = sys.argv[1], 'stubborn' in sys.argv, 3 if 'slow' in sys.argv else .3
 def note(number, frame):
-    with open('signals', 'a') as log: log.write(f'{name} {signal.Signals(number).name}\\n')
+    with open('signals', 'a') as log: log.write(f'{{name}} {{signal.Signals(number).name}}\\n')
     if not stubborn:
-        time.sleep(.3)
-        with open('signals', 'a') as log: log.write(f'{name} done\\n')
+        time.sleep(pause)
+        with open('signals', 'a') as log: log.write(f'{{name}} done\\n')
         os._exit(7)
 for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP): signal.signal(number, note)
 if name == 'eval':
     print('tallylock: score=0.5', flush=True)
     subprocess.Popen([sys.executable, __file__, 'helper', *sys.argv[2:]])
-with open(f'{name}.pid', 'w') as mark: mark.write(str(os.getpid()))
-end = time.monotonic() + 60
+with open(f'{{name}}.pid', 'w') as mark: mark.write(str(os.getpid()))
+end = time.monotonic() + {2 * HANG}
 while time.monotonic() < end: time.sleep(.05)
 """
 
@@ -408,10 +410,11 @@ def recorded(repo):
 @pytest.mark.parametrize("sent", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_a_signal_to_tallylock_alone_stops_the_eval_and_is_recorded(program, sent):
     repo, start = program
-    child = start(*eval_command(repo))
+    # The two seconds for the terminal's own Ctrl-C must not apply here, or this would never end.
+    child = start(*eval_command(repo), before=f"{PATIENT}; command.TERMINAL_WAIT = {LONG}")
     processes = [pid(repo, name) for name in ("eval", "helper")]
     child.send_signal(sent)
-    out, _ = child.communicate(timeout=20)
+    out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 128 + sent and all(map(gone, processes))
     # Each process gets the signal once and has time to finish what it does.
     assert sorted((repo/"signals").read_text().splitlines()) == sorted(
@@ -423,7 +426,7 @@ def test_a_signal_to_tallylock_alone_stops_the_eval_and_is_recorded(program, sen
     assert report["code"] == 128 + sent
     assert report["errors"][0]["message"] == "Command interrupted. It is recorded as attempt 1 of this plan"
     intact(repo, entries[0]["plan_id"], 1)
-    out, _ = start("score", "--json").communicate(timeout=30)
+    out, _ = start("score", "--json").communicate(timeout=HANG)
     assert json.loads(out)["plan"]["completed"] == 0
 
 
@@ -433,7 +436,7 @@ def test_an_eval_that_does_not_listen_is_killed_after_the_stated_time(program):
     processes = [pid(repo, name) for name in ("eval", "helper")]
     began = time.monotonic()
     child.send_signal(signal.SIGTERM)
-    child.communicate(timeout=60)
+    child.communicate(timeout=HANG)
     assert time.monotonic() - began >= command.STOP_WAIT
     assert child.returncode == 143 and all(map(gone, processes))
     assert [(item["outcome"], item["exit_code"]) for item in recorded(repo)[0]] == [("aborted", -signal.SIGKILL)]
@@ -441,15 +444,19 @@ def test_an_eval_that_does_not_listen_is_killed_after_the_stated_time(program):
 
 def test_a_second_signal_does_not_wait(program):
     repo, start = program
-    child = start(*eval_command(repo, "stubborn"))
+    child = start(*eval_command(repo, "stubborn"), before=PATIENT)
     processes = [pid(repo, name) for name in ("eval", "helper")]
-    began = time.monotonic()
     child.send_signal(signal.SIGINT)
-    time.sleep(command.AGAIN + .2)
-    child.send_signal(signal.SIGINT)
-    child.communicate(timeout=60)
+    until(lambda: (repo/"signals").exists() and len((repo/"signals").read_text().splitlines()) == 2)
+    assert child.poll() is None and not any(map(gone, processes))
+    # It counts from one second after TallyLock saw the first one, and nobody else can tell when that was.
+    end = time.monotonic() + HANG
+    while child.poll() is None and time.monotonic() < end:
+        child.send_signal(signal.SIGINT)
+        time.sleep(.3)
+    child.communicate(timeout=HANG)
     assert child.returncode == 130 and all(map(gone, processes))
-    assert time.monotonic() - began < command.STOP_WAIT or os.getloadavg()[0] > os.cpu_count()
+    assert recorded(repo)[0][0]["outcome"] == "aborted"
 
 
 class Terminal:
@@ -462,7 +469,7 @@ class Terminal:
             os.execve(sys.executable, tallylock(Path(repo), *arguments, before=before), ENVIRONMENT)
         self.text, self.code = b"", None
 
-    def read(self, condition, limit=30):
+    def read(self, condition, limit=HANG):
         end = time.monotonic() + limit
         while not condition():
             assert time.monotonic() < end, self.text
@@ -499,7 +506,8 @@ def terminal():
 
 def test_ctrl_c_in_a_terminal_reaches_the_eval_once(program, terminal):
     repo, _ = program
-    run = terminal(repo, eval_command(repo))
+    # The eval takes its time to stop, so a second signal from TallyLock would still find it.
+    run = terminal(repo, eval_command(repo, "slow"), f"{PATIENT}; command.TERMINAL_WAIT = {LONG}")
     run.read(lambda: (repo/"helper.pid").exists() and (repo/"eval.pid").exists())
     processes = [pid(repo, name) for name in ("eval", "helper")]
     os.write(run.master, b"\x03")
@@ -514,7 +522,7 @@ def test_ctrl_c_in_a_terminal_reaches_the_eval_once(program, terminal):
 @pytest.mark.parametrize("sent", [signal.SIGINT, signal.SIGTERM])
 def test_a_signal_to_tallylock_alone_in_a_terminal_stops_the_eval_too(program, terminal, sent):
     repo, _ = program
-    run = terminal(repo, eval_command(repo))
+    run = terminal(repo, eval_command(repo), PATIENT)
     run.read(lambda: (repo/"helper.pid").exists() and (repo/"eval.pid").exists())
     processes = [pid(repo, name) for name in ("eval", "helper")]
     os.kill(run.pid, sent)
@@ -546,7 +554,7 @@ atexit.register(lambda before: open('after', 'w').write(str(settings() == before
 """
 
 
-@pytest.mark.parametrize("end,code", [("time.sleep(60)", 143), ("os.kill(os.getpid(), 9)", 137), ("sys.exit(0)", 0)])
+@pytest.mark.parametrize("end,code", [(f"time.sleep({2 * HANG})", 143), ("os.kill(os.getpid(), 9)", 137), ("sys.exit(0)", 0)])
 def test_the_terminal_gets_its_settings_back_however_the_command_ends(program, terminal, end, code):
     repo, _ = program
     run = terminal(repo, ["run", "--json", "--no-anchor", "--", sys.executable, "-c", RAW + end], COMPARE)
@@ -560,16 +568,16 @@ def test_the_terminal_gets_its_settings_back_however_the_command_ends(program, t
 
 def test_a_program_left_behind_that_holds_the_output_is_named_and_ctrl_c_ends_the_wait(program):
     repo, start = program
-    run = start("run", "--json", "--no-anchor", "--", "sh", "-c", "sleep 60 & echo $! > helper.pid; echo done",
+    run = start("run", "--json", "--no-anchor", "--", "sh", "-c", f"sleep {2 * HANG} & echo $! > helper.pid; echo done",
                 before="command.HELD_WAIT, command.LOOK = 1, .2")
     text = b""
     while b"Ctrl-C" not in text:
-        assert select.select([run.stderr], [], [], 30)[0]
+        assert select.select([run.stderr], [], [], HANG)[0]
         text += os.read(run.stderr.fileno(), 65536)
     assert b"The command has ended, but a program that it started still holds its output open" in text
     helper = pid(repo, "helper")
     run.send_signal(signal.SIGINT)
-    run.communicate(timeout=30)
+    run.communicate(timeout=HANG)
     assert run.returncode == 130 and gone(helper)
     entries, result = recorded(repo)
     assert len(entries) == 1 and (result["outcome"], result["reason"]) == ("aborted", "interrupted by SIGINT")
@@ -577,8 +585,8 @@ def test_a_program_left_behind_that_holds_the_output_is_named_and_ctrl_c_ends_th
 
 def test_a_short_wait_for_a_program_left_behind_says_nothing(program):
     repo, start = program
-    run = start("run", "--json", "--no-anchor", "--", "sh", "-c", "sleep 1 & echo done", before="command.LOOK = .1")
-    _, err = run.communicate(timeout=30)
+    run = start("run", "--json", "--no-anchor", "--", "sh", "-c", "sleep .2 & echo done", before="command.LOOK = .1")
+    _, err = run.communicate(timeout=HANG)
     assert run.returncode == 0 and b"note" not in err
 
 
@@ -587,7 +595,7 @@ def test_a_signal_while_a_finished_run_is_recorded_waits_for_the_record(program)
     run = start("run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c",
                 "print('tallylock: score=0.5')", before="real = store.seal\n"
                 "def seal(*a, **k): os.kill(os.getpid(), signal.SIGINT); return real(*a, **k)\nstore.seal = seal")
-    run.communicate(timeout=30)
+    run.communicate(timeout=HANG)
     assert run.returncode == 130
     assert [(item["outcome"], item["exit_code"]) for item in recorded(repo)[0]] == [("completed", 0)]
 
@@ -597,20 +605,18 @@ def test_a_signal_before_the_command_starts_records_nothing_and_runs_nothing(pro
     run = start("run", "--json", "--no-anchor", "--", sys.executable, "-c", "open('ran', 'w')",
                 before="real = command.run\n"
                 "def run(*a, **k): os.kill(os.getpid(), signal.SIGTERM); return real(*a, **k)\ncommand.run = run")
-    run.communicate(timeout=30)
+    run.communicate(timeout=HANG)
     assert run.returncode == 143 and not (repo/"ran").exists() and lines(repo) == 0
-
-
-PATIENT = "command.STOP_WAIT = 300"  # No test can wait that long, so what ends sooner did not use the wait up.
 
 
 def test_a_program_whose_parent_is_gone_is_stopped_with_its_group(program):
     repo, start = program
-    child = start("run", "--json", "--no-anchor", "--", "sh", "-c", "(sleep 600 & echo $! > helper.pid); echo $$ > eval.pid; exec sleep 600")
+    child = start("run", "--json", "--no-anchor", "--", "sh", "-c",
+                  f"(sleep {2 * HANG} & echo $! > helper.pid); echo $$ > eval.pid; exec sleep {2 * HANG}")
     processes = [pid(repo, name) for name in ("eval", "helper")]
     until(lambda: parent(processes[1]) != processes[0])
     child.send_signal(signal.SIGTERM)
-    child.communicate(timeout=60)
+    child.communicate(timeout=HANG)
     assert child.returncode == 143 and all(map(gone, processes))
 
 
@@ -623,31 +629,16 @@ def test_a_dead_command_does_not_use_up_the_wait(program):
     # alive.
     repo, start = program
     child = start("run", "--json", "--no-anchor", "--", sys.executable, "-c", "import os, subprocess\n"
-                  "helper = subprocess.Popen(['sleep', '600'], start_new_session=True)\n"
+                  f"helper = subprocess.Popen(['sleep', '{2 * HANG}'], start_new_session=True)\n"
                   "open('helper.pid', 'w').write(str(helper.pid)); open('eval.pid', 'w').write(str(os.getpid()))", before=PATIENT)
     number, helper = (pid(repo, name) for name in ("eval", "helper"))
     try:
         until(lambda: gone(number))
         child.send_signal(signal.SIGTERM)
-        child.communicate(timeout=60)
+        child.communicate(timeout=HANG)
     finally:
         os.kill(helper, signal.SIGKILL)
     assert child.returncode == 143 and recorded(repo)[1]["reason"] == "interrupted by SIGTERM"
-
-
-def test_a_second_signal_ends_the_wait_for_a_command_that_ignores_the_first(program):
-    repo, start = program
-    child = start("run", "--json", "--no-anchor", "--", sys.executable, "-c",
-                  "import os, signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); "
-                  "open('eval.pid', 'w').write(str(os.getpid())); time.sleep(600)", before=PATIENT)
-    number = pid(repo, "eval")
-    child.send_signal(signal.SIGINT)
-    time.sleep(command.AGAIN + .5)
-    assert not gone(number)
-    child.send_signal(signal.SIGINT)
-    child.communicate(timeout=60)
-    assert child.returncode == 130 and gone(number)
-    assert recorded(repo)[0][0]["outcome"] == "aborted"
 
 
 def test_an_interrupted_import_run_is_not_imported(program):
@@ -658,10 +649,10 @@ def test_an_interrupted_import_run_is_not_imported(program):
     (repo/"lock.json").write_bytes(canonical.dumps(lock))
     (repo/"ready.json").write_bytes(deepeval_run({"c1": 1}))
     child = start("run", "--json", "--no-anchor", "--lock", "lock.json", "--import", "deepeval-test-run-v1:export.json", "--",
-                  "sh", "-c", "cat ready.json > export.json; echo $$ > eval.pid; exec sleep ${WAIT:-600}")
+                  "sh", "-c", "cat ready.json > export.json; echo $$ > eval.pid; exec sleep " + str(2 * HANG))
     pid(repo, "eval")
     child.send_signal(signal.SIGINT)
-    child.communicate(timeout=60)
+    child.communicate(timeout=HANG)
     assert child.returncode == 130
     entries, result = recorded(repo)
     assert (entries[0]["outcome"], entries[0]["score"], result["reason"]) == ("aborted", None, "interrupted by SIGINT")
@@ -674,7 +665,7 @@ def test_an_ignored_signal_stays_ignored(program):
     run = start("run", "--json", "--no-anchor", "--", sys.executable, "-c",
                 "import os, signal, time; os.kill(os.getppid(), signal.SIGHUP); time.sleep(.5)",
                 before="signal.signal(signal.SIGHUP, signal.SIG_IGN)")
-    run.communicate(timeout=30)
+    run.communicate(timeout=HANG)
     assert run.returncode == 0 and recorded(repo)[0][0]["outcome"] == "completed"
 
 

@@ -198,11 +198,13 @@ def test_request_budget_round_robin_and_shared_fair_deadlines(receipt, monkeypat
         return reply(commitment, origin)
     monkeypatch.setattr(client.transport, "upgrade", upgrade)
     monkeypatch.setattr(client.transport, "submit", submit)
-    before = client.time.monotonic()
-    report = client.upgrade(receipt)
+    before = 1000.0
+    with monkeypatch.context() as still:
+        still.setattr(client.time, "monotonic", lambda: before)
+        report = client.upgrade(receipt)
     assert len(calls) == 8
     assert [c[0] for c in calls] == ["upgrade", "submit"]*4
-    assert all(before < d <= before+121 for _, d in calls)
+    assert all(before < d <= before+120 for _, d in calls)
     assert calls[0][1] < before+20
     assert report["targets"]["result"]["proof_bytes"] > 0
 

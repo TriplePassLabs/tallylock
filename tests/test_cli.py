@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from portable import full_stdout
+from portable import HANG, full_stdout
 from tallylock import canonical, fixture, schema, store
 
 
@@ -25,7 +25,7 @@ def run(*args, patch=None, code=0, cwd=None, entry=False):
     else:
         cmd = [sys.executable, '-c', patch + '\nfrom tallylock.cli import main\nraise SystemExit(main())']
     result = subprocess.run(cmd + [str(a) for a in args], capture_output=True, text=True,
-                            cwd=cwd, timeout=20)
+                            cwd=cwd, timeout=HANG)
     assert result.returncode == code, (result.returncode, result.stdout, result.stderr)
     assert result.stderr == '', result.stderr
     return result.stdout
@@ -68,7 +68,7 @@ def test_version_entrypoints_and_passive_import(tmp_path):
         "import tallylock,sys; from importlib.metadata import version; "
         "assert tallylock.__version__ == version('tallylock'); "
         "assert not any(n in sys.modules for n in ('tallylock.cli','tallylock.fixture','tallylock.timestamping'))"],
-        capture_output=True, text=True, timeout=10, cwd=tmp_path)
+        capture_output=True, text=True, timeout=HANG, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
 
 
@@ -470,7 +470,7 @@ def test_closed_stdout_has_no_traceback_or_retry_loop(tmp_path):
     child = subprocess.Popen([sys.executable, '-m', 'tallylock', 'init', '--out', str(manifest)],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     child.stdout.close()
-    assert child.wait(timeout=10) == 5
+    assert child.wait(timeout=HANG) == 5
     assert child.stderr.read() == b''
     assert manifest.exists()
 
@@ -553,7 +553,7 @@ def test_full_stdout_device_returns_operational_failure_with_local_bytes_preserv
     manifest = tmp_path / 'manifest.json'
     with full_stdout(tmp_path) as sink:
         child = subprocess.run([sys.executable, '-m', 'tallylock', 'init', '--out', str(manifest)],
-                               **sink, stderr=subprocess.PIPE, timeout=10)
+                               **sink, stderr=subprocess.PIPE, timeout=HANG)
     assert child.returncode == 5, child.stderr
     assert child.stderr == b''
     schema.validate_manifest(canonical.loads(manifest.read_bytes()))
@@ -592,7 +592,7 @@ def test_stdout_absent_from_interpreter_startup_preserves_local_work(tmp_path):
     manifest = tmp_path / 'manifest.json'
     child = subprocess.run(['sh', '-c', 'exec "$@" 1>&-', 'prove-stdout-test',
                             sys.executable, '-m', 'tallylock', 'init', '--out', str(manifest)],
-                           capture_output=True, timeout=10)
+                           capture_output=True, timeout=HANG)
     assert child.returncode == 5, child.stderr
     assert child.stdout == child.stderr == b''
     schema.validate_manifest(canonical.loads(manifest.read_bytes()))

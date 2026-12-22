@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from portable import run_on_tty
+from portable import HANG, run_on_tty
 from tallylock import doctor, render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +26,7 @@ def launch(*args, code=0, tty=False, cwd=None, env=None, patch=None):
         result, stdout = run_on_tty(command, cwd=cwd, env=env)
         stderr = result.stderr.decode()
     else:
-        result = subprocess.run(command, capture_output=True, text=True, cwd=cwd, env=env, timeout=30)
+        result = subprocess.run(command, capture_output=True, text=True, cwd=cwd, env=env, timeout=HANG)
         stdout, stderr = result.stdout, result.stderr
     assert code is None or result.returncode == code, (result.returncode, stdout, stderr)
     assert stderr == '', stderr

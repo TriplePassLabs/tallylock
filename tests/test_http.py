@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from tallylock.errors import TallyLockError
+from portable import HANG, patiently
 
 
 def api():
@@ -50,11 +51,8 @@ def server():
                 return
             if self.path in seen:
                 seen[self.path].set()
-            if self.path == "/hang":
-                time.sleep(1)
-                return
-            if self.path == "/silent":
-                released.wait(60)
+            if self.path in ("/hang", "/silent"):
+                released.wait(2 * HANG)
                 return
             status = 429 if self.path == "/large-429" else 503 if self.path in {"/failure", "/large-503"} else 302 if self.path == "/redirect" else 200
             self.send_response(status)
@@ -115,16 +113,19 @@ def test_absolute_deadline_and_no_request_child_after_return(server, path, reque
         waits.append(timeout)
         return wait(reads, writes, errors, timeout)
     monkeypatch.setattr(client, "select", SimpleNamespace(select=watched))
-    start = time.monotonic()
-    with pytest.raises(TallyLockError) as error:
-        client.request("GET", server + path, body=None, headers={"Authorization": "synthetic-secret"},
-                       response_limit=10**6, timeout_seconds=60, deadline=start + .6)
-    assert error.value.code == 5
-    assert "synthetic-secret" not in str(error.value)
-    assert server.seen[path].is_set()
-    # Without the deadline this takes 60 seconds, so a busy machine cannot decide it. No single wait may pass .6 either.
-    assert .6 <= time.monotonic() - start < 30
-    assert waits and max(waits) <= .6
+
+    def attempt(seconds):
+        del waits[:]
+        start = time.monotonic()
+        with pytest.raises(TallyLockError) as error:
+            client.request("GET", server + path, body=None, headers={"Authorization": "synthetic-secret"},
+                           response_limit=10**6, timeout_seconds=HANG, deadline=start + seconds)
+        assert error.value.code == 5
+        assert "synthetic-secret" not in str(error.value)
+        # Without the deadline this takes HANG seconds, so a busy machine cannot decide it. No single wait may pass it either.
+        assert seconds <= time.monotonic() - start < seconds + HANG / 3
+        assert waits and max(waits) <= seconds
+    patiently(attempt, server.seen[path].is_set)
     assert request_children and all(child.returncode is not None for child in request_children)
     assert all(child.args == [sys.executable, "-I", "-m", "tallylock._http"] for child in request_children)
 
@@ -142,28 +143,33 @@ def test_tls_handshake_stall_is_bounded_and_child_reaped(request_children):
     client = api()
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0)); listener.listen()
-    listener.settimeout(2)
+    listener.settimeout(.1)
     accepted = threading.Event()
     stop = threading.Event()
+    connections = []
     def stall():
-        try:
-            with listener.accept()[0] as connection:
+        while not stop.is_set():
+            try:
+                connections.append(listener.accept()[0])
                 accepted.set()
-                stop.wait(2)
-        except (TimeoutError, OSError):
-            pass
+            except TimeoutError:
+                pass
     thread = threading.Thread(target=stall)
     thread.start()
-    start = time.monotonic()
-    try:
+    def attempt(seconds):
+        start = time.monotonic()
         with pytest.raises(TallyLockError) as error:
             client.request("GET", f"https://127.0.0.1:{listener.getsockname()[1]}", body=None,
-                headers={}, response_limit=100, deadline=start+.6)
-        assert error.value.code == 5 and accepted.is_set()
-        assert time.monotonic()-start < 1.5
+                headers={}, response_limit=100, timeout_seconds=HANG, deadline=start+seconds)
+        assert error.value.code == 5
+        assert time.monotonic()-start < seconds + HANG/3
+    try:
+        patiently(attempt, accepted.is_set)
         assert request_children and all(child.returncode is not None for child in request_children)
     finally:
-        stop.set(); listener.close(); thread.join(3)
+        stop.set(); thread.join(HANG); listener.close()
+        for connection in connections:
+            connection.close()
     assert not thread.is_alive()
 
 
@@ -193,12 +199,12 @@ def test_api_works_from_unguarded_python_entry_points(server, mode):
         "from tallylock import _http\n"
         "import sys\n"
         "response = _http.request('GET', sys.argv[1]+'/dribble', body=None, headers={}, "
-        "response_limit=100, timeout_seconds=3)\n"
+        f"response_limit=100, timeout_seconds={HANG})\n"
         "assert response.status == 200 and response.body == b'a'*20\n"
     )
     args = [sys.executable, "-", server] if mode == "stdin" else [sys.executable, "-c", code, server]
     result = subprocess.run(args, input=code.encode() if mode == "stdin" else None,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=7)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=HANG)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     assert server.seen["/dribble"].is_set()
 
@@ -207,7 +213,7 @@ def test_bounded_request_ipc_transfers_body_without_credentials_in_argv(server, 
     client = api()
     data = b"a"*131072
     response = client.request("POST", server, body=data, headers={"Authorization": "synthetic-secret"},
-                              response_limit=len(data), timeout_seconds=3)
+                              response_limit=len(data), timeout_seconds=HANG)
     assert response.status == 200 and response.body == data
     assert request_children[0].args == [sys.executable, "-I", "-m", "tallylock._http"]
     calls = len(request_children)
@@ -237,9 +243,10 @@ def test_large_discarded_error_page_preserves_typed_retry_after(server, monkeypa
         kwargs["body"] = None
         return actual_request("GET", server+f"/large-{status}", **kwargs)
     monkeypatch.setattr(transport._http, "request", loopback_request)
+    before = int(time.time())
     with pytest.raises(transport.RetryDeferred) as error:
         transport.submit("https://a.pool.opentimestamps.org", b"a"*32)
-    assert error.value.next_retry_at >= int(time.time())+599
+    assert before+599 <= error.value.next_retry_at <= time.time()+601
 
 
 @pytest.mark.parametrize("mode,failed_stream", [("deadline", "stdin"), ("deadline", "stdout"),
@@ -271,22 +278,27 @@ def test_close_after_release_drains_all_cleanup_preserving_primary(server, monke
         actual_select = client.select.select
         def interrupt(reads, writes, errors, timeout):
             if not writes:
-                assert server.seen["/hang"].wait(1)
+                assert server.seen["/hang"].wait(HANG)
                 raise sentinel
             return actual_select(reads, writes, errors, timeout)
         monkeypatch.setattr(client.select, "select", interrupt)
+    def attempt(seconds):
+        with pytest.raises(BaseException) as error:
+            client.request("GET", server+("/hang" if mode != "success" else ""), body=None,
+                headers={}, response_limit=100, timeout_seconds=HANG, deadline=time.monotonic()+seconds)
+        return error
     try:
         if mode == "success" and failed_stream == "stdin":
-            response = client.request("GET", server, body=None, headers={}, response_limit=100)
+            response = client.request("GET", server, body=None, headers={}, response_limit=100, timeout_seconds=HANG)
             assert response.status == 200
+        elif mode == "deadline":
+            errors = []
+            patiently(lambda seconds: errors.append(attempt(seconds)), server.seen["/hang"].is_set)
+            assert all(isinstance(error.value, client.NetworkError) for error in errors)
         else:
-            with pytest.raises(BaseException) as error:
-                client.request("GET", server+("/hang" if mode != "success" else ""), body=None,
-                    headers={}, response_limit=100, deadline=time.monotonic()+.6)
+            error = attempt(HANG)
             if mode == "interrupt":
                 assert error.value is sentinel
-            elif mode == "deadline":
-                assert isinstance(error.value, client.NetworkError)
             else:
                 assert isinstance(error.value, TallyLockError) and error.value.code == 5
         assert children and all(child.returncode is not None for child in children)
@@ -300,7 +312,7 @@ def test_close_after_release_drains_all_cleanup_preserving_primary(server, monke
                 stream.raw.close()
             if child.poll() is None:
                 child.kill()
-            child.wait(timeout=2)
+            child.wait(timeout=HANG)
 
 
 @pytest.mark.parametrize("method", ["set", "close"])

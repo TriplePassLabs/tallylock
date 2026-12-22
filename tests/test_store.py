@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from portable import deep_read, deep_write
+from portable import HANG, deep_read, deep_write
 from tallylock import canonical, filesystem, records
 from tallylock.errors import TallyLockError
 
@@ -526,7 +526,7 @@ filesystem.Directory.atomic_write = checkpoint_exit
 store.seal(Path(sys.argv[1]), Path(sys.argv[2]))
 """
     exited = subprocess.run([sys.executable, "-c", child, str(receipt), str(source)],
-                            capture_output=True, timeout=30)
+                            capture_output=True, timeout=HANG)
     assert exited.returncode == 77, exited.stderr.decode()
     lock = receipt / ".prove" / "lock"
     assert lock.is_file()

@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pytest
+from portable import HANG
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +46,7 @@ def test_strict_parser_bounded_failures(raw):
 
 def cli(path):
     result = subprocess.run([sys.executable, "-I", str(ROOT / "tools/reference_verify.py"), str(path)],
-                            capture_output=True, timeout=10, check=False)
+                            capture_output=True, timeout=HANG, check=False)
     assert not result.stderr, result.stderr
     report = json.loads(result.stdout)
     assert result.returncode == report["code"]
@@ -76,7 +77,7 @@ def test_cli_size_limit_depth_and_conventional_help(tmp_path):
         stream.truncate(8 * 1024 * 1024 + 1)
     assert cli(path)["code"] == 2
     result = subprocess.run([sys.executable, "-I", str(ROOT / "tools/reference_verify.py"), "--help"],
-                            capture_output=True, timeout=10, check=False)
+                            capture_output=True, timeout=HANG, check=False)
     assert result.returncode == 0 and b"usage:" in result.stdout
 
 

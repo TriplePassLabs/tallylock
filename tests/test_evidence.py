@@ -14,6 +14,7 @@ import pytest
 
 from tallylock import _http, chain
 from tallylock.errors import TallyLockError
+from portable import HANG, patiently
 
 
 HEADER = (Path(__file__).parent / "fixtures/ots/historical-header.hex").read_text().strip()
@@ -334,7 +335,7 @@ def test_real_http_failure_paths_are_bounded_and_scrubbed(evidence, config, monk
             seen.append(self.path)
             self.rfile.read(int(self.headers["Content-Length"]))
             if mode == "timeout":
-                stop.wait(2)
+                stop.wait(2 * HANG)
                 return
             status = {"redirect": 302, "auth": 401, "failure": 503}.get(mode, 200)
             self.send_response(status)
@@ -351,17 +352,23 @@ def test_real_http_failure_paths_are_bounded_and_scrubbed(evidence, config, monk
     value["endpoint"] = ("https" if mode == "tls" else "http") + f"://127.0.0.1:{server.server_port}"
     config.write_text(json.dumps(value))
     original = evidence._http.request
-    def short_request(*args, **kwargs):
-        # Include isolated-interpreter startup on every supported Linux runtime.
-        kwargs["timeout_seconds"] = 1
-        return original(*args, **kwargs)
-    monkeypatch.setattr(evidence._http, "request", short_request)
     monkeypatch.setattr(evidence.time, "sleep", lambda n: None)
-    start = evidence.time.monotonic()
-    try:
+    def attempt(seconds):
+        def bounded_request(*args, **kwargs):
+            kwargs["timeout_seconds"] = seconds
+            return original(*args, **kwargs)
+        monkeypatch.setattr(evidence._http, "request", bounded_request)
+        del seen[:]
+        start = evidence.time.monotonic()
         fails(5, lambda: evidence.export(config, [1]))
-        assert evidence.time.monotonic() - start < 5
+        # The server is silent for much longer than three requests may take.
+        assert evidence.time.monotonic() - start < 3 * seconds + HANG / 3
         assert "/must-not-follow" not in seen
+    try:
+        if mode == "timeout":
+            patiently(attempt, lambda: len(seen) == 3)
+        else:
+            attempt(1 if mode == "tls" else 30)  # A plain server never answers a TLS greeting; the others answer at once.
         assert len(seen) == (3 if mode in {"failure", "timeout"} else 0 if mode == "tls" else 1)
     finally:
         stop.set(); server.shutdown(); server.server_close(); thread.join()

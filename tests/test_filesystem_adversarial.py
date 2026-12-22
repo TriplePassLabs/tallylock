@@ -8,7 +8,7 @@ import stat
 
 import pytest
 
-from portable import needs_case_twins, open_fds
+from portable import HANG, needs_case_twins, open_fds
 from tallylock.errors import TallyLockError
 from tallylock.filesystem import Directory, WriterLock
 import tallylock.filesystem as filesystem
@@ -185,7 +185,7 @@ def test_file_and_publication_sync_failures_are_structured(tmp_path, monkeypatch
 def _hold_writer(root, acquired, release):
     with Directory(root) as directory, WriterLock(directory):
         acquired.set()
-        if not release.wait(5):
+        if not release.wait(HANG):
             raise RuntimeError("parent did not release test writer")
 
 
@@ -195,7 +195,7 @@ def test_live_process_writer_cannot_be_recovered_or_displaced(tmp_path):
     process = context.Process(target=_hold_writer, args=(tmp_path, acquired, release))
     process.start()
     try:
-        assert acquired.wait(5), "child failed to acquire writer lock"
+        assert acquired.wait(HANG), "child failed to acquire writer lock"
         with Directory(tmp_path) as directory:
             observed = hashlib.sha256(directory.read(".prove/lock")).hexdigest()
             with pytest.raises(TallyLockError) as caught:
@@ -206,10 +206,10 @@ def test_live_process_writer_cannot_be_recovered_or_displaced(tmp_path):
                     pytest.fail("second process displaced the writer")
     finally:
         release.set()
-        process.join(5)
+        process.join(HANG)
         if process.is_alive():
             process.terminate()
-            process.join(5)
+            process.join(HANG)
     assert process.exitcode == 0
     with Directory(tmp_path) as directory, WriterLock(directory):
         assert (tmp_path / ".prove/lock").is_file()
