@@ -157,7 +157,7 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
     seen = (f"It would not notice even if every case that {_BREAK[name]}" if count is None else
             f"It would usually notice only if {count} of {counted(cases, 'case')} that {_BREAK[name]}")
     broken = evidence["broken"]
-    enough = runs_needed(broken["eligible"] - broken["count"], min(most, cases), broken["level"])
+    enough = runs_needed(broken["eligible"] - broken["count"], most, broken["level"])
     return (f"{start} {seen}, and the policy wants it to notice a loss of {counted(most, 'case')} ({_percent(share)} "
             f"of the set). Record at least {enough} runs a side: for cases like these that should be enough.")
 
