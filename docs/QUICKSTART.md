@@ -24,9 +24,9 @@ tallylock score
 tallylock check "PASTE THE CLAIM LINE HERE"
 ```
 
-`score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line: one line with the numbers and the count of runs behind them, to paste into a paper or README. Failed runs are counted and shown, never averaged in. All runs of one version of your code, command and config are a plan. Each change of one of them starts a new plan, and older plans stay visible. `check` recomputes every number in a claim line from the recorded runs. Commit `.tallylock/` to git if you want others to check your claim. See [the method](METHODS.md) for what the real score does and does not tell you.
+`score` prints the best score, the real score (the mean of completed runs with a 95% range) and a claim line: one line with the numbers and the count of runs behind them, to paste into a paper or README. Failed runs are counted and shown, never averaged in: they have no score. All runs of one version of your code, command and config are a plan. Each change of one of them starts a new plan, and older plans stay visible: `tallylock score --all` lists them with their commands and scores. `check` recomputes every number in a claim line from the recorded runs. It needs the folder `.tallylock`, so commit that folder if you want others to check your line. It holds everything that your eval printed. If that must stay private, give them a receipt file: `tallylock export PLAN --format receipt` leaves the printed output out, and `tallylock verify FILE` checks it anywhere. See [the method](METHODS.md) for what the real score does and does not tell you.
 
-A finished run without a score line gets a warning. It names the line in your output that looks like a score, if there is one, and shows the exact line to print.
+A finished run without a score line gets a warning. It names the line in your output that looks like a score, if there is one, and shows the exact line to print. With `--repeat` it comes after the first run, so that you can stop before the others.
 
 ### What makes a new version
 
@@ -101,11 +101,13 @@ tallylock export PLAN --format receipt --with-outputs --out before.tallylock.jso
 tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: not worse; exit 3: blocked
 ```
 
-The gate says which cases broke, and whether the change is more than run-to-run noise. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run before and none now, and those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
 
 An eval that has only a score, and no cases, needs no lock. Export both versions, and say which way is better: `tallylock gate after.tallylock.json --baseline before.tallylock.json --score-direction higher`. Give your test set to every run with `--dataset FILE`. Then the gate sees when it changed.
 
-`gate` reads receipt files. `compare OLD_PLAN NEW_PLAN` reads plan IDs from your repository and only informs: its exit code is 0 whatever the scores say.
+`gate` reads receipt files. `compare OLD_PLAN NEW_PLAN` reads plan IDs from your repository and only informs: its exit code is 0 whatever the scores say. It prints the `gate` command that fits the two plans. With `--claims`, for plans with a lock, it lists the cases that moved.
+
+To compare two models, name the model in the command: `python eval.py --model small` and `python eval.py --model large` make two plans. The gate of plain scores blocks when the commands differ, because the two scores may not measure the same thing. If the model is the difference that you want to see, add `--on-command-change accept`.
 
 ### When your cases change
 

@@ -1,8 +1,11 @@
-"""Every link between files in the public docs points at something that exists."""
+"""Every link between files in the public docs points at something that exists, and the examples made from the test vectors
+show what the tool prints today."""
 from pathlib import Path
 import re
 
 import pytest
+
+from tallylock import cli
 
 
 ROOT = Path(__file__).parent.parent
@@ -43,3 +46,25 @@ def test_readme_links_work_on_pypi_too():
     """PyPI shows the README without the repository, so its links must be full URLs or anchors in the page."""
     readme = ROOT/"README.md"
     assert [link for link in _links(readme.read_text("utf-8")) if not re.match(r"https://|#", link)] == []
+
+
+EXAMPLE = re.compile(r"`(tests/vectors/(?:compare|gate)-noise/[a-z-]+)/`[^`]*?(?:`[^`]*`[^`]*?)*?```text\n\$ (tallylock (?:gate|compare) [^\n]+)\n(.*?)```", re.S)
+
+
+@pytest.mark.parametrize("name, count", [("RELEASE_CHECK.md", 2), ("IMPORTS.md", 1)])
+def test_examples_from_the_vectors_are_what_the_tool_prints(name, count, capsys):
+    found = EXAMPLE.findall((ROOT/"docs"/name).read_text("utf-8"))
+    assert len(found) == count
+    for folder, command, shown in found:
+        words = command.split()[1:]
+        files = [index for index, word in enumerate(words) if word.endswith(".tallylock.json")]
+        order = ("candidate", "baseline") if words[0] == "gate" else ("baseline", "candidate")
+        for index, side in zip(files, order):
+            words[index] = str(ROOT/folder/f"{side}.tallylock.json")
+        cli.main(words)
+        printed = capsys.readouterr().out
+        kept = [line for line in shown.splitlines() if not line.startswith("(trimmed")]
+        # Every line of the page, in this order; nothing is missing unless the page says that it was cut.
+        lines = iter(printed.splitlines())
+        assert [line for line in kept if line not in lines] == [], f"{name}: {command}"
+        assert "(trimmed" in shown or shown == printed, f"{name}: {command}"

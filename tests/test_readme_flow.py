@@ -78,7 +78,7 @@ def test_use_it_on_your_eval(shell):
 def test_an_eval_with_only_a_score_can_be_compared(shell):
     repo, run = shell
     gate = re.search(r"`(tallylock gate [^`]*--score-direction higher)`", README).group(1)
-    record, export = commands("Use it on your eval")[0], commands("See which cases broke")[4]
+    record, export = commands("Use it on your eval")[0], commands("See which cases got worse")[4]
     assert export == "tallylock export PLAN_ID --format receipt --out old.json"
     for name, broken in (("old.json", "{}"), ("new.json", "{1, 2, 3, 4, 6, 7, 8, 9}")):
         (repo/"eval.py").write_text(EVAL.replace("BROKEN = {}", f"BROKEN = {broken}")
@@ -88,6 +88,25 @@ def test_an_eval_with_only_a_score_can_be_compared(shell):
         run(export.replace("PLAN_ID", newest(run)["plan"]["plan_id"][:8]).replace("old.json", name))
     report = json.loads(run(gate, expect=3))
     assert report["claims"]["score"] == "worse" and report["verdict"] == "blocked"
+
+
+def test_two_models_are_two_plans(shell):
+    repo, run = shell
+    (repo/"eval.py").write_text("""
+import argparse, os
+parser = argparse.ArgumentParser(); parser.add_argument("--model"); model = parser.parse_args().model
+seed = int(os.environ["TALLYLOCK_SEED"])
+print(f"tallylock: score={ {'small': 0.7, 'large': 0.8}[model] + seed / 1000 }")
+""")
+    run("git add eval.py && git commit -qm 'My eval'")
+    small, large, every, compare = commands("Compare two models or prompts")
+    run(small)
+    run(large)
+    plans = json.loads(run(every))["plans"]
+    assert [plan["command"][-1] for plan in plans] == ["large", "small"] and [plan["attempts"] for plan in plans] == [10, 10]
+    assert "eval.py --model large" in run(every + " --human")
+    text = run(compare.replace("OLD_ID", plans[1]["plan_id"][:8]).replace("NEW_ID", plans[0]["plan_id"][:8]) + " --human")
+    assert "If a higher score is better, it got better." in text and "--on-command-change accept" in text
 
 
 def test_the_quickstart_gates_any_eval_and_takes_new_cases(shell):
@@ -115,7 +134,7 @@ def test_see_which_cases_broke_and_share(shell):
     repo, run = shell
     (repo/"eval.py").write_text(EVAL)
     run("git add eval.py && git commit -qm 'My eval'")
-    lines = commands("See which cases broke")
+    lines = commands("See which cases got worse")
     assert [line for line in lines if line.startswith("#")][1].startswith("# After a change")
     gate = lines.pop()
     for line in lines:

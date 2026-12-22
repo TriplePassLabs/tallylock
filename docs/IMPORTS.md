@@ -133,6 +133,7 @@ $ tallylock gate 8e47416c.tallylock.json --baseline f1f472f2.tallylock.json --no
 TallyLock release check: passed, no clear change.
 pass rate: not worse; candidate 0.917, worst 0.917; baseline 0.917, worst 0.917; tolerance 0.
 cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0%.
+No case broke. 11 of 12 cases passed every baseline run, and each of them passed at least one candidate run.
 What this check could see: it would usually notice if 1 of 12 cases that always passed broke.
 Exit code 0: passed.
 ```
@@ -325,6 +326,13 @@ Broken cases (4). They passed every baseline run and no candidate run:
 - case-002
 - case-003
 - case-004
+Other cases that passed less often (6). The largest moves come first, and one case alone can also move by chance:
+- case-005: 5 of 5 runs before, 2 of 5 now
+- case-007: 5 of 5 runs before, 2 of 5 now
+- case-009: 5 of 5 runs before, 2 of 5 now
+- case-006: 5 of 5 runs before, 3 of 5 now
+- case-008: 5 of 5 runs before, 3 of 5 now
+- case-010: 5 of 5 runs before, 3 of 5 now
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.

@@ -2,7 +2,7 @@
 
 **Catch real AI regressions. Ignore the noise. Keep a receipt anyone can check.**
 
-Run the same AI eval twice and you get two scores. So when a score drops, is the new version worse, or was it luck? TallyLock records every run and gives one of four answers: better, worse, no clear change, or not enough runs. It names the cases that broke.
+Run the same AI eval twice and you get two scores. So when a score drops, is the new version worse, or was it luck? TallyLock records every run and gives one of four answers: better, worse, no clear change, or not enough runs. It names the cases that got worse.
 
 ```text
 TallyLock release check: blocked, worse.
@@ -30,6 +30,8 @@ tallylock score                                            # the real score, its
 tallylock check "<that line>"                              # recomputes the line from the record
 ```
 
+TallyLock fills in `{seed}` with the number of the run. Leave it out if your eval takes no seed.
+
 All runs of one version form a **plan**. The version is your git commit, your changes since then, and the command. If your eval reads a prompt or a config that git ignores, name that file with `--config prompt.yaml`, so that a change in it makes a new version too. But never name a file with secrets.
 
 The line to paste shows how many tries are behind the number:
@@ -38,11 +40,24 @@ The line to paste shows how many tries are behind the number:
 0.776 best of 5 runs; adjusted 0.735 ± 0.034 (95% CI, 5 completed, 0 failed); plan 2e43b0bd (1 of 1 in repo); ledger bd6a468b; tallylock check
 ```
 
-So the best run scored 0.776, but the average is 0.735. `plan` and `ledger` are fingerprints of the version and of its list of runs.
+So the best run scored 0.776, but the average is 0.735. A failed run has no score: it is counted in the line, not averaged. `plan` and `ledger` are fingerprints of the version and of its list of runs.
+
+The record is the folder `.tallylock` in your repository. It holds everything your eval printed, and `check` works only where that folder is. So commit it if all of that may be public. If not, share a receipt instead (below): it leaves the printed output out.
 
 `run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. They can later show that the runs existed by then. `--no-anchor` turns that off. In a CI log, `--human` gives you text instead of JSON.
 
-## See which cases broke
+## Compare two models or prompts
+
+Each command is a version of its own. So run both, and ask if the gap is more than noise:
+
+```sh
+tallylock run --repeat 10 -- python eval.py --model small
+tallylock run --repeat 10 -- python eval.py --model large
+tallylock score --all              # every plan with its ID, score, commit and command
+tallylock compare OLD_ID NEW_ID    # says which one is better, or that nobody can tell yet
+```
+
+## See which cases got worse
 
 Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code. You can add cases later with a new lock: the old ones are still compared.
 
@@ -58,6 +73,8 @@ tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl 
 tallylock export PLAN_ID --format receipt --out new.json
 tallylock gate new.json --baseline old.json
 ```
+
+The gate names the cases that broke: they passed every run before and none now. It also names those that passed less often.
 
 The exported file is the **receipt**: every run of one version in one file that others can check. Does your eval have a score and no cases? Then export both versions the same way, and tell the gate which way is better: `tallylock gate new.json --baseline old.json --score-direction higher`.
 
@@ -88,7 +105,7 @@ The link needs a public repository. From a private one, send the file: the reade
 
 ## What a receipt shows, and what it does not
 
-It shows that the plan, the attempts and their outputs existed by a stated time, were not changed later, and that the score counts every recorded attempt. Others vouch for the time, not us.
+It shows that the plan, the attempts and their outputs existed by a stated time, were not changed later, and that every recorded attempt is counted, failed ones too. Others vouch for the time, not us.
 
 It does not show that the eval ran honestly, that it measures the right thing, which model was used, or that nobody ran it somewhere else first. TallyLock records evidence. It does not certify results.
 
