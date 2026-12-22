@@ -1,6 +1,6 @@
 ## TallyLock release check: passed, a real drop, inside your tolerance.
 
-This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
+This check compared the claims in two receipt files under the locked rules. It found a real change for the worse, but not by more than the tolerance, and cases that got worse. Read the reasons, and what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
 The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
 
