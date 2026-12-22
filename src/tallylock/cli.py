@@ -863,6 +863,7 @@ def _tally(command, args, phase):
                 raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
             return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
                                  configs=tuple(configs), setup=args.setup, dataset=args.dataset, run=True)
+        ledger.find_program(repo, argv)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
                                  setup=args.setup, dataset=args.dataset,
                                  lock=None if importing is None else importing.lock)

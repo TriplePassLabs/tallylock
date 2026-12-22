@@ -1,12 +1,15 @@
 """CLI wiring for run, score and check, with the repository and git faked in-process."""
 import json
+import os
 import signal
+import subprocess
 import sys
 
 from opentimestamps.core.notary import BitcoinBlockHeaderAttestation
 import pytest
 
 from tallylock import cli, command, headers, ledger
+from tallylock.errors import TallyLockError
 from test_headers import MEMPOOL, REGTEST_BITS, Fetch, synthetic_chain
 from test_ledger import FakeGit
 from test_transport import attested_reply, reply
@@ -62,6 +65,71 @@ def test_score_says_how_many_of_the_failed_runs_were_aborted(repo, capsys, monke
     cli.main(["score", "--human"])
     assert capsys.readouterr().out.splitlines()[0].endswith(f": {words}")
     assert f"{sum(item != 0 for item in stops)} failed" in score["claim"]
+
+
+def program(path, mode=0o755):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\necho 'tallylock: score=0.5'\n")
+    path.chmod(mode)
+
+
+def test_a_program_that_does_not_exist_makes_no_plan(repo, capsys):
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--", "pyhton", "e.py")
+    assert code == 5 and report["errors"][0]["message"] == (
+        "cannot start the command: there is no program named 'pyhton'.")
+    assert list(repo.iterdir()) == []
+
+
+def test_an_existing_plan_is_not_touched_when_its_program_is_gone(repo, capsys):
+    program(repo/"e.sh")
+    assert call(capsys, "run", "--json", "--no-anchor", "--", "./e.sh")[0] == 0
+    before = {path: path.stat().st_mtime_ns for path in repo.rglob("*")}
+    (repo/"e.sh").unlink()
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--", "./e.sh")
+    assert code == 5 and "there is no program named './e.sh'" in report["errors"][0]["message"]
+    assert {path: path.stat().st_mtime_ns for path in (repo/".tallylock").rglob("*")} == {
+        path: time for path, time in before.items() if path.is_relative_to(repo/".tallylock") and path != repo/".tallylock"}
+
+
+@pytest.mark.parametrize("name, path, there, found", [
+    ("tool", "bin", {"bin/tool": 0o755}, None), ("tool", "empty:bin", {"bin/tool": 0o755}, None),
+    ("tool", "first:bin", {"first/tool": 0o644, "bin/tool": 0o755}, None),
+    ("tool", "bin", {"bin/tool": 0o644}, PermissionError), ("tool", "bin", {"bin/tool/inner": 0o755}, PermissionError),
+    ("tool", "bin", {"bin/other": 0o755}, FileNotFoundError), ("./tool", "bin", {"tool": 0o755}, None),
+    ("sub/tool", "bin", {"sub/tool": 0o755}, None), ("./tool", "bin", {"bin/tool": 0o755}, FileNotFoundError),
+    ("tool", "", {"tool": 0o755}, None)])
+@pytest.mark.parametrize("absolute", [False, True])
+def test_the_look_for_the_program_finds_what_the_start_finds(tmp_path, monkeypatch, name, path, there, found, absolute):
+    """The start itself is the judge: the same command, folder and PATH."""
+    if absolute and "/" in name:
+        name = str(tmp_path/name)
+    elif absolute:
+        path = ":".join(str(tmp_path/part) for part in path.split(":") if part) or str(tmp_path)
+    for item, mode in there.items():
+        program(tmp_path/item, mode)
+    elsewhere = tmp_path/"elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)  # The command runs at the top of the repository, wherever the user is.
+    monkeypatch.setenv("PATH", path)
+
+    def outcome(start):
+        try:
+            start()
+        except OSError as error:
+            return type(error), error.strerror
+        except TallyLockError as error:
+            assert error.code == 5
+            return error.message
+        return None
+    started = outcome(lambda: subprocess.run([name], cwd=tmp_path, env=dict(os.environ), capture_output=True))
+    looked = outcome(lambda: ledger.find_program(tmp_path, [name]))
+    assert (started and started[0]) == found
+    assert looked == (None if found is None else f"cannot start the command: there is no program named {name!r}."
+                      if found is FileNotFoundError else f"cannot start the command: {started[1]}")
+
+
+def test_a_program_name_with_the_seed_in_it_is_looked_for_at_the_start(repo):
+    ledger.find_program(repo, ["./eval-{seed}"])
 
 
 def test_score_says_what_starts_a_new_plan(repo, capsys):

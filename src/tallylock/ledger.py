@@ -1189,6 +1189,20 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
     return reports
 
 
+def find_program(repo: Path, argv) -> None:
+    """Refuse a command whose program cannot start, so that a typing mistake makes no plan. This looks where the start
+    itself looks: in the folders of PATH, or at a path as the command's folder sees it. A program that is gone again
+    when the run starts fails there, as before."""
+    if "{seed}" in argv[0]:
+        return  # Its name is known only when an attempt has its number.
+    names = [argv[0]] if os.path.dirname(argv[0]) else [os.path.join(folder, argv[0]) for folder in os.get_exec_path()]
+    places = [os.path.join(repo, name) for name in names]
+    if any(os.path.isfile(place) and os.access(place, os.X_OK) for place in places):
+        return
+    reason = errno.EACCES if any(map(os.path.exists, places)) else errno.ENOENT
+    raise TallyLockError(f"cannot start the command: {_why(argv[0], OSError(reason, os.strerror(reason)))}", code=5)
+
+
 def _why(program: str, error: OSError) -> str:
     """Name the program that is missing; many Macs have python3 and no python."""
     if not isinstance(error, FileNotFoundError):
