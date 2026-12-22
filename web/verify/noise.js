@@ -385,10 +385,13 @@ function places(a, b) {
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
   && !differs(res.reimport);
 
-// Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, added_cases, copies, claims}:
-// reason null, or the first thing that keeps the two files from being compared, with claims null.
+const passes = (cr) => cr.verdict.filter((v) => v === 'pass').length;
+
+// Compare two results of verifyReceiptBytes. {reason, side, same_plan, runs, cases, added_cases, added_passed,
+// data_changed, copies, claims}: reason null, or the first thing that keeps the two files from being compared, with
+// claims null. data_changed: both sets carry a digest of their test data, and the two differ.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: 0, copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, copies: [], claims: null };
   const stop = (reason, side = null) => ({ ...out, reason, side });
   if (!valid(base)) return stop('not_valid', 'baseline');
   if (!valid(cand)) return stop('not_valid', 'candidate');
@@ -412,6 +415,9 @@ export function compareReceipts(base, cand) {
   out.runs = { baseline: a.length, candidate: b.length };
   out.cases = K;
   out.added_cases = B.lock.set.case_count - K;
+  out.added_passed = sum(later.map((r) => passes(r.cr))) - sum(b.map(passes));
+  const [was, is] = [L, B.lock].map((lock) => lock.set.content_sha256);
+  out.data_changed = Boolean(was && is) && was !== is;
   out.copies = copies(A.runs, later);
   const few = { state: 'unknown', reason: 'too_few_runs', better: false };
   // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.

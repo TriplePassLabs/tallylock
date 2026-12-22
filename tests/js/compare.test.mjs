@@ -313,6 +313,7 @@ test('r3.6: new cases are left out wherever they sort, and the answer is the one
     const [before, after] = [await side(old, runs(9)), runs([10, 9, 6, 3][i % 4])];
     const [wide, narrow] = [compareReceipts(before, await side(all, after)), compareReceipts(before, await side(old, after))];
     assert.deepEqual([wide.added_cases, wide.cases, narrow.added_cases, narrow.reason], [added.length, old.length, 0, null]);
+    // Every new case fails, so none of them passed.
     assert.deepEqual({ ...wide, added_cases: 0 }, narrow, `draw ${i}: ${added}`);
     for (const c of Object.values(wide.claims)) seen.add(c.state);
   }
@@ -321,11 +322,12 @@ test('r3.6: new cases are left out wherever they sort, and the answer is the one
 
 test('r3.6: a broken case keeps its name when new ones sort before it, and a copy is found by its export', async () => {
   const before = await check(await receipt(times(5, 'PPPP', { exportText: '{"copied":1}' }).map((r, i) => (i === 1 ? r : run('PPPP'))), { human: true, edit: named(['b', 'd', 'f', 'h']) }));
-  const after = await check(await receipt([...times(4, 'FPFFPPF', { interventions: [3, 0, 3, 1, 0, 0, 3] }), run('FPFFPPF', { interventions: [3, 0, 3, 1, 0, 0, 3], exportText: '{"copied":1}' })],
+  const after = await check(await receipt([...times(4, 'FPFFPPF', { interventions: [3, 0, 3, 1, 0, 0, 3] }), run('PPFFPPP', { interventions: [3, 0, 3, 1, 0, 0, 3], exportText: '{"copied":1}' })],
     { human: true, edit: named(['a', 'b', 'c', 'd', 'f', 'h', 'z']) }));
   const got = compareReceipts(before, after);
   const { pass_rate: p, interventions: h } = got.claims;
-  assert.deepEqual([got.reason, got.cases, got.added_cases, got.copies], [null, 4, 3, [{ seq: 5, same_as: 2 }]]);
+  // Of the new cases a, c and z, two passed once.
+  assert.deepEqual([got.reason, got.cases, got.added_cases, got.added_passed, got.copies], [null, 4, 3, 2, [{ seq: 5, same_as: 2 }]]);
   assert.deepEqual([p.baseline, p.candidate, p.newly_broken.ids], [[1n, 1n], [3n, 4n], ['d']]);
   // The third claim still reads the other way: the share of case runs that needed a human.
   assert.deepEqual([h.baseline, h.candidate, h.newly_broken.ids], [[0n, 1n], [1n, 4n], ['d']]);
@@ -339,6 +341,11 @@ test('r3.6: only new cases are allowed, nothing else', async () => {
   // The set around the new cases may have another name, version and digest. The baseline's tolerance counts, as before.
   assert.equal(await reason(['b', 'c', 'd', 'f'], (l) => { Object.assign(l.set, { name: 'grown', tool_ref: null, content_sha256: 'a'.repeat(64) }); l.tolerance.pass_rate = '0.5'; }), null);
   assert.deepEqual(compareReceipts(base, await of(['b', 'c', 'd', 'f'], (l) => { l.tolerance.pass_rate = '0.5'; })).claims.pass_rate.tolerance, [0n, 1n]);
+  // Whether the test data changed can only be said when both sets carry a digest.
+  const [one, two] = ['a', 'b'].map((c) => (l) => { l.set.content_sha256 = c.repeat(64); });
+  const [grown, plain] = [['b', 'c', 'd', 'f'], ['b', 'd', 'f']];
+  const changed = async (before, after) => compareReceipts(await of(plain, before), await of(grown, after)).data_changed;
+  assert.deepEqual([await changed(one, two), await changed(one, one), await changed(one), await changed(undefined, two), await changed()], [true, false, false, false, false]);
   for (const [what, names, more] of [
     ['a case is gone', ['b', 'd']], ['one gone, two new', ['a', 'b', 'c', 'd']], ['one renamed', ['b', 'd', 'g']],
     ['the same cases under another name', ['b', 'd', 'f'], (l) => { l.set.name = 'grown'; }],
