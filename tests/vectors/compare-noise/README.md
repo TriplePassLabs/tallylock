@@ -6,7 +6,7 @@ Each case folder holds `baseline.tallylock.json`, `candidate.tallylock.json` and
 
 | Field | Meaning |
 |---|---|
-| `reason` | null, or the first failing precondition: `not_valid`, `no_lock`, `different_lock`, `forked_ledger` (both files hold the same plan and the baseline's ledger is not the start of the candidate's). The gate adds `different_command`, `different_setup` and `setup_unreadable` for plain scores |
+| `reason` | null, or the first failing precondition: `not_valid`, `no_lock`, `different_lock`, `forked_ledger` (both files hold the same plan and the baseline's ledger is not the start of the candidate's). The gate adds `different_command`, `different_setup`, `setup_unreadable` and `scores_too_long` for plain scores |
 | `same_plan` | both files hold the same plan, so the candidate's runs are only those after the baseline's last ledger line (N-1) |
 | `baseline`, `candidate` | runs, completed and failed in the whole file; `compared` is the number of completed candidate runs that count |
 | `min_detectable` | the power floor that was used (N-8a) |

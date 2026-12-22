@@ -55,53 +55,49 @@ def mixed(spread, runs, nb):
     return out
 
 
-def reference_guard(base, cand, level):
-    na, nb = len(base), len(cand)
-    if na < 3 or nb < 3:
+def reference_guard(base, cand):
+    if len(base) < 3 or len(cand) < 3:
         return "not_possible"
     a, b = [sum(run) for run in base], [sum(run) for run in cand]
-    gap = sum(a) / na - sum(b) / nb
-    spread = sum((v - sum(a) / na) ** 2 for v in a) + sum((v - sum(b) / nb) ** 2 for v in b)
-    if gap <= 1e-12:
-        return "disagrees"
-    if spread < 1e-12:
-        return "agrees"
-    t = gap / math.sqrt(spread / (na + nb - 2) * (1 / na + 1 / nb))
-    return "agrees" if upper_tail(t, na + nb - 2) <= level else "disagrees"
+
+    def agrees(a, b):
+        gap = sum(a) / len(a) - sum(b) / len(b)
+        spread = sum((v - sum(a) / len(a)) ** 2 for v in a) + sum((v - sum(b) / len(b)) ** 2 for v in b)
+        if gap <= 1e-12 or spread < 1e-12:
+            return gap > 1e-12
+        df = len(a) + len(b) - 2
+        return upper_tail(gap / math.sqrt(spread / df * (1 / len(a) + 1 / len(b))), df) <= .025
+    b_without_worst = list(b)
+    b_without_worst.remove(min(b))
+    return "agrees" if agrees(a, b) or agrees(a, b_without_worst) else "disagrees"
 
 
 def reference_drop(base, cand, level):
-    na, nb, spread, seen, changed, expected = len(base), len(cand), {0: Fraction(1)}, 0, 0, Fraction(0)
+    na, nb, spread, seen, changed = len(base), len(cand), {0: Fraction(1)}, 0, 0
     for case in range(len(base[0])):
         runs = [run[case] for run in base] + [run[case] for run in cand]
         if len(set(runs)) > 1:
-            changed, seen, expected = changed + 1, seen + sum(runs[na:]), expected + Fraction(nb * sum(runs), na + nb)
-            spread = mixed(spread, runs, nb)
-
-    def tail(spread, value):
-        return sum((p for total, p in spread.items() if total <= value), Fraction(0))
-
-    notice, more = None, spread
-    for count in range(1, len(base[0]) + 1):
-        more = mixed(more, [1] * na + [0] * nb, nb)
-        if tail(more, math.floor(expected)) <= Fraction(level):
-            notice = count
-            break
-    return {"level": level, "p": round_up(tail(spread, seen)), "significant": tail(spread, seen) <= Fraction(level),
-            "method": "exact", "informative_cases": changed, "run_guard": reference_guard(base, cand, float(level)),
-            "would_notice": notice}
+            changed, seen, spread = changed + 1, seen + sum(runs[na:]), mixed(spread, runs, nb)
+    tail = sum((p for total, p in spread.items() if total <= seen), Fraction(0))
+    return {"level": level, "p": round_up(tail), "significant": tail <= Fraction(level), "method": "exact",
+            "informative_cases": changed, "run_guard": reference_guard(base, cand)}
 
 
-def reference_broken(base, cand):
+def reference_broken(base, cand, level):
+    """(test B, the broken cases, how many broken cases it takes)."""
     na, nb = len(base), len(cand)
     columns = list(zip(zip(*base), zip(*cand)))
     eligible = sum(sum(a) + sum(b) == na for a, b in columns)
     broken = [index for index, (a, b) in enumerate(columns) if all(a) and not any(b)]
     chance = Fraction(1, len(list(combinations(range(na + nb), nb))))
-    tail = sum((math.comb(eligible, j) * chance**j * (1 - chance)**(eligible - j)
-                for j in range(len(broken), eligible + 1)), Fraction(0))
-    return {"level": "0.01", "p": round_up(tail), "significant": tail <= Fraction(1, 100), "eligible": eligible,
-            "count": len(broken)}, broken
+
+    def tail(eligible, count):
+        return sum((math.comb(eligible, j) * chance**j * (1 - chance)**(eligible - j)
+                    for j in range(count, eligible + 1)), Fraction(0))
+    p, settled = tail(eligible, len(broken)), eligible - len(broken)
+    notice = next((c for c in range(1, len(columns) + 1) if tail(settled + c, c) <= Fraction(level)), None)
+    return {"level": level, "p": round_up(p), "significant": p <= Fraction(level), "eligible": eligible,
+            "count": len(broken)}, broken, notice
 
 
 def reference_state(runs, tests, gains, drop, tolerance, notice, cases, share):
@@ -111,7 +107,7 @@ def reference_state(runs, tests, gains, drop, tolerance, notice, cases, share):
         return "worse"
     if drop < 0 and any(gains):
         return "not_worse"
-    if notice is None or Fraction(notice, cases) > max(tolerance, share):
+    if notice is None or notice > math.ceil(cases * max(tolerance, share)):
         return "unknown"
     return "unclear" if drop > tolerance else "not_worse"
 
@@ -133,32 +129,36 @@ def test_every_field_equals_the_brute_force_reference_on_small_tables(seed):
     names = [f"case-{index}" for index in range(cases)]
     tolerance, share = rng.choice(("0", "0.05", "0.25")), rng.choice(("0.10", "0.3", "0.5"))
     out = noise.pass_rate(base, cand, tolerance, names, share)
-    test, (lost, lost_cases) = reference_drop(base, cand, "0.025"), reference_broken(base, cand)
-    assert out["test"] == test
-    assert out["broken"] == {**lost, "cases": [names[index] for index in lost_cases], "left_out": 0}
-    assert out["fixed"]["cases"] == [names[index] for index in reference_broken(cand, base)[1]]
     before, after = ([Fraction(sum(run), cases) for run in side] for side in (base, cand))
     drop = sum(before) / na - sum(after) / nb
     assert out["observed"] == {"baseline": str(sum(before) / na), "candidate": str(sum(after) / nb),
                                "worse_by": str(drop)}
     assert out["worst"] == {"baseline": str(min(before)), "candidate": str(min(after))}
+
     def real_drop(test):
         return test["significant"] and test["run_guard"] == "agrees"
-    real = [real_drop(test), lost["significant"]]
-    gains = [real_drop(reference_drop(cand, base, "0.025")), reference_broken(cand, base)[0]["significant"]]
-    assert out["state"] == reference_state((na, nb), real, gains, drop, Fraction(tolerance), test["would_notice"],
-                                           cases, Fraction(share))
-    assert out["better"] == (min(na, nb) >= 3 and drop < 0 and any(gains))
-    assert out["reason"] == ("too_few_runs" if out["state"] == "unknown" else None)
-    assert out["causes"] == [name for name, real in zip(("drop", "broken_cases"), real) if real and
-                             out["state"] == "worse"]
+
+    def check(out, level_d, level_b):
+        test, (lost, lost_cases, notice) = reference_drop(base, cand, level_d), reference_broken(base, cand, level_b)
+        won, won_cases, _ = reference_broken(cand, base, level_b)
+        assert out["test"] == {**test, "would_notice": notice}
+        assert out["broken"] == {**lost, "cases": [names[index] for index in lost_cases], "left_out": 0}
+        assert out["fixed"] == {"count": len(won_cases), "cases": [names[index] for index in won_cases],
+                                "left_out": 0}
+        real = [real_drop(test), lost["significant"]]
+        gains = [real_drop(reference_drop(cand, base, level_d)), won["significant"]]
+        assert out["state"] == reference_state((na, nb), real, gains, drop, Fraction(tolerance), notice, cases,
+                                               Fraction(share))
+        assert out["better"] == (min(na, nb) >= 3 and drop < 0 and any(gains))
+        assert out["reason"] == ("too_few_runs" if out["state"] == "unknown" else None)
+        assert out["causes"] == [name for name, real in zip(("drop", "broken_cases"), real) if real and
+                                 out["state"] == "worse"]
+    check(out, "0.025", "0.01")
     human = noise.interventions([[1 - v for v in run] for run in base], [[1 - v for v in run] for run in cand],
-                                tolerance, cases, share)
-    test = reference_drop(base, cand, "0.005")
-    assert human["test"] == test and human["observed"]["worse_by"] == str(drop)
-    gains = [real_drop(reference_drop(cand, base, "0.005"))]
-    assert human["state"] == reference_state((na, nb), [real_drop(test)], gains, drop, Fraction(tolerance),
-                                             test["would_notice"], cases, Fraction(share))
+                                tolerance, names, share)
+    check(human, "0.005", "0.005")
+    assert human["observed"]["worse_by"] == str(drop)
+    assert human["worst"] == {"baseline": str(1 - min(before)), "candidate": str(1 - min(after))}
 
 
 def test_the_full_deal_of_a_tiny_table_gives_the_same_p():
@@ -233,7 +233,7 @@ def test_under_three_runs_on_a_side_every_claim_is_unknown_and_the_tests_are_sti
         out = noise.pass_rate(base, cand, "0", ids(2))
         assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
         assert out["test"] is None and out["broken"] is None
-        assert noise.interventions(base, cand, "0", 2)["state"] == "unknown"
+        assert noise.interventions(base, cand, "0", ids(2))["state"] == "unknown"
     assert noise.pass_rate([], [[1, 0]], "0", ids(2))["observed"] == {"baseline": None, "candidate": "1/2",
                                                                     "worse_by": None}
     out = rate(*["11/00"] * 30, *["11/11"] * 30)
@@ -263,29 +263,90 @@ def test_broken_cases_hidden_by_others_that_improved_are_not_worse():
     assert rate(*["111/000"] * 3, *["000/111"] * 2, *["111/111"] * 30, tolerance="0.05")["state"] == "not_worse"
 
 
-def test_the_run_guard_stops_a_drop_that_one_bad_run_made():
-    out = rate(*["11111/11110"] * 20, *["11111/11111"] * 20)
-    assert out["test"]["significant"] and out["test"]["run_guard"] == "disagrees" and out["state"] == "unclear"
+def test_the_run_guard_stops_a_drop_that_one_or_two_bad_runs_made():
+    for bad in (["11111/11110"] * 20, ["11111/11100"] * 20):
+        out = rate(*bad, *["11111/11111"] * 20)
+        assert out["test"]["significant"] and out["test"]["run_guard"] == "disagrees" and out["state"] == "unclear"
+        # N-8b holds over the tolerance only.
+        out = rate(*bad, *["11111/11111"] * 20, tolerance="0.3")
+        assert out["test"]["run_guard"] == "disagrees" and out["state"] == "not_worse"
     out = rate(*["111/100", "111/010", "111/001"] * 4, *["111/111"] * 20)
     assert out["test"]["run_guard"] == "agrees" and out["state"] == "worse" and out["causes"] == ["drop"]
 
 
+def test_one_very_bad_run_does_not_hide_a_real_drop():
+    """N-5: 30 of 100 steady cases now pass 70% and the last candidate run passes 30% of everything."""
+    rng, found = random.Random("one bad run"), 0
+    for _ in range(40):
+        base = [[1] * 100 for _ in range(5)]
+        cand = [[int(rng.random() < .7) for _ in range(30)] + [1] * 70 for _ in range(4)]
+        cand.append([int(rng.random() < .3) for _ in range(100)])
+        found += noise.pass_rate(base, cand, "0", ids(100))["state"] == "worse"
+        # The same for better: the sides are swapped as a whole, so the baseline's lowest run may be left out.
+        assert noise.pass_rate(cand, base, "0", ids(100))["better"]
+    assert found == 40
+    # The guard sums up only what is left without the lowest run: with 3 runs that is 2, and 3 degrees of freedom.
+    assert noise.run_guard([10, 10, 10], [9, 9, 0]) == "agrees"
+    assert noise.run_guard([10, 10, 10], [10, 10, 0]) == "disagrees"
+    assert noise.run_guard([10, 10], [0, 0, 0]) == "not_possible"
+
+
+def test_exactly_the_level_is_significant():
+    """1 in 20 times 1 in 2 is 2.5%, not under it."""
+    out = rate("111/000", "100/000", *["111/111"] * 30)
+    assert out["test"]["p"] == "0.0250" and out["test"]["significant"] is True and not out["broken"]["significant"]
+    assert out["state"] == "worse" and out["causes"] == ["drop"]
+
+
 def test_a_check_that_could_not_notice_enough_is_unknown_not_a_pass():
-    """N-8a: 3 runs a side notice 2 broken cases of a steady set, so 19 cases are too few at 10% and 20 are enough."""
-    assert rate(*["111/111"] * 20)["test"]["would_notice"] == 2
-    assert rate(*["111/111"] * 20)["state"] == "not_worse"
-    out = rate(*["111/111"] * 19)
+    """N-8a counts whole cases: 3 runs a side notice 2 broken cases of a steady set. 10% of 10 cases is 1, which is too
+    few, and 10% of 11 cases is rounded up to 2."""
+    assert rate(*["111/111"] * 11)["test"]["would_notice"] == 2
+    assert rate(*["111/111"] * 11)["state"] == "not_worse"
+    out = rate(*["111/111"] * 10)
     assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
-    assert rate(*["111/111"] * 19, min_detectable="0.2")["state"] == "not_worse"
-    assert rate(*["111/111"] * 19, tolerance="0.2")["state"] == "not_worse"
+    assert rate(*["111/111"] * 10, min_detectable="0.2")["state"] == "not_worse"
+    assert rate(*["111/111"] * 10, tolerance="0.2")["state"] == "not_worse"
+    # 5 runs a side notice 1 case, so a small steady set is no longer blocked for a fraction of a case.
+    assert {rate(*["11111/11111"] * cases)["state"] for cases in (1, 5, 8, 10, 11, 15)} == {"not_worse"}
+    # Exact: 10% of 30 is 3 and not a little more.
+    out = rate(*["000/111", "111/000"] * 3, *["111/111"] * 24)
+    assert out["test"]["would_notice"] == 3 and out["state"] == "not_worse"
     out = rate("111/111")
     assert out["test"]["would_notice"] is None and out["state"] == "unknown"
     # A drop that is shown to be real is worse whatever the power was, and a real gain is not held back by it.
     assert rate(*["11111/00000"] * 2, *["11111/11111"] * 8)["state"] == "worse"
-    for sides, notice in ((["000/111"] * 15 + ["111/111"] * 15, 4), (["00000/11111"] * 6 + ["11111/11111"] * 14, 3)):
-        out = rate(*sides)
-        assert out["test"]["would_notice"] == notice and Fraction(notice, len(sides)) > Fraction("0.10")
-        assert out["state"] == "not_worse" and out["better"] is True
+    out = rate(*["000/111"] * 15, *["111/111"] * 15)
+    assert out["test"]["would_notice"] == 5 > 30 * Fraction("0.10")
+    assert out["state"] == "not_worse" and out["better"] is True
+
+
+@pytest.mark.parametrize("settled, na, nb, level, notice", [
+    (0, 3, 3, "0.01", 2), (0, 5, 5, "0.01", 1), (0, 5, 5, "0.005", 1), (0, 4, 4, "0.005", 2), (2, 5, 5, "0.01", 2),
+    (1, 5, 5, "0.01", 1), (100, 3, 3, "0.01", 13), (100, 3, 3, "0.005", 13), (0, 3, 3, "0.005", 2)])
+def test_what_the_check_would_notice_goes_by_test_b(settled, na, nb, level, notice):
+    """N-6a: the fewest broken cases that test B calls more than chance, among the cases chance can break."""
+    ways = math.comb(na + nb, nb)
+    assert noise.would_notice(settled, 200, ways, level) == notice
+    assert noise.broken_test(settled + notice, notice, ways, level)["significant"]
+    if notice > 1:
+        assert noise.would_notice(settled, notice - 1, ways, level) is None
+        assert not noise.broken_test(settled + notice - 1, notice - 1, ways, level)["significant"]
+
+
+def test_the_check_usually_notices_what_it_says():
+    """N-6a in simulation: with that many always passing cases broken, the pass rate is worse 74 to 84 times in 100."""
+    rng = random.Random("notice")
+    for cases, runs in ((30, 5), (100, 3), (100, 5)):
+        found = 0
+        for _ in range(150):
+            rates = [1] * (cases // 2) + [rng.choice(MIX) for _ in range(cases - cases // 2)]
+            base = random_runs(rng, cases, runs, rates)
+            quiet = noise.pass_rate(base, random_runs(rng, cases, runs, rates), "0", ids(cases))
+            notice = quiet["test"]["would_notice"]
+            cand = random_runs(rng, cases, runs, [0] * notice + rates[notice:])
+            found += noise.pass_rate(base, cand, "0", ids(cases))["state"] == "worse"
+        assert found >= 95
 
 
 def test_an_improvement_is_better_and_never_changes_the_state():
@@ -293,10 +354,34 @@ def test_an_improvement_is_better_and_never_changes_the_state():
     assert out["state"] == "not_worse" and out["better"] is True and out["fixed"]["count"] == 5
     assert rate("000/111", *["111/111"] * 30)["better"] is False
     base, cand = table(*["000/111"] * 5, *["111/111"] * 45)
-    human = noise.interventions(cand, base, "0", 50)
+    human = noise.interventions(cand, base, "0", ids(50))
     assert human["state"] == "not_worse" and human["better"] is True
-    human = noise.interventions(base, cand, "0", 50)
+    human = noise.interventions(base, cand, "0", ids(50))
     assert human["state"] == "worse" and human["better"] is False
+
+
+def human_rate(*rows, tolerance="0"):
+    """Here 1 is a case that needed a human."""
+    base, cand = table(*rows)
+    return noise.interventions(base, cand, tolerance, ids(len(rows)))
+
+
+def test_cases_that_now_always_need_a_human_are_test_b_of_the_interventions():
+    """1.4: test B at 0.5%, next to test D."""
+    calm = ["000/000"] * 40
+    out = human_rate(*["000/111"] * 3, "111/011", "111/101", "111/110", *["010/000"] * 4, *calm)
+    assert not out["test"]["significant"] and out["state"] == "worse" and out["causes"] == ["broken_cases"]
+    assert out["broken"]["cases"] == ids(3) and out["broken"]["level"] == "0.005"
+    # Others improved: the claim is not worse and the cases are still named.
+    out = human_rate(*["000/111"] * 3, *["111/000"] * 3, *calm)
+    assert out["state"] == "not_worse" and out["broken"]["significant"] and out["fixed"]["count"] == 3
+    # 2 of 3 eligible cases is 0.73%: enough at 1%, not at 0.5%.
+    out = human_rate(*["000/111"] * 2, "010/011", *["010/000"] * 4, *calm)
+    assert out["broken"]["p"] == "0.0073" and out["broken"]["significant"] is False
+    assert human_rate(*["111/000"] * 3, *["000/010"] * 4, *calm)["better"] is True
+    # The guard is at 2.5% here too. Without the worst run t is 5.56 with 3 degrees of freedom; 0.5% would ask for 5.84.
+    out = human_rate(*["000/001"] * 9, *["000/010"] * 4, *["000/100"] * 3, "010/000", *calm)
+    assert out["test"]["significant"] and out["test"]["run_guard"] == "agrees" and out["causes"] == ["drop"]
 
 
 def test_only_fifty_case_ids_are_named_in_utf8_order():
@@ -314,19 +399,21 @@ def money(*runs):
 
 STEADY = money(("1", 10, 0), ("1.1", 10, 0), ("0.9", 10, 0), ("1", 10, 0))
 DEAR = money(("2", 10, 0), ("2.1", 10, 0), ("1.9", 10, 0), ("2", 10, 0))
-NEAR = money(("1", 10, 0), ("1.15", 10, 0), ("0.9", 10, 0), ("1", 10, 0))
+NEAR = money(("1.02", 10, 0), ("1.12", 10, 0), ("0.92", 10, 0), ("1.02", 10, 0))
 
 
 def test_cost_goes_by_welch_and_tolerance():
     out = noise.cost(STEADY, DEAR, "0")
-    assert out["state"] == "worse" and out["test"]["level"] == "0.01" and out["observed"]["worse_by"] == "1/10"
+    assert out["state"] == "worse" and out["test"]["level"] == "0.005" and out["observed"]["worse_by"] == "1/10"
     out = noise.cost(DEAR, STEADY, "0")
     assert out["state"] == "not_worse" and out["better"] is True
+    # The tolerance is a share of the baseline, not USD: the cost doubled, by 0.1 USD.
     assert noise.cost(STEADY, DEAR, "1")["state"] == "not_worse"
+    assert noise.cost(STEADY, DEAR, "0.99")["state"] == noise.cost(STEADY, DEAR, "0.2")["state"] == "worse"
     assert noise.cost(STEADY, NEAR, "0")["state"] == "unclear"
     flat, dearer = money(*[("1", 10, 0)] * 3), money(*[("1.1", 10, 0)] * 3)
     out = noise.cost(flat, dearer, "0")
-    assert out["state"] == "worse" and out["test"] == {"level": "0.01", "p": None, "significant": True,
+    assert out["state"] == "worse" and out["test"] == {"level": "0.005", "p": None, "significant": True,
                                                        "method": "welch", "df": None, "half_width": "0.000000"}
 
 
@@ -341,7 +428,7 @@ def test_cost_with_unknown_costs_or_too_few_usable_runs_is_unknown():
     # A run that finished nothing has no cost per finished task: it is not usable and makes the worst unbounded.
     out = noise.cost(STEADY, money(("1", 0, 0), *[("1", 10, 0)] * 2), "0")
     assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
-    assert out["worst"]["candidate"] == "unbounded" and out["usable_runs"]["candidate"] == 2
+    assert out["worst"]["candidate"] == "unbounded" and out["compared_runs"]["candidate"] == 2
     # A candidate that finished nothing at all in 3 runs stays worse.
     out = noise.cost(STEADY, money(*[("1", 0, 0)] * 3), "0")
     assert out["state"] == "worse" and out["observed"]["candidate"] is None and out["test"] is None
@@ -352,7 +439,12 @@ def test_a_candidate_lower_bound_is_worse_only_when_its_known_costs_show_it():
     def least(runs):
         return [(total, done, 1) for total, done, _ in runs]
     out = noise.cost(STEADY, least(DEAR), "0")
-    assert out["state"] == "worse" and out["usable_runs"]["candidate"] == 4
+    assert out["state"] == "worse" and out["compared_runs"]["candidate"] == 4
+    # A baseline with fewer than 3 usable runs cannot carry the test, whatever the candidate recorded.
+    short = [*STEADY[:2], *money(("0", 0, 0), ("0", 0, 0))]
+    for cand in (least(DEAR), least(STEADY), DEAR):
+        out = noise.cost(short, cand, "0")
+        assert (out["state"], out["reason"]) == ("unknown", "too_few_runs") and out["compared_runs"]["baseline"] == 2
     assert noise.cost(STEADY, [*DEAR[:2], *least(DEAR[2:3])], "0")["state"] == "worse"
     for runs in (least(NEAR), least(STEADY), least(money(*[("0.5", 10, 0)] * 3)), [*DEAR[:1], *least(DEAR[1:2]),
                                                                                    (Fraction(1), 0, 1)]):
@@ -400,11 +492,28 @@ def test_plain_scores_too_uneven_to_judge_are_too_few_runs():
     assert (out["state"], out["reason"]) == ("unknown", "too_few_runs")
     assert noise.score(high, noisy, "higher", "0", "0.3")["state"] == "unclear"
     assert noise.score(high, noisy, "higher", "0.3")["state"] == "not_worse"
-    # A baseline mean of 0 has no share to measure against, so the power check is skipped.
-    zero = scores("-1", "0", "1")
+    # C-3: the share is of the largest absolute score of either side, so a mean near 0 does not matter.
+    around = scores("-1", "0", "1")
+    assert noise.score(around, around, "higher", "0")["reason"] == "too_few_runs"
+    near = scores("-0.01", "0.01", "0", "0.01")
+    assert noise.score(near, scores("0.01", "-0.01", "0", "0"), "higher", "0")["reason"] == "too_few_runs"
+    assert noise.score(near, scores("0.01", "-0.01", "0", "0.3"), "lower", "0")["reason"] == "too_few_runs"
+    assert noise.score([*near, Fraction(-1, 2)], [*near, Fraction(-1, 2)], "higher", "0", "0.7")["state"] == "not_worse"
+    # Nothing but zeros has no share to measure, and no spread either.
+    zero = scores("0", "0", "0")
     assert noise.score(zero, zero, "higher", "0")["state"] == "not_worse"
     below = scores("-0.9", "-0.91", "-0.89")
     assert noise.score(below, scores("-0.9", "-0.92", "-0.89"), "higher", "0")["state"] == "unclear"
+
+
+def test_scores_whose_exact_mean_is_too_long_are_not_comparable():
+    """A Fraction has no size limit, but its text has: Python writes no integer over 4,300 digits."""
+    rng = random.Random("long")
+    many = [Fraction(rng.randrange(1, 10**15), rng.randrange(10**15, 10**16)) for _ in range(200)]
+    assert noise.score(many, many, "higher", "0") == {"state": "not_comparable"}
+    assert noise.score(many[:60], many[60:120], "higher", "0")["state"] != "not_comparable"
+    decimals = [Fraction(rng.randrange(1, 10**15), 10**15) for _ in range(2000)]
+    assert noise.score(decimals, decimals, "higher", "0")["state"] == "not_worse"
 
 
 # Q-2. Properties.
@@ -426,6 +535,9 @@ def test_order_and_settled_cases_change_no_test(seed):
         more = noise.pass_rate([run + [value] for run in base], [run + [value] for run in cand], "0", ids(cases + 1))
         assert more["broken"] == out["broken"] and more["fixed"] == out["fixed"]
         assert more["test"] == out["test"] or out["test"]["would_notice"] is None
+        human = noise.interventions([run + [value] for run in base], [run + [value] for run in cand], "0",
+                                    ids(cases + 1))
+        assert human["broken"] == noise.interventions(base, cand, "0", ids(cases))["broken"]
 
 
 @pytest.mark.parametrize("seed", range(20))
@@ -452,14 +564,15 @@ def test_exact_and_normal_agree_near_the_work_bound(seed, level, monkeypatch):
     base, cand = random_runs(rng, cases, na, rates), random_runs(rng, cases, nb, rates)
     normal = noise._Table(base, cand, level)
     assert not normal.exact() and normal.test()[:2] == ("normal", None)
-    notice = normal.would_notice(cases)
     monkeypatch.setattr(noise, "EXACT_BITS", 2**40)
     exact = noise._Table(base, cand, level)
-    assert exact.test()[0] == "exact" and abs(exact.would_notice(cases) - notice) <= 1
+    assert exact.test()[0] == "exact"
     # The largest number of good runs that is significant moves by one at most.
-    total, odds = exact.ways**exact.cases, noise._odds(level)
-    limit = max(s for s, tail in enumerate(exact.tails, exact.low) if tail * odds <= total)
-    assert normal.normal(limit - 1) and not normal.normal(limit + 2)
+    total, odds, limit = exact.ways**exact.cases, noise._odds(level), exact.low
+    middle = math.floor(exact.expected)
+    while limit < middle and exact.tail(limit + 1) * odds <= total:
+        limit += 1
+    assert exact.low < limit < middle and normal.normal(limit - 1) and not normal.normal(limit + 2)
 
 
 def test_the_work_bound_is_exactly_two_to_the_22():
@@ -467,6 +580,7 @@ def test_the_work_bound_is_exactly_two_to_the_22():
     assert noise.EXACT_BITS == 4194304
     for cases, method, p in ((1447, "exact", "0.0001"), (1448, "normal", None)):
         out = noise.drop_test([[1] * cases], [[0] * cases], "0.025")
+        assert "would_notice" not in out
         assert (out["method"], out["p"], out["significant"]) == (method, p, True)
 
 
@@ -493,8 +607,8 @@ def rate_of(state, rng, trials, cases, na, nb, *, hard=0.0, soft=0.0, shared=0.0
 
 QUIET = [("three runs", 100, 3, 3, {}, .05), ("five runs", 100, 5, 5, {}, .05), ("ten runs", 100, 10, 10, {}, .05),
          ("uneven", 100, 5, 3, {}, .05), ("small set", 30, 5, 5, {}, .05), ("large set", 400, 3, 3, {}, .05),
-         # Runs that go bad together. In 1,000 or more trials these gave 6.6%, 3.8%, 2.8%, 3.2%, 3.2% and 1.1%; N-11
-         # states 6.7% for the first. The bounds add the noise of 200 trials.
+         # Runs that go bad together. In 1,000 or more trials these gave 6.9%, 2.6%, 4.0%, 2.7%, 4.1% and 1.5%; N-11
+         # states 7.3% for the first. The bounds add the noise of 200 trials.
          ("shared 20 points, 400 cases, three runs", 400, 3, 3, {"shared": .20}, .10),
          ("shared 20 points, 400 cases, five runs", 400, 5, 5, {"shared": .20}, .08),
          ("shared 10 points, 400 cases, three runs", 400, 3, 3, {"shared": .10}, .07),
@@ -508,7 +622,7 @@ def test_no_change_is_rarely_called_worse(name, cases, na, nb, options, bound):
     assert rate_of("worse", random.Random(f"quiet {name}"), 200, cases, na, nb, **options) <= bound
 
 
-# In 1,000 trials the rule found 93%, 78%, 98%, 99% and 89% of these; the floors leave room for 200 trials.
+# In 1,000 trials the rule found 93%, 77%, 98%, 97% and 89% of these; the floors leave room for 200 trials.
 PLANTED = [("one case in ten broken, three runs", 100, 3, 3, {"hard": .10}, .85),
            ("one case in twenty broken, five runs", 100, 5, 5, {"hard": .05}, .65),
            ("one case in twenty broken, 400 cases, three runs", 400, 3, 3, {"hard": .05}, .93),
@@ -525,7 +639,8 @@ def test_small_sets_are_too_few_and_fifty_cases_are_enough():
     steady = (1,) * 17 + (.9, .5, 0)
     rng = random.Random("power")
     assert rate_of("unknown", rng, 200, 10, 3, 3, mix=steady) >= .75
-    assert rate_of("unknown", rng, 200, 20, 3, 3) >= .8
+    # With 3 runs a side it takes at least 2 broken cases, so 10 cases are always too few at 10%.
+    assert rate_of("unknown", rng, 200, 10, 3, 3) >= .95
     assert rate_of("unknown", rng, 200, 50, 3, 3) == rate_of("unknown", rng, 200, 100, 5, 5) == 0
 
 
@@ -544,7 +659,7 @@ def test_all_claims_together_stay_inside_the_budget(runs):
             return passed, needed, spent
         (passed, needed, spent), (passed2, needed2, spent2) = side(), side()
         blocked += "worse" in (noise.pass_rate(passed, passed2, "0", ids(60))["state"],
-                               noise.interventions(needed, needed2, "0", 60)["state"],
+                               noise.interventions(needed, needed2, "0", ids(60))["state"],
                                noise.cost(spent, spent2, "0")["state"])
     assert blocked / 300 <= .05
 

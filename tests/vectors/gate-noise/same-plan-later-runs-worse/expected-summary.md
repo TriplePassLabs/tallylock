@@ -11,22 +11,22 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
-- Warning: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
-- Warning: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
+- Note: `identical_to_baseline`. 2 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 4 of 30 cases passed every baseline run and no candidate run.
 - Blocked: `claim_worse`. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.07% of the time.
 
 Broken cases (4). They passed every baseline run and no candidate run:
-- case-001
-- case-002
-- case-003
-- case-004
+- `case-001`
+- `case-002`
+- `case-003`
+- `case-004`
 
-What this check could see: it would notice if about 3 of 30 cases that always passed broke, or if the cost per finished task rose by more than 0.000200 USD, or if about 1 of 30 cases that never needed a human started to need one.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise.
 
-Baseline: receipt file from release v1.3.0, immutable; file SHA-256 b9c690d1b34fb0ec60f18cfa4f1b9c5f83b539ca81ecb1d34c35a1dcb25cd3aa; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release v1.3.0, immutable; file SHA-256 25dd2b9b0600ff77bd2a8a8c1b47ffa211750bf4130f47cdde7383c9d849f1f4; plan 137cb9af at commit c0c0c0c0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 10 runs, 10 completed, 0 failed; file SHA-256 def24e664540c39821bed59be0e5ca3f7e6b1741b4944d59102e035b9dac339d.
+Candidate: plan 137cb9af at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 10 runs, 10 completed, 0 failed; file SHA-256 34af7d9d2ad55575bbd388e0b792da244fb310b91f15ba4da38ac447d65696d2.
 
 0 earlier plans since the baseline, 0 blocked.
 

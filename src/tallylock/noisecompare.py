@@ -13,12 +13,12 @@ from .imports import lock as locks
 
 FORMAT = "tallylock.claim-compare.v2"
 CLAIMS = ("pass_rate", "cost", "interventions", "score")
+BLOCKING = ("dataset", "harness", "prompt template", "decoding")  # the setup fields that compare_setups blocks on
 
 
 def _state(data: bytes) -> tuple[dict | None, str | None]:
     """One receipt file's checked state, or the reason it cannot be compared."""
-    report = receipt.verify_data(data, check_proofs=True)
-    _, state = receipt._inspect(data)
+    report, state = receipt.verify_state(data, check_proofs=True)
     if (report["integrity"] != "intact" or "proof_mismatch" in report or state is None
             or report["import"]["state"] == "inconsistent"):
         return None, "not_valid"
@@ -103,13 +103,13 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
         out["interventions"] = noise.interventions(needed(left), needed(right), tolerance["intervention_rate"],
-                                                   lock["set"]["case_count"], min_detectable)
+                                                   lock["set"]["case_ids"], min_detectable)
     return out
 
 
 def _setup(base: dict, cand: dict) -> dict:
-    """C-2 by field name only: what blocks, what is the change under test, what only one side recorded and whether
-    both sides recorded the digest of their dataset."""
+    """C-2 by field name only: what blocks, what is the change under test, which blocking settings only the baseline
+    recorded and whether both sides recorded the digest of their dataset."""
     infos = []
     for state in (base, cand):
         info = _info(state)
@@ -121,11 +121,14 @@ def _setup(base: dict, cand: dict) -> dict:
     def names(items):
         # A decoding setting is named by its file, so only the word decoding is kept.
         return list(dict.fromkeys(item["field"].partition(".")[0] for item in items))
+    digests = [(info["setup"].get("dataset") or {}).get("sha256") is not None for info in infos]
+    dropped = names(item for item in unknown if item["missing"] == "right")
     return {"command_changed": any(item["field"] == "command" for item in differ),
             "blocking": names(item for item in differ if item["blocks"]),
+            "baseline_only": [name for name in BLOCKING if name in dropped or name == "dataset" and
+                              digests == [True, False]],
             "changed": names(item for item in differ if not item["blocks"] and item["field"] != "command"),
-            "one_side_only": names(item for item in unknown if item["missing"] != "both"),
-            "dataset_known": all((info["setup"].get("dataset") or {}).get("sha256") is not None for info in infos)}
+            "dataset_known": all(digests)}
 
 
 def compare_scores(base: dict, cand: dict, direction: str, tolerance: str, min_detectable: str,
@@ -141,12 +144,15 @@ def compare_scores(base: dict, cand: dict, direction: str, tolerance: str, min_d
         out["setup"] = _setup(base, cand)
     except TallyLockError:
         return {**out, "reason": "setup_unreadable", "score": {"state": "not_comparable"}}
-    if out["setup"]["blocking"] or out["setup"]["command_changed"] and not accept_command:
-        return {**out, "reason": "different_setup" if out["setup"]["blocking"] else "different_command",
+    setup_differs = bool(out["setup"]["blocking"] or out["setup"]["baseline_only"])
+    if setup_differs or out["setup"]["command_changed"] and not accept_command:
+        return {**out, "reason": "different_setup" if setup_differs else "different_command",
                 "score": {"state": "not_comparable"}}
     (left, left_bare), (right, right_bare) = scored(base), scored(cand, after)
-    out["score"] = {**noise.score(left, right, direction, tolerance, min_detectable),
-                    "unscored": {"baseline": left_bare, "candidate": right_bare}}
+    out["score"] = noise.score(left, right, direction, tolerance, min_detectable)
+    if out["score"]["state"] == "not_comparable":
+        return {**out, "reason": "scores_too_long"}
+    out["score"]["unscored"] = {"baseline": left_bare, "candidate": right_bare}
     return out
 
 
