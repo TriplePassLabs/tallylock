@@ -409,11 +409,12 @@ class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, first=(), extra=(), human=True) -> bytes:
+                manifest=None, first=(), extra=(), human=True, setup=None) -> bytes:
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
         lock = build.make_lock(case_ids=names, tolerance=tolerance, interventions=human)
         specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
-        return self.file(lock, specs, head, n=n or max(len(specs), 1), manifest=manifest)
+        n = n or max(len(specs), 1)
+        return self.file(lock, specs, head, n=n, manifest=manifest or setup and with_setup(gates.plan(lock, n, head), setup=setup))
 
     def plain(self, scores, head, *, argv=None, setup=None, n=None, manifest=None, extra=(), outputs=False) -> bytes:
         """A plan without a lock: one completed attempt per score, None for a run that printed no score."""
@@ -433,13 +434,17 @@ def command(argv):
         base.ARGV = saved
 
 
-def plain_plan(head, n, setup=None):
-    manifest = base.plan(n, setup=setup)
+def with_setup(manifest, **more):
+    """The plan with these fields, and the key that goes with them."""
     info = manifest["metadata"]["tallylock_plan"]
     identity = {"format": ledger.KEY_FORMAT, **{key: value for key, value in info.items()
-                                                if key not in ("format", "plan_number", "key")}, "head": head}
-    info.update(head=head, key=canonical.digest(identity))
+                                                if key not in ("format", "plan_number", "key")}, **more}
+    info.update(**more, key=canonical.digest(identity))
     return manifest
+
+
+def plain_plan(head, n, setup=None):
+    return with_setup(base.plan(n, setup=setup), head=head)
 
 
 
@@ -576,6 +581,14 @@ def compare_pairs(files: Files):
     yield "one-case-that-always-passed", *pair(rows("11111/11111", *["10101/01010", "01010/10101"] * 6, "10101/01010"))
     yield "the-only-case-that-passed", *pair(rows("11110/00000", *["00000/00000"] * 9))
     yield "nothing-can-get-worse", *pair(rows(*["00000/00000"] * 10), b_counts=[[1] * 10] * 5, c_counts=[[1] * 10] * 5)
+    # Each side recorded the digest of its dataset file. An easier check in that file looks like a better version.
+    easy, hard = ({"dataset": {"name": "promptfooconfig.yaml", "sha256": digest * 32}} for digest in ("d2", "d1"))
+    yield "dataset-changed", *pair(BETTER, b_setup=hard, c_setup=easy)
+    yield "dataset-changed-with-added-cases", *grown_pair(QUIET, "11111", b_setup=hard, c_setup=easy)
+    yield "dataset-the-same", *pair(QUIET, b_setup=hard, c_setup=hard)
+    yield "dataset-recorded-on-one-side", *pair(BETTER, c_setup=easy)
+    # A receipt file passes its checks with any setup value.
+    yield "dataset-in-a-broken-setup", *pair(BETTER, b_setup=hard, c_setup={"dataset": {"name": 7, "sha256": "d2" * 32}})
     yield "many-cases-that-moved", *pair(
         rows(*["11111/11101", "10111/11111"] * 12, *["11111/11111"] * 16),
         b_counts=helped(40, c30="11010", c31="00111"), c_counts=helped(40, c30="00001", c31="01000", c32="10001"))
@@ -733,7 +746,8 @@ def gate_cases(files: Files):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
     for name, intent in (("errors-in-every-result", "blocked"), ("errors-among-others", "blocked"), ("errors-hidden", "pass"),
                          ("the-only-case-that-passed", "blocked"),
-                         ("few-errors", "pass"), ("better-with-cases-that-moved", "pass")):
+                         ("few-errors", "pass"), ("better-with-cases-that-moved", "pass"), ("dataset-changed", "pass"),
+                         ("dataset-changed-with-added-cases", "pass"), ("dataset-recorded-on-one-side", "pass")):
         yield name, *case(*found[name], both), intent
     for name in ("errors-in-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",
                  "nothing-can-get-worse", "one-case-that-always-passed"):
@@ -745,6 +759,10 @@ def gate_cases(files: Files):
     yield "errors-in-the-anchor", *case(files.imports(after, b), files.imports(after, c, tag="c"), [
         *both, "--allow-unknown", "cost", "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD, "--anchor-ancestor"],
         **{"anchor.tallylock.json": files.imports(before, gates.ANCHOR_HEAD, tag="a")}), "pass"
+    old, new = ({"dataset": {"name": "promptfooconfig.yaml", "sha256": digest * 32}} for digest in ("d1", "d2"))
+    yield "dataset-changed-since-the-anchor", *case(files.imports(after, b, setup=new), files.imports(after, c, tag="c", setup=new), [
+        *both, "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD, "--anchor-ancestor"],
+        **{"anchor.tallylock.json": files.imports(after, gates.ANCHOR_HEAD, tag="a", setup=old)}), "pass"
 
 
 def expected_gate(report: dict) -> dict:

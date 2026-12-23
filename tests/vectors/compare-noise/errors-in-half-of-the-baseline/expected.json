@@ -112,7 +112,17 @@
     "case-004",
     "case-005"
    ],
-   "left_out": 0
+   "left_out": 0,
+   "errored": {
+    "count": 5,
+    "cases": [
+     "case-001",
+     "case-002",
+     "case-003",
+     "case-004",
+     "case-005"
+    ]
+   }
   },
   "runs_disagree": null
  },

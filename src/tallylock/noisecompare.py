@@ -99,24 +99,32 @@ def _only(data, verdict: str) -> list[int]:
     return [place for place, seen in enumerate(zip(*data.columns("verdict"))) if set(seen) == {verdict}]
 
 
-def _explained(claim: dict, before: list, after: list, names: list[str], new: list[int], **causes: list[int]) -> dict:
-    """A case that gives no result or only errors counts as failed, so it looks like one that broke. before and after say
-    in which runs a case was good. new has no result in any baseline run, so what looks fixed there was not run. causes are
-    no_result and errored: the cases with nothing else in the candidate runs that had something else before."""
+def _explained(claim: dict, before: list, after: list, names: list[str], was: dict, now: dict) -> dict:
+    """A case that gives no result or only errors counts as failed, so it looks like one that broke, or like one that was
+    fixed when the baseline did so. before and after say in which runs a case was good. was and now hold the places of the
+    cases with nothing else in any baseline run, and in any candidate run but not before: no_result and errored."""
     if claim["broken"] is None:
         return claim
-    out, fixed = dict(claim), [names[place] for place in new if all(run[place] for run in after)]
+    out = {**claim, "fixed": dict(claim["fixed"])}
     listed = {*claim["broken"]["cases"], *claim["fixed"]["cases"],
               *(row["case"] for key in ("fell", "rose") for row in claim[key]["cases"])}
-    for key, places in causes.items():
+    for key, places in now.items():
         if places:
             broken = [place for place in places if all(run[place] for run in before) and not any(run[place] for run in after)]
             out[key] = {"count": len(places), "broken": len(broken),
                         "cases": [names[place] for place in places if names[place] in listed]}
-    if fixed:
-        out["fixed"] = {**claim["fixed"], "no_result": {
-            "count": len(fixed), "cases": [name for name in fixed if name in claim["fixed"]["cases"]]}}
+    for key, places in was.items():
+        if fixed := [names[place] for place in places if all(run[place] for run in after) and not any(run[place] for run in before)]:
+            out["fixed"][key] = {"count": len(fixed), "cases": [name for name in fixed if name in claim["fixed"]["cases"]]}
     return out
+
+
+def _dataset(state: dict) -> str | None:
+    """The digest of the dataset file that the plan recorded. A receipt file passes its checks with any setup value."""
+    try:
+        return (ledger.validate_setup(_info(state).get("setup") or {}).get("dataset") or {}).get("sha256")
+    except TallyLockError:
+        return None
 
 
 def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
@@ -147,23 +155,26 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     def without(data):
         return [[not flag for flag in run] for run in needed(data)]
 
-    names, new = lock["set"]["case_ids"], _only(left, "missing")
+    names, kinds = lock["set"]["case_ids"], {"no_result": "missing", "errored": "error"}
+    was = {key: _only(left, verdict) for key, verdict in kinds.items()}
     # What was the same before explains nothing.
-    causes = {key: sorted({*_only(right, verdict)} - {*_only(left, verdict)})
-              for key, verdict in (("no_result", "missing"), ("errored", "error"))}
+    now = {key: sorted({*_only(right, verdict)} - {*was[key]}) for key, verdict in kinds.items()}
     found = {"baseline": errors(left), "candidate": errors(right)}
     if any(side["errors"] for side in found.values()):
         out["error_results"] = found  # Not "errors": in a report of the command line that is why it failed.
+    files = _dataset(base), _dataset(cand)
+    if None not in files and files[0] != files[1]:
+        out["dataset_changed"] = True  # The lock fixes which cases count, not what stands in that file.
     out["min_detectable"] = min_detectable
     out["pass_rate"] = _explained(_by_attempt(noise.pass_rate(
         passes(left), passes(right), tolerance["pass_rate"], names, min_detectable), left.completed),
-        passes(left), passes(right), names, new, **causes)
+        passes(left), passes(right), names, was, now)
     if lock["cost"] is not None:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
         out["interventions"] = _explained(_by_attempt(noise.interventions(
             needed(left), needed(right), tolerance["intervention_rate"], names, min_detectable), left.completed),
-            without(left), without(right), names, new, **causes)
+            without(left), without(right), names, was, now)
     return out
 
 

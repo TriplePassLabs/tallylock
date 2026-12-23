@@ -324,6 +324,7 @@ def _detail(code: str, values: dict) -> str:
         "runs_disagree": "{text}",
         "drop_within_tolerance": "{text}",
         "errors": "{text}",
+        "dataset_changed": "{text}",
         "unscored_runs": "{text}",
         "command_changed": "The candidate ran a different command than the {side}, so the two scores may not measure "
                            "the same thing. If the command names what you compare, such as the model, pass "
@@ -579,6 +580,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         return out
     if compare.get("added_cases"):
         add("cases_added", "note", text=_cases_added(other.lock, cand, prefix.rstrip("_") or "baseline"))
+    if compare.get("dataset_changed"):  # In an anchor nobody can do anything about it before the next release.
+        add("dataset_changed", "note" if prefix else "warn", text=gatewords.dataset_changed(prefix.rstrip("_") or "baseline"))
     # G-13
     tolerance = {"baseline": dict(other.lock["tolerance"]), "candidate": dict(cand.lock["tolerance"]),
                  "widened": [], "narrowed": []}

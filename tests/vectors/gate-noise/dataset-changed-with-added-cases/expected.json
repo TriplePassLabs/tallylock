@@ -1,0 +1,208 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "cases_added",
+   "severity": "note",
+   "claim": null,
+   "detail": "1 case is new in the candidate's lock and passed 5 of 5 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 30 cases."
+  },
+  {
+   "code": "dataset_changed",
+   "severity": "warn",
+   "claim": null,
+   "detail": "The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first."
+  },
+  {
+   "code": "identical_to_baseline",
+   "severity": "note",
+   "claim": null,
+   "detail": "4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file."
+  },
+  {
+   "code": "identical_case_results",
+   "severity": "note",
+   "claim": null,
+   "detail": "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_worse",
+  "cost": "not_worse",
+  "interventions": "not_worse",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "added_cases": 1,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 5
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "43/50",
+    "candidate": "43/50",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "4/5",
+    "candidate": "4/5"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.5918",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 9,
+    "run_guard": "disagrees",
+    "half_width": "0.080000",
+    "half_width_4x": "0.035000",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "steady": 21,
+    "cases": [],
+    "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "runs_disagree": null
+  },
+  "cost": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "compared_runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "observed": {
+    "baseline": "1/860",
+    "candidate": "1/860",
+    "worse_by": "0"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/800",
+    "candidate": "1/800"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "0.4653",
+    "significant": false,
+    "method": "welch",
+    "df": 6,
+    "half_width": "0.000227"
+   }
+  },
+  "interventions": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "half_width": "0.060000",
+    "half_width_4x": "0.015000",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "steady": 30,
+    "cases": [],
+    "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "runs_disagree": null
+  },
+  "score": null,
+  "setup": null,
+  "dataset_changed": true
+ }
+}

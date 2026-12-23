@@ -247,7 +247,7 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
              "anchor_wrong_commit", "same_plan", "baseline_mutable", "tolerance_widened", "tolerance_narrowed",
              "replayed_baseline_export", "identical_to_baseline", "identical_case_results",
              "cases_broken", "cases_not_locked", "cases_added", "candidate_damaged_timestamp", "baseline_damaged_timestamp",
-             "drop_within_tolerance", "setup_differs", "dataset_unknown", "errors",
+             "drop_within_tolerance", "setup_differs", "dataset_unknown", "errors", "dataset_changed",
              "policy_changed"}
     sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
                                                                              "earlier_plans_blocked"}
@@ -881,10 +881,14 @@ def test_a_fixed_case_without_a_result_before_passes_every_run_now():
     claim = {"broken": {"count": 0, "cases": []}, "fell": {"count": 0, "cases": []}, "fixed": {"count": 2, "cases": ["a"], "left_out": 1}}
     before, after = [[False] * 3] * 2, [[True, True, True], [True, True, False]]
     claim["rose"] = {"count": 0, "cases": []}
-    out = noisecompare._explained(claim, before, after, ["a", "b", "c"], [0, 1, 2])
+    out = noisecompare._explained(claim, before, after, ["a", "b", "c"], {"no_result": [0, 1, 2], "errored": []}, {})
     # b is one of them, but the list has no room for its name.
     assert out == {**claim, "fixed": {**claim["fixed"], "no_result": {"count": 2, "cases": ["a"]}}}
-    assert noisecompare._explained(claim, before, after, ["a", "b", "c"], [2]) == claim
+    assert noisecompare._explained(claim, before, after, ["a", "b", "c"], {"no_result": [2]}, {}) == claim
+    # An error does not mean that a human was needed: what was good before was not fixed.
+    before = [[True, False, False], [False] * 3]
+    out = noisecompare._explained(claim, before, after, ["a", "b", "c"], {"no_result": [], "errored": [0, 1]}, {})
+    assert out["fixed"]["errored"] == {"count": 1, "cases": []} and "no_result" not in out["fixed"]
 
 
 def test_only_a_comparison_with_such_a_case_has_the_new_field():
@@ -919,10 +923,62 @@ def test_errors_are_counted_and_the_cases_with_nothing_else_are_named():
     assert compare["interventions"]["broken"]["cases"] == ["case-001", "case-009"]
 
 
+def test_a_case_that_only_gave_errors_before_was_not_fixed():
+    """Half of the baseline's calls failed, and the report said that 5 cases "failed every baseline run" and pass now."""
+    fixed = expected("errors-in-half-of-the-baseline")["compare"]["pass_rate"]["fixed"]
+    names = [f"case-{number:03d}" for number in range(1, 6)]
+    assert fixed == {"count": 5, "cases": names, "left_out": 0, "errored": {"count": 5, "cases": names}}
+    words = "5 cases had an error in every baseline run and passed every candidate run"
+    comment, summary = texts("errors-in-half-of-the-baseline")
+    assert f"\n{words}.\n" in comment and f"\n{words}:" in summary and "failed every baseline run" not in comment + summary
+    # Among others: one had no result before, one had an error, and one did fail.
+    part = {"count": 1, "cases": ["b"]}
+    lines = blocks("better-with-cases-that-moved", pass_rate__fixed={"count": 3, "left_out": 0, "cases": ["a", "b", "c"], "errored": part,
+                                                                     "no_result": {"count": 1, "cases": ["c"]}})
+    said = gatewords.evidence_lines(lines, str, 10)
+    for block in (["1 case failed every baseline run and passed every candidate run:", "- a"],
+                  ["1 case had no result in any baseline run and passed every candidate run:", "- c"],
+                  ["1 case had an error in every baseline run and passed every candidate run:", "- b"]):
+        assert block in said
+
+
+OTHER_FILE = ("The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, "
+              "so an easier question or check there can look like a better version. Look at that change first.")
+
+
+def test_another_dataset_file_is_named_and_changes_no_answer(whole):
+    """Three checks became easier in the config file, the prompt became worse, and the gate said "passed, better"."""
+    for name in ("dataset-changed", "dataset-changed-with-added-cases"):
+        report = expected(name)
+        assert report["compare"]["dataset_changed"] is True and report["verdict"] == "pass"
+        [reason] = [item for item in report["reasons"] if item["code"] == "dataset_changed"]
+        assert reason == {"code": "dataset_changed", "severity": "warn", "claim": None, "detail": OTHER_FILE}
+        comment, summary = texts(name)
+        assert f"\n- Warning: {OTHER_FILE}\n" in comment and f"\n- Warning: `dataset_changed`. {OTHER_FILE}\n" in summary
+        assert f"Warning (dataset_changed): {OTHER_FILE}" in shown(whole(name)) and f"Warning: {OTHER_FILE}" in claim_lines(name)
+    assert texts("dataset-changed")[0].startswith("### TallyLock (release): better, check passed\n")
+    # Nothing is known when only one side recorded its file, and nothing changed when both recorded the same.
+    found = {path.parent.name for path in (VECTORS/"compare-noise").glob("*/expected.json") if '"dataset_changed"' in path.read_text()}
+    assert found == {"dataset-changed", "dataset-changed-with-added-cases"}
+    for name in ("dataset-the-same", "dataset-recorded-on-one-side", "dataset-in-a-broken-setup"):
+        assert not any("dataset" in line for line in claim_lines(name))
+
+
+def test_another_dataset_file_in_the_anchor_is_only_a_note(whole):
+    """It would stand in every pull request until the next release, and nobody could do anything about it."""
+    name = "dataset-changed-since-the-anchor"
+    [reason] = [item for item in expected(name)["reasons"] if "dataset" in item["code"]]
+    text = "The dataset file that the runs recorded is not the same in the anchor. The lock fixes which cases count, not what stands in that file."
+    assert (reason["code"], reason["severity"], reason["detail"]) == ("anchor_dataset_changed", "note", text)
+    comment, summary = texts(name)
+    assert "dataset" not in comment and f"\n- Note: `anchor_dataset_changed`. {text}\n" in summary
+    assert f"Note (anchor_dataset_changed): {text}" in shown(whole(name))
+
+
 def test_only_a_comparison_with_errors_has_the_new_fields():
     for key, names in (("error_results", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden",
                                    "errors-in-one-of-ten", "few-errors"}),
-                       ("errored", {"errors-in-every-result", "errors-among-others", "errors-hidden"})):
+                       ("errored", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden"})):
         assert {path.parent.name for path in (VECTORS/"compare-noise").glob("*/expected.json") if f'"{key}": {{' in path.read_text()} == names
 
 
@@ -1602,11 +1658,12 @@ def test_what_the_check_could_see_is_not_overstated():
 
 def seen(**claims):
     """What this check could see, for claims given as (baseline, worse by, half width, the same with four times the runs)."""
-    def evidence(rate, loss, half, four, *, state="not_worse", runs=(5, 5), notice=1, steady=11, direction="higher", p="0.4"):
+    def evidence(rate, loss, half, four, *, state="not_worse", runs=(5, 5), notice=1, steady=11, direction="higher", p="0.4", drop=False,
+                 broke=False):
         return {"state": state, "reason": None, "cases": 14, "runs": dict(zip(("baseline", "candidate"), runs)), "direction": direction,
-                "broken": {"steady": steady},
+                "broken": {"steady": steady, "significant": broke},
                 "observed": {"baseline": rate, "worse_by": loss}, "test": {"half_width": half, "half_width_4x": four, "p": p,
-                                                                          "would_notice": notice}}
+                                                                          "would_notice": notice, "significant": drop}}
     return gatewords.could_see([(name, evidence(*values, **more)) for name, (values, more) in claims.items()])
 
 
@@ -1618,7 +1675,10 @@ THIN = " A drop of the pass rate under 0.114 can look like noise when it is spre
     (("6/7", "0.0471", "0.113100", "0.038400"), {}, ", and the drop here, 0.047, is under that. With 20 runs a side the limit would be about 0.039."),
     (("6/7", "0", "0.113100", "0.038400"), {}, ". With 20 runs a side the limit would be about 0.039."),
     (("6/7", "-0.0471", "0.113100", "0.038400"), {}, ". With 20 runs a side the limit would be about 0.039."),
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "worse"}, ". With 20 runs a side the limit would be about 0.039."),
+    # A drop that a test did see is not one that hides: worse, or inside the tolerance, or only the broken cases, or only some of the runs.
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "worse", "drop": True}, ". With 20 runs a side the limit would be about 0.039."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"broke": True}, ". With 20 runs a side the limit would be about 0.039."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "unclear", "drop": True}, ". With 20 runs a side the limit would be about 0.039."),
     (("6/7", "0.1131", "0.113100", "0.038400"), {}, ". With 20 runs a side the limit would be about 0.039."),
     (("6/7", "0.1131", "0.113101", "0.038400"), {}, ", and the drop here, 0.113, is under that. With 20 runs a side the limit would be about 0.039."),
     # Never the same number twice, and never no drop at all.
@@ -1633,11 +1693,15 @@ def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words
 
 def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
     """The number is then larger than all there is to lose: 6/7 of the pass rate, or 1/7 that the intervention rate can still rise."""
-    broke, human = BROKE.replace("1 of 14", "{}"), "What this check could see: it would usually notice if 1 of 14 cases that never needed a human now always needed one."
-    any_drop, more = " Any drop of the pass rate can look like noise when it is spread over many cases.", " With 20 runs a side, only one under about 0.500 could."
+    human = "What this check could see: it would usually notice if 1 of 14 cases that never needed a human now always needed one."
+    any_drop, more = " Spread over many cases, a drop of the pass rate of any size can look like noise.", " With 20 runs a side, only one under about 0.500 could."
     for half, four, options, words in (
             ("0.857144", "0.500000", {}, BROKE + any_drop + more), ("1.000000", "0.857142", {}, BROKE + any_drop + more.replace("0.500", "0.858")),
             ("1.000000", "0.857143", {}, BROKE + any_drop), ("1.000000", "0.500000", {"notice": None}, (any_drop + more)[1:]),
+            # No drop at all would do: not today, and not with four times the runs.
+            (None, "0.500000", {}, BROKE + any_drop + more), (None, None, {}, BROKE + any_drop),
+            # Beside a drop that was found this would be false.
+            (None, "0.500000", {"state": "worse", "drop": True}, BROKE),
             ("1.000000", "0.500000", {"runs": (5, 10)}, BROKE + any_drop + more.replace("With 20 runs a side", "With four times as many runs")),
             # 6/7 itself, rounded up: who loses everything is noticed. A number that is reached is no longer "any".
             ("0.857143", "0.500000", {}, BROKE + " A drop of the pass rate under 0.858 can look like noise when it is spread over many cases, and the drop "
@@ -1650,17 +1714,19 @@ def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
         human + " A rise of the human intervention rate under 0.129 can look like noise when it is spread over many cases, and the rise here, 0.100, is "
         "under that. With 20 runs a side the limit would be about 0.033.")
     assert seen(interventions=(("6/7", "0.1", "0.142859", "0.032143"), {})) == (
-        human + " Any rise of the human intervention rate can look like noise when it is spread over many cases. With 20 runs a side, only one under about "
-        "0.033 could.")
-    # One case passed 4 of 5 runs and passes none now. That is worse, and no case broke: it is not true that only broken cases are seen.
+        human + " Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one under "
+        "about 0.033 could.")
+    # One case passed 4 of 5 runs and passes none now. That is worse, so nothing is said about drops that hide.
     text = (CASES/"the-only-case-that-passed"/"expected-comment.md").read_text()
-    assert text.startswith("### TallyLock (release): worse, check blocked") and "Broken case" not in text and "break outright" not in text
-    assert "What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one." + any_drop in text
+    assert text.startswith("### TallyLock (release): worse, check blocked") and "Broken case" not in text and "of any size" not in text
+    assert "What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of" in text
+    assert BROKE.replace("14", "10")[:-1] in (CASES/"little-can-get-worse"/"expected-comment.md").read_text()
+    assert any_drop + more.replace("0.500", "0.030") in (CASES/"little-can-get-worse"/"expected-comment.md").read_text()
 
 
 def test_cases_that_could_not_break_are_not_promised():
     """Of cases that never always passed, none can be noticed, and with fewer of them than it takes the check may miss them all."""
-    rate, need, more = ("6/7", "0", "1", "1"), ("1", "0", "1", "1"), " Any drop of the pass rate can look like noise when it is spread over many cases."
+    rate, need, more = ("6/7", "0", "1", "1"), ("1", "0", "1", "1"), " Spread over many cases, a drop of the pass rate of any size can look like noise."
     start = "What this check could see: "
     assert seen(pass_rate=(rate, {"steady": 0})) == more[1:]
     assert seen(pass_rate=(rate, {"steady": 1, "notice": 2})) == start + "it might not notice if the 1 case that always passed broke." + more
@@ -1692,7 +1758,9 @@ def test_the_vectors_say_how_small_a_drop_they_could_have_seen():
             ("few-errors", "A drop of the pass rate under 0.115 can look like noise when it is spread over many cases, and the drop here, 0.029, is under "
                            "that. With 20 runs a side the limit would be about 0.043."),
             ("better-with-cases-that-moved", "With four times as many runs the limit would be about"),
-            ("plain-unclear", "is under that. With 16 runs a side the limit would be about")):
+            ("plain-unclear", "is under that. With 16 runs a side the limit would be about"),
+            # Three broken cases that a tolerance hides: the check did see this drop.
+            ("tolerance-hides-broken-cases", "A drop of the pass rate under 0.094 can look like noise when it is spread over many cases. With 20")):
         for text in ("expected-summary.md", "expected-comment.md"):
             assert words in (CASES/name/text).read_text().replace("\\", ""), (name, text)
     assert "under that" not in (CASES/"worse"/"expected-comment.md").read_text()

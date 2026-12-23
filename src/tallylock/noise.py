@@ -190,8 +190,8 @@ def _millionths(parts: int) -> str:
 def _half_width(table: _Table, cases: int, times: int = 1) -> str | None:
     """The smallest drop of the rate that test D calls more than chance, when it is spread as thin as it can be: one failed
     candidate run more in each of so many cases that passed everywhere. Such a case adds na/n to the excess and na*nb/n^2 to
-    the variance. The same drop in few cases is seen earlier. times: with so many times the runs on both sides. One more
-    failed run never hides it, so halving finds the smallest."""
+    the variance. The same drop in few cases is seen earlier. None when not even a loss of every run would do. times: with
+    so many times the runs on both sides. One more failed run never hides a drop, so halving finds the smallest."""
     na, nb, n = table.na, table.nb, table.n
     if min(na, nb) < FEWEST_RUNS:
         return None
@@ -203,7 +203,7 @@ def _half_width(table: _Table, cases: int, times: int = 1) -> str | None:
     while low < high:
         middle = (low + high) // 2
         low, high = (low, middle) if seen(middle) else (middle + 1, high)
-    return _millionths(-(-low * 10**6 // (times * nb * cases)))
+    return _millionths(-(-low * 10**6 // (times * nb * cases))) if seen(low) else None
 
 
 def _sums(totals: list[int]) -> tuple[int, int, int]:

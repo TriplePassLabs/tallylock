@@ -113,11 +113,12 @@ def reference_half(base, cand, level, times=1):
         return None
     n, z = na + nb, {"0.025": 1.959963984540054, "0.005": 2.5758293035489004}[level]
     totals = [sum(run[index] for run in [*base, *cand]) for index in range(cases)]
-    spread, excess, count = times * sum(na * nb * m * (n - m) / (n * n * (n - 1)) for m in totals), 0, 0
+    spread, excess, count, seen = times * sum(na * nb * m * (n - m) / (n * n * (n - 1)) for m in totals), 0, 0, False
     na, nb, n = times * na, times * nb, times * n
-    while count < nb * cases and not (excess > .5 and (excess - .5) ** 2 >= z * z * spread - 1e-9):
+    while count < nb * cases and not seen:
         count, excess, spread = count + 1, excess + nb * (n - 1) / n - (nb - 1), spread + na * nb * (n - 1) / (n * n * (n - 1))
-    return f"{math.ceil(Fraction(count * 10**6, nb * cases)) / 10**6:.6f}"
+        seen = excess > .5 and (excess - .5) ** 2 >= z * z * spread - 1e-9
+    return f"{math.ceil(Fraction(count * 10**6, nb * cases)) / 10**6:.6f}" if seen else None
 
 
 def reference_moved(base, cand, names, needed, way=1):
@@ -583,7 +584,10 @@ def test_the_smallest_drop_that_is_no_noise_when_it_is_spread_over_many_cases():
     # Cases that flip by themselves hide more. Those that never pass do not.
     flaky = ["11111/10110", "10110/11111", "01101/10101", "11011/11101"]
     assert half(*["11111/11111"] * 10, *flaky) == "0.142858" and half(*["11111/11111"] * 10, *["00000/00000"] * 4) == "0.085715"
-    assert half(*["111/111"] * 2) == "1.000000" and half(*["11/11"] * 40) is None and half(*["111/11"] * 40) is None
+    assert half(*["11/11"] * 40) is None and half(*["111/11"] * 40) is None
+    # 6 of 6 is a drop of 1 and it is seen. One case has only 3 runs to lose, so no drop would do.
+    assert half(*["111/111"] * 2) == "1.000000" and half("111/111") is None and half("111/111", key="half_width_4x") == "0.500000"
+    assert half("000/000", claim=human_rate) is None and half("000/000", claim=human_rate, key="half_width_4x") == "0.750000"
     # Another number of runs on each side, and the level of the interventions.
     assert half(*["1111111111/11111"] * 20) == "0.040000" and half(*["11111/1111111111"] * 20) == "0.055000"
     assert half(*["00000/00000"] * 14, claim=human_rate) == "0.128572"

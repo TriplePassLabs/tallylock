@@ -17,7 +17,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 Case that passed less often (1). One case alone can also move by chance:
 - `case-001`: 4 of 5 runs before, 0 of 5 now
 
-What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. Any drop of the pass rate can look like noise when it is spread over many cases. With 20 runs a side, only one under about 0.050 could. A rise of the human intervention rate under 0.180 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045.
+What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of the human intervention rate under 0.180 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 60b94418b14472023bdffe8eb00c02bb6df22dcae895934c8a083380d20789a8; plan 64ebf593 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

@@ -16,7 +16,7 @@ The pass rate rose from 0.500 to 0.929, more than run-to-run noise explains.
 
 No case broke. 4 of 14 cases passed every baseline run, and each of them passed at least one candidate run.
 
-5 cases failed every baseline run and passed every candidate run.
+5 cases had an error in every baseline run and passed every candidate run.
 
 What this check could see: it would usually notice if 2 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.002197 USD would look like noise. A drop of the pass rate under 0.200 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.086. A rise of the human intervention rate under 0.129 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.033.
 

@@ -89,8 +89,11 @@ _BROKE = {"pass_rate": "passed every {side} run and no candidate run",
           "interventions": "needed a human in no {side} run and in every candidate run"}
 _FIXED = {"pass_rate": "failed every baseline run and passed every candidate run",
           "interventions": "needed a human in every baseline run and in no candidate run"}
-_NEVER_RAN = {"pass_rate": "had no result in any baseline run and passed every candidate run",
-              "interventions": "had no result in any baseline run and needed a human in no candidate run"}
+# The fixed ones that did not simply fail before.
+_NOT_FIXED = {"no_result": {"pass_rate": "had no result in any baseline run and passed every candidate run",
+                            "interventions": "had no result in any baseline run and needed a human in no candidate run"},
+              "errored": {"pass_rate": "had an error in every baseline run and passed every candidate run",
+                          "interventions": "had an error in every baseline run and needed a human in no candidate run"}}
 _BREAK = {"pass_rate": "always passed broke", "interventions": "never needed a human now always needed one"}
 
 
@@ -233,6 +236,15 @@ def unknown(evidence: dict, side: str) -> str:
     return f"{start}: the {who}'s cost is only a lower bound, because some tasks have no recorded cost."
 
 
+def dataset_changed(side: str) -> str:
+    """0.3.4: an easier check in that file looked like a better version, and nothing said that the file was another one."""
+    start = "The dataset file that the runs recorded is not the same"
+    if side == "anchor":
+        return f"{start} in the anchor. The lock fixes which cases count, not what stands in that file."
+    return (f"{start} on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there "
+            "can look like a better version. Look at that change first.")
+
+
 def many_errors(count: dict) -> bool:
     """Whether so many results of a side are errors that nobody should read on before looking at them: one in ten."""
     return 0 < count["errors"] and count["results"] <= 10 * count["errors"]
@@ -322,11 +334,11 @@ def better(name: str, evidence: dict) -> str:
 
 
 def _here(name: str, evidence: dict) -> str:
-    """0.3.4: the drop of this comparison beside the smallest one that is no noise, when it is smaller and nobody called it
-    worse. It gets more decimals when it would look like no drop, or like that number."""
+    """0.3.4: the drop of this comparison beside the smallest one that is no noise, when it is smaller and no test saw it. It
+    gets more decimals when it would look like no drop, or like that number."""
     limit, noun = _up(evidence["test"]["half_width"], name), _move(name, evidence)[1]
-    loss = Fraction(evidence["observed"]["worse_by"])
-    if evidence["state"] != "worse" and loss < Fraction(evidence["test"]["half_width"]):
+    loss, found = Fraction(evidence["observed"]["worse_by"]), evidence["test"]["significant"] or name in _BROKE and evidence["broken"]["significant"]
+    if not found and loss < Fraction(evidence["test"]["half_width"]):
         for places in range(_places(name), 10):
             shown = _fixed(loss, places)
             if 0 < Fraction(shown) < Fraction(limit):
@@ -344,18 +356,19 @@ def _more_runs(name: str, evidence: dict) -> str:
 
 
 def _spread_thin(name: str, evidence: dict) -> str | None:
-    """0.3.4: which drop can hide in the noise when it is spread over many cases: every one, when the rate cannot move as
-    far as the smallest that is seen. That number was rounded up at the sixth decimal, so less than that is no difference."""
+    """0.3.4: which drop can hide in the noise when it is spread over many cases. One of any size, when none is large enough
+    or when the rate cannot move so far. The number was rounded up at the sixth decimal, so less than that is no difference."""
     test, rate, noun = evidence["test"], Fraction(evidence["observed"]["baseline"]), _move(name, evidence)[1]
-    room = rate if name == "pass_rate" else 1 - rate
+    room, half, four = rate if name == "pass_rate" else 1 - rate, test["half_width"], test["half_width_4x"]
     if not room:
         return None
-    if Fraction(test["half_width"]) - room < Fraction(1, 10**6):
-        return (f"A {noun} of the {TITLES[name]} under {_up(test['half_width'], name)} can look like noise when it is spread over many "
+    if half is not None and Fraction(half) - room < Fraction(1, 10**6):
+        return (f"A {noun} of the {TITLES[name]} under {_up(half, name)} can look like noise when it is spread over many "
                 f"cases{_here(name, evidence)}. {_more_runs(name, evidence)}")
-    four = test["half_width_4x"]
-    more = f" {_four_times(evidence)}, only one under about {_up(four, name)} could." if Fraction(four) < room else ""
-    return f"Any {noun} of the {TITLES[name]} can look like noise when it is spread over many cases.{more}"
+    if evidence["state"] == "worse":
+        return None
+    more = f" {_four_times(evidence)}, only one under about {_up(four, name)} could." if four is not None and Fraction(four) < room else ""
+    return f"Spread over many cases, a {noun} of the {TITLES[name]} of any size can look like noise.{more}"
 
 
 def could_see(tested: list[tuple[str, dict]]) -> str | None:
@@ -546,9 +559,10 @@ def evidence_lines(compare: dict | None, code, limit: int, *, brief: bool = Fals
         if _shows_fell(evidence, fell, brief):
             blocks.append(_moved_lines(name, evidence, "fell", 5 if brief else limit, code))
         fixed = evidence["fixed"]
-        new = fixed.get("no_result", {"count": 0, "cases": []})
-        old = {"count": fixed["count"] - new["count"], "cases": [case for case in fixed["cases"] if case not in new["cases"]]}
-        for item, words in ((old, _FIXED[name]), (new, _NEVER_RAN[name])):
+        others = [(fixed[key], words[name]) for key, words in _NOT_FIXED.items() if key in fixed]
+        apart = {case for item, _ in others for case in item["cases"]}
+        old = {"count": fixed["count"] - sum(item["count"] for item, _ in others), "cases": [case for case in fixed["cases"] if case not in apart]}
+        for item, words in ((old, _FIXED[name]), *others):
             if item["count"]:
                 title = f"{counted(item['count'], 'case')} {words}"
                 blocks.append(_case_lines(f"{title}:", item, limit, code, _marks(evidence)) if not brief else [f"{title}."])
@@ -750,6 +764,8 @@ def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
         return [f"Not comparable: {why}", f"Exit code {report['code']}: nothing was compared."]
     lines, absent = [f"Warning: {errors_first(side, count)}" for side, count in report.get("error_results", {}).items()
                      if many_errors(count)], not_run(report)
+    if report.get("dataset_changed"):
+        lines.append(f"Warning: {dataset_changed('baseline')}")
     for name, item in _tested(report):
         word = "better" if item["better"] else item["state"].replace("_", " ")
         text = (worse(name, item, "baseline") if item["state"] == "worse" else

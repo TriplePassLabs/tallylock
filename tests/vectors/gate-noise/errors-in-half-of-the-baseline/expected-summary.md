@@ -17,7 +17,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 No case broke. 4 of 14 cases passed every baseline run, and each of them passed at least one candidate run.
 
-5 cases failed every baseline run and passed every candidate run:
+5 cases had an error in every baseline run and passed every candidate run:
 - `case-001`
 - `case-002`
 - `case-003`

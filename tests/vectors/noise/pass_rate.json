@@ -19189,7 +19189,7 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
-    "half_width": "1.000000",
+    "half_width": null,
     "half_width_4x": "0.500000",
     "would_notice": null
    },
