@@ -69,7 +69,8 @@ def test_a_terminal_of_a_mac_reads_every_command_as_sh_does(tmp_path):
         said = {}
         for shell, options in (("sh", {"args": ["/bin/sh", "-c", line]}), ("zsh", {"args": [shutil.which("zsh"), "-f", "-i"], "input": line + "\n"})):
             folder = tmp_path/f"{shell}-{number}"
-            (folder/"inspect-logs").mkdir(parents=True)
+            for name in ("inspect-logs", "outputs"):
+                (folder/name).mkdir(parents=True)
             (folder/"inspect-logs"/"one.json").write_text("{}")
             env = {"PATH": f"{tmp_path/'bin'}:/bin:/usr/bin", "SAID": str(folder/"said"), "HOME": str(tmp_path)}
             subprocess.run(cwd=folder, env=env, capture_output=True, text=True, timeout=30, **options)
