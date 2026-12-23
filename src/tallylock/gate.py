@@ -349,7 +349,7 @@ def _detail(code: str, values: dict) -> str:
     if base == "unscored_runs":
         text = (f"{gatewords.counted(values['base'], f'completed {side} run')} and "
                 f"{gatewords.counted(values['cand'], 'completed candidate run')} carry no score, so an average would "
-                "leave them out.")
+                f"leave them out.{values.get('stays', '')}")
     if values.get("text") is not None:
         text = "{text}"
     if base == "setup_changed" and values.get("dropped"):
@@ -686,7 +686,7 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
     for side, count in sides:
         if gatewords.many_errors(count):
             reasons.add("anchor_errors" if side == "anchor" else "errors", "warn",
-                        text=gatewords.errors_first(side, count, new=gatewords.as_new(gatewords.place(report.get("context")))))
+                        text=gatewords.errors_first(side, count, where=gatewords.place(report.get("context"))))
 
 
 def _noise_reasons(compare: dict, options: Options, add, side: str, where: str = "here") -> None:
@@ -738,7 +738,9 @@ def _against_scores(compare: dict, options: Options, add, side: str, where: str 
         return
     unscored = compare["score"]["unscored"]
     if any(unscored.values()):
-        add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"])
+        # A new commit does nothing for the runs of an old version.
+        stays = gatewords.stays("Such a run stays", where) if unscored["candidate"] or where == "here" else ""
+        add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"], stays=stays)
     _noise_reasons(compare, options, add, side, where)
 
 

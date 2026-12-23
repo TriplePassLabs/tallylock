@@ -1,6 +1,6 @@
 ## TallyLock release check: blocked, worse.
 
-Warning: `errors`. 42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.
+Warning: `errors`. 42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases. These runs stay in the stored record when the workflow runs again, so make a new commit.
 
 This check compared the claims in two receipt files under the locked rules. At least one claim was worse than the baseline by more than run-to-run noise.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.

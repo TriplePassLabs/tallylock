@@ -959,7 +959,7 @@ In all text for a person, every character that is not printable is written as an
 
 #### Making a run again
 
-A plain `tallylock run` adds to the record that is there, so a bad run stays in it. The sentences for `too_many_failed_runs`, `runs_disagree` and `errors` name a way that works, and which one that is follows from `context`. Without a `run_id` somebody sits at a computer: `tallylock run --new-record`. With one it is a workflow, which begins a new record each time: run it again. When `ledger_store` begins with `branch`, the workflow goes on with the stored record of the commit, so only a new commit helps. `too_many_failed_runs` also names the limit that lets the runs pass. The comment has a sentence of its own for runs that disagree. It is for pull requests, where running again is always right.
+A plain `tallylock run` adds to the record that is there, so a bad run stays in it. The sentences for `too_many_failed_runs`, `runs_disagree`, `errors` and `unscored_runs` name a way that works, and which one that is follows from `context`. Without a `run_id` somebody sits at a computer: `tallylock run --new-record`. With one it is a workflow, which begins a new record each time: run it again. When `ledger_store` begins with `branch`, the workflow goes on with the stored record of the commit, so only a new commit helps. `too_many_failed_runs` also names the limit that lets the runs pass. The comment has a sentence of its own for runs that disagree. It is for pull requests, where running again is always right.
 
 #### An old baseline
 

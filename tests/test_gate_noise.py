@@ -1261,6 +1261,8 @@ def test_the_cases_that_passed_more_often_are_in_the_report():
 
 WRONG_KEY = ("{} candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service "
              "and its limits before you look at the cases.")
+STAYS = {"here": "stay in the record when you run again, so start a new record with tallylock run --new-record.",
+         "store": "stay in the stored record when the workflow runs again, so make a new commit."}
 # The comment says "now" and "before". Nothing was compared with a run that is only recorded.
 SIDES = {"candidate results": "results now", "baseline results": "results before", "anchor results": "results in the anchor",
          "the baseline may": "that side may", "the anchor may": "that side may"}
@@ -1284,9 +1286,12 @@ def test_errors_stand_right_under_the_answer(name, side, words, whole):
     comment, summary = texts(name)
     lines, code = shown(whole(name)), "anchor_errors" if side == "anchor" else "errors"
     here = words
-    for old, new in SIDES.items() if name != "errors-in-a-recorded-run" else ():
+    for old, new in SIDES.items():
         here = here.replace(old, new)
-    assert comment.splitlines()[1:4] == ["", f"Warning: {here}", ""] and (here == words) is (name == "errors-in-a-recorded-run")
+    # A new key alone changes nothing: these runs stay in the record. The comment is for pull requests, where they do not.
+    words += f" These runs {STAYS['store']}" if side == "candidate" else ""
+    here = words if name == "errors-in-a-recorded-run" else here
+    assert comment.splitlines()[1:4] == ["", f"Warning: {here}", ""] and "make a new commit" not in here.replace(words, "")
     assert summary.splitlines()[1:4] == ["", f"Warning: `{code}`. {words}", ""]
     assert lines[1] == f"Warning ({code}): {words}"
     for text, said in ((comment, here), (summary, words), ("\n".join(lines), words)):
@@ -1333,7 +1338,7 @@ def test_a_warning_about_errors_takes_a_tenth_of_the_results(whole):
         "limits before you look at the cases.")
     assert gatewords.errors_first("baseline", one).startswith("1 of 5 baseline results is an error and counts as failed, so the baseline may")
     # compare --claims says the same, first.
-    assert claim_lines("errors-in-every-result")[0] == f"Warning: {WRONG_KEY.format('42 of 42')}"
+    assert claim_lines("errors-in-every-result")[0] == f"Warning: {WRONG_KEY.format('42 of 42')} These runs {STAYS['here']}"
     assert not any("rror" in line for line in claim_lines("worse"))
 
 
@@ -1788,6 +1793,7 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     def said(name, code):
         return next(item["detail"] for item in judged(name, context)["reasons"] if item["code"] == code)
     assert said("run-guard-disagrees", "runs_disagree").endswith(f"Something such as an outage may have hit some of them. {again}")
+    assert said("errors-in-every-result", "errors") == WRONG_KEY.format("42 of 42") + (again != "Run it again.") * f" {again.replace('They', 'These runs')}"
     assert said("baseline-run-far-below", "runs_disagree").endswith(f" got worse. Check that run, or record the baseline again{as_new}.")
     assert said("errors-in-half-of-the-baseline", "errors").endswith(f" worse than it was. Record it again{f'{as_new},' if as_new else ''} before you trust this "
                                                                      "answer.")
@@ -1796,6 +1802,27 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     assert "may have hit some of them. Run it again.\n" in gate.comment(report) and "--new-record" not in gate.comment(report)
     for name in ("baseline-run-far-below", "errors-in-half-of-the-baseline"):
         assert "--new-record" not in gate.comment(judged(name, context))
+
+
+@pytest.mark.parametrize("context, only_before, stays", [
+    (HERE, True, f" Such a run {STAYS['here']}"), (WORKFLOW, False, ""), (STORED, False, f" Such a run {STAYS['store']}")])
+def test_a_run_without_a_score_has_a_way_out(context, only_before, stays):
+    """An outage can end without an error and without a score. No option lets such a run pass."""
+    good, bad = [(9, 10)] * 4, [(9, 10)] * 3 + [None]
+    with GENERATOR.base.fixed_forge() as forge:
+        files = GENERATOR.Files(forge)
+        old, holed = (files.plain(scores, GATES.BASE_HEAD) for scores in (good, bad))
+        new, crashed = (files.plain(scores, GATES.CAND_HEAD) for scores in (good, bad))
+
+    def said(before, now):
+        report = gate.evaluate(now, gate.Options(require_timestamp=False, score_direction="higher"), baseline=before, context=context)
+        return coded(report, "unscored_runs")[0]["detail"]
+    text = "{} completed baseline run{} and {} completed candidate run{} carry no score, so an average would leave them out."
+    stays = stays.replace("run stay ", "run stays ")
+    assert said(old, crashed) == text.format(0, "s", 1, "") + stays
+    assert said(holed, crashed) == text.format(1, "", 1, "") + stays
+    # A new commit does nothing for the runs of a release.
+    assert said(holed, new) == text.format(1, "", 0, "s") + stays * only_before
 
 
 def test_compare_on_files_names_a_new_record_too():
