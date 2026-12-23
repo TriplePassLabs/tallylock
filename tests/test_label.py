@@ -487,6 +487,8 @@ def test_verify_with_a_signed_label_keeps_label_and_adds_signed_label(no_network
                        "--github", DEMO, "--human"])
     label_line = text.index("Label supplied by the file, not checked")
     assert text.index("Signed label:") > label_line and f"  Signer      {SAN}" in text
+    # The signature covers the whole file, so here a change in the label would show.
+    assert "whoever made the file.\n" in text[label_line:] and "would not show here.\nPlan" not in text
 
 
 @needs_extra

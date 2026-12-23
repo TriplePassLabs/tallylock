@@ -250,6 +250,7 @@ The recorded runs are intact, and the claim in this file matches them.
 Pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 7 cases.
 Cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task.
 Human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803.
+Label supplied by the file, not checked: 'TallyLock plan a61efe8c' from 'not stated'. Title and submitter are the words of whoever made the file, and a change in them would not show here.
 Plan a61efe8c83769906ddbca816d051d263de75de92bd68dddfb8c02b3a9e56110d.
 This file holds 1 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.
 Every hash in this file agrees. That is consistent with this file's hashes only: it does not show when the file was made, or that it was not rebuilt from scratch.
@@ -264,7 +265,6 @@ Time (RFC 3161): No RFC 3161 timestamp in this file.
 Bitcoin: No OpenTimestamps proof in this file.
 Other output files: checked.
 Committed in the plan, not proof it is true: tallylock import deepeval-test-run-v1
-Label supplied by the file, not checked: 'TallyLock plan a61efe8c' from 'not stated'.
 ```
 
 (The export command's own output is left out: it prints the file's absolute path.) `Import: consistent` means the case results agree with the lock and the ledger (checks I1 to I8 in [PROTOCOL.md](PROTOCOL.md#imports-and-claim-types-step-2)). `re-derived: matches` means TallyLock ran the importer again on the export bytes in the file and got the same case results byte for byte. Without `--reimport`, `verify` leaves that line out. The browser page does the same for every profile, with its own code, when the file holds the export bytes.

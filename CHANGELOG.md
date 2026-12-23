@@ -7,6 +7,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **A case without a result is no longer only called broken.** When you take a case out of the eval and keep the old lock, it counts as failed, as before. Now `run` and `import` name it and say what to do, and `gate` and `compare --claims` say "no result in any candidate run" beside its name. The JSON report has a new field for it, `no_result`.
 - **`compare` says when `gate` would call the new version worse.** `gate` asks only whether the new version is worse, and that takes less evidence. So `compare` could say "tied" for a version that `gate` then blocks. It also says how often chance alone gives a gap this large, where it used to say "about 1 of 20" for every gap.
 - **The advice after a first, a changed or a dropped lock says what to do.** To compare, record the old version again with the new lock, and the text says how. Or let the change pass without a comparison. The option is spelled as you type it, and as the action takes it.
+- **`verify` says near the top that nobody checked the label.** Title and submitter are free text, no hash covers them, and the line about it came last. Now it stands right after the numbers.
+- **A fresh Bitcoin proof no longer looks like a failed one.** `verify --online` on a new receipt says in its second line that the proof is not finished yet, and that this is normal for some hours. The exit code stays 3.
 - No verdict, code or exit code changes.
 
 ## 0.3.2 (2026-12-23)

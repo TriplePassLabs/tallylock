@@ -14,6 +14,7 @@ A sample is in this repository at [web/verify/sample.tallylock.json](../web/veri
 ```text
 The recorded runs are intact, and the claim in this file matches them.
 5 runs, 5 completed, 0 failed. Best 0.260. Real score 0.246 ± 0.013.
+Label supplied by the file, not checked: 'Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset' from 'TriplePass Labs (Colony Zero founders)'. Title and submitter are the words of whoever made the file, and a change in them would not show here.
 Plan de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150.
 This file holds 5 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.
 Number of plans in the repository: not checkable from one file.
@@ -21,16 +22,16 @@ Time (RFC 3161): Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by www.freetsa.o
 Bitcoin: The OpenTimestamps proofs in this file were not checked, and a change in them would not show here. --online or --chain-cache FILE checks them.
 Other output files: committed, bytes not included.
 Committed in the plan, not proof it is true: ./eval.sh grace {seed}
-Label supplied by the file, not checked: 'Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset' from 'TriplePass Labs (Colony Zero founders)'.
 ```
 
 What each line means:
 
 - **The first line** is the answer in one sentence. `intact` means that every hash in the file agrees: the plan, attempts 1 to M in order, and their results and records. "This receipt is broken" names the first check that failed, such as `edited at attempt 1`. "The recorded runs are intact, but" says what else is wrong, the worst thing first. Exit codes: 0 intact, 2 broken or a proof that does not match its attempt, 3 the claim line does not match, a timestamp is damaged or not genuine, or a requested Bitcoin check found no anchor, 4 unsupported or a proof too large to check.
 - **The numbers** are computed from the runs in the file, in the words of `tallylock score`. When the claim says something else, a line says what.
+- **The label** is the title and the submitter, as free text. No hash covers them, so anyone who has the file can change them, and the check still passes. A [signed label](SIGNED_LABELS.md) adds a name that can be checked.
 - **Completeness.** A file can hold fewer attempts than its plan allows, and a shorter file is still valid. So the result always says how many it holds, in one of two sentences. With M of N attempts: "This file holds M of the N attempts this plan allows. It cannot rule out later attempts left out of the file." With all N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." The sample holds 5 of 100, so later attempts could exist that are not in it.
 - **Claim.** The claim line is checked field by field against what the file recomputes: best, runs, mean, range, completed, failed, unscored, plan, plan number and ledger. The number of plans in the repository cannot be checked from one file.
-- **Time (RFC 3161) and Bitcoin.** These are the proof rows, checked on the latest attempt, head M. Without a proof, a file only shows that it agrees with itself, and anyone can build a fresh file that does. A proof on head M shows that attempts 1 to M existed by the time it states. If only an older head K has a proof, the row says that attempts after K have no proof in the file. A Bitcoin proof is checked only with `--online` or `--chain-cache FILE`. Without one of them, a changed byte in it can stay unseen.
+- **Time (RFC 3161) and Bitcoin.** These are the proof rows, checked on the latest attempt, head M. Without a proof, a file only shows that it agrees with itself, and anyone can build a fresh file that does. A proof on head M shows that attempts 1 to M existed by the time it states. If only an older head K has a proof, the row says that attempts after K have no proof in the file. A Bitcoin proof is checked only with `--online` or `--chain-cache FILE`. Without one of them, a changed byte in it can stay unseen. For some hours after a run no Bitcoin block holds the proof yet. Then `--online` gives exit code 3, and the second line says that the proof is not finished yet.
 - **Other output files.** Without `--with-outputs`, the file holds only the hashes of the output files, so this line says `committed, bytes not included`. With it, the file also holds their bytes, stdout and stderr included, and `verify` checks each one against its hash. The file must still fit in 16 MiB.
 
 `tallylock verify FILE --online` asks two public servers, blockstream.info and mempool.space, for the Bitcoin block headers at the heights the proofs name. It sends block heights, and block hashes those servers sent back, never any part of the file. It checks each header's proof of work against a difficulty table built into TallyLock and checks that the headers link. Both servers must agree. A positive Bitcoin line then ends with this sentence: "Two public servers agreed on this block. That is not the same as checking the chain yourself." To check against your own node's data instead, use `--chain-cache FILE`.

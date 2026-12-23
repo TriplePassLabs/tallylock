@@ -489,6 +489,22 @@ def _instead(claim):
     return lines
 
 
+def _not_finished(bitcoin, newest):
+    """A fresh Bitcoin proof is no failed one, and exit 3 alone reads like that."""
+    state = next((head['state'] for head in bitcoin['heads'] if head['seq'] == newest), None)
+    if bitcoin['checked_against'] is None or state not in ('pending', 'insufficient_confirmations'):
+        return []
+    return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.']
+
+
+def _label_line(report):
+    """The words that no hash in the file covers. A signature over the whole file does cover them."""
+    label = report['label']
+    unseen = '' if report.get('signed_label') is not None else ', and a change in them would not show here'
+    return (f"Label supplied by the file, not checked: {label['title']!r} from {label['submitted_by']!r}. "
+            f"Title and submitter are the words of whoever made the file{unseen}.")
+
+
 def _receipt_file(report, context):
     from .receipt import CONSISTENT
     if report['integrity'] != 'intact':
@@ -496,8 +512,9 @@ def _receipt_file(report, context):
                         if report['integrity'] == 'unsupported' else ('This receipt is broken', _BROKEN))
         return [f"{opening}: {why[report['reason']]} ({_place(report)}).", f"Detail: {report['message']}"]
     claim, verdict = report['claim'], _verdict(report)
-    lines = [_VERDICTS[verdict], *_figures(report, context.get('figures'), verdict), *_instead(claim),
-             *_bad_tokens(report['time']), f"Plan {report['plan_id']}.", report['completeness']]
+    fresh = _not_finished(report['bitcoin'], report['attempts_in_file']) if verdict in ('good', 'no_claim') else []
+    lines = [_VERDICTS[verdict], *fresh, *_figures(report, context.get('figures'), verdict), *_instead(claim),
+             *_bad_tokens(report['time']), _label_line(report), f"Plan {report['plan_id']}.", report['completeness']]
     if report['consistency'] == CONSISTENT:
         # Else a timestamp was checked, and its own row below says the same.
         lines.append(CONSISTENT)
@@ -536,8 +553,6 @@ def _receipt_file(report, context):
         lines += [f"Time (RFC 3161): {report['time']['text']}", f"Bitcoin: {report['bitcoin']['text']}"]
     lines.append(f"Other output files: {report['artifacts']['other']}.")
     lines.append('Committed in the plan, not proof it is true: ' + ' '.join(report['committed']['argv']))
-    lines.append(f"Label supplied by the file, not checked: {report['label']['title']!r} "
-                 f"from {report['label']['submitted_by']!r}.")
     if report.get('signed_label') is not None:
         from . import label
         lines += ['Signed label:'] + ['  ' + line for line in label.human_lines(report['signed_label'])]

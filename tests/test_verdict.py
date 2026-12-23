@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from tallylock import cli, ledger, receipt, rfc3161
+from tallylock import cli, ledger, receipt, render, rfc3161
 from test_ledger import FakeGit
 from test_receipt import GENERATOR, SAMPLE, VECTORS, _load_generator
 
@@ -54,6 +54,64 @@ def test_case_results_that_do_not_follow_from_the_export_open_the_answer(capsys)
     assert (code, lines[0]) == (2, SENTENCES["export"])
     # Numbers that do not follow from the export are not repeated.
     assert lines[1] == "1 run, 1 completed, 0 failed." and not any(line.startswith("Pass rate") for line in lines)
+
+
+WHOSE = " Title and submitter are the words of whoever made the file, and a change in them would not show here."
+
+
+@pytest.mark.parametrize("name,before", [
+    ("receipt-file/valid-full-plan", "3 runs, 2 completed, 1 failed. "),
+    ("receipt-file/claim-mismatch", "A timestamp in this file does not check out: "),
+    ("claims/valid-set-of-three", "Human intervention rate ")])
+def test_the_label_stands_right_after_the_numbers_and_says_whose_words_it_is(capsys, name, before):
+    """It was the last of fifteen lines, so a tester took the whole file for sealed, and changed a letter of it."""
+    label = json.loads(vector(name).read_bytes())["label"]
+    _, lines = verify(capsys, vector(name))
+    [place] = [number for number, line in enumerate(lines) if line.startswith("Label supplied by the file")]
+    assert lines[place] == f"Label supplied by the file, not checked: {label['title']!r} from {label['submitted_by']!r}.{WHOSE}"
+    assert lines[place - 1].startswith(before) and lines[place + 1].startswith("Plan ")
+
+
+def test_what_the_line_about_the_label_says_is_so(tmp_path, capsys):
+    path = tmp_path/"other.json"
+    doc = json.loads(vector("receipt-file/valid-full-plan").read_bytes())
+    path.write_text(json.dumps({**doc, "label": {**doc["label"], "title": "Another title"}}))
+    code, lines = verify(capsys, path)
+    assert (code, lines[0]) == (0, SENTENCES["good"]) and lines[2].startswith("Label supplied by the file, not checked: 'Another title' from ")
+
+
+NOT_FINISHED = "The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run."
+
+
+@pytest.mark.parametrize("name,key", [("claim-null", "no_claim"), ("proofs-ots-pending-on-head-m", "good")])
+def test_a_fresh_bitcoin_proof_does_not_look_like_a_failed_one(monkeypatch, tmp_path, capsys, name, key):
+    monkeypatch.setattr("tallylock.headers.observe", lambda *a, **k: pytest.fail("nothing to ask for"))
+    path = tmp_path/"young.json"
+    path.write_bytes(GENERATOR.materialize(VECTORS/"receipt-file"/name))
+    code, lines = verify(capsys, path, "--online")
+    assert (code, lines[:2]) == (3, [SENTENCES[key], NOT_FINISHED])
+    assert lines[-1].startswith("Exit 3 because: the Bitcoin check you asked for did not confirm attempt ")
+    # Nobody asked for it here.
+    assert NOT_FINISHED not in verify(capsys, path)[1]
+
+
+@pytest.mark.parametrize("state,said", [("pending", True), ("insufficient_confirmations", True), ("insufficient_chain", False),
+                                        ("anchored", False)])
+def test_when_the_newest_bitcoin_proof_is_not_finished(state, said):
+    heads = [{"seq": 4, "state": "anchored"}, {"seq": 5, "state": state}]
+    row = {"checked_against": "online", "heads": heads}
+    assert render._not_finished(row, 5) == ([NOT_FINISHED] if said else [])
+    # Without a check, without a proof for the newest run, and after a check that could not be made.
+    for other in ({**row, "checked_against": None}, {**row, "heads": heads[:1]}, {**row, "heads": []}):
+        assert render._not_finished(other, 5) == []
+    assert render._not_finished({**row, "heads": [{"seq": 4, "state": "pending"}, {"seq": 5, "state": "anchored"}]}, 5) == []
+
+
+@pytest.mark.parametrize("name", ["receipt-file/claim-mismatch", "receipt-file/proofs-ots-unreadable"])
+def test_nothing_that_is_wrong_is_called_normal(monkeypatch, capsys, name):
+    monkeypatch.setattr("tallylock.headers.observe", lambda *a, **k: pytest.fail("nothing to ask for"))
+    code, lines = verify(capsys, vector(name), "--online")
+    assert code in (2, 3) and lines[0] == SENTENCES[RECEIPTS[name]] and NOT_FINISHED not in lines
 
 
 def refused():
