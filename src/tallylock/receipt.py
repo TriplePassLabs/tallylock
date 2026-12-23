@@ -695,24 +695,28 @@ def verify_file(path, **options) -> dict:
     return verify_data(_read(Path(path)), **options)
 
 
+def exports(state: dict, seq: int) -> list[bytes] | None:
+    """The export files of one attempt, when the file was exported with its outputs."""
+    outputs, inventory = state["doc"]["attempts"][seq - 1]["outputs"], state["results"][seq - 1][0]["inventory"]
+    names = sorted((path for path, value in inventory.items() if value["role"] == "import-source"), key=lambda path: path.encode("utf-8"))
+    return None if outputs is None or not names or any(name not in outputs for name in names) else [_base64(outputs[name]) for name in names]
+
+
 def reimport(state: dict) -> list[dict]:
     """--reimport (5.2): rerun the importer on the export bytes in the file and compare the result with
     the committed case results byte for byte. The importer version field is shown, never compared."""
     from . import imports
     lock = state["manifest"]["metadata"]["tallylock_plan"]["lock"]
     rows = []
-    for seq, (entry, item, (result, _)) in enumerate(zip(state["entries"], state["doc"]["attempts"],
-                                                         state["results"]), 1):
+    for seq, entry in enumerate(state["entries"], 1):
         if entry["outcome"] != "completed":
             continue
-        names = [path for path, value in sorted(result["inventory"].items(), key=lambda pair: pair[0].encode("utf-8"))
-                 if value["role"] == "import-source"]
-        outputs = item["outputs"]
-        if outputs is None or not names or any(name not in outputs for name in names):
+        files = exports(state, seq)
+        if files is None:
             rows.append({"seq": seq, "state": "not_re_derived", "text": "not re-derived (export bytes not in file)"})
             continue
         committed = state["import"]["case_results"][seq]
-        outcome = imports.run(lock, [_base64(outputs[name]) for name in names])
+        outcome = imports.run(lock, files)
         same = False
         if outcome.case_results is not None:
             fresh = canonical.loads(outcome.case_results)

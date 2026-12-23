@@ -43,6 +43,10 @@ class _Row:
         self.success = None
         self._root, self._spans, self._eval = root, spans, eval_spans
 
+    def names(self):
+        scores = self._root.get("scores")
+        return list(scores) if isinstance(scores, dict) else []
+
     def items(self, name, source, kind):
         scores = self._root.get("scores")
         if not isinstance(scores, dict) or name not in scores:

@@ -727,6 +727,7 @@ def _lock_new(report):
     lines = [f"Wrote the lock to {report['out']}.",
              f"Lock {report['lock8']}: {report['case_count']} cases, profile {report['profile']}.",
              f"Full digest: {report['lock_sha256']}."]
+    lines += [report['needs']] if report['needs'] else []
     lines += [f"Warning: {text}" for text in report['warnings']]
     lines.append(f"Next: tallylock run --repeat 5 --lock {located(report['out'])} --import {report['profile']}:RESULTS -- YOUR EVAL")
     return lines

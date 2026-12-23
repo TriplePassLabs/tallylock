@@ -1,0 +1,79 @@
+{
+ "testCases": [
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "success",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c2",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "success",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    },
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c3",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "success",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": true
+    },
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

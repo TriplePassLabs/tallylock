@@ -11,6 +11,7 @@ import re
 import shlex
 
 from . import imports
+from .imports.lock import DEFAULT_PASS_SCORE, PROFILES
 from .terminal import located
 
 
@@ -19,7 +20,9 @@ _PAGE = "https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#"
 # Name: import profile, the results file when the command does not name it, and the section of docs/IMPORTS.md.
 TOOLS = {"promptfoo": ("promptfoo-results-v1", "results.json", "promptfoo-promptfoo-results-v1"),
          "Inspect AI": ("inspect-log-v1", "inspect.json", "inspect-ai-inspect-log-v1"),
-         "DeepEval": ("deepeval-test-run-v1", ".deepeval/.latest_run_full.json", "deepeval-deepeval-test-run-v1")}
+         "DeepEval": ("deepeval-test-run-v2", ".deepeval/.latest_run_full.json", "deepeval-deepeval-test-run-v2")}
+# For a tool whose file has no score that is 1 on a pass.
+_RULE = '{"conditions": [{"name": "SCORER", "source": "any", "test": ">=", "value": "1"}]}'
 # What a program to run can stand behind, with options in between, and the endings of a script whose arguments are its own.
 _STARTERS = frozenset("if then elif else do while until ! { exec command env time nice ionice nohup timeout gtimeout caffeinate stdbuf setsid sudo "
                       "xvfb-run sh bash zsh dash python pypy node npx npm pnpm pnpx yarn bun bunx uv uvx pipx poetry pipenv pdm hatch rye conda "
@@ -179,8 +182,11 @@ def how(tool: Tool, repo: Path, seq: int, said: tuple = ()) -> list[str]:
             f"the file that {tool.name} writes with -o {usual}")
     fresh = ("Add --no-cache to the command as well. TallyLock refuses answers from promptfoo's cache, because they are not from a new "
              "run." if tool.cached else "")
+    rule = profile not in DEFAULT_PASS_SCORE
     return [f"This looks like {tool.name}. TallyLock reads {what}: add --import {profile}:{path}", *said, *filter(None, (tool.needs, fresh)),
-            f"First lock the cases:  tallylock lock new --profile {profile} --cases-from {first} --name \"my cases\" --out lock.json",
+            *([f"First say what a pass is, with the name of your scorer for SCORER:  echo '{_RULE}' > rule.json"] if rule else []),
+            f"{'Then' if rule else 'First'} lock the cases:  tallylock lock new --profile {profile} --cases-from {first} --name \"my cases\""
+            f"{' --pass-rule rule.json' if rule else ''} --out lock.json",
             f"Then record the runs:  tallylock run --repeat 5 --lock lock.json --import {profile}:{path} -- YOUR COMMAND",
             f"Step by step: {_PAGE}{section}"]
 
@@ -188,7 +194,7 @@ def how(tool: Tool, repo: Path, seq: int, said: tuple = ()) -> list[str]:
 def place(argv: list[str], repo: Path, profile: str, paths: tuple) -> tuple[str, bool]:
     """The way on when a command came to its end and left no results at the paths of --import, and whether it is another --import."""
     looked, tool = f"TallyLock looked for {' and '.join(map(located, paths))}.", known(argv, repo)
-    if tool is None or tool.profile != profile:
+    if tool is None or tool.name != PROFILES[profile]["tool"]:
         return f"{looked} Give --import the {'file' if len(paths) == 1 else 'files'} that your command writes.", True
     if tool.needs:
         return f"{looked} {tool.needs} Step by step: {_PAGE}{TOOLS[tool.name][2]}", False
@@ -240,7 +246,7 @@ _FAILED_TEST = {"promptfoo": ("promptfoo ends with", "exit code 100", "when not 
 
 def exit_code(profile: str, code: int) -> str:
     """Why the command of a finished import ended with this code, where its tool says so."""
-    name = next((name for name, item in TOOLS.items() if item[0] == profile), None)
+    name = PROFILES[profile]["tool"]
     if name not in _FAILED_TEST or _FAILED_TEST[name][1] != f"exit code {code}":
         return "."
     who, _, when = _FAILED_TEST[name]

@@ -40,6 +40,9 @@ class _Row:
         self.success = None
         self._run, self._children, self._feedback = run, children, feedback
 
+    def names(self):
+        return [entry["key"] for entry in self._feedback.get(self._run["id"], ())]
+
     def items(self, name, source, kind):
         found = []
         for entry in self._feedback.get(self._run["id"], ()):
