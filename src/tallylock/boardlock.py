@@ -51,6 +51,7 @@ ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", syste
   .locked .setup { gap: 2px 14px; } .locked .setup .chip { padding: 0; border: 0; border-radius: 0; background: none; }
   .facts .wide { grid-column: 1 / -1; }
 }
+@media (forced-colors: active) { .strip i, .key.k-run::after, .ticks span::after { background: CanvasText; } }
 """
 COMPARED = ('<p class="note">Entries are compared by the average of their runs, not case by case. Two that are not clearly apart can '
             'still pass different cases.</p>\n')

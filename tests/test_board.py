@@ -55,10 +55,40 @@ def test_page_is_static_and_themed(tmp_path):
     # One inline script for animation and copy buttons; it never writes HTML, and the page works without it.
     assert page.lower().count("<script") == 1 and "<script>" in page and "innerHTML" not in page
     assert "<details" in page and "<summary>" in page
-    assert "prefers-color-scheme: light" in page and "color-scheme: dark light" in page and "<style>" in page
+    # Dark for everyone. Light is for paper, and for a reader who asks for light with more contrast.
+    assert page.count("@media print, (prefers-color-scheme: light) and (prefers-contrast: more) {") == 1 and "<style>" in page
+    assert page.count("prefers-color-scheme") == 1 and page.count("color-scheme: dark;") == page.count("color-scheme: light;") == 1
     assert not re.search(r"(src|href)=[\"']https?://(?!example\.org)", page)
     assert "—" not in page
     assert 'name="viewport"' in page
+
+
+def test_every_text_can_be_read_in_both_themes():
+    """WCAG AA asks for a contrast of 4.5."""
+    found = [dict(re.findall(r"--([a-z-]+): ([^;]+);", block)) for block in re.findall(r":root \{(.*?)\}", board._STYLE, re.S)]
+    assert len(found) == 2
+
+    def rgb(text):
+        return [int(text[at:at + 2], 16) for at in (1, 3, 5)]
+
+    def mixed(front, back, share):
+        return [share * a + (1 - share) * b for a, b in zip(front, back)]
+
+    def contrast(one, other):
+        light = [sum(weight * (part / 255 / 12.92 if part / 255 <= 0.03928 else ((part / 255 + 0.055) / 1.055) ** 2.4)
+                     for weight, part in zip((0.2126, 0.7152, 0.0722), colour)) for colour in (one, other)]
+        return (max(light) + 0.05) / (min(light) + 0.05)
+
+    dimmed = float(re.search(r"details\.entry:not\(\[open\]\) \{ opacity: ([0-9.]+); \}", board._STYLE)[1])
+    label, button = re.search(r"button\.copy \{.*?color: (#[0-9a-f]{6});\s+background: (#[0-9a-f]{6});", board._STYLE, re.S).groups()
+    assert contrast(rgb(label), rgb(button)) >= 4.5
+    for theme in (found[0], {**found[0], **found[1]}):
+        page, card = rgb(theme["bg"]), rgb(theme["panel-hi"])
+        for name in ("ink", "muted", "faint", "accent", "warn", "bad", "good"):
+            colour = rgb(theme[name])
+            assert min(contrast(colour, page), contrast(colour, card), contrast(mixed(colour, page, dimmed), page)) >= 4.5, name
+        *soft, share = [float(part) for part in re.findall("[0-9.]+", theme["accent-soft"])]
+        assert contrast(rgb(theme["accent"]), mixed(soft, card, share)) >= 4.5  # the trust tag
 
 
 def test_hostile_strings_are_escaped(tmp_path):

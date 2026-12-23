@@ -21,11 +21,11 @@ from .errors import TallyLockError
 BOARD_FORMAT = "tallylock.board.v1"
 
 _STYLE = """
-:root { color-scheme: dark light; --bg: #000000; --ink: #f4f6f8; --muted: #a5b0be; --faint: #8b98aa; --accent: #6aa8f0;
-  --accent-soft: rgba(106,168,240,0.16); --glow: transparent; --rule: #243247;
+:root { color-scheme: dark; --bg: #000000; --ink: #f4f6f8; --muted: #a5b0be; --faint: #8b98aa; --accent: #6aa8f0;
+  --accent-soft: rgba(106,168,240,0.16); --rule: #243247;
   --panel: transparent; --panel-hi: #070c14; --warn: #ffd9a0; --bad: #ff9d8a; --good: #6aa8f0; }
 /* Dark by design. On paper, or when a reader asks for light and more contrast, it is black on white. */
-@media print, (prefers-color-scheme: light) and (prefers-contrast: more) { :root { --bg: #ffffff; --ink: #000000; --muted: #444444; --faint: #555555;
+@media print, (prefers-color-scheme: light) and (prefers-contrast: more) { :root { color-scheme: light; --bg: #ffffff; --ink: #000000; --muted: #444444; --faint: #555555;
   --accent: #1d5ca8; --accent-soft: rgba(29,92,168,0.12); --rule: #bbbbbb; --panel-hi: #f4f6f8; --warn: #7a5600; --bad: #a3271f; --good: #1d5ca8; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-width: none; }
@@ -35,7 +35,8 @@ body { margin: 0; padding: 20px 18px 56px; background: var(--bg); color: var(--i
 main { max-width: 1120px; margin: 0 auto; }
 a { color: var(--accent); }
 p, li, dd, strong, code, .claim, .warn, .title { overflow-wrap: anywhere; }
-.mono, .claim, code.cmd, .num { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.mono, .claim, code, .num { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+code { font-size: 0.92em; }
 h1 { font-size: clamp(3rem, 11vw, 8rem); line-height: 0.88; letter-spacing: -0.05em; font-weight: 900; margin: 0 0 20px -0.04em; }
 h2 { font-size: 1.05rem; font-weight: 700; color: var(--accent); margin: 0 0 6px; }
 p.lead { color: var(--ink); max-width: 44em; margin: 0 0 28px; font-size: 1.06rem; }
@@ -66,12 +67,12 @@ ol.ladder > li { margin: 0; }
 .gap { height: 10px; }
 details.entry { border-top: 1px solid var(--rule); background: var(--panel); transition: background 0.3s, opacity 0.35s; }
 details.entry[open] { border-top-color: var(--accent); background: var(--panel-hi); }
-.ladder:has(details[open]) details.entry:not([open]) { opacity: 0.6; }
-.ladder:has(details[open]) details.entry:not([open]):hover { opacity: 0.85; }
+.ladder:has(details[open]) details.entry:not([open]) { opacity: 0.85; }
+.ladder:has(details[open]) details.entry:not([open]):hover { opacity: 1; }
 details.entry > summary { list-style: none; cursor: pointer; display: grid; align-items: center; gap: 14px;
   grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 7.6rem 1.4rem; padding: 12px 18px; min-height: 64px; }
 details.entry > summary::-webkit-details-marker { display: none; }
-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 details.entry:not([open]) > summary:hover { background: var(--panel-hi); }
 .rank { font-weight: 900; font-size: 1.4rem; color: var(--faint); text-align: center; }
 details[open] .rank { color: var(--accent); }
@@ -97,6 +98,7 @@ details[open] .rank { color: var(--accent); }
 details[open] .chev { transform: rotate(-135deg); margin-top: 4px; border-color: var(--accent); }
 .panel { overflow: hidden; }
 .panel-in { padding: 4px 22px 22px; display: grid; gap: 22px; }
+.panel-in > .note a { display: inline-block; padding: 12px 0; margin: -12px 0; }
 .fulltitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
 .panel h3 { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.015em; color: var(--ink); margin: 0 0 8px; }
 .runs .track { display: block; height: 30px; }
@@ -118,18 +120,18 @@ ol.timeline li.wait::before { box-shadow: inset 0 0 0 2px var(--warn); }
 ol.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 18px; bottom: 0; width: 2px; background: var(--rule); }
 ol.timeline strong { display: block; font-weight: 600; }
 ol.timeline span { color: var(--muted); }
-.versus { display: flex; flex-wrap: wrap; gap: 8px; }
-.versus .chip.ahead { border-color: var(--good); color: var(--good); }
-.versus .chip.tied { border-color: var(--accent); color: var(--accent); }
+.versus { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+.versus .chip.ahead { color: var(--good); }
+.versus .chip.tied { color: var(--ink); }
 .block { position: relative; }
 .claim { color: var(--muted); font-size: 0.8rem; line-height: 1.6; margin: 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); }
 code.cmd { display: block; padding: 10px 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 3px; font-size: 0.8rem;
   line-height: 1.5; user-select: all; overflow-wrap: anywhere; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
 .bar h3 { margin: 0; }
-button.copy { font: 700 0.86rem/1 "Schibsted Grotesk", system-ui, sans-serif; color: var(--ink);
-  background: #1b2635; border: 0; border-radius: 3px; min-height: 44px; padding: 0 16px; cursor: pointer; }
-button.copy:hover { background: var(--accent); color: #000; }
+button.copy { font: 700 0.86rem/1 "Schibsted Grotesk", system-ui, sans-serif; color: #f4f6f8;
+  background: #1b2635; border: 1px solid transparent; border-radius: 3px; min-height: 44px; padding: 0 15px; cursor: pointer; }
+button.copy:hover { background: var(--accent); color: var(--bg); }
 .warn { color: var(--warn); font-size: 0.88rem; }
 .by { color: var(--faint); font-size: 0.82rem; }
 ul.groups { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -151,6 +153,9 @@ footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--rule);
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tie-link { padding-left: 24px; }
 }
+/* A high-contrast mode takes the backgrounds away and shows the border of a button. The marks of the charts get the text colour. */
+@media (forced-colors: active) { .mean, .run, .key.k-dot::after, .tie-link::before, ol.timeline li.done::before { background: CanvasText; }
+  .band, .key.k-band::after, ol.timeline li::before { border: 1px solid CanvasText; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 """
 
