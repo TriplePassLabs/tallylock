@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.3 (not released yet)
+## 0.3.3 (2026-12-23)
 
 - **A case without a result is no longer only called broken.** When you take a case out of the eval and keep the old lock, it counts as failed, as before. Now `run` and `import` name it and say what to do, and `gate` and `compare --claims` say "no result in any candidate run" beside its name. They also say to check first whether anything else got worse, because a new lock would hide it. The JSON report has a new field for such cases, `no_result`.
 - **`compare` says when `gate` would block the new version.** `compare` could say "tied" for a version that `gate` then blocks. `gate` asks only whether the new version is worse, and that takes less evidence. Or the runs differ too much to say that the score held. Now `compare` says so. It also says how often chance alone gives a gap this large, where it used to say "about 1 of 20" for every gap.
