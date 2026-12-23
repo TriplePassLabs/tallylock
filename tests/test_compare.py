@@ -120,7 +120,7 @@ def test_five_runs_a_side_say_how_often_chance_does_it(tmp_path):
 
 
 def test_a_tie_that_the_gate_calls_worse_says_so(tmp_path, monkeypatch):
-    """The gate asks one question only, so it needs less evidence. A tester would have shipped the version it blocks."""
+    """The gate asks one question only, so it needs less evidence. Somebody who read "tied" shipped a version that it blocks."""
     old = make(tmp_path, "old", FIVE, SETUP)
     down, up, same = (make(tmp_path, name, moved(FIVE, by), SETUP) for name, by in (("down", -.0165), ("up", .0165), ("same", .001)))
     words = ("If a {} score is better, tallylock gate says that plan {} is worse. It asks only that one question, and that takes less "

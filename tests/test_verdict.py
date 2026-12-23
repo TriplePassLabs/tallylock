@@ -64,7 +64,7 @@ WHOSE = f" {SHARED['label']}"
     ("receipt-file/claim-mismatch", "A timestamp in this file does not check out: "),
     ("claims/valid-set-of-three", "Human intervention rate ")])
 def test_the_label_stands_right_after_the_numbers_and_says_whose_words_it_is(capsys, name, before):
-    """It was the last of fifteen lines, so a tester took the whole file for sealed, and changed a letter of it."""
+    """It was the last of fifteen lines, so a reader took the whole file for sealed. One letter of the label was changed, and nothing said so."""
     label = json.loads(vector(name).read_bytes())["label"]
     _, lines = verify(capsys, vector(name))
     [place] = [number for number, line in enumerate(lines) if line.startswith("Label supplied by the file")]

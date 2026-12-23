@@ -598,7 +598,7 @@ def test_the_exact_rule_keeps_its_words_for_equal_runs(tmp_path):
 
 
 def test_equal_runs_are_said_in_plain_words():
-    """"5 candidate attempts have the same verdict, cost and intervention columns" meant nothing to a tester."""
+    """"5 candidate attempts have the same verdict, cost and intervention columns" meant nothing to a reader."""
     for name, count in (("not-worse", 4), ("anchor-worse", 5), ("one-case-fell-and-another-rose", 1)):
         [detail] = [item["detail"] for item in expected(name)["reasons"] if item["code"] == "identical_to_baseline"]
         assert detail == f"{count} candidate run{'s' if count > 1 else ''} gave the same results as a baseline run, case by case. {SAME}"
