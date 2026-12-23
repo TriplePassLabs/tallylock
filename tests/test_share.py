@@ -249,6 +249,141 @@ def test_share_says_it_too(capsys):
     assert report["readable"] in capsys.readouterr().out.splitlines()
 
 
+@pytest.fixture
+def pair(tmp_path, capsys):
+    """Commits the two receipt files of a gate vector, each in a commit of its own, and shares them as one comparison."""
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "remote", "add", "origin", "https://github.com/Some-Org/evals.git")
+    commits = []
+
+    def put(name, data):
+        (tmp_path/name).write_bytes(data)
+        git(tmp_path, "add", name)
+        git(tmp_path, "commit", "-qm", name)
+        commits.append(git(tmp_path, "rev-parse", "HEAD"))
+        return tmp_path/name
+
+    def share_pair(vector, *options, commit=("old.json", "new.json")):
+        for name, side in (("old.json", "baseline"), ("new.json", "candidate")):
+            data = (GATE/vector/f"{side}.tallylock.json").read_bytes()
+            if name in commit:
+                put(name, data)
+            else:
+                (tmp_path/name).write_bytes(data)
+        return run(capsys, tmp_path/"new.json", "--baseline", tmp_path/"old.json", *options)
+    share_pair.folder, share_pair.commits, share_pair.put = tmp_path, commits, put
+    return share_pair
+
+
+@needs_git
+def test_a_link_for_two_versions_opens_their_comparison(pair, capsys):
+    code, report = pair("pass-better")
+    old, new = pair.commits
+    assert code == 0 and report["format"] == "tallylock.share.v1"
+    # The form that web/verify/share.js reads: the new file first, and nothing encoded.
+    assert report["link"] == ("https://triplepasslabs.com/tallylock/verify/"
+                              f"#gh=Some-Org/evals/{new}/new.json&base=Some-Org/evals/{old}/old.json")
+    alone = {name: run(capsys, pair.folder/f"{name}.json")[1] for name in ("old", "new")}
+    assert alone["old"]["text"] != alone["new"]["text"] and alone["new"]["baseline"] is None
+    assert report["markdown"] == (f"[TallyLock: {alone['old']['text']} before, {alone['new']['text']} now. Open the link to compare them.]"
+                                  f"({report['link']})")
+    assert {name: report[name] for name in ("text", "plan_id", "file_sha256", "readable", "badge")} == {
+        name: alone["new"][name] for name in ("text", "plan_id", "file_sha256", "readable", "badge")}
+    assert report["baseline"] == {name: alone["old"][name] for name in ("text", "plan_id", "file_sha256", "readable")}
+    # One repository for both, where it is not the origin of this one.
+    git(pair.folder, "remote", "set-url", "origin", "https://example.com/x.git")
+    assert run(capsys, pair.folder/"new.json", "--baseline", pair.folder/"old.json")[0] == 2
+    code, report = run(capsys, pair.folder/"new.json", "--baseline", pair.folder/"old.json", "--github", "a/b")
+    assert code == 0 and report["link"].endswith(f"#gh=a/b/{new}/new.json&base=a/b/{old}/old.json")
+
+
+@needs_git
+def test_a_comparison_says_what_others_can_read_in_both_files(pair, capsys, exported, repo):
+    def lines(*argv):
+        assert cli.main(["share", *map(str, argv), "--human"]) == 0
+        return capsys.readouterr().out.splitlines()
+    pair("pass-better")
+    said = lines(pair.folder/"new.json", "--baseline", pair.folder/"old.json")
+    assert said[4:] == ["The link works once both files are on GitHub in a public repository.",
+                        run(capsys, pair.folder/"new.json")[1]["readable"], "The same is true of the baseline.",
+                        "The link loads both receipt files from GitHub, recomputes the numbers and compares them in the reader's browser. It does "
+                        "not show that the evals ran honestly."]
+    # The baseline holds everything that the eval printed, and the new file does not.
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/Some-Org/evals"], cwd=repo, check=True)
+    names = ["CASE-A", "CASE-B"]
+    exported("before", "--with-outputs", cases=names)
+    exported("after", cases=names, run=["--config", "eval.py"])
+    git(repo, "add", "before.json", "after.json")
+    git(repo, "commit", "-qm", "Receipts")
+    said = lines("after.json", "--baseline", "before.json")
+    assert said[5].startswith("Whoever has the link can read the lock with") and "what the eval printed, and the files themselves" in said[5]
+    assert said[6].startswith("In the baseline: Whoever has the link can read the lock with") and "with all that the eval printed" in said[6]
+
+
+@needs_git
+@pytest.mark.parametrize("vector, code, words", [
+    ("lock-changed-blocks", 3, "the two receipt files were built from different locks"),
+    ("baseline-0.2.0a2-no-lock", 3, "a receipt file has no lock"),
+    ("same-plan-forked", 3, "both files hold the same plan, and the baseline's ledger is not an earlier copy of the candidate's"),
+    ("baseline-tampered", 3, "the baseline does not pass its own check"),
+    ("candidate-tampered", 3, "the new receipt file does not pass its own check")])
+def test_two_files_that_the_page_cannot_compare_get_no_link(pair, vector, code, words):
+    got, report = pair(vector)
+    said = report["errors"][0]["message"]
+    assert got == code and "link" not in report and words in said
+    assert ("the page cannot compare these two" in said) == ("tallylock gate NEW.json --baseline OLD.json" in said) == ("tampered" not in vector)
+
+
+@needs_git
+def test_the_older_file_is_the_baseline(pair, capsys):
+    """Later runs of the same plan can be compared with the earlier ones, and not the other way round."""
+    code, report = pair("same-plan-longer-ledger")
+    assert code == 0 and report["link"].count("/new.json&base=") == 1
+    code, report = run(capsys, pair.folder/"old.json", "--baseline", pair.folder/"new.json")
+    assert code == 3 and "is not an earlier copy" in report["errors"][0]["message"]
+
+
+@needs_git
+@pytest.mark.parametrize("commit, words", [
+    (["new.json"], "commit the baseline first: a share link names the commit that holds it"),
+    (["old.json"], "commit the new receipt file first: a share link names the commit that holds it")])
+def test_both_files_of_a_comparison_are_in_a_commit(pair, commit, words, capsys):
+    code, report = pair("pass-better", commit=commit)
+    assert code == 2 and report["errors"][0]["message"] == words
+    # One that was changed after its commit.
+    name = ({"old.json", "new.json"} - set(commit)).pop()
+    pair.put(name, b"{}")
+    side = "baseline" if name == "old.json" else "candidate"
+    (pair.folder/name).write_bytes((GATE/"pass-better"/f"{side}.tallylock.json").read_bytes())
+    code, report = run(capsys, pair.folder/"new.json", "--baseline", pair.folder/"old.json")
+    who = "the baseline" if name == "old.json" else "the new receipt file"
+    assert code == 2 and report["errors"][0]["message"] == f"{who} differs from the one in that commit. Commit it first"
+
+
+def test_a_comparison_outside_of_git_gets_no_advice_that_does_not_work(tmp_path, capsys):
+    for name, side in (("old.json", "baseline"), ("new.json", "candidate")):
+        (tmp_path/name).write_bytes((GATE/"pass-better"/f"{side}.tallylock.json").read_bytes())
+    code, report = run(capsys, tmp_path/"new.json", "--baseline", tmp_path/"old.json", "--github", "a/b")
+    said = report["errors"][0]["message"]
+    assert code == 2 and "is not in a git repository" in said and "--commit" not in said
+
+
+@pytest.mark.parametrize("options", [["--commit", SHA], ["--path", "a.json"], ["--badge", "badge.svg"]])
+def test_options_for_one_receipt_do_not_go_with_two(options, tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    new, old = (GATE/"pass-better"/f"{side}.tallylock.json" for side in ("candidate", "baseline"))
+    code, report = run(capsys, new, "--baseline", old, *options)
+    assert code == 2 and "--commit, --path and --badge are for one receipt" in report["errors"][0]["message"]
+    assert list(tmp_path.iterdir()) == []
+
+
+@needs_git
+def test_a_receipt_is_not_compared_with_itself(pair, capsys):
+    pair("pass-better")
+    code, report = run(capsys, pair.folder/"new.json", "--baseline", pair.folder/"new.json")
+    assert code == 2 and report["errors"][0]["message"] == "the baseline is the same receipt. Give the file of the older version"
+
+
 def test_human_output(capsys):
     assert cli.main(["share", str(valid()), *HERE, "--human"]) == 0
     out = capsys.readouterr().out

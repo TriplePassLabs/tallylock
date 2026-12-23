@@ -1,4 +1,5 @@
-"""Share a receipt file: a link that opens it in the browser verifier, and a badge that points there (0.3, Part 5)."""
+"""Share a receipt file: a link that opens it in the browser verifier, alone or beside an older one, and a badge that points
+there (0.3, Part 5)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,7 +8,7 @@ import json
 from pathlib import Path
 import re
 
-from . import claims, ledger, receipt
+from . import claims, gatewords, ledger, noisecompare, receipt
 from .errors import TallyLockError
 from .terminal import example
 
@@ -23,6 +24,9 @@ MAX_SEGMENTS = 16
 _REMOTE = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([^/]+)/([^/]+?)(?:\.git)?/?\Z")
 NOTE = ("The badge is only a picture. The link is the check: it loads the receipt file from GitHub and recomputes "
         "the numbers in the reader's browser. It does not show that the eval ran honestly.")
+COMPARES = ("The link loads both receipt files from GitHub, recomputes the numbers and compares them in the reader's browser. "
+            "It does not show that the evals ran honestly.")
+ONE = "the receipt file"
 
 
 @dataclass
@@ -51,15 +55,16 @@ def link(owner: str, repo: str, commit: str, path: str) -> str:
     return f"{PAGE}#gh={owner}/{repo}/{commit}/{path}"
 
 
-def _from_git(file: Path, data: bytes, source: Source) -> tuple[str, str, str]:
+def _from_git(file: Path, data: bytes, source: Source, what: str) -> tuple[str, str, str]:
     """Fill the missing parts of source from the repository that holds file; the committed bytes must be these."""
     root = None
     if source.github is None or source.commit is None or source.path is None:
         try:
             root = Path(ledger._git(file.parent, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
         except (TallyLockError, UnicodeDecodeError):
-            raise TallyLockError("this file is not in a git repository. Give --github OWNER/REPO, --commit SHA and "
-                                 "--path PATH", code=2) from None
+            raise TallyLockError(f"{what} is not in a git repository" + (
+                ". Give --github OWNER/REPO, --commit SHA and --path PATH" if what == ONE else
+                ", and a share link names the commit that holds it"), code=2) from None
     github, commit, path = source.github, source.commit, source.path
     if path is None:
         path = file.resolve().relative_to(root.resolve()).as_posix()
@@ -68,7 +73,7 @@ def _from_git(file: Path, data: bytes, source: Source) -> tuple[str, str, str]:
             commit = ledger._git(root, ["log", "-1", "--format=%H", "--", f":(top,literal){path}"]).decode().strip()
         except TallyLockError:  # A repository without any commit.
             commit = ""
-        _require(commit, "commit the receipt file first: a share link names the commit that holds it")
+        _require(commit, f"commit {what} first: a share link names the commit that holds it")
     if github is None:
         try:
             remote = ledger._git(root, ["remote", "get-url", "origin"]).decode().strip()
@@ -82,8 +87,8 @@ def _from_git(file: Path, data: bytes, source: Source) -> tuple[str, str, str]:
         try:
             committed = ledger._git(root, ["cat-file", "blob", f"{commit}:{path}"])
         except TallyLockError:
-            raise TallyLockError("the receipt file is not in that commit at that path", code=2) from None
-        _require(committed == data, "the receipt file differs from the one in that commit. Commit it first")
+            raise TallyLockError(f"{what} is not in that commit at that path", code=2) from None
+        _require(committed == data, f"{what} differs from the one in that commit. Commit it first")
     return github, commit, path
 
 
@@ -147,18 +152,36 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
             f"{', and the files themselves' if files else ''}.")
 
 
-def share(file: Path, source: Source, *, badge_path: str | None = None) -> tuple[dict, bytes | None]:
-    """Check the receipt file, then give the tallylock.share.v1 report and the badge bytes to write."""
+def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, dict]:
+    """The bytes of a receipt file that passes its own check, the text for screen readers, and what the report says of it."""
     data = receipt._read(file)
     report = receipt.verify_data(data, check_proofs=True)
     _require(report["code"] == 0 and report["claim"]["state"] in ("match", "no_claim"),
-             "this receipt file does not pass its own check, so there is nothing to share. "
+             f"{what} does not pass its own check, so there is nothing to share. "
              "Run tallylock verify on it to see why", code=3)
     _, state = receipt._inspect(data)
     text, alt = _runs(report, state["doc"]["claim"])
-    github, commit, path = _from_git(file, data, source)
+    github, commit, path = _from_git(file, data, source, what)
     _require(github.count("/") == 1, "--github must be OWNER/REPO, as GitHub writes it")
-    url = link(*github.split("/"), commit, path)
+    return data, alt, {"link": link(*github.split("/"), commit, path), "text": text, "plan_id": report["plan_id"],
+                       "file_sha256": hashlib.sha256(data).hexdigest(), "readable": readable(state["doc"], "Whoever has the link")}
+
+
+def share(file: Path, source: Source, *, badge_path: str | None = None, baseline: Path | None = None) -> tuple[dict, bytes | None]:
+    """Check the receipt file, then give the tallylock.share.v1 report and the badge bytes to write. With a baseline, the link
+    opens the comparison of both files, which the page has for receipts with a lock."""
+    _require(baseline is None or (source.commit, source.path, badge_path) == (None, None, None),
+             "--commit, --path and --badge are for one receipt. With --baseline, both files come from their git repository")
+    data, alt, found = _checked(file, source, ONE if baseline is None else "the new receipt file")
+    url, text, old = found.pop("link"), found["text"], None
+    if baseline is not None:
+        earlier, _, old = _checked(baseline, Source(source.github), "the baseline")
+        _require(earlier != data, "the baseline is the same receipt. Give the file of the older version")
+        reason = noisecompare.compare(earlier, data)["reason"]
+        _require(reason is None, f"the page cannot compare these two, so there is no link: {gatewords._REASONS.get(reason)}. To see what "
+                                 "can be compared here: tallylock gate NEW.json --baseline OLD.json", code=3)
+        url += "&base=" + old.pop("link").partition("#gh=")[2]
+        alt = f"TallyLock: {old['text']} before, {text} now. Open the link to compare them."
     markdown = f"[{alt}]({url})"
     picture = None
     if badge_path is not None:
@@ -166,13 +189,17 @@ def share(file: Path, source: Source, *, badge_path: str | None = None) -> tuple
                  "--badge must be a relative or absolute .svg path without spaces")
         picture = badge(text, alt).encode("utf-8")
         markdown = f"[![{alt}]({badge_path})]({url})"
-    return {"format": FORMAT, "code": 0, "link": url, "markdown": markdown, "text": text, "badge": badge_path,
-            "plan_id": report["plan_id"], "file_sha256": hashlib.sha256(data).hexdigest(),
-            "readable": readable(state["doc"], "Whoever has the link"), "note": NOTE}, picture
+    return {"format": FORMAT, "code": 0, "link": url, "markdown": markdown, "badge": badge_path, **found, "baseline": old,
+            "note": NOTE if old is None else COMPARES}, picture
 
 
 def human_lines(report: dict) -> list[str]:
     lines = ["Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
-    return lines + ["The link works once that commit is on GitHub in a public repository.", report["readable"], report["note"]]
+    old = report["baseline"]
+    if old is None:
+        return lines + ["The link works once that commit is on GitHub in a public repository.", report["readable"], report["note"]]
+    return lines + ["The link works once both files are on GitHub in a public repository.", report["readable"],
+                    "The same is true of the baseline." if old["readable"] == report["readable"] else f"In the baseline: {old['readable']}",
+                    report["note"]]

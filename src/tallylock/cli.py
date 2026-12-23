@@ -373,6 +373,7 @@ def _parser():
     _label_policy(label_verify)
     share = commands.add_parser('share', help='Print a link and badge that open a receipt file in the browser verifier')
     share.add_argument('receipt', type=_path)
+    share.add_argument('--baseline', type=_path)
     share.add_argument('--github')
     share.add_argument('--commit')
     share.add_argument('--path')
@@ -1633,7 +1634,7 @@ def _hub(command, args, phase):
     if command == 'share':
         from . import share
         report, picture = share.share(args.receipt, share.Source(args.github, args.commit, args.path),
-                                      badge_path=args.badge)
+                                      badge_path=args.badge, baseline=args.baseline)
         if picture is not None:
             phase[0] = 'output'
             _write(args.badge, picture)

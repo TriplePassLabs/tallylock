@@ -119,6 +119,8 @@ Commit first, because the link names the commit. `share` prints the link and a b
 
 [![TallyLock: score 0.246 ± 0.013 · 5 runs. Open the receipt to check it.](https://raw.githubusercontent.com/TriplePassLabs/tallylock/main/docs/images/receipt-badge.svg)](https://triplepasslabs.com/tallylock/verify/#gh=TriplePassLabs/tallylock/5aa511eb28ee13809c588365de2fedf5aeb33369/web/verify/sample.tallylock.json)
 
+To show what changed, add the receipt of the older version: `tallylock share new.json --baseline old.json` prints a link that opens both and compares them. Both need a lock.
+
 The link needs a public repository. From a private one, send the file: the reader opens it in the same verifier, or runs `uvx tallylock verify new.json`.
 
 ## What a receipt shows, and what it does not
