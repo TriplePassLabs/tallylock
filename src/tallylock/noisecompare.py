@@ -95,8 +95,8 @@ def _absent(data) -> list[int]:
 
 def _not_run(claim: dict, before: list, after: list, new: list[int], gone: list[int], names: list[str]) -> dict:
     """A case without a result in any run of a side counts as failed there and as needing a human, so it looks like one
-    that broke, or like one that was fixed. before and after say in which runs a case was good, new and gone are the
-    cases without a result in the baseline and in the candidate."""
+    that broke, or like one that was fixed. before and after say in which runs a case was good. new has no result in any
+    baseline run, and gone has one there and none in any candidate run."""
     if claim["broken"] is None:
         return claim
     out, fixed = dict(claim), [names[place] for place in new if all(run[place] for run in after)]
@@ -138,17 +138,18 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     def without(data):
         return [[not flag for flag in run] for run in needed(data)]
 
-    names, absent = lock["set"]["case_ids"], (_absent(left), _absent(right))
+    names, new = lock["set"]["case_ids"], _absent(left)
+    gone = sorted({*_absent(right)} - {*new})  # What has no result on either side did not go, and it explains nothing.
     out["min_detectable"] = min_detectable
     out["pass_rate"] = _not_run(_by_attempt(noise.pass_rate(
         passes(left), passes(right), tolerance["pass_rate"], names, min_detectable), left.completed),
-        passes(left), passes(right), *absent, names)
+        passes(left), passes(right), new, gone, names)
     if lock["cost"] is not None:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
         out["interventions"] = _not_run(_by_attempt(noise.interventions(
             needed(left), needed(right), tolerance["intervention_rate"], names, min_detectable), left.completed),
-            without(left), without(right), *absent, names)
+            without(left), without(right), new, gone, names)
     return out
 
 

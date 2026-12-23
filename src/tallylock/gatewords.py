@@ -229,7 +229,8 @@ def unknown(evidence: dict, side: str) -> str:
 
 def not_run(compare: dict):
     """What to add to each reason why a claim looks worse, for its evidence: once, that no candidate run has a result for
-    some cases of the lock. Such a case counts as failed, but nobody ran it."""
+    some cases of the lock. Such a case counts as failed, but nobody ran it. A new lock ends the comparison, so whoever
+    writes it has to know first whether anything else broke."""
     left = [compare["pass_rate"]["no_result"]["count"]] if "no_result" in (compare["pass_rate"] or {}) else []
 
     def words(evidence: dict) -> str:
@@ -237,7 +238,8 @@ def not_run(compare: dict):
             return ""
         count = left.pop()
         return (f" {counted(count, 'case')} {'has' if count == 1 else 'have'} no result in any candidate run. "
-                f"{'Was it' if count == 1 else 'Were they'} taken out of the eval? Then write a new lock.")
+                f"{'Was it' if count == 1 else 'Were they'} taken out of the eval? Then write a new lock, but first check "
+                "whether anything else got worse: a new lock would hide it.")
     return words
 
 

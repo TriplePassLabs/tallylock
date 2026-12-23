@@ -1,6 +1,6 @@
 ### TallyLock (release): no clear change overall, but 1 case has no result, check passed
 
-1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock.
+1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 
 The cost per finished task could not be compared with the baseline's: the candidate's cost is only a lower bound, because some tasks have no recorded cost.
 

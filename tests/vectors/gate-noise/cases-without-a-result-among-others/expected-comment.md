@@ -1,6 +1,6 @@
 ### TallyLock (release): worse, check blocked
 
-The pass rate fell from 0.947 to 0.780. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 6 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run. 3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock.
+The pass rate fell from 0.947 to 0.780. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 6 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run. 3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 
 The cost per finished task rose from 0.001056 to at least 0.001128 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.25% of the time.
 

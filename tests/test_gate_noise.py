@@ -736,7 +736,8 @@ def blocks(name, **changes):
     return compare
 
 
-NOT_RUN = " 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock."
+NEW_LOCK = "Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
+NOT_RUN = f" 1 case has no result in any candidate run. Was it taken out of the eval? {NEW_LOCK}"
 
 
 def test_a_case_without_a_result_is_not_only_called_broken():
@@ -763,7 +764,7 @@ def test_only_the_cases_that_were_never_run_say_so():
     assert found == {"count": 3, "broken": 1, "cases": ["case-001", "case-002"]}
     [worse] = [item["detail"] for item in report["reasons"] if (item["code"], item["claim"]) == ("claim_worse", "pass_rate")]
     assert worse.endswith(" 6 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run. "
-                          "3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock.")
+                          f"3 cases have no result in any candidate run. Were they taken out of the eval? {NEW_LOCK}")
     text = (CASES/name/"expected-summary.md").read_text()
     assert "- `case-001`: no result in any candidate run\n- `case-004`\n- `case-005`\n- `case-006`\n" in text
     assert "- `case-002`: 3 of 5 runs before, no result now\n- `case-007`: 4 of 5 runs before, 2 of 5 now\n" in text
@@ -792,14 +793,14 @@ def test_a_compare_of_claims_says_which_cases_were_not_run(capsys):
     assert cli.main(["compare", str(folder/"baseline.tallylock.json"), str(folder/"candidate.tallylock.json"), "--claims", "--human"]) == 3
     lines = capsys.readouterr().out.splitlines()
     [worse] = [line for line in lines if line.startswith("Pass rate: worse.")]
-    assert worse.endswith("3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock.")
+    assert worse.endswith(f"3 cases have no result in any candidate run. Were they taken out of the eval? {NEW_LOCK}")
     assert "- case-001: no result in any candidate run" in lines and "- case-004" in lines
     assert "- case-002: 3 of 5 runs before, no result now" in lines
     # An unclear claim and a hidden loss say it too, and nothing says it when every case has a result somewhere.
     compare = {**json.loads((folder/"expected.json").read_text()), "code": 3}
     compare["pass_rate"].update(state="unclear", causes=[])
     [unclear] = [line for line in gatewords.compare_lines(compare, str) if line.startswith("Pass rate: unclear.")]
-    assert unclear.endswith("Then write a new lock.")
+    assert unclear.endswith(NEW_LOCK)
     del compare["pass_rate"]["no_result"]
     [unclear] = [line for line in gatewords.compare_lines(compare, str) if line.startswith("Pass rate: unclear.")]
     assert "no result" not in unclear
@@ -818,7 +819,7 @@ def test_the_missing_result_is_said_once_and_behind_a_claim_it_explains(capsys):
         return {(code, claim): text.split(". ")[-1] for code, claim, text in found}
     for state, code in (("worse", "claim_worse"), ("unclear", "claim_unclear")):
         said = reasons({**compare, "pass_rate": {**compare["pass_rate"], "state": state}})
-        assert said[code, "pass_rate"] == "Were they taken out of the eval? Then write a new lock."
+        assert said[code, "pass_rate"] == f"Were they taken out of the eval? {NEW_LOCK}"
         assert "eval" not in said["claim_worse", "interventions"]
     folder = VECTORS/"compare-noise"/"case-without-a-result-hidden"
     cli.main(["compare", str(folder/"baseline.tallylock.json"), str(folder/"candidate.tallylock.json"), "--claims", "--human"])
@@ -832,8 +833,9 @@ def test_a_case_that_the_baseline_never_ran_did_not_fail_there():
     assert compare["pass_rate"]["fixed"] == {"count": 4, "cases": ["case-001", "case-002", "case-003", "case-004"], "left_out": 0,
                                              "no_result": {"count": 2, "cases": ["case-001", "case-002"]}}
     assert compare["interventions"]["fixed"]["no_result"] == {"count": 2, "cases": ["case-001", "case-002"]}
-    # One case has no result on either side. No list names it, and the claims do not call it broken.
-    assert compare["pass_rate"]["no_result"] == {"count": 1, "broken": 0, "cases": []}
+    # case-005 has no result on either side, so nobody took it out. One baseline run has a result for case-006.
+    for claim in ("pass_rate", "interventions"):
+        assert compare[claim]["no_result"] == {"count": 1, "broken": 0, "cases": ["case-006"]}
     comment, summary = ((CASES/name/f"expected-{text}.md").read_text() for text in ("comment", "summary"))
     ran, not_run = ("2 cases failed every baseline run and passed every candidate run",
                     "2 cases had no result in any baseline run and passed every candidate run")
@@ -852,6 +854,16 @@ def test_a_case_that_the_baseline_never_ran_did_not_fail_there():
     assert said(5, {"count": 2, "cases": ["a", "b"]}, ["a", "b", "c", "d", "e"], 1) == [
         ["3 cases failed every baseline run and passed every candidate run:", "- c", "- and 2 more"],
         ["2 cases had no result in any baseline run and passed every candidate run:", "- a", "- and 1 more"]]
+
+
+def test_a_case_without_a_result_on_either_side_explains_nothing():
+    """Nobody ran it before either. The hint about it stood behind a real break, and with a new lock nothing is compared."""
+    name = "case-without-a-result-on-either-side"
+    assert expected(name)["compare"]["pass_rate"]["broken"]["cases"] == ["case-002"]
+    for file in ("expected.json", "expected-summary.md", "expected-comment.md"):
+        text = (CASES/name/file).read_text()
+        assert "1 of 14 cases passed every baseline run and no candidate run." in text
+        assert "no result" not in text and "no_result" not in text and "new lock" not in text
 
 
 def test_a_fixed_case_without_a_result_before_passes_every_run_now():

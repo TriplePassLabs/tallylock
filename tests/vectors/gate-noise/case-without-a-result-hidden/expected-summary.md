@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | unknown | at least 0.001000, worst at least 0.001000 | 0.001053, worst 0.001053 | 0% |
 
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
-- Warning: `cases_broken`. 1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock.
+- Warning: `cases_broken`. 1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 - Warning: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the candidate's cost is only a lower bound, because some tasks have no recorded cost.
 
 Broken case (1). It passed every baseline run and no candidate run:

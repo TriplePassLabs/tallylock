@@ -27,20 +27,20 @@
   "causes": [],
   "cases": 30,
   "observed": {
-   "baseline": "5/6",
-   "candidate": "29/30",
-   "worse_by": "-2/15"
+   "baseline": "121/150",
+   "candidate": "14/15",
+   "worse_by": "-19/150"
   },
   "worst": {
-   "baseline": "5/6",
-   "candidate": "29/30"
+   "baseline": "4/5",
+   "candidate": "14/15"
   },
   "test": {
    "level": "0.025",
    "p": "1.0000",
    "significant": false,
    "method": "exact",
-   "informative_cases": 4,
+   "informative_cases": 5,
    "run_guard": "disagrees",
    "would_notice": 2
   },
@@ -50,14 +50,20 @@
    "significant": false,
    "eligible": 4,
    "count": 0,
-   "steady": 25,
+   "steady": 24,
    "cases": [],
    "left_out": 0
   },
   "fell": {
-   "count": 0,
+   "count": 1,
    "left_out": 0,
-   "cases": []
+   "cases": [
+    {
+     "case": "case-006",
+     "baseline": 1,
+     "candidate": 0
+    }
+   ]
   },
   "fixed": {
    "count": 4,
@@ -80,7 +86,9 @@
   "no_result": {
    "count": 1,
    "broken": 0,
-   "cases": []
+   "cases": [
+    "case-006"
+   ]
   }
  },
  "cost": {
@@ -97,16 +105,16 @@
    "candidate": 5
   },
   "observed": {
-   "baseline": "133/125000",
+   "baseline": "129/121000",
    "candidate": "1/1000",
-   "worse_by": "-1/15625"
+   "worse_by": "-1/15125"
   },
   "at_least": {
    "baseline": true,
    "candidate": true
   },
   "worst": {
-   "baseline": "27/25000",
+   "baseline": "13/12000",
    "candidate": "1/1000"
   },
   "test": null
@@ -123,20 +131,20 @@
   "causes": [],
   "cases": 30,
   "observed": {
-   "baseline": "17/150",
-   "candidate": "1/30",
-   "worse_by": "-2/25"
+   "baseline": "7/50",
+   "candidate": "1/15",
+   "worse_by": "-11/150"
   },
   "worst": {
-   "baseline": "2/15",
-   "candidate": "1/30"
+   "baseline": "1/6",
+   "candidate": "1/15"
   },
   "test": {
    "level": "0.005",
    "p": "1.0000",
    "significant": false,
    "method": "exact",
-   "informative_cases": 3,
+   "informative_cases": 4,
    "run_guard": "disagrees",
    "would_notice": 2
   },
@@ -146,14 +154,20 @@
    "significant": false,
    "eligible": 2,
    "count": 0,
-   "steady": 26,
+   "steady": 25,
    "cases": [],
    "left_out": 0
   },
   "fell": {
-   "count": 0,
+   "count": 1,
    "left_out": 0,
-   "cases": []
+   "cases": [
+    {
+     "case": "case-006",
+     "baseline": 4,
+     "candidate": 5
+    }
+   ]
   },
   "fixed": {
    "count": 2,
@@ -174,7 +188,9 @@
   "no_result": {
    "count": 1,
    "broken": 0,
-   "cases": []
+   "cases": [
+    "case-006"
+   ]
   }
  },
  "score": null,

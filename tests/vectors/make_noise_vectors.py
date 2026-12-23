@@ -548,7 +548,9 @@ def compare_pairs(files: Files):
     yield "case-without-a-result-hidden", *pair(rows("11111/mmmmm", "00000/11111", *["11111/11111"] * 18), human=False)
     # The other way round: these did not fail in the baseline, they were not run.
     yield "cases-without-a-result-before", *pair(rows("mmmmm/11111", "mmmmm/11111", "00000/11111", "m0m00/11111", "mmmmm/mmmmm",
-                                                      *["11111/11111"] * 25))
+                                                      "mm1mm/mmmmm", *["11111/11111"] * 24))
+    # Nobody ran the first case before either, so it says nothing about the second one, which broke.
+    yield "case-without-a-result-on-either-side", *pair(rows("mmmmm/mmmmm", "11111/00000", *["11111/11111"] * 12))
     files.builder.forge.serial = serial
 
 
@@ -697,7 +699,7 @@ def gate_cases(files: Files):
             "context.json": {**branch, "baseline_branch": "main", "event": event}}), "blocked"
     yield "all-passed-beside-a-failed-baseline-run", *case(
         files.imports(before, b, extra=pairs.failed(1)), files.imports(after, c, tag="c"), both), "pass"
-    for name in ("case-without-a-result", "cases-without-a-result-among-others"):
+    for name in ("case-without-a-result", "cases-without-a-result-among-others", "case-without-a-result-on-either-side"):
         yield name, *case(*found[name], both), "blocked"
     for name in ("case-without-a-result-hidden", "cases-without-a-result-before"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"

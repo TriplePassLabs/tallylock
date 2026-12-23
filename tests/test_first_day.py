@@ -734,7 +734,7 @@ def test_export_says_how_many_runs_the_file_holds(repo, capsys):
 def test_what_changed_in_a_lock(change, said):
     old = {"set": {"case_ids": ["a", "b"], "content_sha256": "1"}, **dict.fromkeys(("tolerance", "cost", "options", "pass_rule",
                                                                                  "interventions", "profile"))}
-    assert f"since the anchor ({said}), so nothing was compared." in gate._lock_changed(old, {**old, **change}, "anchor")
+    assert f"since the anchor ({said}), so nothing was compared with it." in gate._lock_changed(old, {**old, **change}, "anchor")
 
 
 def test_an_output_file_that_is_there_already_is_named_and_kept(repo, capsys):

@@ -6,14 +6,14 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | better | 0.967, worst 0.967 | 0.833, worst 0.833 | 0 |
-| cost per finished task | unknown | at least 0.001000, worst at least 0.001000 | at least 0.001064, worst at least 0.001080 | 0% |
-| human intervention rate | better | 0.033, worst 0.033 | 0.113, worst 0.133 | 0 |
+| pass rate | better | 0.933, worst 0.933 | 0.807, worst 0.800 | 0 |
+| cost per finished task | unknown | at least 0.001000, worst at least 0.001000 | at least 0.001066, worst at least 0.001083 | 0% |
+| human intervention rate | better | 0.067, worst 0.067 | 0.140, worst 0.167 | 0 |
 
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
 
-No case broke. 25 of 30 cases passed every baseline run, and each of them passed every candidate run too.
+No case broke. 24 of 30 cases passed every baseline run, and each of them passed every candidate run too.
 
 2 cases failed every baseline run and passed every candidate run:
 - `case-003`
@@ -29,9 +29,9 @@ No case broke. 25 of 30 cases passed every baseline run, and each of them passed
 
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
 
-Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 af48670424bc5accb47c582b081467331502fe2631351c6d4a5ad243b5814e4a; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 390cace816ae837c43eb5222de473b7a7151d64af04ecb7f1be1a0f2a1472f32; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan d291afba at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 6d850db32dfbeea5beaf2344dce16c28eba5ccc8324140f18588c746f1068c88.
+Candidate: plan d291afba at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 41c33bc6efd2ae7975e7a2c1f44fa95cf55ec0a4d80e2c9233037c28b30d7979.
 
 0 earlier plans since the baseline, 0 blocked.
 
@@ -47,5 +47,5 @@ This file holds all 5 attempts this plan allows. Runs made outside TallyLock can
 Candidate claim set:
 
 ```text
-pass rate 0.967 mean ± 0.000 (95% CI), worst 0.967; 145 of 150 case runs passed, 0 errors, 5 missing; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan d291afba (1 of 1 in repo); ledger 189c3617; tallylock check | cost per finished task at least 0.001000 USD as declared, worst at least 0.001000 USD as declared; total at least 0.145000 USD as declared, 145 finished of 150 case runs, 5 with unknown cost; scope task; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan d291afba (1 of 1 in repo); ledger 189c3617; tallylock check | human intervention rate 0.033 (5 of 150 case runs, 5 of them missing, 0 interventions), worst 0.033; rule f021c164; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan d291afba (1 of 1 in repo); ledger 189c3617; tallylock check
+pass rate 0.933 mean ± 0.000 (95% CI), worst 0.933; 140 of 150 case runs passed, 0 errors, 10 missing; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan d291afba (1 of 1 in repo); ledger 77cb26dc; tallylock check | cost per finished task at least 0.001000 USD as declared, worst at least 0.001000 USD as declared; total at least 0.140000 USD as declared, 140 finished of 150 case runs, 10 with unknown cost; scope task; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan d291afba (1 of 1 in repo); ledger 77cb26dc; tallylock check | human intervention rate 0.067 (10 of 150 case runs, 10 of them missing, 0 interventions), worst 0.067; rule f021c164; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock 4bfa3ecc (30 cases); plan d291afba (1 of 1 in repo); ledger 77cb26dc; tallylock check
 ```
