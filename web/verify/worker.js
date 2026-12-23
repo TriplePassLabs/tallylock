@@ -2,8 +2,9 @@
 // It makes no request of its own.
 
 import { JOBS } from './jobs.js';
+import { P_c40d4e6e as PAGE } from './version.js';
 
-self.postMessage({ ready: true });
+self.postMessage({ ready: PAGE });
 self.onmessage = async ({ data: { id, job, files } }) => {
   try {
     const done = await JOBS[job](files, (progress) => self.postMessage({ id, progress }));

@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
+import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
 import { makeFixtures, onShow, MADE, MOVED, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID } from '../helpers/verdicts.mjs';
@@ -146,7 +146,7 @@ async function device(udid) {
     console.log(name, `offline copy: ${worker.files} files in ${worker.names}`);
     await shot('back-online');
     // A save that never gets an answer and a checking worker that starts and says nothing: the page goes on.
-    const stuck = await pageServer({ drive: true, edit: hasty({ 'worker.js': 'self.postMessage({ ready: true });' }), stall: SAVING }).start();
+    const stuck = await pageServer({ drive: true, edit: hasty({ 'worker.js': `self.postMessage({ ready: '${PAGE}' });` }), stall: SAVING }).start();
     const held = await scene('look', stuck);
     await stuck.stop();
     assert.deepEqual([held.verdict, held.tampered], [first.verdict, first.tampered]);

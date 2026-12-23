@@ -21,6 +21,8 @@ export function hasty(edit = {}) {
 export const SAVING = (name, dest) => dest === 'empty' && /^$|\.(js|css)$/.test(name) && name !== 'sw.js';
 export const HOME = '/tallylock/verify/';
 const WEB = join(ROOT, 'web', 'verify');
+// The stamp of this page, which the worker sends first (version.js).
+export const PAGE = /data-page="(P_[0-9a-f]{8})"/.exec(readFileSync(join(WEB, 'index.html'), 'utf8'))[1];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 // The two header blocks of the public site that reach the page, as web/verify/README.md states them.
@@ -35,9 +37,10 @@ export const HEADERS = {
 };
 
 // options: {edit: {name: bytes}} replaces served page files, {drive} adds a scenario script to the page,
-// {stall: (name, dest) => true} takes a request for a page file and never answers it.
+// {stall: (name, dest) => true} takes a request for a page file and never answers it. With `age` set, browsers may keep
+// a script for so many seconds, as they did behind Cloudflare's own cache before 0.3.1.
 export function pageServer(options = {}) {
-  const state = { requests: [], reports: [], edit: options.edit ?? {}, stall: options.stall ?? (() => false), held: [], server: null, port: 0 };
+  const state = { requests: [], reports: [], edit: options.edit ?? {}, stall: options.stall ?? (() => false), held: [], age: 0, server: null, port: 0 };
   // Stall other requests from now on, and drop the ones that wait.
   state.hold = (stall) => {
     for (const res of state.held.splice(0)) res.destroy();
@@ -47,7 +50,8 @@ export function pageServer(options = {}) {
     const url = new URL(req.url, 'http://127.0.0.1');
     state.requests.push(`${req.method} ${url.pathname}`);
     const send = (status, body, type) => {
-      res.writeHead(status, { ...HEADERS, 'content-type': type ?? 'text/plain; charset=utf-8', 'content-length': Buffer.byteLength(body) });
+      const kept = state.age && type === TYPES['.js'] ? { 'cache-control': `max-age=${state.age}, no-transform` } : {};
+      res.writeHead(status, { ...HEADERS, ...kept, 'content-type': type ?? 'text/plain; charset=utf-8', 'content-length': Buffer.byteLength(body) });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     if (url.pathname === '/report' && req.method === 'POST') {

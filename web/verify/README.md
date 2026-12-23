@@ -50,27 +50,28 @@ Added in 0.3:
 - `share.js`: the share link grammar and the one request it allows.
 - `check.js`, `worker.js`, `jobs.js`: a check runs in a web worker, so the page stays usable while it reads a large file. When a worker does not start within 4 seconds, or says nothing for 20 seconds while a job waits, the same code runs in the page.
 - `sw.js`: the service worker that keeps the offline copy. Partly generated.
+- `version.js`: asks every module for the stamp of this page, so that files of two versions never run together. Generated.
 - `manifest.webmanifest`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: for "Add to Home Screen".
 
 ## Generated modules
 
-Do not edit the tables and icons by hand, or the block between the two "Generated" lines of `sw.js`. Regenerate them from the repository root:
+Do not edit the tables, `version.js` and the icons by hand, or the block between the two "Generated" lines of `sw.js`, or a stamp such as `P_1a2b3c4d`. Regenerate them from the repository root:
 
 ```sh
 node tests/js/gen/make_tsa_roots.mjs          # web/verify/tsa-roots.js from src/tallylock/data/tsa/
 node tests/js/gen/make_difficulty.mjs         # web/verify/difficulty.js from src/tallylock/data/difficulty.json
 python tests/vectors/make_casefold_table.py   # web/verify/casefold.js (needs Python 3.12)
 node tests/js/gen/make_icons.mjs              # the three icons
-node tests/js/gen/make_sw.mjs                 # the version, policy and file digests in web/verify/sw.js
+node tests/js/gen/make_sw.mjs                 # the stamps, version.js, and the version, policy and file digests in sw.js
 ```
 
-**After any change to a file in this folder, run `make_sw.mjs`.** `tests/js/sw.test.mjs` fails until you do, and a stale list would leave readers without an offline copy.
+**After any change to a file in this folder, run `make_sw.mjs`, last of all.** The Node tests fail until you do, and a stale list would leave readers without an offline copy. It also changes one line in every other module, so two branches that both changed the page always conflict there. Take either side of those lines and run it again.
 
 Add `--check` to any of the Node commands to compare the file with the generator without writing. The Node tests do the same check. The page also checks each pinned root's SHA-256 at load. If one differs, the time row says "The page's pinned roots are damaged. Reload the page."
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 290,639 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 294,744 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -112,11 +113,21 @@ The comparison needs two valid receipts with the same lock (the tolerance may di
 
 What the page leaves out: plain scores without a lock (Part 2.1; the page says so and names the `tallylock gate` command that compares them), the worst single run, and the p of a cost. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
 
+## Files of two versions
+
+A checker made of files from two versions could give a wrong verdict. A browser can end up with such a mix when it kept some files from an earlier visit, or when a new version goes online while the page loads. So every version has a stamp, a name such as `P_1a2b3c4d`:
+
+1. Every module exports the stamp, and `version.js` asks each of them for it. When one file comes from another version, that name is missing. A browser then runs none of the modules, and the page keeps its first line: "The code of this page has not started. If this line stays, reload the page."
+2. `index.html` carries the stamp too. When it is not the one of the code, the page says "This page got files from two versions, so it checks nothing. Reload the page."
+3. The worker sends its stamp first. When it is another one, the page checks the file itself.
+
+`make_sw.mjs` makes the stamp from the contents of all code files except `verify.css`, with the stamps left out. The style sheet cannot change a verdict, so a new look leaves every module as it was.
+
 ## The offline copy
 
 On the first visit the browser saves the page's files. After that the page opens without a network, also from the Home Screen. A checker made of files from two versions could give a wrong verdict, so the copy follows four rules:
 
-1. With a network, every file comes from the network. The service worker answers nothing.
+1. With a network, the service worker answers nothing.
 2. Without one, a visit goes to `saved/VERSION/`, and only the saved copy answers there. The page then says that it is the saved copy and which version.
 3. The copy is saved only when every file has the SHA-256 listed in `sw.js`. A half-finished update leaves the old copy in place.
 4. Each file is checked against the list again when it is served. A changed or missing file gives an error, not a checker.

@@ -10,6 +10,7 @@ import { element, one, integer, oid, oidText, oidBytes, time, ProofError } from 
 import { verifyToken, newBudget, BudgetStop, checkSignature, SIGNATURE_BUDGET, pinnedRoots } from '../../web/verify/rfc3161.js';
 import { TSA_ROOTS } from '../../web/verify/tsa-roots.js';
 import { render as renderRoots, OUT as ROOTS_OUT } from './gen/make_tsa_roots.mjs';
+import { bare } from './gen/make_sw.mjs';
 import { tlv, seq, set, ctx, oid as oidEl, octet, bits, int, alg, utf8, gtime, utime, tree, build, tok, cat, bool, NULL } from './helpers/der_build.mjs';
 import { keyPair, makeCert, makeToken, pki, name, ext, caExts, tsaExts, OIDS, attr, sign, ecdsaDer } from './helpers/forge.mjs';
 
@@ -79,7 +80,7 @@ test('memo: the same token twice in one file costs its checks once', async () =>
 });
 
 test('tsa-roots.js regenerates byte for byte and matches the spec table', async () => {
-  assert.equal(readFileSync(ROOTS_OUT, 'utf8'), renderRoots());
+  assert.equal(bare(readFileSync(ROOTS_OUT, 'utf8')), renderRoots());
   assert.deepEqual(TSA_ROOTS.map((r) => [r.name, r.sha256]), [
     ['DigiCert Trusted Root G4', '552f7bdcf1a7af9e6ce672017f4f12abf77240c78e761ac203d1d9d20ac89988'],
     ['FreeTSA Root CA', 'a6379e7cecc05faa3cbf076013d745e327bbbaa38c0b9af22469d4701d18aabc'],

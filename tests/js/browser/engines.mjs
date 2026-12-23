@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
-import { pageServer, hasty, SAVING, ROOT, HOME } from './server.mjs';
+import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
 import { makeFixtures, onShow, MADE, MOVED, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID } from '../helpers/verdicts.mjs';
@@ -129,6 +129,7 @@ async function run(engine) {
       [...document.querySelectorAll('#row-time p')].map((e) => e.textContent)]);
     assert.deepEqual(got, want[i], file);
   }
+  assert.equal(page.workers().length, 1, 'and the page did not give the worker up');
   console.log(`${engine}: ${RECEIPTS.length} receipts give Node's verdict`);
   await page.context().close();
 
@@ -355,7 +356,7 @@ async function run(engine) {
     assert.equal(await verdict(p), SAID.good);
   };
   await part('steps that hang', async () => {
-    Object.assign(server.edit, hasty({ 'worker.js': 'self.postMessage({ ready: true });' }));
+    Object.assign(server.edit, hasty({ 'worker.js': `self.postMessage({ ready: '${PAGE}' });` }));
     server.hold(SAVING);
     page = await open();
     await works(page);
@@ -385,6 +386,54 @@ async function run(engine) {
     await page.context().close();
   });
   console.log(`${engine}: steps that hang`);
+
+  // Files of two versions. The other one differs only in its stamp, so it would check a file just as well.
+  const other = (name) => readFileSync(join(ROOT, 'web', 'verify', name), 'utf8').replaceAll(PAGE, 'P_00000000');
+  const TWO = 'This page got files from two versions, so it checks nothing. Reload the page.';
+  const serve = (edit = {}) => {
+    for (const name of Object.keys(server.edit)) delete server.edit[name];
+    Object.assign(server.edit, edit);
+  };
+  let returning;
+  await part('files of two versions', async () => {
+    // One module is of the other version: nothing runs, and the page keeps its first line.
+    problems.length = 0;
+    serve({ 'noise.js': other('noise.js') });
+    page = await open();
+    // Playwright's Firefox does not pass this error on.
+    for (let i = 0; engine !== 'firefox' && i < 100 && !problems.length; i++) await new Promise((r) => { setTimeout(r, 50); });
+    if (engine !== 'firefox') assert.ok(problems.some((p) => p.includes(PAGE)), problems.join('\n'));
+    await page.click('#sample');
+    assert.deepEqual([await text(page, '#status'), await page.isHidden('#result')], ['The code of this page has not started. If this line stays, reload the page.', true]);
+    // Only index.html is: the code runs and says so.
+    serve({ '': other('index.html') });
+    await page.goto(server.url());
+    await checked(page, TWO);
+    assert.equal(await page.isDisabled('#sample'), true);
+    // A worker that would answer, and one whose own files do not fit together: the page checks the file itself.
+    for (const worker of ["self.postMessage({ ready: 'P_00000000' }); self.onmessage = ({ data: { id } }) => self.postMessage({ id, error: 'old' });", other('worker.js')]) {
+      serve({ 'worker.js': worker });
+      await page.goto(server.url());
+      await works(page);
+    }
+    await page.context().close();
+    // A browser that keeps scripts for hours comes back after a new version went online.
+    const all = readdirSync(join(ROOT, 'web', 'verify')).filter((f) => /\.(js|html)$/.test(f) && f !== 'sw.js');
+    server.age = 14400;
+    serve(Object.fromEntries(all.map((f) => [f === 'index.html' ? '' : f, other(f)])));
+    page = await open();
+    await works(page);
+    serve();
+    server.requests.length = 0;
+    const later = await page.context().newPage();
+    await later.goto(server.url());
+    returning = server.requests.includes(`GET ${HOME}ui.js`) ? 'a visitor who comes back got every script anew' : 'a visitor who comes back with old scripts is told to reload';
+    if (returning.endsWith('reload')) await checked(later, TWO);
+    else await works(later);
+    server.age = 0;
+    await page.context().close();
+  });
+  console.log(`${engine}: files of two versions; ${returning}`);
   const strange = requests.map(([u]) => u).filter((u) => ![`http://127.0.0.1:${server.port}`, RAW].includes(new URL(u).origin) && !Object.hasOwn(PROVIDERS, u));
   assert.deepEqual(strange, []);
   await browser.close();

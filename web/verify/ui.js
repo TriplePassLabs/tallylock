@@ -10,6 +10,7 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
+import { P_c40d4e6e as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -612,18 +613,24 @@ function offline() {
   $('offline').hidden = false;
 }
 
+// Where this page cannot check anything, it says why, and its buttons are off.
+function refuse(why) {
+  say(why);
+  for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = true;
+}
+
 function setup() {
   // Stop the browser from opening a file dropped anywhere on the page.
   for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
+  // The modules are of one version, or none of them would run (version.js). index.html can still be of another one.
+  if (document.documentElement.dataset.page !== PAGE) return refuse('This page got files from two versions, so it checks nothing. Reload the page.');
   // Path rules follow Unicode 15.0.0. An engine older than that leaves U+1E08F (class 230, new in
   // 15.0) before U+0316 (class 220), so it could accept a path the reference rejects.
   if ('\u{1E08F}̖'.normalize('NFC') !== '̖\u{1E08F}') {
-    for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = true;
-    say("This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.");
-    return;
+    return refuse("This browser's Unicode data is older than 15.0, so this page cannot check files here. Update the browser, or run tallylock verify FILE.");
   }
   offline();
-  startWorker();
+  startWorker(PAGE);
   say('');
   $('sample').addEventListener('click', trySample);
   $('tamper').addEventListener('click', tamper);

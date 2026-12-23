@@ -26,15 +26,16 @@ function stop() {
   for (const { here } of jobs) here();
 }
 
-// The worker starts with the page, so a check still works when the network goes away later.
-export function startWorker() {
+// The worker starts with the page, so a check still works when the network goes away later. One of another version
+// (version.js) is not asked.
+export function startWorker(page) {
   if (typeof Worker === 'undefined') return;
   worker = new Worker('worker.js', { type: 'module' });
   worker.onerror = stop;
   ready = new Promise((resolve) => {
     worker.onmessage = ({ data }) => {
       if (data.ready) {
-        resolve(true);
+        resolve(data.ready === page);
         return;
       }
       const w = waiting.get(data.id);
@@ -53,7 +54,7 @@ export function startWorker() {
 }
 
 // job: 'check' with one file or 'compare' with two, as Uint8Arrays. Without a worker, or when it does
-// not start or falls silent, the same code runs here.
+// not start, is of another version or falls silent, the same code runs here.
 export async function runJob(job, files, progress) {
   const here = () => JOBS[job](files, progress);
   if (worker !== null && !(await Promise.race([ready, new Promise((resolve) => { setTimeout(resolve, START_MS, false); })]))) stop();
@@ -65,3 +66,4 @@ export async function runJob(job, files, progress) {
     heard();
   });
 }
+export const P_c40d4e6e = true; // see version.js

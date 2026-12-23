@@ -11,3 +11,4 @@ export function isSignedLabel(bytes) {
     return false;
   }
 }
+export const P_c40d4e6e = true; // see version.js

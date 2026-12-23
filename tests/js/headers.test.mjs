@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { observe, ranges, requestPlan, compactTarget, difficulty, PROVIDERS, OnlineError } from '../../web/verify/headers.js';
 import { DIFFICULTY } from '../../web/verify/difficulty.js';
 import { render as renderDifficulty, OUT as DIFF_OUT, SRC as DIFF_SRC } from './gen/make_difficulty.mjs';
+import { bare } from './gen/make_sw.mjs';
 import { sha256 } from '../../web/verify/ots-hash.js';
 import { fakeNet } from './helpers/fake_net.mjs';
 
@@ -59,7 +60,7 @@ test('the four real headers hash to the known mainnet block hashes', () => {
 });
 
 test('difficulty.js regenerates byte for byte and matches the JSON table', () => {
-  assert.equal(readFileSync(DIFF_OUT, 'utf8'), renderDifficulty());
+  assert.equal(bare(readFileSync(DIFF_OUT, 'utf8')), renderDifficulty());
   const raw = readFileSync(DIFF_SRC);
   assert.deepEqual(DIFFICULTY.bits, JSON.parse(raw).bits);
   assert.equal(DIFFICULTY.source_sha256, createHash('sha256').update(raw).digest('hex'));

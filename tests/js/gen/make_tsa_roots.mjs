@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bare } from './make_sw.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SRC = join(REPO, 'src', 'tallylock', 'data', 'tsa');
@@ -42,6 +43,6 @@ export function render() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const text = render();
   if (process.argv.includes('--check')) {
-    if (readFileSync(OUT, 'utf8') !== text) throw new Error('tsa-roots.js differs from the generator');
+    if (bare(readFileSync(OUT, 'utf8')) !== text) throw new Error('tsa-roots.js differs from the generator');
   } else writeFileSync(OUT, text);
 }

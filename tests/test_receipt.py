@@ -68,7 +68,9 @@ def test_unicode_tables_regenerate_byte_identical():
     table = _load_generator("make_casefold_table")
     if unicodedata.unidata_version != table.VERSION:
         pytest.skip(f"the tables pin Unicode {table.VERSION}, not this Python's {unicodedata.unidata_version}")
-    assert table.render() == table.OUT.read_text(encoding="utf-8")
+    # The last line is the stamp of the page. tests/js/gen/make_sw.mjs adds it.
+    page = re.sub(r"export const P_[0-9a-f]{8} = true; // see version\.js\n\Z", "", table.OUT.read_text(encoding="utf-8"))
+    assert table.render() == page
     assert table.render_python() == table.PY_OUT.read_text(encoding="utf-8")
     # The page's list of unassigned code points is packed as steps. The page's own tests unpack the folding.
     packed = re.findall(r"\d+", table.render().partition("UNASSIGNED = [")[2].partition("]")[0])

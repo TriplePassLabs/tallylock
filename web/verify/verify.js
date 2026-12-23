@@ -498,3 +498,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
+export const P_c40d4e6e = true; // see version.js

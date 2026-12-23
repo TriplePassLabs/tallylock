@@ -254,3 +254,4 @@ export async function bindRecords(text, r, planId) {
   if (toHex(await merkleRoot(leaves)) !== r.records.root) return 'records.root';
   return null;
 }
+export const P_c40d4e6e = true; // see version.js

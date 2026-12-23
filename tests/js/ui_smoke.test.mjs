@@ -14,6 +14,7 @@ import { canonicalize } from '../../web/verify/canonical.js';
 import { SAID } from './helpers/verdicts.mjs';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { badTokenLines } from '../../web/verify/proofs.js';
+import * as version from '../../web/verify/version.js';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const SAMPLE = readFileSync(join(WEB, 'sample.tallylock.json'));
@@ -48,6 +49,7 @@ const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('di
 nodes.stop.hidden = true;
 nodes.attempts.tBodies = [new Node('tbody')];
 const doc = {
+  documentElement: { dataset: { page: Object.values(version)[0] } },
   focused: null,
   addEventListener(type, fn) { (this.handlers ??= {})[type] = fn; },
   createElement: (tag) => new Node(tag),
@@ -574,5 +576,17 @@ test('I-5: any address under saved/ says that this is the saved copy', async () 
     await import(`../../web/verify/ui.js?saved=${tail}`);
     assert.equal(nodes.offline.hidden, false, tail);
     assert.match(nodes.offline.textContent, /^You are offline\. This is the saved copy of this page, version 0123456789ab\./);
+  }
+});
+
+test('an index.html of another version: the page says so, starts no worker and turns its buttons off', async () => {
+  for (const page of ['P_00000000', undefined]) {
+    doc.documentElement.dataset.page = page;
+    for (const id of ['status', 'pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) Object.assign(nodes[id], { text: '', disabled: false });
+    globalThis.Worker = class { constructor() { assert.fail('a worker'); } };
+    await import(`../../web/verify/ui.js?of=${page}`);
+    delete globalThis.Worker;
+    assert.equal(nodes.status.textContent, 'This page got files from two versions, so it checks nothing. Reload the page.');
+    assert.ok(['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand'].every((id) => nodes[id].disabled), page);
   }
 });

@@ -55,3 +55,4 @@ export function hasExactKeys(o, keys) {
   for (const k of keys) if (!Object.hasOwn(o, k)) return false;
   return true;
 }
+export const P_c40d4e6e = true; // see version.js

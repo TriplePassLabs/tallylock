@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render as renderWorker } from './gen/make_sw.mjs';
+import { render } from './gen/make_sw.mjs';
 import { ICONS, matches as iconMatches } from './gen/make_icons.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
@@ -151,9 +151,13 @@ test('S-3: a share link reaches one origin, and only from the address or a reade
   assert.equal([...ui.matchAll(/\breadShared\(/g)].length, 4, 'its definition, one file, and the two of a comparison');
 });
 
+test('the stamps, version.js and sw.js are as their generator writes them', () => {
+  for (const [f, text] of Object.entries(render())) assert.equal(read(f), text, `${f}: run node tests/js/gen/make_sw.mjs`);
+  assert.ok(read('ui.js').includes('startWorker(PAGE);'), 'or the page never gives its worker a job');
+});
+
 test('I-5: sw.js lists every page code file, the policy of index.html and nothing else', () => {
   const sw = read('sw.js');
-  assert.equal(sw, renderWorker(), 'run node tests/js/gen/make_sw.mjs');
   const listed = [...sw.matchAll(/^  '([^']+)': '[0-9a-f]{64}',$/gm)].map((m) => m[1]);
   assert.deepEqual(listed, files.filter((f) => /\.(html|css|js)$/.test(f) && f !== 'sw.js').sort());
   assert.ok(!listed.includes('sample.tallylock.json'));

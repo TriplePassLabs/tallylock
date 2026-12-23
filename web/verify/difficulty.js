@@ -68,3 +68,4 @@ export const DIFFICULTY = {
   386014917, 386014960, 386007187,
   ],
 };
+export const P_c40d4e6e = true; // see version.js
