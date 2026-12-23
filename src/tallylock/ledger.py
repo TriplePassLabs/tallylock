@@ -58,7 +58,7 @@ _FIELDS = {"format", "plan_id", "seq", "attempt_id", "receipt_id", "outcome", "e
            "duration_ms", "score", "argv", "prev_sha256"}
 _RUN = re.compile(r"run-[1-9][0-9]{0,4}\Z")
 OUTCOMES = ("completed", "failed", "aborted", "budget_exceeded")
-ANOTHER_PLAN = "A new commit, another command or another --max-attempts starts a new plan."
+NEW_RECORD = "To make more, start a new record with --new-record"
 _NOT_TREE = "TallyLock plans need a git work tree. Run this inside a git repository."
 
 
@@ -386,6 +386,18 @@ def load_plan(repo: Path, plan_id: str) -> dict:
 
 def list_plans(repo: Path) -> list[str]:
     """List plan IDs with valid manifests, in plan-number order."""
+    return [plan_id for plan_id, _ in _listed(repo)]
+
+
+def numbered(repo: Path) -> int:
+    """The second number in "4 of 5 in repo": the highest number that this folder ever gave to a record, as far as it knows, or how
+    many records it holds when that is more, as after a merge. So a record that was deleted leaves a gap."""
+    listed = _listed(repo)
+    return max(len(listed), 0, *(info["plan_number"] for _, info in listed), *local.numbers(repo))
+
+
+def _listed(repo: Path) -> list[tuple[str, dict]]:
+    """The ID of every record with what its manifest says about the plan, in the order of their numbers."""
     root = Path(repo)/".tallylock"/"plans"
     found = []
     for path in root.iterdir() if root.is_dir() else ():
@@ -394,33 +406,48 @@ def list_plans(repo: Path) -> list[str]:
                 manifest = load_plan(repo, path.name)
             except TallyLockError:
                 continue
-            found.append((manifest["metadata"]["tallylock_plan"]["plan_number"], path.name))
-    return [plan_id for _, plan_id in sorted(found)]
+            found.append((path.name, manifest["metadata"]["tallylock_plan"]))
+    return sorted(found, key=lambda item: (item[1]["plan_number"], item[0]))
 
 
 def start_plan(repo: Path, argv, *, configs=(), max_attempts: int = 100, setup=None, git=None, lock=None,
-               dataset=None) -> Plan:
-    """Resolve the plan for this exact setup, freezing a new one when the key changed."""
+               dataset=None, new_record: bool = False) -> Plan:
+    """Resolve the plan for this exact setup, freezing a new one when the key changed. With new_record it is a new one in any
+    case, with the same key and the next number. The runs after that go to the newest."""
     repo = Path(repo)
     setup = plan_setup(setup, dataset)
     identity = plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, setup=setup, git=git, lock=lock)
-    plan_id = _plan_with(repo, identity["key"])
+    plan_id = None if new_record else _plan_with(repo, identity["key"])
     if plan_id is None:
         (repo/".tallylock").mkdir(exist_ok=True)
         # Runs that start at the same moment must not each make a plan of their own, so look again inside the lock.
         with _exclusive(repo/".tallylock"/"plans.lock", PLAN_WAIT, "another tallylock process is making a plan here"):
-            plan_id = _plan_with(repo, identity["key"])
+            plan_id = None if new_record else _plan_with(repo, identity["key"])
             if plan_id is None:
-                return _new_plan(repo, argv, max_attempts, identity)
+                return _new_plan(repo, argv, max_attempts, identity, new_record)
     return Plan(repo, plan_id, identity["key"], tuple(argv), max_attempts, False)
 
 
+def with_key(repo: Path, key: str) -> list[str]:
+    """The records with this key, in the order of their numbers. The next run goes to the last of them."""
+    return [plan_id for plan_id, info in _listed(repo) if info["key"] == key]
+
+
+def newest(repo: Path, plan_id: str) -> str:
+    """The record that a plain run of this record's code and command adds to."""
+    return with_key(repo, load_plan(repo, plan_id)["metadata"]["tallylock_plan"]["key"])[-1]
+
+
+def alike(repo: Path, plan_id: str) -> list[str]:
+    """The records of the same code and command as this one, with itself, and with the same lock and settings. Another
+    --max-attempts makes no difference here: it begins a new record just as --new-record does."""
+    found = {other: {name: value for name, value in info.items() if name not in ("plan_number", "max_attempts", "key")}
+             for other, info in _listed(repo)}
+    return [other for other in found if found[other] == found.get(plan_id)]
+
+
 def _plan_with(repo: Path, key: str) -> str | None:
-    return next((plan_id for plan_id in list_plans(repo) if _plan_key(repo, plan_id) == key), None)
-
-
-def _plan_key(repo: Path, plan_id: str) -> str:
-    return load_plan(repo, plan_id)["metadata"]["tallylock_plan"]["key"]
+    return next(reversed(with_key(repo, key)), None)
 
 
 def room(plan: Plan) -> int:
@@ -430,11 +457,12 @@ def room(plan: Plan) -> int:
 
 
 def split_plans(repo: Path) -> list[list[str]]:
-    """Plans that share one key, so that their runs belong together. 0.2 made them when runs started at the same moment,
-    and merging two copies of a repository still can. A new run goes to the first of them."""
+    """Records of one code and command that nobody is known to have begun with --new-record. A merge of two folders makes them, and
+    0.2 did when runs started at the same moment."""
     groups = {}
-    for plan_id in list_plans(repo):
-        groups.setdefault(_plan_key(repo, plan_id), []).append(plan_id)
+    for plan_id, info in _listed(repo):
+        if not (local.read(repo, plan_id) or {}).get("new_record"):
+            groups.setdefault(info["key"], []).append(plan_id)
     return [group for group in groups.values() if len(group) > 1]
 
 
@@ -456,13 +484,13 @@ def _half_made(folder: Path) -> bool:
             and (not inside or ".prove" in inside) and not (first/".prove"/"seal.json").exists())
 
 
-def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:
+def _new_plan(repo: Path, argv, max_attempts: int, identity: dict, new_record: bool) -> Plan:
     _drop_half_made(repo/".tallylock"/"plans")
     manifest = schema.default_manifest("TallyLock plan")
     manifest["description"] = "Repeated attempts of one fixed command and configuration."
     manifest["attempts"] = [{"id": f"run-{n}", "sample_ids": []} for n in range(1, max_attempts + 1)]
     manifest["stopping_rule"] = f"at most {max_attempts} attempts; every attempt is recorded in the plan ledger"
-    manifest["metadata"]["tallylock_plan"] = {"format": PLAN_FORMAT, "plan_number": len(list_plans(repo)) + 1,
+    manifest["metadata"]["tallylock_plan"] = {"format": PLAN_FORMAT, "plan_number": min(numbered(repo) + 1, canonical.MAX_SAFE_INTEGER),
                                               **{k: v for k, v in identity.items() if k != "format"}}
     plan_id = canonical.digest(manifest)
     plan = Plan(repo, plan_id, identity["key"], tuple(argv), max_attempts, True)
@@ -473,7 +501,7 @@ def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:
         sync_folder(folder)
     _require(store.register(manifest, first) == plan_id, "plan registration ID differs", code=5)
     _write(plan.directory/"manifest.json", (first/"manifest.json").read_bytes(), replace=False)
-    local.begin(repo, plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], False)
+    local.begin(repo, plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], new_record)
     return plan
 
 
@@ -1138,6 +1166,20 @@ def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     return found
 
 
+def replay_priors(repo: Path, key: str, plan_id: str | None, lock: dict, entries: list) -> list:
+    """The completed attempts that a new import must not repeat: those of this plan, if there is one, and those of every other
+    record with the same key. Else a good export could be recorded once more in a new record."""
+    found = [] if plan_id is None else import_priors(repo, plan_id, lock, entries)
+    for other in with_key(repo, key):
+        if other == plan_id:
+            continue
+        try:
+            found += [replace(prior, record=other[:8]) for prior in import_priors(repo, other, lock, _read(repo, other)[0])]
+        except (TallyLockError, OSError):
+            pass  # An older record that is damaged or redacted must not hold up a new one: --new-record is the way out.
+    return found
+
+
 def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | None, run: str | None) -> dict:
     """Read, check and import the export files into staging; every file that exists is committed (R-9). start is the
     moment before the command, if one ran, and run names a cases file that names no run itself."""
@@ -1473,12 +1515,12 @@ def _attempt(plan: Plan, manifest: dict, want, keep, outputs, score_file, stdout
     seq = len(entries) + 1
     most = len(manifest["attempts"])
     if seq > most:
-        raise PlanFull(f"this plan has used {f'all {most} attempts' if most > 1 else 'the 1 attempt'} that it allows. {ANOTHER_PLAN}")
+        raise PlanFull(f"this plan has used {f'all {most} attempts' if most > 1 else 'the 1 attempt'} that it allows. {NEW_RECORD}")
     outputs, score_file = _numbered(outputs, seq), _numbered(score_file, seq)
     if importing is not None and importing.mode == "run":
         importing = replace(importing, paths=tuple(_numbered(path, seq) for path in importing.paths))
     # The replay priors are read before anything runs, so a refusal (replay_prior_unavailable) records nothing.
-    prior = None if importing is None else import_priors(plan.repo, plan.plan_id, importing.lock, entries)
+    prior = None if importing is None else replay_priors(plan.repo, plan.key, plan.plan_id, importing.lock, entries)
     attempt_id = f"run-{seq}"
     executed = _executed(plan.argv, seq)
     receipt = directory/"attempts"/attempt_id

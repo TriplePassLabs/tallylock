@@ -343,9 +343,10 @@ def _score(report, context):
     lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
         lines.append(_best(plan, report['half_display']))
+    lines += [report['records_note']] if report['records_note'] else []
     if report['plans_in_repo'] > 1:
         lines += [f"Command: {_one_line(report['command'], 1000)}",
-                  f"This repository has {report['plans_in_repo']} plans. Each change of the code, the command or the config "
+                  f"This folder has {report['plans_in_repo']} records. Each change of the code, the command or the config "
                   'starts a new one. To list them: tallylock score --all']
     if plan['best'] is None and not report.get('import'):
         from .scorehint import EXAMPLE
@@ -382,6 +383,9 @@ def _check(report):
     lines = ['Claim does not match the recorded runs:']
     lines += [f"- {'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']}: "
               f"claimed {item['claimed']}, recorded {item['actual']}" for item in report['reasons']]
+    if all(item['field'] == 'plans' for item in report['reasons']):
+        lines.append('Everything else in this line matches. The count of records can differ because one was deleted or is in another '
+                     'folder, or after a merge of two folders.')
     return lines
 
 
@@ -399,7 +403,7 @@ def _export(report):
         held, most = report['attempts_in_file'], report['max_attempts']
         lines.append(f"It holds {'the 1 run' if held == 1 else f'all {held} runs'} recorded so far"
                      f"{f' (this plan allows {most})' if held < most else ''}. Check it with: tallylock verify {located(report['out'])}")
-    lines += [report[name] for name in ('note', 'missing_runs_note') if report.get(name)]
+    lines += [report[name] for name in ('note', 'missing_runs_note', 'records_note') if report.get(name)]
     return lines
 
 

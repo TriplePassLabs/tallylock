@@ -189,9 +189,23 @@ tallylock verify new.json
 
 The answer then opens with "All 5 runs of this record are here". A receipt with fewer runs says that later ones may have been left out.
 
-A failed run takes one of the five places and stays in the record. When fewer places are left than the runs you ask for, `run` makes those that fit and says so. When none is left, it starts nothing. A new commit, another command or another `--max-attempts` starts a new plan.
+A failed run takes one of the five places and stays in the record. When fewer places are left than the runs you ask for, `run` makes those that fit and says so. When none is left, it starts nothing.
 
-Another plan can still hold other runs. The receipt only says which number this one has in the folder that it comes from.
+### Begin again after a bad run
+
+A crash, an outage or a typo stays in the record, and that is the point of a record. But it does not have to spoil the next five runs:
+
+```sh
+tallylock run --new-record --repeat 5 --max-attempts 5 -- python eval.py
+```
+
+`--new-record` starts a new record for the same code and command. The old one stays, with its number and its runs. The next `tallylock run` without the option adds to the new one. The receipt says which number this record has in its folder, and `score`, `export` and `share` say how many records of this code and command the folder holds. For exports that you import, `tallylock import --new-record` does the same. An export that an older record of the same version holds already is refused there too.
+
+A new commit, another command, another lock or another `--max-attempts` starts a new record by itself.
+
+TallyLock deletes nothing. A record is the folder `.tallylock/plans/ID`, with the whole ID that `tallylock score --json` prints. When you delete one, the others keep their numbers, so there is a gap, and that is right. A small file in `.tallylock/local` remembers the number of the deleted one, so that no new record gets it. A line to paste from a folder with a gap still has the right numbers, but `tallylock check` says that the count of records differs.
+
+When `.tallylock` is not in git, a fresh clone starts at number 1 again. TallyLock cannot see the records of another folder, and a receipt does not show them.
 
 [Share a result people can check](../README.md#share-a-result-people-can-check) has the link and the badge.
 

@@ -333,9 +333,9 @@ def test_a_link_for_two_versions_opens_their_comparison(pair, capsys):
     assert alone["old"]["text"] != alone["new"]["text"] and alone["new"]["baseline"] is None
     assert report["markdown"] == (f"[TallyLock: {alone['old']['text']} before, {alone['new']['text']} now. Open the link to compare them.]"
                                   f"({report['link']})")
-    assert {name: report[name] for name in ("text", "plan_id", "file_sha256", "readable", "missing_runs_note", "badge")} == {
-        name: alone["new"][name] for name in ("text", "plan_id", "file_sha256", "readable", "missing_runs_note", "badge")}
-    assert report["baseline"] == {name: alone["old"][name] for name in ("text", "plan_id", "file_sha256", "readable", "missing_runs_note")}
+    parts = ("text", "plan_id", "file_sha256", "readable", "missing_runs_note", "records_note")
+    assert {name: report[name] for name in (*parts, "badge")} == {name: alone["new"][name] for name in (*parts, "badge")}
+    assert report["baseline"] == {name: alone["old"][name] for name in parts}
     # One repository for both, where it is not the origin of this one.
     git(pair.folder, "remote", "set-url", "origin", "https://example.com/x.git")
     assert run(capsys, pair.folder/"new.json", "--baseline", pair.folder/"old.json")[0] == 2

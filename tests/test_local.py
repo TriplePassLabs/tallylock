@@ -77,13 +77,15 @@ def test_a_run_that_was_killed_keeps_its_start(program):
     assert item["asked"] == {"calendars": False, "services": []} and item["environment"] is None
 
 
-def test_what_a_killed_run_asked_for_is_kept_too(tmp_path):
+def test_what_a_killed_run_asked_for_is_kept_too(tmp_path, monkeypatch):
     project = Project(tmp_path, [SCORE])
     plan = project.plan()
     stamps.Pending(plan.directory).want(1, True, ["freetsa.org"])
     ledger.started.mark(plan.directory, 1)
+    monkeypatch.setattr(local, "now", lambda: datetime(2030, 1, 1, tzinfo=timezone.utc))
     assert ledger.recover(project.repo, plan.plan_id)["recovered"] == [1]
-    assert read(project, plan)["runs"]["1"]["asked"] == {"calendars": True, "services": ["freetsa.org"]}
+    item = read(project, plan)["runs"]["1"]
+    assert item["asked"] == {"calendars": True, "services": ["freetsa.org"]} and item["started_at"] < "2030"
 
 
 def damage(path, how):
@@ -95,7 +97,7 @@ def damage(path, how):
     elif how == "another record":
         path.write_bytes(path.read_bytes().replace(path.stem.encode(), b"0" * 64))
     else:
-        path.write_bytes({"empty": b"", "no JSON": b"{", "a list": b"[]", "another format": b'{"format":"tallylock.local.v2"}',
+        path.write_bytes({"empty": b"", "no JSON": b"{", "a list": b"[]", "another format": path.read_bytes().replace(b"local.v1", b"local.v2"),
                           "no runs": path.read_bytes().replace(b'"runs"', b'"walks"'),
                           "runs that are none": b'{"format":"tallylock.local.v1","new_record":true,"plan_id":"%s","plan_number":1,"runs":[1]}'
                                                 % path.stem.encode(),
@@ -143,8 +145,11 @@ def test_an_entry_speaks_only_for_the_run_whose_receipt_it_names(tmp_path):
     assert set(local.runs(project.repo, plan.plan_id, listed)) == {1, 2}
     note["runs"]["2"]["receipt_id"] = "0" * 64  # As after an older version recorded another run 2 in this folder.
     note["runs"]["3"] = note["runs"]["1"]
-    (project.repo/".tallylock/local"/f"{plan.plan_id}.json").write_bytes(canonical.dumps(note))
+    path = project.repo/".tallylock/local"/f"{plan.plan_id}.json"
+    path.write_bytes(canonical.dumps(note))
     assert set(local.runs(project.repo, plan.plan_id, listed)) == {1}
+    path.write_bytes(canonical.dumps({**note, "runs": {"1": 5, "2": None}}))
+    assert local.runs(project.repo, plan.plan_id, listed) == {}
 
 
 @pytest.mark.parametrize("started_at", [None, 5, "", "yesterday", "2026-13-01T00:00:00Z", "2026-12-01 00:00:00"])

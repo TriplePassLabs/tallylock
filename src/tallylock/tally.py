@@ -128,7 +128,17 @@ def repo_summary(repo: Path) -> dict:
         except ledger.LedgerError as error:
             number = ledger.load_plan(repo, plan_id)["metadata"]["tallylock_plan"]["plan_number"]
             plans.append({"plan_id": plan_id, "plan_number": number, "state": "invalid", "error": error.kind})
-    return {"format": "tallylock.repo-summary.v1", "count": len(plans), "plans": plans}
+    return {"format": "tallylock.repo-summary.v1", "count": len(plans), "numbered": ledger.numbered(repo), "plans": plans}
+
+
+def other_records(repo: Path, plan_id: str) -> str | None:
+    """For whoever gives a result away: there are more records of the same version here, and a receipt does not show that."""
+    same = ledger.alike(repo, plan_id)
+    if len(same) < 2:
+        return None
+    locked = "lock" in ledger.load_plan(repo, plan_id)["metadata"]["tallylock_plan"]
+    return (f"This folder holds {len(same)} records of {'this code, command and lock' if locked else 'this code and command'}, and this is "
+            f"number {same.index(plan_id) + 1} of them.")
 
 
 def _fields(summary: dict, plans: int) -> dict:
@@ -153,7 +163,7 @@ def format_claim_fields(fields: dict) -> str:
 
 def format_claim(summary: dict, repo: dict) -> str:
     """Render the deterministic one-line claim from a plan summary and repo summary."""
-    return format_claim_fields(_fields(summary, repo["count"]))
+    return format_claim_fields(_fields(summary, repo.get("numbered", repo["count"])))
 
 
 def claim_fields(line: str) -> dict | None:

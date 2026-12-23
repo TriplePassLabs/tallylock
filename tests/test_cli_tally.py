@@ -155,7 +155,7 @@ def test_score_says_what_starts_a_new_plan(repo, capsys):
     for argv in (["-c", "pass"], ["-c", "1"]):
         call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, *argv)
     cli.main(["score", "--human"])
-    assert ("This repository has 2 plans. Each change of the code, the command or the config starts a new one."
+    assert ("This folder has 2 records. Each change of the code, the command or the config starts a new one."
             in capsys.readouterr().out)
 
 

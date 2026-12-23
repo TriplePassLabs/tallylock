@@ -23,7 +23,7 @@ _SNAKE = ("resource_spans", "scope_spans", "resource_logs", "scope_logs", "log_r
           "parent_span_id", "event_name", "string_value", "int_value", "double_value", "bool_value")
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return f"this export repeats attempt {seq}."
 
 

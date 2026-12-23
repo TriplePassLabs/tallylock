@@ -69,6 +69,12 @@ def fingerprint(plan_id: str, name: str, value: str) -> str:
     return hashlib.sha256(b"\0".join((FORMAT.encode(), plan_id.encode(), name.encode(), os.fsencode(value)))).hexdigest()[:16]
 
 
+def numbers(repo: Path) -> list[int]:
+    """The numbers of the records that this folder has or had: the file of a record that somebody deleted stays."""
+    notes = (read(repo, path.stem) for path in (Path(repo)/".tallylock"/FOLDER).glob("*.json"))
+    return [note["plan_number"] for note in notes if note is not None]
+
+
 def begin(repo: Path, plan_id: str, number: int, new_record: bool) -> None:
     """The file of a record that was just made. The caller holds the lock for new plans."""
     _save(repo, {"format": FORMAT, "plan_id": plan_id, "plan_number": number, "new_record": new_record, "runs": {}})

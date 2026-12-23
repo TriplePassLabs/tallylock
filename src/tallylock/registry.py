@@ -153,7 +153,7 @@ def _own_claim(source: Path, plan_id: str) -> str:
         return tally.format_claim(tally.plan_summary(source, plan_id), tally.repo_summary(source))
     entries = ledger.verify_ledger(source, plan_id)["ledger"]
     _require(entries, "this plan has no attempts yet", code=3)
-    return _claim_set(plan_id, *claims.repo_attempts(source, plan_id, entries), len(ledger.list_plans(source)))
+    return _claim_set(plan_id, *claims.repo_attempts(source, plan_id, entries), ledger.numbered(source))
 
 
 def _check_whole(plan_id: str, claim: str, manifest: dict, row: dict, data: claims.Attempts | None) -> None:

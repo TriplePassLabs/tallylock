@@ -173,7 +173,7 @@ This toy gives the same results every time, so all its files are the same. Tally
 
 The line holds the time the command started and a random part, so the hash of the committed export is not the hash of your file. Your file on disk is not changed. The line is not a case and changes no number. If your file names its run already, in a first line like this one or in `run` on its rows, it is committed as it is.
 
-`tallylock import` records a file it did not see being written, so it adds nothing and refuses a copy. Name each run yourself there, with a value that is new every time, such as the start time. The attempt number is not enough: it starts at 1 again at the next commit, and the gate blocks a file with the same bytes as the baseline's.
+`tallylock import` records a file it did not see being written, so it adds nothing and refuses a copy. Name each run yourself there, with a value that is new every time, such as the start time. The attempt number is not enough: it starts at 1 again at the next commit and in a new record, and the gate blocks a file with the same bytes as the baseline's.
 
 ### Scores instead of `pass`
 

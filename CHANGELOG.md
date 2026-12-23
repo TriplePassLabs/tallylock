@@ -5,6 +5,11 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 ## 0.3.6 (not released yet)
 
 - **TallyLock keeps when a run started.** Beside each record stands a small file in `.tallylock/local/` with the start of each run by this computer's clock, and whether timestamps were asked for. It is not in a receipt, nothing checks it, and no command needs it.
+- **`run --new-record` begins again.** It starts a new record for the same code and command. The old one stays, bad runs and all, and later runs go to the new one. `tallylock import` has the option too. An export that an older record of the same version holds already is refused.
+- `score`, `export` and `share` say how many records of the same code and command the folder holds, and which of them this one is.
+- "4 of 5 in repo": the second number is now the highest number that the folder has given to a record. It said "15 of 13" or "10 of 1" when records had been deleted or stood in a bundle.
+- When not all runs fit into a record, `run` says how they do.
+- Two records of the same code and command, as after a merge of two folders: the note says what can be done, and new runs go to the newest one. They went to the oldest.
 
 ## 0.3.5 (2026-12-23)
 

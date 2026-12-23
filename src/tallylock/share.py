@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 
-from . import claims, gatewords, ledger, noisecompare, receipt
+from . import claims, gatewords, ledger, noisecompare, receipt, tally
 from .errors import TallyLockError
 from .terminal import example, located
 
@@ -176,6 +176,15 @@ def missing_runs(doc: dict) -> str | None:
             "tallylock run --repeat 5 --max-attempts 5 -- YOUR EVAL")
 
 
+def _other_records(file: Path, plan_id: str) -> str | None:
+    """What the repository around the file has to say, when the file comes from there."""
+    try:
+        root = Path(ledger._git(file.resolve().parent, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
+        return tally.other_records(root, plan_id)
+    except (TallyLockError, OSError, UnicodeDecodeError):
+        return None
+
+
 def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, dict]:
     """The bytes of a receipt file that passes its own check, the text for screen readers, and what the report says of it."""
     data = receipt._read(file)
@@ -189,7 +198,7 @@ def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, d
     _require(github.count("/") == 1, "--github must be OWNER/REPO, as GitHub writes it")
     return data, alt, {"link": link(*github.split("/"), commit, path), "text": text, "plan_id": report["plan_id"],
                        "file_sha256": hashlib.sha256(data).hexdigest(), "readable": readable(state["doc"], "Whoever has the link"),
-                       "missing_runs_note": missing_runs(state["doc"])}
+                       "missing_runs_note": missing_runs(state["doc"]), "records_note": _other_records(file, report["plan_id"])}
 
 
 def share(file: Path, source: Source, *, badge_path: str | None = None, baseline: Path | None = None) -> tuple[dict, bytes | None]:
@@ -226,11 +235,13 @@ def human_lines(report: dict) -> list[str]:
     lines = [*([report["order"]] if report["order"] else []), "Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
-    old, room = report["baseline"], report["missing_runs_note"]
+    old, room, others = report["baseline"], report["missing_runs_note"], report["records_note"]
+    others = [others] if others else []
     if old is None:
         lines += ["The link works once that commit is on GitHub in a public repository.", report["readable"]]
     else:
         lines += ["The link works once both files are on GitHub in a public repository.", report["readable"],
                   "The same is true of the baseline." if old["readable"] == report["readable"] else f"In the baseline: {old['readable']}"]
         room = room or (old["missing_runs_note"] and f"In the baseline: {old['missing_runs_note']}")
-    return lines + ([room] if room else []) + [report["note"]]
+        others += [f"About the baseline: {old['records_note'][0].lower()}{old['records_note'][1:]}"] if old["records_note"] else []
+    return lines + others + ([room] if room else []) + [report["note"]]

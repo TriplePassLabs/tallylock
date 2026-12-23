@@ -141,6 +141,8 @@ _COMMANDS = [
              arguments=[_arg("argv", "The command to run, after --", required=False)],
              options=[_opt("--outputs", "Folder of output files to record"), _opt("--score-file", "File holding the score"),
                       _opt("--config", "Config file to include in the plan; repeat for more"),
+                      _opt("--new-record", "Start a new record for the same code and command. The old one stays, and later runs go "
+                           "to the new one", value=False),
                       _opt("--max-attempts", "How many runs the plan allows, 100 by default. With the number of --repeat, a receipt "
                                              "shows that no run is missing"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
@@ -178,6 +180,8 @@ _COMMANDS = [
              arguments=[_arg("profile", "Import profile"), _arg("paths", "Export file, or two files separated by a comma")],
              options=[_opt("--lock", "Lock file (tallylock lock new)", required=True),
                       _opt("--check", "Parse and print the case results, record nothing", value=False),
+                      _opt("--new-record", "Start a new record for the same lock and the same code. The old one stays, and later "
+                           "imports go to the new one", value=False),
                       _opt("--max-attempts", "Plan attempt limit"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
                       _opt("--no-tsa", "Skip the instant timestamp services, also those given with --tsa", value=False),

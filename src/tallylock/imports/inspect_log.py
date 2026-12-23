@@ -25,7 +25,7 @@ _KNOWN = ("id", "epoch", "input", "choices", "target", "description", "sandbox",
 _CONVERT = "inspect log convert --to json --output-dir converted"
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return (f"This log has the same Inspect eval ID as attempt {seq}: it is that run, scored or written again. "
             "Run the eval again for a new attempt.")
 
