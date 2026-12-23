@@ -91,10 +91,10 @@ A browser applies this policy and the one in the server's header together, so th
 /tallylock/verify/*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-  Cache-Control: no-cache, no-transform
+  Cache-Control: private, no-cache, no-transform
 ```
 
-Keep the other headers of that block as they are. The page loads no `data:` address, so `img-src` no longer allows any. `no-transform` matters: a changed byte fails the digest check of the offline copy. With the old header the page still checks files, but share links, the worker, the icons and the offline copy do not work.
+Keep the other headers of that block as they are. The page loads no `data:` address, so `img-src` no longer allows any. `no-transform` matters: a changed byte fails the digest check of the offline copy. `private` matters too: without it, an edge cache such as Cloudflare's may keep the scripts and give them a lifetime of its own, and then a returning visitor gets old ones. With the old header the page still checks files, but share links, the worker, the icons and the offline copy do not work.
 
 ## What a share link sends
 

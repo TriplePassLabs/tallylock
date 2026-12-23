@@ -26,7 +26,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // The two header blocks of the public site that reach the page, as web/verify/README.md states them.
 export const HEADERS = {
   'content-security-policy': `${/http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(readFileSync(join(WEB, 'index.html'), 'utf8'))[1]}; frame-ancestors 'none'`,
-  'cache-control': 'no-cache, no-transform',
+  'cache-control': 'private, no-cache, no-transform',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
