@@ -6,18 +6,18 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | worse | 0.000, worst 0.000 | 0.080, worst 0.000 | 0 |
-| cost per finished task | worse | none, worst unbounded | 0.012500, worst unbounded | 0% |
-| human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | worse | 0.0%, worst 0.0% | 8.0%, worst 0.0% | 0 |
+| cost per finished task | worse | none, worst unbounded | 0.012500, worst unbounded | 0 |
+| human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Blocked: `claim_worse`. The pass rate fell from 0.080 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 2.4% of the time. 1 of 10 cases passed less often than before.
+- Blocked: `claim_worse`. The pass rate fell from 8.0% to 0.0%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 24 times in 1,000. 1 of 10 cases passed less often than before.
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Case that passed less often (1). One case alone can also move by chance:
 - `case-001`: 4 of 5 runs before, 0 of 5 now
 
-What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of the human intervention rate under 0.180 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045.
+What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of the human intervention rate under 18.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.5 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 60b94418b14472023bdffe8eb00c02bb6df22dcae895934c8a083380d20789a8; plan 64ebf593 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

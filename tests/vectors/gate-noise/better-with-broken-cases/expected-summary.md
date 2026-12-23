@@ -6,9 +6,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | better | 0.900, worst 0.900 | 0.667, worst 0.667 | 0 |
-| cost per finished task | better | 0.001111, worst 0.001111 | 0.001500, worst 0.001500 | 0% |
-| human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | better | 90.0%, worst 90.0% | 66.7%, worst 66.7% | 0 |
+| cost per finished task | better | 0.001111, worst 0.001111 | 0.001500, worst 0.001500 | 0 |
+| human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
 - Warning: `cases_broken`. 3 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases.
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
@@ -30,7 +30,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 - `case-012`
 - `case-013`
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 0.107 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 10.7 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 3140bac824d443e5ffc764c8986ae8dab7e540694aca5a15c76a35a4142d4d25; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

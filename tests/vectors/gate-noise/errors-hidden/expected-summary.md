@@ -6,8 +6,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not worse | 0.950, worst 0.950 | 0.950, worst 0.950 | 0 |
-| cost per finished task | not worse | 0.001053, worst 0.001053 | 0.001053, worst 0.001053 | 0% |
+| pass rate | not worse | 95.0%, worst 95.0% | 95.0%, worst 95.0% | 0 |
+| cost per finished task | not worse | 0.001053, worst 0.001053 | 0.001053, worst 0.001053 | 0 |
 
 - Warning: `cases_broken`. 1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases.
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
@@ -20,7 +20,7 @@ Broken case (1). It passed every baseline run and no candidate run:
 
 5 of 100 candidate results are errors and count as failed.
 
-What this check could see: it would usually notice if 1 of 20 cases that always passed broke. A drop of the pass rate under 0.090 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.033.
+What this check could see: it would usually notice if 1 of 20 cases that always passed broke. A drop of the pass rate under 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 090039bffc70d7132fde1ac298b49602f3eb551dd9307638094e6bba2bffc049; plan 08e68129 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

@@ -1,13 +1,21 @@
-### TallyLock (release): no clear change, check passed
+### TallyLock: no clear change, so the check passes
 
-The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up about 15% of the time.
+Not shown to be worse. The score went from 0.900 to 0.892, and this check cannot tell that from noise: with nothing changed, a drop this large shows up about 15 times in 100.
 
-| | Baseline | Candidate | Change | Result |
+A drop of less than 0.013 can look like noise. With 16 runs a side the limit would be about 0.007. Five runs a side can see smaller changes than three.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| score | 0.900 | 0.892 | -0.008 | unclear |
+| score | unclear | 0.900 | 0.892 | -0.008 |
 
-4 baseline runs and 4 candidate runs.
+<details><summary>More: the runs, the commits, and the receipt</summary>
 
-What this check could see: a drop of the score under 0.013 would look like noise, and the drop here, 0.008, is under that. With 16 runs a side the limit would be about 0.007. Five runs a side can see smaller changes than three.
+4 runs before and 4 now.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan afb5e1c6 at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan afb5e1c6 at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

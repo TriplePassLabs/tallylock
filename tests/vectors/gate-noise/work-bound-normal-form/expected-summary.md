@@ -6,12 +6,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | unclear | 0.494, worst 0.470 | 0.507, worst 0.496 | 0 |
-| cost per finished task | unclear | 0.002022, worst 0.002127 | 0.001973, worst 0.002017 | 0% |
-| human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | unclear | 49.4%, worst 47.0% | 50.7%, worst 49.6% | 0 |
+| cost per finished task | unclear | 0.002022, worst 0.002127 | 0.001973, worst 0.002017 | 0 |
+| human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Warning: `claim_unclear`. The pass rate fell from 0.507 to 0.494. This check cannot tell it from noise: with nothing changed, a drop this large shows up more than 2.5% of the time.
-- Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 15% of the time.
+- Warning: `claim_unclear`. The pass rate fell from 50.7% to 49.4%. This check cannot tell it from noise: with nothing changed, a drop this large shows up more than 25 times in 1,000.
+- Warning: `claim_unclear`. The cost per finished task rose from 0.001973 to 0.002022 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 15 times in 100.
 
 No case broke. 66 of 470 cases passed every baseline run, and each of them passed at least one candidate run.
 
@@ -68,7 +68,7 @@ Cases that passed less often (163). The largest moves come first, and one case a
 - `case-378`: 3 of 5 runs before, 1 of 5 now
 - and 113 more
 
-What this check could see: it would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000202 USD would look like noise. A drop of the pass rate under 0.027 can look like noise when it is spread over many cases, and the drop here, 0.012, is under that. With 20 runs a side the limit would be about 0.013. A rise of the human intervention rate under 0.004 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.001.
+What this check could see: it would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000202 USD would look like noise. A drop of the pass rate under 2.7 points can look like noise when it is spread over many cases, and the drop here, 1.2 points, is under that. With 20 runs a side the limit would be about 1.3 points. A rise of the human intervention rate under 0.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.1 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 5858730b9f4e0a53a4a4ad492fd233d50506b02240baa6caf6a581fe9653f7a7; plan 4632f964 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

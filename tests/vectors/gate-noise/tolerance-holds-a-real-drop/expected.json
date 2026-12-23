@@ -6,19 +6,19 @@
    "code": "cases_broken",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "4 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.25, so this is a warning and not a block. Look at these cases."
+   "detail": "4 of 30 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.25 (25.0 points), so this is a warning and not a block. Look at these cases."
   },
   {
    "code": "drop_within_tolerance",
    "severity": "note",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 0.907 to 0.673. This is a real drop, more than chance explains, but inside the tolerance of 0.25."
+   "detail": "The pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the tolerance of 0.25 (25.0 points)."
   },
   {
    "code": "drop_within_tolerance",
    "severity": "note",
    "claim": "cost",
-   "detail": "The cost per finished task rose from 0.001103 to 0.001485 USD. This is a real rise, more than chance explains, but inside the tolerance of 50%."
+   "detail": "The cost per finished task rose from 0.001103 to 0.001485 USD. This is a real rise, more than chance explains, but inside the tolerance of 0.5 (50% of the cost)."
   }
  ],
  "claims": {

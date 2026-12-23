@@ -6,15 +6,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not enough runs | 0.500, worst 0.000 | 0.500, worst 0.000 | 0 |
-| cost per finished task | not enough runs | 0.002000, worst unbounded | 0.002000, worst unbounded | 0% |
-| human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | not enough runs | 50.0%, worst 0.0% | 50.0%, worst 0.0% | 0 |
+| cost per finished task | not enough runs | 0.002000, worst unbounded | 0.002000, worst unbounded | 0 |
+| human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
 - Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and the policy asks it to. Record at least 7 runs a side to notice that.
 - Blocked: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001919 USD would look like noise. Record more runs.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
-What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001919 USD would look like noise. A drop of the pass rate under 0.280 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.120. A rise of the human intervention rate under 0.180 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045.
+What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001919 USD would look like noise. A drop of the pass rate under 28.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 12.0 points. A rise of the human intervention rate under 18.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.5 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 b1495ad69e9aa1a980a46501e7be8790cc91b6de315efe9366398dc23337935d; plan 64ebf593 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

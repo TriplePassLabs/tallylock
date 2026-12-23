@@ -6,15 +6,15 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not worse | 0.940, worst 0.700 | 0.940, worst 0.700 | 0 |
-| cost per finished task | not enough runs | 0.001064, worst 0.001429 | 0.001064, worst 0.001429 | 0% |
-| human intervention rate | not worse | 0.020, worst 0.050 | 0.030, worst 0.050 | 0 |
+| pass rate | not worse | 94.0%, worst 70.0% | 94.0%, worst 70.0% | 0 |
+| cost per finished task | not enough runs | 0.001064, worst 0.001429 | 0.001064, worst 0.001429 | 0 |
+| human intervention rate | not worse | 2.0%, worst 5.0% | 3.0%, worst 5.0% | 0 |
 
 - Warning: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000407 USD would look like noise. Record more runs.
 
 No case broke. 28 of 40 cases passed every baseline run, and each of them passed at least one candidate run.
 
-What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000407 USD would look like noise. A drop of the pass rate under 0.065 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.029. A rise of the human intervention rate under 0.065 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.024.
+What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000407 USD would look like noise. A drop of the pass rate under 6.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.9 points. A rise of the human intervention rate under 6.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.4 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 5855e2f387b17cc1a26b8cb5056a82a18429db986e950e3591299c71a3eeadee; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

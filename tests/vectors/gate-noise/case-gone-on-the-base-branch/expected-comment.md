@@ -1,9 +1,17 @@
-### TallyLock (release): not compared, check blocked
+### TallyLock: not compared, so the check fails
 
-- Blocked: The lock changed since the baseline \(1 case is gone\), so nothing was compared. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing \(the old prompt, model or code\), and run it. To let the change pass without a comparison, use --on-lock-change accept \(in the action, on-lock-change: accept\).
+- Fails the check: The lock changed since the baseline \(1 case is gone\), so nothing was compared. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing \(the old prompt, model or code\), and run it. To let the change pass without a comparison, use --on-lock-change accept \(in the action, on-lock-change: accept\).
 
 Case that is gone since the baseline (1):
 
 - `case-001`
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0 · candidate plan 5f0e1bc4 at commit c0c0c0c0
+<details><summary>More: the commits and the receipt</summary>
+
+Before (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan 5f0e1bc4 at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

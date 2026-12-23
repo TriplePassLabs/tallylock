@@ -6,9 +6,9 @@ The baseline is the receipt attached to release v1.3.0. It did not pass its own 
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not compared | 0.673, worst 0.633 | 0.907, worst 0.867 | 0 |
-| cost per finished task | not compared | 0.001485, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
-| human intervention rate | not compared | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | not compared | 67.3%, worst 63.3% | 90.7%, worst 86.7% | 0 |
+| cost per finished task | not compared | 0.001485, worst 0.001579 | 0.001103, worst 0.001154 | 0 |
+| human intervention rate | not compared | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
 - Blocked: `baseline_not_valid`. The baseline's ledger is not an earlier copy of the candidate's ledger for the same plan, so nothing was compared with it.
 

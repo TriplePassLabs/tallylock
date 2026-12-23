@@ -15,7 +15,7 @@ import hashlib
 from pathlib import Path
 import re
 
-from . import __version__, claimcompare, claims, gatewords, ledgerstore, noise, noisecompare, receipt, tally
+from . import __version__, claimcompare, claims, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt, tally
 from .errors import TallyLockError
 from .imports import lock as locks
 from .terminal import no_command
@@ -204,21 +204,25 @@ class _Side:
         return None if "proof_mismatch" in self.report or self.report["import"] is None or (
             self.report["import"]["state"] == "inconsistent") else self.state
 
-    def numbers(self, after: int = 0, lock: dict | None = None) -> dict:
-        """Headline and worst of each enabled claim in the claim-line spellings (G-S3). after leaves out the ledger
-        lines the baseline already holds (0.3 N-1)."""
+    def numbers(self, after: int = 0, lock: dict | None = None, percent: bool = False) -> dict:
+        """Headline and worst of each enabled claim in the claim-line spellings (G-S3), or with the rates in percent. after
+        leaves out the ledger lines the baseline already holds (0.3 N-1)."""
         if self.attempts is None:
             return {}
         data = noisecompare.attempts(self.state, after, lock) if after or lock is not None else self.attempts
-        shown = claims.pass_rate(data)[0]
-        out = {"pass_rate": (shown["mean"] or "none", shown["worst"] or "none")}
+
+        def rate(claim, name):
+            shown, exact = (item[name] for item in claim)
+            return shown if exact is None or not percent else gatewords.rates(exact)[0]
+        found = claims.pass_rate(data)
+        out = {"pass_rate": (rate(found, "mean"), rate(found, "worst"))}
         if self.lock["cost"] is not None:
             shown = claims.cost(data)[0]
             out["cost"] = (shown["pernone"] or f"{shown['pbound'] or ''}{shown['per']}",
                            shown["wnone"] or f"{shown['wbound'] or ''}{shown['worst']}")
         if self.lock["interventions"] is not None:
-            shown = claims.intervention(data)[0]
-            out["interventions"] = (shown["rate"] or "none", shown["worst"] or "none")
+            found = claims.intervention(data)
+            out["interventions"] = (rate(found, "rate"), rate(found, "worst"))
         return out
 
     def score_numbers(self, direction: str, after: int = 0) -> dict:
@@ -588,14 +592,14 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     for name in CLAIMS:
         key = _TOLERANCE[name]
         base, new = Decimal(other.lock["tolerance"][key]), Decimal(cand.lock["tolerance"][key])
+        limits = {side: gatewords.allowed(name, lock["tolerance"][key]) if noisy else lock["tolerance"][key]
+                  for side, lock in (("cand", cand.lock), ("base", other.lock))}
         if new > base:
             tolerance["widened"].append(name)
-            add("tolerance_widened", "warn" if options.on_tolerance_widen == "accept" else "block", name,
-                cand=cand.lock["tolerance"][key], base=other.lock["tolerance"][key])
+            add("tolerance_widened", "warn" if options.on_tolerance_widen == "accept" else "block", name, **limits)
         elif new < base:
             tolerance["narrowed"].append(name)
-            add("tolerance_narrowed", "note", name, cand=cand.lock["tolerance"][key],
-                base=other.lock["tolerance"][key])
+            add("tolerance_narrowed", "note", name, **limits)
     out["tolerance"] = tolerance
     # G-14. With the same plan on both sides (same_plan), attempt k is one attempt, not a replay of itself.
     first = {}
@@ -867,7 +871,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     def numbers(side, after=0):
         if noisy and options.score_direction is not None and side.lock is None:
             return side.score_numbers(options.score_direction, after)
-        return side.numbers(after)
+        return side.numbers(after, percent=noisy)
 
     if figures is not None:
         figures["candidate"] = numbers(cand)
@@ -981,7 +985,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     if figures is not None and noisy and compared and main["compare"]["same_plan"]:
         figures["candidate"] = numbers(cand, base_side.counts()["runs"])
     elif figures is not None and compared and main["compare"].get("added_cases"):
-        figures["candidate"] = cand.numbers(lock=base_side.lock)
+        figures["candidate"] = cand.numbers(lock=base_side.lock, percent=True)
     if noisy and cand.lock is None and store is not None and (changed := _policy_changed(store, options)):
         reasons.add("policy_changed", "warn", "score", **changed)
     if main["stopped"] and main["compare"] is None:
@@ -1095,9 +1099,13 @@ def _lines(report: dict, numbers: dict, text) -> dict:
     for name in names:
         own = numbers.get("candidate", {}).get(name)
         other = numbers.get("baseline", {}).get(name)
+        item = (report["compare"] or {}).get(name) or {}
+        if noisy and own and other and name in ("pass_rate", "interventions") and None not in item.get("observed", {None: None}).values():
+            other, own = ((mean, side[1]) for mean, side in zip(gatewords.between(name, item), (other, own)))
         tolerance = (report["policy"]["score_tolerance"] if name == "score" else
                      (report["tolerance"]["baseline"] or {}).get(_TOLERANCE[name]))
-        rows.append((name, words[name], own, other, _tolerance_text(name, tolerance)))
+        limit = gatewords.allowed(name, tolerance) if noisy and tolerance is not None else _tolerance_text(name, tolerance)
+        rows.append((name, words[name], own, other, limit))
     out = {"rows": rows, "base": None, "cand": None, "earlier": None, "anchor": [], "store": None, "run": None}
     if base is not None:
         if base["source"] == "release":
@@ -1166,13 +1174,6 @@ def _first_line(report: dict) -> str:
 _SEVERITY = {"block": "Blocked", "warn": "Warning", "note": "Note"}
 
 
-def _twins(report: dict) -> bool:
-    """Whether every compared candidate run gave the same results as a baseline run."""
-    compare = report["compare"]
-    after = compare["baseline"]["runs"] if compare["same_plan"] else 0
-    return sum(item["seq"] > after for item in report["identical_to_baseline"]) == compare["candidate"]["compared"]
-
-
 def _listed(report: dict) -> list[dict]:
     """The reasons as they are shown: with the noise rule, one line when several claims share a sentence, and what blocks
     first. Some stand right under the answer. Equal runs are worth a note only when the answer could come from a run that
@@ -1180,7 +1181,7 @@ def _listed(report: dict) -> list[dict]:
     if report["format"] == FORMAT:
         return report["reasons"]
     quiet = {"anchor_identical_to_baseline"}
-    if gatewords.headline(report) != "no clear change" or not _twins(report):
+    if gatewords.headline(report) != "no clear change" or not gatewords.twins(report):
         quiet.add("identical_to_baseline")
     seen = {}
     for item in report["reasons"]:
@@ -1242,9 +1243,9 @@ def summary(report: dict, figures: dict) -> str:
     return no_command(head + block)
 
 
-def comment(report: dict, figures: dict) -> str:
-    """0.3 A-5: the pull request comment, one screen of Markdown."""
-    return no_command(gatewords.comment(report, figures, *_writers(report)))
+def comment(report: dict) -> str:
+    """0.3 A-5: the pull request comment, one screen of Markdown and a fold."""
+    return no_command(gatecomment.comment(report, *_writers(report), _NOT_VALID | _NOT_COMPARABLE | {"no_baseline"}))
 
 
 def _short_trust(report: dict) -> str:

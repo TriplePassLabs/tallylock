@@ -18,7 +18,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "interventions",
-   "detail": "The human intervention rate rose from 0.053 to 0.080. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 20% of the time. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
+   "detail": "The human intervention rate rose from 5.3% to 8.0%. This check cannot tell it from noise: with nothing changed, a rise this large shows up as often as 20 times in 100. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
   }
  ],
  "claims": {

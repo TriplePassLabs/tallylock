@@ -1,16 +1,8 @@
-### TallyLock (release): not enough runs, check blocked
+### TallyLock: not enough runs, so the check fails
 
-Too few runs to judge: the baseline has 5 completed runs and the candidate has 1, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
+Too few runs to judge: 5 completed runs before and 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 runs a side.
 
-| | Baseline | Candidate | Change | Result |
-|---|---|---|---|---|
-| pass rate | 0.907 | 0.633 | -0.273 | not enough runs |
-| cost per finished task | 0.001103 | 0.001579 | +0.000476 | not enough runs |
-| human intervention rate | 0.000 | 0.000 | 0.000 | not enough runs |
-
-5 baseline runs and 1 candidate run of 30 cases.
-
-Broken cases (7). They passed every baseline run and no candidate run:
+Broken cases (7). They passed all 5 runs before and not the one run now:
 
 - `case-001`
 - `case-002`
@@ -20,7 +12,19 @@ Broken cases (7). They passed every baseline run and no candidate run:
 - `case-008`
 - `case-010`
 
-<details><summary>Other cases that moved (4 passed less often, 2 more often). One case alone can move by chance.</summary>
+- Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
+
+| | Result | Before | Now | Change |
+|---|---|---|---|---|
+| pass rate | not enough runs | 90.7% | 63.3% | -27.3 points |
+| cost per finished task | not enough runs | 0.001103 | 0.001579 | +0.000476 USD |
+| human help | not enough runs | 0.0% | 0.0% | none |
+
+<details><summary>More: the runs, cases that moved, the commits, and the receipt</summary>
+
+5 runs before and 1 now, with 30 cases each.
+
+Other cases that moved. One case alone can move by chance.
 
 Passed less often:
 
@@ -34,8 +38,10 @@ Passed more often:
 - `case-013`: 4 of 5 runs before, 1 of 1 now
 - `case-017`: 4 of 5 runs before, 1 of 1 now
 
+Before (the baseline): release `v1.3.0` at commit c0c0c0c0. Now (the candidate): plan 137cb9af at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
 </details>
-
-- Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
-
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit c0c0c0c0 · candidate plan 137cb9af at commit c0c0c0c0

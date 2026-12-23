@@ -7,9 +7,9 @@ It used only the runs recorded in these files. It does not show that the runs we
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not compared | 0.000, worst 0.000 |  | none |
+| pass rate | not compared | 0.0%, worst 0.0% |  | none |
 | cost per finished task | not compared | none, worst unbounded |  | none |
-| human intervention rate | not compared | 0.000, worst 0.000 |  | none |
+| human intervention rate | not compared | 0.0%, worst 0.0% |  | none |
 
 Candidate: plan e647459e at commit c0c0c0c0, set `golden set`, lock 842b2f6f; 3 runs, 3 completed, 0 failed; file SHA-256 41ed9350599a0cb5fb808fd27c5993a3f9f03fc50262c5a8d211765fd5a3f2b2.
 

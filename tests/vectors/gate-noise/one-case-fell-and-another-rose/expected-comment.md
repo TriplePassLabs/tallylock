@@ -1,20 +1,22 @@
-### TallyLock (release): no clear change, check passed
+### TallyLock: no clear change, so the check passes
 
-No average got worse.
+Not shown to be worse. No average got worse.
 
-| | Baseline | Candidate | Change | Result |
+No case broke. 19 of 20 cases passed every run before, and each of them passed at least one run now.
+
+A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points. A rise of the cost per finished task of less than 0.000050 USD can look like noise. A rise of the human intervention rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.3 points.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 0.960 | 0.960 | 0.000 | not worse |
-| cost per finished task | 0.001042 | 0.001042 | 0.000000 | not worse |
-| human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
+| pass rate | not worse | 96.0% | 96.0% | none |
+| cost per finished task | not worse | 0.001042 | 0.001042 | none |
+| human help | not worse | 0.0% | 0.0% | none |
 
-5 baseline runs and 5 candidate runs of 20 cases.
+<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
-No case broke. 19 of 20 cases passed every baseline run, and each of them passed at least one candidate run.
+5 runs before and 5 now, with 20 cases each.
 
-What this check could see: it would usually notice if 1 of 20 cases that always passed broke, or if 1 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000050 USD would look like noise. A drop of the pass rate under 0.090 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.033. A rise of the human intervention rate under 0.090 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.023.
-
-<details><summary>Cases that moved (1 passed less often, 1 more often). One case alone can move by chance.</summary>
+Cases that moved. One case alone can move by chance.
 
 Passed less often:
 
@@ -24,6 +26,12 @@ Passed more often:
 
 - `case-002`: 1 of 5 runs before, 5 of 5 now
 
-</details>
+This check would usually notice if 1 of 20 cases that always passed broke, or if 1 of 20 cases that never needed a human now always needed one.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 6dde152a at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 6dde152a at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

@@ -8,13 +8,13 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | worse | 0.747, worst 0.733 | 0.947, worst 0.933 | 0 |
-| cost per finished task | worse | at least 0.001294, worst at least 0.001318 | 0.001056, worst 0.001071 | 0% |
-| human intervention rate | worse | 0.087, worst 0.100 | 0.027, worst 0.033 | 0 |
+| pass rate | worse | 74.7%, worst 73.3% | 94.7%, worst 93.3% | 0 |
+| cost per finished task | worse | at least 0.001294, worst at least 0.001318 | 0.001056, worst 0.001071 | 0 |
+| human intervention rate | worse | 8.7%, worst 10.0% | 2.7%, worst 3.3% | 0 |
 
-- Blocked: `claim_worse`. The pass rate fell from 0.947 to 0.747. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 7 of 30 cases passed less often than before. 5 of them passed every baseline run and no candidate run. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
-- Blocked: `claim_worse`. The cost per finished task rose from 0.001056 to at least 0.001294 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time.
-- Blocked: `claim_worse`. The human intervention rate rose from 0.027 to 0.087. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.49% of the time. 3 of 30 cases needed a human more often than before. 2 of them needed a human in no baseline run and in every candidate run.
+- Blocked: `claim_worse`. The pass rate fell from 94.7% to 74.7%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 7 of 30 cases passed less often than before. 5 of them passed every baseline run and no candidate run. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+- Blocked: `claim_worse`. The cost per finished task rose from 0.001056 to at least 0.001294 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 1 time in 10,000.
+- Blocked: `claim_worse`. The human intervention rate rose from 2.7% to 8.7%. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 49 times in 10,000. 3 of 30 cases needed a human more often than before. 2 of them needed a human in no baseline run and in every candidate run.
 
 Broken cases (5). They passed every baseline run and no candidate run:
 - `case-001`: an error or no result in every candidate run
@@ -36,7 +36,7 @@ Other case that needed a human more often (1). One case alone can also move by c
 
 5 of 150 baseline results are errors and count as failed.
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000062 USD would look like noise. A drop of the pass rate under 0.080 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.035. A rise of the human intervention rate under 0.094 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.037.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000062 USD would look like noise. A drop of the pass rate under 8.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.5 points. A rise of the human intervention rate under 9.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.7 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 d3e9a067baee1fe907c46cb026da437a6c6569d9dd86b6b4ec8bd426f98baf93; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

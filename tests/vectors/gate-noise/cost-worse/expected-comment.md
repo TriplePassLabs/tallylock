@@ -1,17 +1,27 @@
-### TallyLock (release): worse, check blocked
+### TallyLock: worse, so the check fails
 
-The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time.
+The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than noise: with nothing changed, a rise this large shows up about 1 time in 10,000.
 
-| | Baseline | Candidate | Change | Result |
+No case broke. All 20 cases passed every run, before and now.
+
+Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 1.000 | 1.000 | 0.000 | not worse |
-| cost per finished task | 0.001000 | 0.002000 | +0.001000 | worse |
-| human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
+| pass rate | not worse | 100.0% | 100.0% | none |
+| cost per finished task | worse | 0.001000 | 0.002000 | +0.001000 USD |
+| human help | not worse | 0.0% | 0.0% | none |
 
-4 baseline runs and 4 candidate runs of 20 cases.
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
-No case broke. All 20 cases passed every run on both sides.
+4 runs before and 4 now, with 20 cases each.
 
-What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise. A drop of the pass rate under 0.075 can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 0.019. A rise of the human intervention rate under 0.113 can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 0.029. Five runs a side can see smaller changes than three.
+This check would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one. A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 1.9 points. A rise of the cost per finished task of less than 0.000215 USD can look like noise. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 2.9 points. Five runs a side can see smaller changes than three.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 3ff0b35a at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 3ff0b35a at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

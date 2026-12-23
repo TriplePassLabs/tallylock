@@ -12,7 +12,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "score",
-   "detail": "The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up about 15% of the time."
+   "detail": "The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up about 15 times in 100."
   }
  ],
  "claims": {

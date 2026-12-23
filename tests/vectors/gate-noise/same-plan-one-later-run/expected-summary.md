@@ -6,9 +6,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not enough runs | 0.633, worst 0.633 | 0.907, worst 0.867 | 0 |
-| cost per finished task | not enough runs | 0.001579, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
-| human intervention rate | not enough runs | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | not enough runs | 63.3%, worst 63.3% | 90.7%, worst 86.7% | 0 |
+| cost per finished task | not enough runs | 0.001579, worst 0.001579 | 0.001103, worst 0.001154 | 0 |
+| human intervention rate | not enough runs | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
 - Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 1, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
 - Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.

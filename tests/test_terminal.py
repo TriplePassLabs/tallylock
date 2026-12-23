@@ -237,5 +237,5 @@ def test_the_summary_and_the_comment_give_the_runner_no_command(tmp_path):
     report = json.loads(json.dumps(report).replace('"#1"', json.dumps(EVIL[1])))
     figures = {side: {"pass_rate": ("0.5", "0.5"), "cost": ("0.1", "0.1"), "interventions": ("0", "0")}
                for side in ("candidate", "baseline")}
-    for text in (gate.summary(report, figures), gate.comment(report, figures)):
+    for text in (gate.summary(report, figures), gate.comment(report)):
         assert "##[" not in text and r"##\x5berror]pwned" in text

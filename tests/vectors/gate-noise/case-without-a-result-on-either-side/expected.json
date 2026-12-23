@@ -12,7 +12,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 0.929 to 0.857. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.4% of the time. 1 of 14 cases passed every baseline run and no candidate run."
+   "detail": "The pass rate fell from 92.9% to 85.7%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 4 times in 1,000. 1 of 14 cases passed every baseline run and no candidate run."
   },
   {
    "code": "claim_unknown",

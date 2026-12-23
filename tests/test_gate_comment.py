@@ -1,0 +1,613 @@
+"""0.3.5: the numbers of the gate, and its pull request comment for somebody who typed no command and holds a phone."""
+from fractions import Fraction
+import importlib.util
+import json
+from pathlib import Path
+import re
+import sys
+
+import pytest
+
+from tallylock import gate, gatecomment, gatewords, noisecompare
+
+
+VECTORS = Path(__file__).parent/"vectors"
+CASES = VECTORS/"gate-noise"
+COMMENTS = {path.parent.name: path.read_text() for path in sorted(CASES.glob("*/expected-comment.md"))}
+STOPS = gate._NOT_VALID | gate._NOT_COMPARABLE | {"no_baseline"}
+FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,]*?), (so|but|and) the check (passes|fails)(?: for another reason)?")
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, VECTORS/f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+GATES = _load("make_noise_vectors").gates
+
+
+@pytest.fixture
+def whole(tmp_path):
+    """The whole report of a case; its expected.json has only some keys of it."""
+    def report(name):
+        (tmp_path/name).mkdir()
+        return GATES.run(CASES/name, tmp_path/name, "noise")[0]
+    return report
+
+
+def expected(name):
+    return json.loads((CASES/name/"expected.json").read_text())
+
+
+def parts(text):
+    """(what is in sight, what the fold holds)."""
+    seen, start, fold = text.partition("<details>")
+    return seen, start + fold
+
+
+# The numbers.
+
+@pytest.mark.parametrize("values, shown", [
+    ((Fraction(29, 30), Fraction(17, 20)), ("96.7%", "85.0%")), ((Fraction(1), Fraction(0)), ("100.0%", "0.0%")),
+    ((Fraction(1, 2), Fraction(1, 2)), ("50.0%", "50.0%")),
+    # Two that differ never look the same.
+    ((Fraction(9000, 10000), Fraction(9001, 10000)), ("90.00%", "90.01%")),
+    # Only all or nothing reads as all or nothing.
+    ((Fraction(1999, 2000), Fraction(1, 2)), ("99.95%", "50.00%")), ((Fraction(1), Fraction(1999, 2000)), ("100.00%", "99.95%")),
+    ((Fraction(1, 2500),), ("0.04%",)), ((Fraction(99999, 100000),), ("99.999%",)), ((Fraction(1, 2000), Fraction(0)), ("0.05%", "0.00%"))])
+def test_a_rate_is_a_percentage(values, shown):
+    assert gatewords.rates(*values) == shown
+
+
+@pytest.mark.parametrize("p, words", [
+    ("0.0001", "1 time in 10,000"), ("0.0002", "2 times in 10,000"), ("0.0049", "49 times in 10,000"), ("0.0050", "5 times in 1,000"),
+    ("0.0123", "13 times in 1,000"), ("0.025", "25 times in 1,000"), ("0.0500", "5 times in 100"), ("0.0991", "10 times in 100"),
+    ("0.1000", "10 times in 100"), ("0.3412", "35 times in 100"), ("0.9999", "100 times in 100"), ("1.0000", "100 times in 100")])
+def test_a_chance_is_a_count_and_not_a_percentage(p, words):
+    assert gatewords.chance(p) == words
+
+
+def test_a_chance_is_rounded_up_and_has_one_or_two_digits():
+    for parts_of in range(1, 10001):
+        count, base = re.fullmatch(r"(\d+) times? in ([\d,]+)", gatewords.chance(f"{parts_of // 10**4}.{parts_of % 10**4:04d}")).groups()
+        count, base = int(count), int(base.replace(",", ""))
+        assert 0 <= Fraction(count, base) - Fraction(parts_of, 10**4) < Fraction(1, base) and (count < 100 or base == 100), parts_of
+
+
+@pytest.mark.parametrize("name, typed, shown", [
+    ("pass_rate", "0.02", "0.02 (2.0 points)"), ("interventions", "0.0125", "0.0125 (1.25 points)"), ("pass_rate", "0.10", "0.10 (10.0 points)"),
+    ("cost", "0.02", "0.02 (2% of the cost)"), ("cost", "0.125", "0.125 (12.5% of the cost)"), ("score", "0.02", "0.02"),
+    ("pass_rate", "0", "0"), ("cost", "0.0", "0.0"), ("cost", "1", "1 (100% of the cost)")])
+def test_a_tolerance_stands_as_it_was_typed(name, typed, shown):
+    assert gatewords.allowed(name, typed) == shown
+
+
+def test_losses_of_a_rate_are_points_and_costs_and_scores_stay():
+    assert gatewords._up("0.074999", "pass_rate") == "7.5 points" and gatewords._up("0.075001", "interventions") == "7.6 points"
+    assert gatewords._up("0.0002381", "cost") == "0.000239 USD" and gatewords._up("0.0121", "score") == "0.013"
+    between = {"observed": {"baseline": "29/30", "candidate": "17/20"}}
+    assert gatewords.between("pass_rate", between) == ("96.7%", "85.0%") and gatewords.between("score", between) == ("0.967", "0.850")
+
+
+def test_the_lines_of_the_terminal_show_rates_in_percent(whole):
+    report = whole("tolerance-holds-a-real-drop")
+    figures = {"candidate": {"pass_rate": ("67.3%", "63.3%")}, "baseline": {"pass_rate": ("90.7%", "86.7%")}}
+    assert gate.human_lines(report, figures)[1] == (
+        "pass rate: not worse; candidate 67.3%, worst 63.3%; baseline 90.7%, worst 86.7%; tolerance 0.25 (25.0 points).")
+    # Two averages that differ do not look the same there either.
+    report["compare"]["pass_rate"]["observed"].update(baseline="9001/10000", candidate="9/10")
+    assert "candidate 90.00%, worst 63.3%; baseline 90.01%, worst 86.7%" in gate.human_lines(report, figures)[1]
+    assert "| pass rate | not worse | 67.3%, worst 63.3% | 90.7%, worst 86.7% | 0.25 (25.0 points) |" in (
+        (CASES/"tolerance-holds-a-real-drop"/"expected-summary.md").read_text().replace("\\", ""))
+    # A side without a finished run has no rate.
+    report["compare"]["pass_rate"]["observed"]["candidate"] = None
+    assert "candidate 67.3%" in gate.human_lines(report, figures)[1]
+
+
+def test_a_changed_tolerance_is_said_in_both_forms():
+    details = {item["code"]: item["detail"] for item in expected_of("compare-noise/added-cases-and-a-wider-tolerance")["reasons"]}
+    assert details["tolerance_widened"] == "The candidate's pass rate tolerance 0.05 (5.0 points) is wider than the baseline's 0."
+
+
+def expected_of(folder):
+    """The report of the gate for a pair of compare --claims."""
+    options, files = gate.Options(), [(VECTORS/folder/f"{side}.tallylock.json").read_bytes() for side in ("candidate", "baseline")]
+    options.require_timestamp = False
+    return gate.evaluate(files[0], options, baseline=files[1])
+
+
+# The first line.
+
+@pytest.mark.parametrize("answer, blocks, line", [
+    ("worse", {"claim_worse"}, "worse, so the check fails"),
+    ("worse than the anchor", {"anchor_claim_worse"}, "worse than the anchor, so the check fails"),
+    ("better", set(), "better, so the check passes"), ("no clear change", set(), "no clear change, so the check passes"),
+    ("a real drop, inside your tolerance", set(), "a real drop, inside the tolerance, so the check passes"),
+    ("recorded, not compared", set(), "recorded, not compared, so the check passes"),
+    ("not compared", {"lock_changed"}, "not compared, so the check fails"), ("not compared", {"no_baseline"}, "not compared, so the check fails"),
+    ("not compared", {"candidate_not_valid"}, "not compared, so the check fails"), ("not compared", set(), "not compared, but the check passes"),
+    ("not enough runs", {"too_few_runs"}, "not enough runs, so the check fails"), ("not enough runs", {"claim_unknown"}, "not enough runs, so the check fails"),
+    ("not enough runs", set(), "not enough runs, but the check passes"), ("the cost is not known", {"claim_unknown"}, "the cost is not known, so the check fails"),
+    ("the runs disagree with each other", set(), "the runs disagree with each other, but the check passes"),
+    ("the runs disagree with each other", {"claim_unclear"}, "the runs disagree with each other, so the check fails"),
+    ("the anchor runs disagree with each other", {"anchor_claim_unclear"}, "the anchor runs disagree with each other, so the check fails"),
+    ("better overall, but 3 cases broke", set(), "better overall, but 3 cases broke, and the check passes"),
+    # An option makes the check fail on a drop that may be noise. "No clear change" would be no reason for that.
+    ("no clear change", {"claim_unclear"}, "it may be worse, so the check fails"), ("better", {"anchor_claim_unclear"}, "it may be worse than the anchor, so the check fails"),
+    ("no clear change overall, but 1 case broke", {"claim_unclear"}, "it may be worse, so the check fails"),
+    ("a real drop, inside your tolerance", {"claim_unclear"}, "it may be worse, so the check fails"), ("worse", {"claim_worse", "claim_unclear"}, "worse, so the check fails"),
+    # What fails the check is not what was found.
+    ("better", {"candidate_dirty"}, "better, but the check fails for another reason"), ("no clear change", {"too_many_failed_runs"}, "no clear change, but the check fails for another reason"),
+    ("a real rise, inside your tolerance", {"earlier_plans_blocked"}, "a real rise, inside the tolerance, but the check fails for another reason"),
+    ("not compared", {"candidate_dirty"}, "not compared, but the check fails for another reason"), ("not enough runs", {"candidate_dirty"}, "not enough runs, but the check fails for another reason"),
+    ("the runs disagree with each other", {"candidate_dirty"}, "the runs disagree with each other, but the check fails for another reason"),
+    ("better overall, but 1 case broke", {"candidate_dirty"}, "better overall, but 1 case broke, and the check fails for another reason")])
+def test_the_first_line_says_so_only_where_one_follows_from_the_other(answer, blocks, line, monkeypatch):
+    monkeypatch.setattr(gatewords, "headline", lambda report: answer)
+    report = {"policy": {"name": "release"}, "verdict": "blocked" if blocks else "recorded" if answer.startswith("recorded") else "pass",
+              "reasons": [{"code": code, "severity": "block"} for code in sorted(blocks)] + [{"code": "claim_worse", "severity": "warn"}]}
+    assert gatecomment._first_line(report, STOPS) == f"### TallyLock: {line}"
+    assert FIRST.fullmatch(f"### TallyLock: {line}")
+    report["policy"]["name"] = "safety"
+    assert gatecomment._first_line(report, STOPS) == f"### TallyLock (safety): {line}"
+
+
+def test_the_first_line_of_every_vector_can_be_read_by_a_caller():
+    assert gate.Options().name == "release"  # The name that a comment leaves out.
+    for name, text in COMMENTS.items():
+        lines = text.splitlines()
+        found = FIRST.fullmatch(lines[0])
+        assert found and lines[1] == "" and not any(line.startswith("#") for line in lines[1:]), name
+        assert (found[4] == "fails") is (expected(name)["verdict"] == "blocked"), name
+
+
+# What came out.
+
+def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
+    said = {name for name, text in COMMENTS.items() if "Not shown to be worse." in text}
+    plain = {name for name, text in COMMENTS.items() if text.startswith("### TallyLock: no clear change, ")}
+    unknown = {name for name in plain if "unknown" in expected(name)["claims"].values()}
+    assert unknown == {"cost-baseline-lower-bound-allowed", "nothing-can-get-worse", "errors-in-one-of-ten", "many-cases-that-moved"}
+    assert plain - said == {*unknown, "errors-in-the-anchor"}  # There the cost is not known beside the anchor.
+    assert said < plain and all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") or
+                                COMMENTS[name].splitlines()[2].startswith("Warning: ") for name in said)
+
+
+@pytest.mark.parametrize("code, plain", [
+    ("anchor_claim_unclear", True), ("anchor_dataset_changed", True), ("anchor_errors", True), ("anchor_cases_broken", False),
+    ("anchor_drop_within_tolerance", False), ("anchor_runs_disagree", False), ("anchor_too_few_runs", False), ("anchor_claim_unknown", False)])
+def test_what_speaks_against_it_can_be_the_anchor(code, plain, whole, monkeypatch):
+    report = whole("not-worse")
+    monkeypatch.setattr(gatecomment, "_sentence", lambda *_: "Something.")
+    report["reasons"].append({"code": code, "severity": "note", "claim": "pass_rate", "detail": "x"})
+    assert (gatecomment._answer(report, "before")[0].startswith("Not shown to be worse. ")) is plain
+
+
+def test_the_answer_in_the_words_of_the_comment():
+    for name, words in (
+            ("worse", "\nThe pass rate fell from 90.7% to 67.3%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time "
+                      "in 10,000.\n"),
+            ("unclear", "\nNot shown to be worse. The pass rate went from 86.0% to 84.7%, and this check cannot tell that from noise: with nothing changed, a "
+                        "drop this large shows up as often as 42 times in 100.\n\nThe cost per finished task went from 0.001163 to 0.001181 USD, and this "),
+            ("broken-cases-only", "\nThe pass rate fell from 84.0% to 80.7%. 3 of 30 cases always passed before and never pass now, more than chance explains: with "
+                                  "nothing changed, that many show up at most 1 time in 10,000.\n"),
+            ("better", "\nThe pass rate rose from 77.3% to 90.7%, more than noise explains.\n"),
+            ("tolerance-passed", "\nThe pass rate fell from 90.7% to 67.3%, beyond the tolerance of 0.1 (10.0 points). That is more than noise: "),
+            ("tolerance-holds-a-real-drop", "\nThe pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the "
+                                            "tolerance of 0.25 (25.0 points).\n"),
+            ("errors-in-every-result", "\nNo run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
+            ("cost-baseline-lower-bound-unknown", "\nThe cost per finished task could not be compared: the cost before is only a lower bound, because some "
+                                                  "tasks have no recorded cost.\n"),
+            ("case-without-a-result", "\nThe cost per finished task could not be compared: the cost now is only a lower bound, "),
+            ("nothing-can-get-worse", "\nThe cost per finished task could not be compared: no run before finished a task.\n"),
+            ("one-run-a-side", "\nToo few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. Record 5 runs a side.\n"),
+            ("plain-too-few-runs", "\nToo few runs to judge: 4 scored runs before and 1 now, and each side needs at least 3. Record 5 runs a side.\n"),
+            ("same-plan-one-later-run", " 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 "),
+            ("too-few-cases", "\nThis check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke "
+                              "outright, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.\n"),
+            ("run-guard-disagrees", "more than case noise explains, but only some of the runs show it.\n"),
+            ("run-guard-disagrees", "\nThe runs disagree with each other about the pass rate, even when the worst runs now are left out. Something such as an outage "
+                                    "may have hit some of them. Run it again.\n"),
+            ("broken-cases-hidden", "\n3 of 30 cases always passed before and never pass now, more than chance explains. The pass rate did not fall, because "
+                                    "other cases improved, so this is only a warning. Look at these cases.\n"),
+            ("tolerance-hides-broken-cases", "The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning."),
+            ("a-broken-case-inside-the-tolerance", "\n1 of 40 cases always passed before and never passes now, more than chance explains. ")):
+        assert words in COMMENTS[name], (name, words)
+
+
+def test_a_cost_with_too_few_known_runs_says_which(whole):
+    report = whole("one-run-a-side")
+    item = report["compare"]["cost"]
+    item.update(runs={"baseline": 5, "candidate": 5}, compared_runs={"baseline": 1, "candidate": 2})
+    said = "Too few runs to judge the cost per finished task: 1 run before and 2 now finished a task with every cost known, and each side needs at least 3. Record more runs"
+    reason = {"code": "too_few_runs", "severity": "block", "claim": "cost"}
+    assert gatecomment._sentence(report, reason, "before") == f"{said}."
+    # Alone in the way, and not allowed yet: the option that lets the check pass without it.
+    for claim in ("pass_rate", "interventions"):
+        report["compare"][claim]["reason"] = None
+    way = ", or pass --allow-unknown cost when the cost is not something to block on."
+    assert gatecomment._sentence(report, reason, "before") == said + way
+    assert gatecomment._sentence(report, {**reason, "severity": "warn"}, "before") == f"{said}."
+    item.update(compared_runs={"baseline": 3, "candidate": 3}, test={"half_width": "0.000500"})
+    assert gatecomment._sentence(report, reason, "before").endswith(" would look like noise. Record more runs" + way)
+
+
+def test_what_only_the_wrong_runs_explain(whole):
+    """N-8c: the average of the runs before is not one to compare with."""
+    seen = parts(COMMENTS["two-baseline-runs-far-below"])[0]
+    assert "but runs 2 and 4 of the runs before pull their average down.\n" in seen
+    assert ("\nRuns 2 and 4 of the runs before are far below the others. Without them, this comparison would say that the pass rate got worse. Check "
+            "those runs, or record that side again.\n") in seen
+    assert "but run 2 of the runs before pulls their average up.\n" in COMMENTS["baseline-run-far-above"]
+    report = whole("baseline-run-far-below")
+    report["anchor"] = {"compare": None, "plan_id": None, "head": None}
+    assert "but run 1 of the runs in the baseline pulls their average down.\n" in gate.comment(report)
+
+
+# The cases.
+
+def claims(name="worse", **changes):
+    """The comparison of a vector with some of its evidence changed."""
+    compare = expected(name)["compare"]
+    for path, value in changes.items():
+        *way, last = path.split("__")
+        item = compare
+        for key in way:
+            item = item[key]
+        item[last] = value
+    return compare
+
+
+def cases(compare, was="before", against=False):
+    return gatecomment._cases(compare, gatecomment._Runs(compare, was), gatewords.code_span, against)
+
+
+def test_broken_cases_are_counted_by_the_compared_runs_of_each_side():
+    def title(baseline, candidate, lost=(0, 0), was="before", claim="pass_rate", **broken):
+        compare = claims(baseline__failed=lost[0], candidate__failed=lost[1])
+        item = compare[claim]
+        item.update(runs={"baseline": baseline, "candidate": candidate}, broken={**item["broken"], "count": 3, "significant": True, **broken})
+        return gatecomment._title(claim, item, gatecomment._Runs(compare, was))
+    assert title(5, 5) == "Broken cases (3). They passed all 5 runs before and none of the 5 runs now:"
+    assert title(5, 4, (0, 1)) == "Broken cases (3). They passed all 5 runs before and none of the 4 compared runs now:"
+    assert title(4, 5, (2, 0)) == "Broken cases (3). They passed all 4 compared runs before and none of the 5 runs now:"
+    assert title(10, 3, count=1) == "Broken case (1). It passed all 10 runs before and none of the 3 runs now:"
+    assert title(5, 5, was="in the baseline") == "Broken cases (3). They passed all 5 runs in the baseline and none of the 5 runs now:"
+    chance = ", which chance can do with this many runs:"
+    assert title(1, 1, significant=False) == f"Possibly broken cases (3). They passed the one run before and not the one run now{chance}"
+    assert title(2, 1, (0, 4), count=1, significant=False) == f"Possibly broken case (1). It passed both runs before and not the one compared run now{chance}"
+    human = {"claim": "interventions"}
+    assert title(5, 4, (0, 1), **human) == ("Cases that now always need a human (3). They needed one in all 4 compared runs now and in none of the 5 runs "
+                                            "before:")
+    assert title(1, 1, count=1, significant=False, **human) == (
+        f"Case that now always needs a human (1). It needed one in the one run now and not in the one run before{chance}")
+
+
+def test_the_broken_cases_come_first_and_the_others_are_counted():
+    broken, more = cases(claims())
+    assert broken == "\n".join(["Broken cases (4). They passed all 5 runs before and none of the 5 runs now:", "",
+                                *[f"- `case-{number:03d}`" for number in range(1, 5)]])
+    assert more == "6 other cases passed less often than before."
+    # The drop is explained above, or there is none.
+    assert cases(claims(pass_rate__fell__count=0)) == [broken] == cases(claims(pass_rate__state="unclear"))
+    assert cases(claims(pass_rate__fell__count=1))[1] == "1 other case passed less often than before."
+    assert cases(claims(), "in the baseline")[1] == "6 other cases passed less often than in the baseline."
+
+
+def test_when_none_broke_for_sure_the_largest_moves_are_named():
+    found = cases(claims(pass_rate__broken__significant=False))
+    assert found[0].startswith("Possibly broken cases (4).") and found[1].splitlines()[:3] == [
+        "Other cases that passed less often (6). The largest moves come first, and one case alone can also move by chance:", "",
+        "- `case-005`: 5 of 5 runs before, 2 of 5 now"]
+    assert found[1].count("- `") == 5 and found[1].endswith("\n- and 1 more")
+    none = cases(claims(pass_rate__broken__count=0, pass_rate__broken__cases=[], pass_rate__broken__significant=False), "in the baseline")
+    assert none[0].startswith("No case broke against the baseline. ") and none[1].startswith("Cases that passed less often (6).")
+    assert "- `case-005`: 5 of 5 runs in the baseline, 2 of 5 now" in none[1]
+
+
+def test_no_case_broke_says_how_many_could_have():
+    def said(was="before", **changes):
+        return [text for text in cases(claims("not-worse", **changes), was) if "passed every" in text]
+    assert said() == ["No case broke. 21 of 30 cases passed every run before, and each of them passed every run now."]
+    assert said("in the baseline") == ["No case broke against the baseline. 21 of 30 cases passed every run in the baseline, and each of them passed every run now."]
+    assert said(pass_rate__broken__steady=30) == ["No case broke. All 30 cases passed every run, before and now."]
+    assert said("in the baseline", pass_rate__broken__steady=30) == ["No case broke against the baseline. All 30 cases passed every run, in the baseline and now."]
+    assert said(pass_rate__broken__steady=1) == ["No case broke. 1 of 30 cases passed every run before, and it passed every run now."]
+    fell = {"count": 1, "left_out": 0, "cases": [{"case": "x", "baseline": 5, "candidate": 3}]}
+    assert said(pass_rate__fell=fell) == ["No case broke. 21 of 30 cases passed every run before, and each of them passed at least one run now."]
+    assert said(baseline__failed=1) == ["No case broke. 21 of 30 cases passed every compared run before, and each of them passed at least one run now."]
+    # A case that now always needs a human did not hold. And nothing is said when nothing could have broken, or when it is not known.
+    assert said(interventions__broken__count=1)[0].startswith("21 of 30 cases passed every run before")
+    assert said(pass_rate__broken__steady=0) == said(pass_rate__runs__candidate=2) == said(pass_rate__runs_disagree={"side": "candidate", "runs": []}) == []
+
+
+def test_worse_than_the_anchor_names_the_cases_that_broke_since_then():
+    seen = parts(COMMENTS["anchor-worse"])[0]
+    assert "Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs now:\n\n- `case-001`\n" in seen
+    assert "\n6 other cases passed less often than in the anchor.\n" in seen and "No case broke against the baseline." in seen
+    # Cases that broke since the anchor inside the tolerance are not the reason.
+    compare = claims(pass_rate__state="not_worse")
+    assert cases(compare, "in the anchor", True) == []
+
+
+# What to do.
+
+NEXT = "Next: look for the cause in what changed since {}, or in something outside the code, such as the model itself."
+
+
+def test_the_next_step_stands_where_the_cause_is_not_known(whole):
+    known = {"errors-in-every-result", "errors-among-others", "case-without-a-result", "cases-without-a-result-among-others", "cases-that-need-a-new-lock"}
+    for name, text in COMMENTS.items():
+        worse = text.startswith("### TallyLock: worse")
+        # One plan on both sides is one commit, too.
+        since = "a0a0a0a0" if name == "anchor-worse" else "c0c0c0c0" if name.startswith("same-plan") else "b0b0b0b0"
+        assert (NEXT.format(f"commit {since}") in parts(text)[0]) is (worse and name not in known), name
+        assert text.count("Next: ") == (worse and name not in known), name
+    report = whole("worse")
+    report["baseline"]["head"] = None
+    assert NEXT.format("the baseline") in gate.comment(report)
+    # Errors before do not explain a drop now. Errors now do.
+    many = {"errors": 9, "results": 50}
+    report["compare"]["error_results"] = {"baseline": many, "candidate": {"errors": 0, "results": 50}}
+    assert "Next: " in gate.comment(report)
+    report["compare"]["error_results"] = {"baseline": {"errors": 0, "results": 50}, "candidate": many}
+    assert "Next: " not in gate.comment(report)
+    report = whole("anchor-worse")
+    report["anchor"]["compare"]["error_results"] = {"baseline": {"errors": 0, "results": 50}, "candidate": many}
+    assert "Next: " not in gate.comment(report)
+
+
+def test_cases_that_were_not_run_have_advice_of_their_own():
+    lock = "Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
+    for name, words in (("case-without-a-result", f"\n1 case has no result now. Was it taken out of the eval? {lock}\n"),
+                        ("cases-without-a-result-among-others", f"\n3 cases have no result now. Were they taken out of the eval? {lock}\n"),
+                        ("case-without-a-result-hidden", f"\n1 case has no result now. Was it taken out of the eval? {lock}\n")):
+        assert parts(COMMENTS[name])[0].count(words) == 1, name
+    assert "no result now" not in COMMENTS["case-without-a-result-on-either-side"]
+
+
+# How small a drop the check can see.
+
+def limits(*names, **changes):
+    compare = claims("not-worse", **changes)
+    return gatecomment._limits([(name, compare[name]) for name in names])
+
+
+def test_how_small_a_drop_it_can_see_is_in_sight_unless_the_answer_is_worse():
+    for name, text in COMMENTS.items():
+        seen, fold = parts(text)
+        limit = "can look like noise" in text
+        assert (("can look like noise" in fold) is limit and "can look like noise" not in seen) if text.startswith("### TallyLock: worse") else (
+            "can look like noise" not in fold), name
+        assert "would usually notice" not in seen, name
+    assert sum("can look like noise" in text for text in COMMENTS.values()) > 40
+
+
+def test_the_limits_say_what_they_are_about():
+    drop = " of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.5 points."
+    assert limits("pass_rate") == [f"A drop{drop}"] and limits("pass_rate", "cost") == [
+        f"A drop of the pass rate{drop}", "A rise of the cost per finished task of less than 0.000227 USD can look like noise."]
+    # A drop of any size, when the rate cannot fall so far or when no drop would do.
+    any_size = "Spread over many cases, a drop of any size can look like noise."
+    assert limits("pass_rate", pass_rate__test__half_width=None) == [f"{any_size} With 20 runs a side, only one of less than about 3.5 points could."]
+    assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__test__half_width_4x=None) == [any_size]
+    assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__state="worse") == [] == limits("pass_rate", pass_rate__runs__candidate=2)
+    assert limits("pass_rate", pass_rate__observed__baseline="0") == []
+    # Where all that could break may break unseen, that is said too.
+    few = {"pass_rate__broken__steady": 1, "pass_rate__test__would_notice": 2, "interventions__broken__steady": 1, "interventions__test__would_notice": 2}
+    assert limits("pass_rate", "interventions", **few)[-1] == (
+        "This check might not notice if the 1 case that always passed broke, or if the 1 case that never needed a human now always needed one.")
+    score = expected("plain-unclear")["compare"]
+    assert gatecomment._limits([("score", score["score"])]) == ["A drop of less than 0.013 can look like noise. With 16 runs a side the limit would be about 0.007."]
+    assert "Five runs a side can see smaller changes than three.\n" in parts(COMMENTS["plain-unclear"])[0]
+
+
+# The table.
+
+def test_the_result_is_the_second_column_and_a_change_has_its_unit():
+    for name, rows in (
+            ("worse", ["| | Result | Before | Now | Change |", "|---|---|---|---|---|", "| pass rate | worse | 90.7% | 67.3% | -23.3 points |",
+                       "| cost per finished task | worse | 0.001103 | 0.001485 | +0.000382 USD |", "| human help | not worse | 0.0% | 0.0% | none |"]),
+            ("anchor-worse", ["| | Result | Baseline | Now | Change |"]), ("plain-unclear", ["| score | unclear | 0.900 | 0.892 | -0.008 |"]),
+            ("errors-in-every-result", ["| cost per finished task | worse | 0.001273 | none | unknown |"]),
+            ("cost-baseline-lower-bound-unknown", ["| cost per finished task | unknown | at least 0.001975 | 0.002000 | unknown |"]),
+            ("errors-among-others", ["| cost per finished task | worse | 0.001056 | at least 0.001294 | at least +0.000238 USD |"]),
+            ("too-few-cases", ["| pass rate | not enough runs |"])):
+        assert "\n" + "\n".join(rows) in COMMENTS[name], name
+    assert not any(line.startswith("|") for line in COMMENTS["case-gone"].splitlines())
+
+
+@pytest.mark.parametrize("name, before, now, least, cells", [
+    ("pass_rate", "9001/10000", "9/10", (0, 0), ["90.01%", "90.00%", "-0.01 points"]), ("pass_rate", "1", "1999/2000", (0, 0), ["100.00%", "99.95%", "-0.05 points"]),
+    # So small that one decimal would say -0.0.
+    ("pass_rate", "1/2", "4999/10000", (0, 0), ["50.00%", "49.99%", "-0.01 points"]), ("score", "0.5", "0.5004", (0, 0), ["0.5000", "0.5004", "+0.0004"]),
+    ("cost", "0.001", "0.0010001", (0, 0), ["0.0010000", "0.0010001", "+0.0000001 USD"]), ("cost", "0.002", "0.002", (0, 0), ["0.002000", "0.002000", "none"]),
+    # Only a lower bound: rounded down, and what it changed is known in one direction only.
+    ("cost", "0.0010009", "0.0020009", (1, 1), ["at least 0.001000", "at least 0.002000", "unknown"]),
+    ("cost", "0.001", "0.0020009", (0, 1), ["0.001000", "at least 0.002000", "at least +0.001001 USD"]),
+    ("cost", "0.002", "0.001", (0, 1), ["0.002000", "at least 0.001000", "unknown"]), ("cost", None, "0.001", (0, 1), ["none", "at least 0.001000", "unknown"])])
+def test_the_cells_of_a_row(name, before, now, least, cells):
+    item = {"observed": {"baseline": before, "candidate": now}, "at_least": {"baseline": bool(least[0]), "candidate": bool(least[1])}}
+    assert gatecomment._cells(name, item) == cells
+
+
+# Everything else in sight.
+
+def test_the_first_screen_holds_the_answer_the_broken_cases_and_the_next_step(whole):
+    order = ["The pass rate fell", "Broken cases (4).", "6 other cases", "Next: ", "| | Result |", "<details>"]
+    places = [COMMENTS["worse"].index(text) for text in order]
+    assert places == sorted(places)
+    # The claim of a pull request that broke three of 24 cases, as wide as a phone shows it: 46 letters a line, 21 pixels each,
+    # and 16 between two paragraphs. The browser leaves about 600.
+    report = whole("worse")
+    report["reasons"] = [item for item in report["reasons"] if item["claim"] == "pass_rate"]
+    report["compare"].update(cost=None, interventions=None)
+    report["compare"]["pass_rate"].update(broken={**report["compare"]["pass_rate"]["broken"], "count": 3, "cases": ["date-launch", "date-outage", "date-renewal"]})
+    report["compare"]["pass_rate"]["fell"]["count"] = 0
+    text = gate.comment(report)
+    screen = text[:text.index("| | Result |")]
+    assert "Broken cases (3)." in screen and "Next: " in screen
+    lines = sum(-(-len(line) // 46) for line in screen.splitlines())
+    assert 21 * lines + 16 * screen.count("\n\n") < 450
+
+
+def test_what_blocks_or_warns_is_never_in_the_fold():
+    """D11. The reasons that are the answer have sentences of their own, and all the others stand there as they are."""
+    listed = 0
+    for name, text in COMMENTS.items():
+        seen, fold = parts(text.replace("\\", ""))
+        assert not re.search(r"Warning|Fails the check|ossibly broken|same results as|Earlier checks|is new in|are new in", fold), name
+        for item in expected(name)["reasons"]:
+            if item["code"] not in (*gatecomment._LEAD, *gatewords.FIRST) and item["severity"] != "note":
+                label = {"block": "Fails the check", "warn": "Warning"}[item["severity"]]
+                assert f"\n- {label}: {item['detail']}\n" in seen, name
+                listed += 1
+        assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in gatecomment._LEAD for item in expected(name)["reasons"])
+    assert listed > 10
+
+
+def test_what_stops_the_check_for_another_reason_comes_before_the_answer(whole):
+    dirty = {"code": "candidate_dirty", "severity": "block", "claim": None, "detail": "The candidate plan was recorded with uncommitted changes."}
+    report = whole("not-worse")
+    report.update(verdict="blocked", reasons=[*report["reasons"], dirty])
+    lines = [line for line in gate.comment(report).splitlines() if line]
+    assert lines[:3] == ["### TallyLock: no clear change, but the check fails for another reason", f"- Fails the check: {dirty['detail']}",
+                         "Not shown to be worse. No average got worse."]
+    # Beside a worse answer it waits until the cases and the next step are said.
+    report = whole("worse")
+    report["reasons"].append(dirty)
+    text = gate.comment(report)
+    assert text.index("Next: ") < text.index("- Fails the check: ") < text.index("| | Result |")
+    warned = [{**dirty, "severity": "warn", "detail": f"Reason {number}."} for number in range(6)]
+    report["reasons"] += warned
+    assert "- Warning: Reason 3.\n- and 2 more in the job summary\n" in gate.comment(report)
+
+
+def test_new_cases_are_in_sight_with_how_they_did():
+    said = [item["detail"] for item in expected("added-cases")["reasons"] if item["code"] == "cases_added"]
+    assert said[0].startswith("2 cases are new in the candidate's lock and passed 2 of 10 times.")
+    assert f"\n{said[0]}\n" in parts(COMMENTS["added-cases"])[0]
+
+
+def test_a_new_version_that_may_never_have_run_is_in_sight(whole):
+    words = ("5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it "
+             "surprises you, check that the new version really ran and wrote a new results file.")
+    report = whole("eight-cases-and-five-runs")
+    assert f"\n{words}\n" in parts(gate.comment(report))[0]
+    report["identical_to_baseline"].pop()
+    assert "same results as" not in gate.comment(report)  # One run gave something else, so the new version ran.
+    # As a warning it stands among the others, once.
+    report = whole("one-case-that-always-passed")
+    for item in report["reasons"]:
+        item["severity"] = "warn"
+    assert gate.comment(report).count("same results as") == 1
+    assert "same results as" not in COMMENTS["better"] and "5 runs now gave the same results as a run in the baseline" in COMMENTS["errors-in-the-anchor"]
+
+
+def test_earlier_checks_of_the_commit_stay_in_sight():
+    assert parts(COMMENTS["earlier-verdicts"])[0].endswith("\n\nEarlier checks of this commit:\n\n- run 99, attempt 1: **failed**\n"
+                                                           "- run 99, attempt 2: passed\n- run 100, attempt 1: no answer\n\n")
+
+
+# The fold.
+
+def test_a_caller_can_add_lines_to_the_one_fold():
+    for name, text in COMMENTS.items():
+        lines = text.splitlines()
+        assert text.count("<details>") == text.count("</details>") == text.count("<summary>") == 1, name
+        start = lines.index(next(line for line in lines if line.startswith("<details>")))
+        assert re.fullmatch(r"<details><summary>More: [a-z ,]+</summary>", lines[start]), name
+        assert lines[start - 1] == lines[start + 1] == lines[-2] == "" and lines[-1] == "</details>" and text.endswith("\n"), name
+
+
+def test_the_fold_says_what_is_in_it(whole):
+    def said(name):
+        return re.search(r"<summary>More: (.*)</summary>", COMMENTS[name])[1]
+    assert said("worse") == "the runs, cases that moved, what this check can see, the commits, and the receipt"
+    assert said("not-worse") == "the runs, what this check can see, the commits, and the receipt" and said("case-gone") == "the commits and the receipt"
+    assert said("one-run-a-side") == "the runs, cases that moved, the commits, and the receipt"
+    report = whole("case-gone")
+    report["context"]["receipt_url"] = None
+    assert "<summary>More: the commits and the log</summary>" in gate.comment(report)
+    report["context"]["run_url"] = None
+    assert "<summary>More: the commits</summary>" in gate.comment(report)
+    report["baseline"]["plan_id"] = report["candidate"]["plan_id"] = None
+    assert "<details>" not in gate.comment(report) and gate.comment(report).endswith("\n- `case-001`\n")
+
+
+def test_the_receipt_can_be_opened_by_somebody_who_gets_the_link(whole):
+    receipt = "https://github.com/example/agent/actions/runs/101/artifacts/7"
+    page = "then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing."
+    for name, text in COMMENTS.items():
+        fold = parts(text)[1]
+        assert f"\nReceipt file: [download it from this run]({receipt}) while you are signed in to GitHub, {page}\n" in fold, name
+        assert "\n[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.\n" in fold, name
+        assert len(re.findall(r"\]\(", re.sub(r"`[^`]*`", "", text))) == 3, name  # No other link.
+    report = whole("worse")
+    report["context"]["receipt_url"] = "https://ci.example.com/a.zip"
+    assert f"[download it from this run](https://ci.example.com/a.zip), {page}" in gate.comment(report)
+
+
+def test_the_fold_names_what_before_and_now_are():
+    now = "Now (the candidate): plan d291afba at commit c0c0c0c0."
+    for name, words in (("worse", f"\nBefore (the baseline): release `v1.3.0` at commit b0b0b0b0. {now}\n"),
+                        ("branch-baseline", f"\nBefore (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. {now}\n"),
+                        ("anchor-worse", f"\nThe baseline: release `v1.3.0` at commit a0a0a0a0. {now} The anchor: plan "),
+                        ("errors-in-a-recorded-run", "\nThe candidate: plan e647459e at commit c0c0c0c0.\n")):
+        assert words in parts(COMMENTS[name])[1], name
+
+
+def test_the_runs_that_failed_are_counted():
+    def said(baseline=0, candidate=0, same_plan=False):
+        return gatecomment._counts(claims(baseline__failed=baseline, candidate__failed=candidate, same_plan=same_plan), "before")
+    start = "5 runs before and 5 now, with 30 cases each."
+    assert said() == start and said(1, 2) == f"{start} 1 run before failed, so it was not compared. 2 runs now failed, so they were not compared."
+    # The file of one plan holds the runs before too, with the one that failed there.
+    assert said(1, 1, True) == f"{start} 1 run before failed, so it was not compared."
+    assert "\n4 runs before and 4 now.\n" in COMMENTS["plain-unclear"] and "\n1 run before and 1 now, with 20 cases each.\n" in COMMENTS["one-run-a-side"]
+
+
+def folded(**moves):
+    """The cases that moved, for claims given as (fell, rose): how many each way, with 5 runs before and 4 now."""
+    def evidence(fell, rose, state="unclear", broken=0, fixed=0, significant=False):
+        def side(letter, count, before, now):
+            return {"count": count, "left_out": max(0, count - 50),
+                    "cases": [{"case": f"{letter}{place}", "baseline": before, "candidate": now} for place in range(min(count, 50))]}
+        return {"state": state, "runs": {"baseline": 5, "candidate": 4}, "broken": {"count": broken, "significant": significant},
+                "fixed": {"count": fixed, "cases": [f"g{place}" for place in range(fixed)]}, "fell": side("f", fell, 5, 3), "rose": side("r", rose, 1, 2)}
+    compare = {"reason": None, "baseline": {"failed": 0}, "candidate": {"failed": 0}, **{name: None for name in noisecompare.CLAIMS}}
+    compare.update({name: evidence(*values[:2], **(values[2] if len(values) > 2 else {})) for name, values in moves.items()})
+    return gatecomment._moved(compare, gatecomment._Runs(compare, "before"), gatewords.code_span)
+
+
+CHANCE = " that moved. One case alone can move by chance."
+
+
+def test_the_fold_lists_the_cases_that_moved():
+    assert folded(pass_rate=(1, 2)) == ["Cases" + CHANCE, "Passed less often:\n\n- `f0`: 5 of 5 runs before, 3 of 4 now",
+                                        "Passed more often:\n\n- `r0`: 1 of 5 runs before, 2 of 4 now\n- `r1`: 1 of 5 runs before, 2 of 4 now"]
+    for moves, heads in (({"pass_rate": (3, 0)}, ["Passed less often:"]), ({"pass_rate": (0, 1)}, ["Passed more often:"]),
+                         ({"interventions": (1, 2)}, ["Needed a human more often:", "Needed a human less often:"]),
+                         ({"pass_rate": (3, 2), "interventions": (0, 1)}, ["Passed less often:", "Passed more often:", "Needed a human less often:"])):
+        assert [text.splitlines()[0] for text in folded(**moves)] == ["Cases" + CHANCE, *heads]
+    # At most ten names each, and how many more there are.
+    less, more = folded(pass_rate=(11, 70))[1:]
+    assert less.count("- `f") == more.count("- `r") == 10 and less.endswith("\n- and 1 more") and more.endswith("\n- and 60 more")
+    assert folded(pass_rate=(0, 0), interventions=(0, 0)) == folded() == []
+
+
+def test_the_fold_leaves_out_what_is_named_above():
+    # Worse, and no case broke for sure: the cases that fell stand open above.
+    assert folded(pass_rate=(3, 0, {"state": "worse"})) == []
+    assert folded(pass_rate=(3, 1, {"state": "worse"}))[0] == "Other cases" + CHANCE and len(folded(pass_rate=(3, 1, {"state": "worse"}))) == 2
+    # With broken cases they do not, but the broken ones do.
+    assert [text.splitlines()[0] for text in folded(pass_rate=(3, 1, {"state": "worse", "broken": 2, "significant": True}))] == [
+        "Other cases" + CHANCE, "Passed less often:", "Passed more often:"]
+    fixed = folded(pass_rate=(3, 1, {"fixed": 1}))
+    assert fixed[:2] == ["1 case failed all 5 runs before and passed all 4 runs now.", "Other cases" + CHANCE]
+    assert folded(interventions=(0, 0, {"fixed": 2})) == ["2 cases needed a human in all 5 runs before and in none of the 4 runs now."]
+    # A case that broke or was fixed is no other case.
+    assert "`case-001`" not in parts(COMMENTS["errors-among-others"])[1]

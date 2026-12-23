@@ -6,16 +6,16 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not worse | 1.000, worst 1.000 | 1.000, worst 1.000 | 0 |
-| cost per finished task | not worse | 0.001000, worst 0.001000 | 0.001000, worst 0.001000 | 0% |
-| human intervention rate | unclear | 0.150, worst 0.150 | 0.170, worst 0.750 | 0 |
+| pass rate | not worse | 100.0%, worst 100.0% | 100.0%, worst 100.0% | 0 |
+| cost per finished task | not worse | 0.001000, worst 0.001000 | 0.001000, worst 0.001000 | 0 |
+| human intervention rate | unclear | 15.0%, worst 15.0% | 17.0%, worst 75.0% | 0 |
 
-- Warning: `claim_unclear`. The human intervention rate fell from 0.170 to 0.150, but run 2 of the baseline pulls its average up.
+- Warning: `claim_unclear`. The human intervention rate fell from 17.0% to 15.0%, but run 2 of the baseline pulls its average up.
 - Warning: `runs_disagree`. Run 2 of the baseline is far above its other runs. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record the baseline again.
 
 No case broke. All 40 cases passed every run on both sides.
 
-What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one. A drop of the pass rate under 0.030 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.008. A rise of the human intervention rate under 0.120 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.054.
+What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one. A drop of the pass rate under 3.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.8 points. A rise of the human intervention rate under 12.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.4 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 0bc56320ca6441a54b395621e7bebe1792b579812a1c2406c885f993ce19be4a; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

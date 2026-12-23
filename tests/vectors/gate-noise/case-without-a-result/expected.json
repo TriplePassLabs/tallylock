@@ -12,7 +12,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 1.000 to 0.929. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.4% of the time. 1 of 14 cases passed every baseline run and no candidate run. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
+   "detail": "The pass rate fell from 100.0% to 92.9%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 4 times in 1,000. 1 of 14 cases passed every baseline run and no candidate run. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
   },
   {
    "code": "claim_unknown",
@@ -24,7 +24,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "interventions",
-   "detail": "The human intervention rate rose from 0.000 to 0.071. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.4% of the time. 1 of 14 cases needed a human in no baseline run and in every candidate run."
+   "detail": "The human intervention rate rose from 0.0% to 7.1%. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 4 times in 1,000. 1 of 14 cases needed a human in no baseline run and in every candidate run."
   }
  ],
  "claims": {

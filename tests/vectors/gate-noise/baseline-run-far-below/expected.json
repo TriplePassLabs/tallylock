@@ -6,7 +6,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "The pass rate rose from 0.866 to 0.902, but run 1 of the baseline pulls its average down."
+   "detail": "The pass rate rose from 86.6% to 90.2%, but run 1 of the baseline pulls its average down."
   },
   {
    "code": "runs_disagree",

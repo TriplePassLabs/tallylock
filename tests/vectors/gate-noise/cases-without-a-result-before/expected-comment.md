@@ -1,30 +1,32 @@
-### TallyLock (release): better, check passed
+### TallyLock: better, so the check passes
 
-The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
+The cost per finished task could not be compared: the cost before is only a lower bound, because some tasks have no recorded cost.
 
-The pass rate rose from 0.807 to 0.933, more than run-to-run noise explains.
+The pass rate rose from 80.7% to 93.3%, more than noise explains.
 
-The human intervention rate fell from 0.140 to 0.067, more than run-to-run noise explains.
+The human intervention rate fell from 14.0% to 6.7%, more than noise explains.
 
-| | Baseline | Candidate | Change | Result |
+No case broke. 24 of 30 cases passed every run before, and each of them passed every run now.
+
+A drop of the pass rate of less than 7.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.9 points. A rise of the human intervention rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.4 points.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 0.807 | 0.933 | +0.127 | better |
-| cost per finished task | at least 0.001066 | at least 0.001000 | -0.000066 | unknown |
-| human intervention rate | 0.140 | 0.067 | -0.073 | better |
+| pass rate | better | 80.7% | 93.3% | +12.7 points |
+| cost per finished task | unknown | at least 0.001066 | at least 0.001000 | unknown |
+| human help | better | 14.0% | 6.7% | -7.3 points |
 
-5 baseline runs and 5 candidate runs of 30 cases.
+<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
-No case broke. 24 of 30 cases passed every baseline run, and each of them passed every candidate run too.
+5 runs before and 5 now, with 30 cases each.
 
-2 cases failed every baseline run and passed every candidate run.
+2 cases failed all 5 runs before and passed all 5 runs now.
 
-2 cases had no result in any baseline run and passed every candidate run.
+2 cases had no result in any run before and passed all 5 runs now.
 
-2 cases had no result in any baseline run and needed a human in no candidate run.
+2 cases had no result in any run before and needed a human in none of the 5 runs now.
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 0.074 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.029. A rise of the human intervention rate under 0.087 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.034.
-
-<details><summary>Other cases that moved (1 passed less often; 1 needed a human more often, 1 less often). One case alone can move by chance.</summary>
+Other cases that moved. One case alone can move by chance.
 
 Passed less often:
 
@@ -38,6 +40,12 @@ Needed a human less often:
 
 - `case-004`: 2 of 5 runs before, 0 of 5 now
 
-</details>
+This check would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan d291afba at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

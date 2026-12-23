@@ -18,13 +18,13 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "The pass rate fell from 0.986 to 0.957. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 32% of the time."
+   "detail": "The pass rate fell from 98.6% to 95.7%. This check cannot tell it from noise: with nothing changed, a drop this large shows up as often as 32 times in 100."
   },
   {
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "cost",
-   "detail": "The cost per finished task rose from 0.001014 to 0.001045 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 13% of the time."
+   "detail": "The cost per finished task rose from 0.001014 to 0.001045 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 13 times in 100."
   }
  ],
  "claims": {

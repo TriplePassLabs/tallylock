@@ -12,7 +12,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "score",
-   "detail": "The score rose from 0.700 to 0.900. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time."
+   "detail": "The score rose from 0.700 to 0.900. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 1 time in 10,000."
   }
  ],
  "claims": {

@@ -1504,7 +1504,7 @@ def _gate(args, phase):
         _write(args.summary_md, gate.summary(report, figures).encode('utf-8'))
     if args.comment_md is not None:
         phase[0] = 'output'
-        _write(args.comment_md, gate.comment(report, figures).encode('utf-8'))
+        _write(args.comment_md, gate.comment(report).encode('utf-8'))
     return report
 
 

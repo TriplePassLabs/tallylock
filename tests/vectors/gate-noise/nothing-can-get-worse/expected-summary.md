@@ -6,9 +6,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
-| cost per finished task | unknown | none, worst unbounded | none, worst unbounded | 0% |
-| human intervention rate | not worse | 1.000, worst 1.000 | 1.000, worst 1.000 | 0 |
+| pass rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
+| cost per finished task | unknown | none, worst unbounded | none, worst unbounded | 0 |
+| human intervention rate | not worse | 100.0%, worst 100.0% | 100.0%, worst 100.0% | 0 |
 
 - Warning: `claim_unknown`. The cost per finished task could not be compared with the baseline's: no baseline run finished a task.
 - Note: `identical_to_baseline`. 5 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.

@@ -1,13 +1,21 @@
-### TallyLock (release): not enough runs, check blocked
+### TallyLock: not enough runs, so the check fails
 
 This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 0.209 would look like noise. Record more runs.
 
-| | Baseline | Candidate | Change | Result |
+A drop of less than 0.209 can look like noise. With 16 runs a side the limit would be about 0.105. Five runs a side can see smaller changes than three.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| score | 0.900 | 0.860 | -0.040 | not enough runs |
+| score | not enough runs | 0.900 | 0.860 | -0.040 |
 
-4 baseline runs and 4 candidate runs.
+<details><summary>More: the runs, the commits, and the receipt</summary>
 
-What this check could see: a drop of the score under 0.209 would look like noise, and the drop here, 0.040, is under that. With 16 runs a side the limit would be about 0.105. Five runs a side can see smaller changes than three.
+4 runs before and 4 now.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan afb5e1c6 at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan afb5e1c6 at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

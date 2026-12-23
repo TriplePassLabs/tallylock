@@ -1,17 +1,29 @@
-### TallyLock (release): no clear change, check passed
+### TallyLock: no clear change, so the check passes
 
-No average got worse.
+Not shown to be worse. No average got worse.
 
-| | Baseline | Candidate | Change | Result |
+No case broke. 1 of 10 cases passed every run before, and it passed every run now.
+
+Spread over many cases, a drop of the pass rate of any size can look like noise. With 20 runs a side, only one of less than about 3.0 points could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one of less than about 4.5 points could.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 0.100 | 0.100 | 0.000 | not worse |
-| cost per finished task | 0.010000 | 0.010000 | 0.000000 | not worse |
-| human intervention rate | 0.900 | 0.900 | 0.000 | not worse |
+| pass rate | not worse | 10.0% | 10.0% | none |
+| cost per finished task | not worse | 0.010000 | 0.010000 | none |
+| human help | not worse | 90.0% | 90.0% | none |
 
-5 baseline runs and 5 candidate runs of 10 cases.
+5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
-No case broke. 1 of 10 cases passed every baseline run, and it passed every candidate run too.
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
-What this check could see: it would usually notice if 1 of 10 cases that always passed broke, or if 1 of 10 cases that never needed a human now always needed one. Spread over many cases, a drop of the pass rate of any size can look like noise. With 20 runs a side, only one under about 0.030 could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one under about 0.045 could.
+5 runs before and 5 now, with 10 cases each.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 0e90f142 at commit c0c0c0c0
+This check would usually notice if 1 of 10 cases that always passed broke, or if 1 of 10 cases that never needed a human now always needed one.
+
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 0e90f142 at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

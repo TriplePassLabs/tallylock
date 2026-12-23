@@ -1,20 +1,22 @@
-### TallyLock (release): not enough runs, check blocked
+### TallyLock: not enough runs, so the check fails
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
-| | Baseline | Candidate | Change | Result |
+No case broke. All 40 cases passed every run before, and each of them passed at least one run now.
+
+A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.4 points. A rise of the cost per finished task of less than 0.001128 USD can look like noise. A rise of the human intervention rate of less than 4.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.2 points.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 1.000 | 0.800 | -0.200 | not worse |
-| cost per finished task | 0.001000 | 0.001250 | +0.000250 | not enough runs |
-| human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
+| pass rate | not worse | 100.0% | 80.0% | -20.0 points |
+| cost per finished task | not enough runs | 0.001000 | 0.001250 | +0.000250 USD |
+| human help | not worse | 0.0% | 0.0% | none |
 
-5 baseline runs and 5 candidate runs of 40 cases.
+<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
-No case broke. All 40 cases passed every baseline run, and each of them passed at least one candidate run.
+5 runs before and 5 now, with 40 cases each.
 
-What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001128 USD would look like noise. A drop of the pass rate under 0.075 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.034. A rise of the human intervention rate under 0.045 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.012.
-
-<details><summary>Cases that moved (20 passed less often). One case alone can move by chance.</summary>
+Cases that moved. One case alone can move by chance.
 
 Passed less often:
 
@@ -30,6 +32,12 @@ Passed less often:
 - `case-010`: 5 of 5 runs before, 3 of 5 now
 - and 10 more
 
-</details>
+This check would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 2501ab39 at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 2501ab39 at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

@@ -768,7 +768,8 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
             "compared, and the numbers here are those of the other 12 cases.")
     assert code == 0 and report["claims"]["pass_rate"] == "not_worse" and report["compare"]["added_cases"] == 2
     assert [r["detail"] for r in report["reasons"] if r["code"] == "cases_added"] == [said]
-    assert f"3 baseline runs and 3 candidate runs of 12 cases. {said}" in (locked/"comment2.md").read_text()
+    comment = (locked/"comment2.md").read_text()
+    assert f"\n{said}\n" in comment.partition("<details>")[0] and "\n3 runs before and 3 now, with 12 cases each.\n" in comment
     assert cli.main(["compare", "--claims", "old.json", "new.json", "--human"]) == 0
     assert "2 cases are new in the candidate. The baseline does not have them" in capsys.readouterr().out
     # A case that is gone could hide a drop, so that still needs a person.

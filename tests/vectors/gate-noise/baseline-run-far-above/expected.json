@@ -6,7 +6,7 @@
    "code": "claim_unclear",
    "severity": "warn",
    "claim": "interventions",
-   "detail": "The human intervention rate fell from 0.170 to 0.150, but run 2 of the baseline pulls its average up."
+   "detail": "The human intervention rate fell from 17.0% to 15.0%, but run 2 of the baseline pulls its average up."
   },
   {
    "code": "runs_disagree",

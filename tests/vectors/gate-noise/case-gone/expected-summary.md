@@ -6,9 +6,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | not compared | 0.855, worst 0.793 | 0.860, worst 0.800 | 0 |
-| cost per finished task | not compared | 0.001169, worst 0.001261 | 0.001163, worst 0.001250 | 0% |
-| human intervention rate | not compared | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
+| pass rate | not compared | 85.5%, worst 79.3% | 86.0%, worst 80.0% | 0 |
+| cost per finished task | not compared | 0.001169, worst 0.001261 | 0.001163, worst 0.001250 | 0 |
+| human intervention rate | not compared | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
 - Blocked: `lock_changed`. The lock changed since the baseline \(1 case is gone\), so nothing was compared. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing \(the old prompt, model or code\), and run it. To let the change pass without a comparison, use --on-lock-change accept \(in the action, on-lock-change: accept\).
 

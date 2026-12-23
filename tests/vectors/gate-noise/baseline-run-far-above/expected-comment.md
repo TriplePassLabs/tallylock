@@ -1,22 +1,24 @@
-### TallyLock (release): the baseline runs disagree with each other, check passed
+### TallyLock: the baseline runs disagree with each other, but the check passes
 
-The human intervention rate fell from 0.170 to 0.150, but run 2 of the baseline pulls its average up.
+The human intervention rate fell from 17.0% to 15.0%, but run 2 of the runs before pulls their average up.
 
-Run 2 of the baseline is far above its other runs. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record the baseline again.
+Run 2 of the runs before is far above the others. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record that side again.
 
-| | Baseline | Candidate | Change | Result |
+No case broke. All 40 cases passed every run, before and now.
+
+A drop of the pass rate of less than 3.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.8 points. A rise of the human intervention rate of less than 12.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.4 points.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 1.000 | 1.000 | 0.000 | not worse |
-| cost per finished task | 0.001000 | 0.001000 | 0.000000 | not worse |
-| human intervention rate | 0.170 | 0.150 | -0.020 | unclear |
+| pass rate | not worse | 100.0% | 100.0% | none |
+| cost per finished task | not worse | 0.001000 | 0.001000 | none |
+| human help | unclear | 17.0% | 15.0% | -2.0 points |
 
-5 baseline runs and 5 candidate runs of 40 cases.
+<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
-No case broke. All 40 cases passed every run on both sides.
+5 runs before and 5 now, with 40 cases each.
 
-What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one. A drop of the pass rate under 0.030 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.008. A rise of the human intervention rate under 0.120 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.054.
-
-<details><summary>Cases that moved (4 needed a human less often). One case alone can move by chance.</summary>
+Cases that moved. One case alone can move by chance.
 
 Needed a human less often:
 
@@ -25,6 +27,12 @@ Needed a human less often:
 - `case-004`: 2 of 5 runs before, 1 of 5 now
 - `case-005`: 2 of 5 runs before, 1 of 5 now
 
-</details>
+This check would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 90c1f293 at commit c0c0c0c0
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 90c1f293 at commit c0c0c0c0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

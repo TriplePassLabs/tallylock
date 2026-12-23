@@ -1,21 +1,33 @@
-### TallyLock (release): no clear change, check passed
+### TallyLock: no clear change, so the check passes
 
-Warning: 14 of 70 anchor results are errors and count as failed, so the anchor may look worse than it was.
+Warning: 14 of 70 results in the anchor are errors and count as failed, so that side may look worse than it was.
 
 No average got worse.
 
-| | Baseline | Candidate | Change | Result |
-|---|---|---|---|---|
-| pass rate | 1.000 | 1.000 | 0.000 | not worse |
-| cost per finished task | 0.001000 | 0.001000 | 0.000000 | not worse |
-| human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
+No case broke against the baseline. All 14 cases passed every run, in the baseline and now.
 
-5 baseline runs and 5 candidate runs of 14 cases.
-
-No case broke against the baseline. All 14 cases passed every run on both sides.
-
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate under 0.086 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.022. A rise of the human intervention rate under 0.129 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.033.
+A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
 
 - Warning: Compared with the anchor: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 463363fb at commit c0c0c0c0 · anchor plan 06a61824
+| | Result | Baseline | Now | Change |
+|---|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% | none |
+| cost per finished task | not worse | 0.001000 | 0.001000 | none |
+| human help | not worse | 0.0% | 0.0% | none |
+
+5 runs now gave the same results as a run in the baseline, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
+
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
+
+5 runs in the baseline and 5 now, with 14 cases each.
+
+This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one.
+
+The baseline: release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 463363fb at commit c0c0c0c0. The anchor: plan 06a61824 at commit a0a0a0a0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

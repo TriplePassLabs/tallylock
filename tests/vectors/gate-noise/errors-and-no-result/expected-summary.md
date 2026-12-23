@@ -6,12 +6,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
 |---|---|---|---|---|
-| pass rate | better | 0.867, worst 0.867 | 0.853, worst 0.833 | 0 |
-| cost per finished task | unknown | at least 0.001061, worst at least 0.001115 | at least 0.001109, worst at least 0.001160 | 0% |
-| human intervention rate | unclear | 0.080, worst 0.100 | 0.053, worst 0.067 | 0 |
+| pass rate | better | 86.7%, worst 86.7% | 85.3%, worst 83.3% | 0 |
+| cost per finished task | unknown | at least 0.001061, worst at least 0.001115 | at least 0.001109, worst at least 0.001160 | 0 |
+| human intervention rate | unclear | 8.0%, worst 10.0% | 5.3%, worst 6.7% | 0 |
 
 - Blocked: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
-- Warning: `claim_unclear`. The human intervention rate rose from 0.053 to 0.080. This check cannot tell it from noise: with nothing changed, a rise this large shows up as much as 20% of the time. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+- Warning: `claim_unclear`. The human intervention rate rose from 5.3% to 8.0%. This check cannot tell it from noise: with nothing changed, a rise this large shows up as often as 20 times in 100. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 - Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Possibly broken case (1). It passed every baseline run and no candidate run, which chance can do with this many runs:
@@ -36,7 +36,7 @@ Other cases that needed a human more often (2). The largest moves come first, an
 7 of 142 baseline results are errors and count as failed.
 8 of 138 candidate results are errors and count as failed.
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 0.067 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.029. A rise of the human intervention rate under 0.100 can look like noise when it is spread over many cases, and the rise here, 0.027, is under that. With 20 runs a side the limit would be about 0.040.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.9 points. A rise of the human intervention rate under 10.0 points can look like noise when it is spread over many cases, and the rise here, 2.7 points, is under that. With 20 runs a side the limit would be about 4.0 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 6d817cafae6e6d103169462acca7eee98e659f217306bc59e888e48d37fad93d; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

@@ -1,19 +1,38 @@
-### TallyLock (release): worse than the anchor, check blocked
+### TallyLock: worse than the anchor, so the check fails
 
-Compared with the anchor: The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 30 cases passed less often than before. 4 of them passed every anchor run and no candidate run.
+Compared with the anchor, an older version: The pass rate fell from 90.7% to 67.3%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
 
-Compared with the anchor: The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.07% of the time.
+Compared with the anchor, an older version: The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than noise: with nothing changed, a rise this large shows up about 7 times in 10,000.
 
-| | Baseline | Candidate | Change | Result |
+No case broke against the baseline. 14 of 30 cases passed every run in the baseline, and each of them passed every run now.
+
+Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs now:
+
+- `case-001`
+- `case-002`
+- `case-003`
+- `case-004`
+
+6 other cases passed less often than in the anchor.
+
+Next: look for the cause in what changed since commit a0a0a0a0, or in something outside the code, such as the model itself.
+
+| | Result | Baseline | Now | Change |
 |---|---|---|---|---|
-| pass rate | 0.673 | 0.673 | 0.000 | not worse |
-| cost per finished task | 0.001485 | 0.001485 | 0.000000 | not worse |
-| human intervention rate | 0.000 | 0.000 | 0.000 | not worse |
+| pass rate | not worse | 67.3% | 67.3% | none |
+| cost per finished task | not worse | 0.001485 | 0.001485 | none |
+| human help | not worse | 0.0% | 0.0% | none |
 
-5 baseline runs and 5 candidate runs of 30 cases.
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
-No case broke against the baseline. 14 of 30 cases passed every baseline run, and each of them passed every candidate run too.
+5 runs in the baseline and 5 now, with 30 cases each.
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000264 USD would look like noise. A drop of the pass rate under 0.094 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.042. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
+This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.2 points. A rise of the cost per finished task of less than 0.000264 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit a0a0a0a0 · candidate plan d291afba at commit c0c0c0c0 · anchor plan e8d26778
+The baseline: release `v1.3.0` at commit a0a0a0a0. Now (the candidate): plan d291afba at commit c0c0c0c0. The anchor: plan e8d26778 at commit a0a0a0a0.
+
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>

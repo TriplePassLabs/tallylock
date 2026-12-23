@@ -6,7 +6,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "interventions",
-   "detail": "The human intervention rate rose from 0.000 to 0.478. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 20 of 30 cases needed a human more often than before. 9 of them needed a human in no baseline run and in every candidate run."
+   "detail": "The human intervention rate rose from 0.0% to 47.8%. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 1 time in 10,000. 20 of 30 cases needed a human more often than before. 9 of them needed a human in no baseline run and in every candidate run."
   }
  ],
  "claims": {

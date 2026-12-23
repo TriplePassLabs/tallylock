@@ -1,22 +1,34 @@
-### TallyLock (release): no clear change overall, but 1 case has no result, check passed
+### TallyLock: no clear change overall, but 1 case has no result, and the check passes
 
-1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+1 of 20 cases always passed before and never passes now, more than chance explains. The pass rate did not fall, because other cases improved, so this is only a warning. Look at these cases.
 
-The cost per finished task could not be compared with the baseline's: the candidate's cost is only a lower bound, because some tasks have no recorded cost.
+The cost per finished task could not be compared: the cost now is only a lower bound, because some tasks have no recorded cost.
 
-| | Baseline | Candidate | Change | Result |
+Broken case (1). It passed all 5 runs before and none of the 5 runs now:
+
+- `case-001`: no result now
+
+1 case has no result now. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+
+A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
+
+| | Result | Before | Now | Change |
 |---|---|---|---|---|
-| pass rate | 0.950 | 0.950 | 0.000 | not worse |
-| cost per finished task | 0.001053 | at least 0.001000 | -0.000053 | unknown |
+| pass rate | not worse | 95.0% | 95.0% | none |
+| cost per finished task | unknown | 0.001053 | at least 0.001000 | unknown |
 
-5 baseline runs and 5 candidate runs of 20 cases.
+<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
-Broken case (1). It passed every baseline run and no candidate run:
+5 runs before and 5 now, with 20 cases each.
 
-- `case-001`: no result in any candidate run
+1 case failed all 5 runs before and passed all 5 runs now.
 
-1 case failed every baseline run and passed every candidate run.
+This check would usually notice if 1 of 20 cases that always passed broke.
 
-What this check could see: it would usually notice if 1 of 20 cases that always passed broke. A drop of the pass rate under 0.090 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.033.
+Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 79b5cfde at commit c0c0c0c0.
 
-[Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan 79b5cfde at commit c0c0c0c0
+Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+
+</details>
