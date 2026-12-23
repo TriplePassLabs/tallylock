@@ -451,9 +451,14 @@ def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, 
     assert (reason["severity"], reason["detail"]) == ("warn", START + "on-lock-change: accept allows that.")
 
 
-def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path):
-    """An anchor is an old release, so its baseline is as it is."""
-    report, _ = GATES.run(GATES.OUT/"anchor-older-lock", tmp_path, "noise")
+@pytest.mark.parametrize("branch", [None, "main"])
+def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
+    """An anchor is an old release: nobody can record it again, and no run of the base branch changes it."""
+    case = shutil.copytree(GATES.OUT/"anchor-older-lock", tmp_path/"case")
+    shutil.copytree(GATES.OUT/"roots", tmp_path/"roots")
+    if branch is not None:
+        (case/"context.json").write_text(json.dumps({"baseline_branch": branch}))
+    report, _ = GATES.run(case, tmp_path, "noise")
     [reason] = [item for item in report["reasons"] if item["code"] == "anchor_lock_changed"]
     assert reason["detail"] == (
         "The lock changed since the anchor (1 case is new, 1 case is gone), so nothing was compared. Is that intended? Then set "
