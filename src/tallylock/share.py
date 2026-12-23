@@ -116,12 +116,13 @@ def _width(text: str) -> int:
 
 
 def badge(text: str, alt: str) -> str:
-    """A static SVG: no script, no link, no font file. Both arguments are made by this module from checked digits."""
+    """A static SVG: no script, no link, no font file. Both arguments are made by this module from checked digits. Blue, because
+    the badge says what a receipt holds and not that something passed."""
     left, right = _width("TallyLock"), _width(text)
     total = left + right
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" viewBox="0 0 {total} 20" role="img" '
             f'aria-label="{alt}"><title>{alt}</title><rect width="{total}" height="20" rx="3" fill="#1b2430"/>'
-            f'<path d="M{left} 0h{right - 3}a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-{right - 3}z" fill="#0b6e4f"/>'
+            f'<path d="M{left} 0h{right - 3}a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-{right - 3}z" fill="#0969da"/>'
             '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">'
             f'<text x="{left / 2:g}" y="14">TallyLock</text><text x="{left + right / 2:g}" y="14">{text}</text>'
             "</g></svg>\n")

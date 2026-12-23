@@ -442,6 +442,20 @@ def test_human_output(capsys):
     assert "Share link:" in out and "once that commit is on GitHub" in out and "only a picture" in out
 
 
+def test_the_badge_is_information_and_can_be_read():
+    """It was green, and a reader took a score of 0.246 for passed. White text needs 4.5 to 1 on each colour behind it."""
+    def light(color):
+        parts = [int(color[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+        return sum(weight * (part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4)
+                   for weight, part in zip((0.2126, 0.7152, 0.0722), parts))
+    picture = ElementTree.fromstring(share.badge("score 0.246 · 5 runs", "alt"))
+    behind = [item.get("fill") for item in picture if item.tag.endswith(("rect", "path"))]
+    assert len(behind) == 2 and picture.find("{http://www.w3.org/2000/svg}g").get("fill") == "#fff"
+    assert all(1.05 / (light(color) + 0.05) >= 4.5 for color in behind)
+    red, green, blue = (int(behind[1][at:at + 2], 16) for at in (1, 3, 5))
+    assert blue > 1.5 * green > 1.5 * red
+
+
 def test_the_badge_in_the_readme_is_what_share_writes(tmp_path, capsys):
     """The README's own badge and link are those of the sample receipt, as anybody would make them."""
     root = Path(__file__).resolve().parents[1]
