@@ -574,6 +574,7 @@ def compare_pairs(files: Files):
     needs = [[int(case > 0) for case in range(10)] for run in range(5)]
     yield "little-can-get-worse", *pair(rows("11111/11111", *["00000/00000"] * 9), b_counts=needs, c_counts=needs)
     yield "one-case-that-always-passed", *pair(rows("11111/11111", *["10101/01010", "01010/10101"] * 6, "10101/01010"))
+    yield "the-only-case-that-passed", *pair(rows("11110/00000", *["00000/00000"] * 9))
     yield "nothing-can-get-worse", *pair(rows(*["00000/00000"] * 10), b_counts=[[1] * 10] * 5, c_counts=[[1] * 10] * 5)
     yield "many-cases-that-moved", *pair(
         rows(*["11111/11101", "10111/11111"] * 12, *["11111/11111"] * 16),
@@ -731,6 +732,7 @@ def gate_cases(files: Files):
     for name in ("case-without-a-result-hidden", "cases-without-a-result-before"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
     for name, intent in (("errors-in-every-result", "blocked"), ("errors-among-others", "blocked"), ("errors-hidden", "pass"),
+                         ("the-only-case-that-passed", "blocked"),
                          ("few-errors", "pass"), ("better-with-cases-that-moved", "pass")):
         yield name, *case(*found[name], both), intent
     for name in ("errors-in-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",

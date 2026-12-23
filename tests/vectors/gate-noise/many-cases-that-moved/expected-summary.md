@@ -16,9 +16,9 @@ No case broke. 28 of 40 cases passed every baseline run, and each of them passed
 
 What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000407 USD would look like noise. A drop of the pass rate under 0.065 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.029. A rise of the human intervention rate under 0.065 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.024.
 
-Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 858327d4a5639b4eca16cef26184102135c6d62037b95ed2307ceab4cbcafb46; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 b90bde10dd3dc5eed79ddacbb983cfa132c0a2e896ea22c64c092f4f7c5b51b0; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 90c1f293 at commit c0c0c0c0, set `golden set`, lock dceb180e; 5 runs, 5 completed, 0 failed; file SHA-256 8191233d420e5b880a623129193e0b3f15949ad41ac83b4a728c21c9ecde7a4e.
+Candidate: plan 90c1f293 at commit c0c0c0c0, set `golden set`, lock dceb180e; 5 runs, 5 completed, 0 failed; file SHA-256 c6701a5e1fb2c55d4f89f0bd15548872d2b9dac3ad30e4068687430de5c24607.
 
 0 earlier plans since the baseline, 0 blocked.
 

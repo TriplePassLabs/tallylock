@@ -1436,26 +1436,36 @@ def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words
     assert seen(pass_rate=(values, more)) == BROKE + THIN + words
 
 
-def test_a_drop_that_cannot_be_that_large_is_not_spoken_of():
-    only, human = " This check can only see cases that break outright.", ("1 of 14 cases that never needed a human now always needed one", )
-    for half, more, words in (("0.857143", {}, BROKE + only), ("0.857142", {}, BROKE + " A drop of the pass rate under 0.858 can look like noise when it is "
-                              "spread over many cases. With 20 runs a side the limit would be about 0.500."), ("1.000000", {"notice": None}, None)):
-        assert seen(pass_rate=(("6/7", "0", half, "0.500000"), more)) == words
-    assert seen(pass_rate=(("0", "0", "0.085715", "0.021429"), {"notice": 6})) == BROKE.replace("if 1", "if 6")
-    rise = seen(interventions=(("6/7", "0.1", "0.128572", "0.032143"), {}))
-    assert rise == (f"What this check could see: it would usually notice if {human[0]}. A rise of the human intervention rate under 0.129 can look "
-                    "like noise when it is spread over many cases, and the rise here, 0.100, is under that. With 20 runs a side the limit would be about "
-                    "0.033.")
-    # 1 in 7 is all that is left to rise.
-    assert seen(interventions=(("6/7", "0.1", "0.142858", "0.032143"), {})) == (
-        f"What this check could see: it would usually notice if {human[0]}. For the human intervention rate, it can only see cases that now always need "
-        "a human.")
-    assert seen(interventions=(("1", "0", "0.142858", "0.032143"), {})) == f"What this check could see: it would usually notice if {human[0]}."
+def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
+    """The number is then larger than all there is to lose: 6/7 of the pass rate, or 1/7 that the intervention rate can still rise."""
+    broke, human = BROKE.replace("1 of 14", "{}"), "What this check could see: it would usually notice if 1 of 14 cases that never needed a human now always needed one."
+    any_drop, more = " Any drop of the pass rate can look like noise when it is spread over many cases.", " With 20 runs a side, only one under about 0.500 could."
+    for half, four, options, words in (
+            ("0.857144", "0.500000", {}, BROKE + any_drop + more), ("1.000000", "0.857142", {}, BROKE + any_drop + more.replace("0.500", "0.858")),
+            ("1.000000", "0.857143", {}, BROKE + any_drop), ("1.000000", "0.500000", {"notice": None}, (any_drop + more)[1:]),
+            ("1.000000", "0.500000", {"runs": (5, 10)}, BROKE + any_drop + more.replace("With 20 runs a side", "With four times as many runs")),
+            # 6/7 itself, rounded up: who loses everything is noticed. A number that is reached is no longer "any".
+            ("0.857143", "0.500000", {}, BROKE + " A drop of the pass rate under 0.858 can look like noise when it is spread over many cases, and the drop "
+                                         "here, 0.047, is under that. With 20 runs a side the limit would be about 0.500.")):
+        assert seen(pass_rate=(("6/7", "0.0471", half, four), options)) == words, (half, four, options)
+    # Nothing can get worse at all.
+    assert seen(pass_rate=(("0", "0", "0.085715", "0.021429"), {"steady": 0})) is None
+    assert seen(interventions=(("1", "0", "0.142858", "0.032143"), {"steady": 0})) is None
+    assert seen(interventions=(("6/7", "0.1", "0.128572", "0.032143"), {})) == (
+        human + " A rise of the human intervention rate under 0.129 can look like noise when it is spread over many cases, and the rise here, 0.100, is "
+        "under that. With 20 runs a side the limit would be about 0.033.")
+    assert seen(interventions=(("6/7", "0.1", "0.142859", "0.032143"), {})) == (
+        human + " Any rise of the human intervention rate can look like noise when it is spread over many cases. With 20 runs a side, only one under about "
+        "0.033 could.")
+    # One case passed 4 of 5 runs and passes none now. That is worse, and no case broke: it is not true that only broken cases are seen.
+    text = (CASES/"the-only-case-that-passed"/"expected-comment.md").read_text()
+    assert text.startswith("### TallyLock (release): worse, check blocked") and "Broken case" not in text and "break outright" not in text
+    assert "What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one." + any_drop in text
 
 
 def test_cases_that_could_not_break_are_not_promised():
     """Of cases that never always passed, none can be noticed, and with fewer of them than it takes the check may miss them all."""
-    rate, need, more = ("6/7", "0", "0.857143", "0.5"), ("1", "0", "0.142858", "0.1"), " This check can only see cases that break outright."
+    rate, need, more = ("6/7", "0", "1", "1"), ("1", "0", "1", "1"), " Any drop of the pass rate can look like noise when it is spread over many cases."
     start = "What this check could see: "
     assert seen(pass_rate=(rate, {"steady": 0})) == more[1:]
     assert seen(pass_rate=(rate, {"steady": 1, "notice": 2})) == start + "it might not notice if the 1 case that always passed broke." + more

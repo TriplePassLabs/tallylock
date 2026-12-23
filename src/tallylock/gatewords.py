@@ -88,8 +88,6 @@ _FIXED = {"pass_rate": "failed every baseline run and passed every candidate run
 _NEVER_RAN = {"pass_rate": "had no result in any baseline run and passed every candidate run",
               "interventions": "had no result in any baseline run and needed a human in no candidate run"}
 _BREAK = {"pass_rate": "always passed broke", "interventions": "never needed a human now always needed one"}
-_ONLY = {"pass_rate": "This check can only see cases that break outright.",
-         "interventions": "For the human intervention rate, it can only see cases that now always need a human."}
 
 
 def _broken(name: str, evidence: dict, side: str) -> str:
@@ -334,21 +332,28 @@ def _here(name: str, evidence: dict) -> str:
     return ""
 
 
-def _more_runs(name: str, evidence: dict) -> str:
+def _four_times(evidence: dict) -> str:
     left, right = evidence["runs"].values()
-    return (f"With {f'{4 * left} runs a side' if left == right else 'four times as many runs'} the limit would be about "
-            f"{_up(evidence['test']['half_width_4x'], name)}.")
+    return f"With {f'{4 * left} runs a side' if left == right else 'four times as many runs'}"
+
+
+def _more_runs(name: str, evidence: dict) -> str:
+    return f"{_four_times(evidence)} the limit would be about {_up(evidence['test']['half_width_4x'], name)}."
 
 
 def _spread_thin(name: str, evidence: dict) -> str | None:
-    """0.3.4: which drop can hide in the noise when it is spread over many cases, or that none can be found that way because
-    the rate cannot move so far."""
-    test, rate = evidence["test"], Fraction(evidence["observed"]["baseline"])
+    """0.3.4: which drop can hide in the noise when it is spread over many cases: every one, when the rate cannot move as
+    far as the smallest that is seen. That number was rounded up at the sixth decimal, so less than that is no difference."""
+    test, rate, noun = evidence["test"], Fraction(evidence["observed"]["baseline"]), _move(name, evidence)[1]
     room = rate if name == "pass_rate" else 1 - rate
-    if Fraction(test["half_width"]) >= room:
-        return _ONLY[name] if room and test["would_notice"] is not None else None
-    return (f"A {_move(name, evidence)[1]} of the {TITLES[name]} under {_up(test['half_width'], name)} can look like noise when it is "
-            f"spread over many cases{_here(name, evidence)}. {_more_runs(name, evidence)}")
+    if not room:
+        return None
+    if Fraction(test["half_width"]) - room < Fraction(1, 10**6):
+        return (f"A {noun} of the {TITLES[name]} under {_up(test['half_width'], name)} can look like noise when it is spread over many "
+                f"cases{_here(name, evidence)}. {_more_runs(name, evidence)}")
+    four = test["half_width_4x"]
+    more = f" {_four_times(evidence)}, only one under about {_up(four, name)} could." if Fraction(four) < room else ""
+    return f"Any {noun} of the {TITLES[name]} can look like noise when it is spread over many cases.{more}"
 
 
 def could_see(tested: list[tuple[str, dict]]) -> str | None:
