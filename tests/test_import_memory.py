@@ -80,6 +80,7 @@ def test_otlp_events_without_a_name_are_not_kept():
 def test_a_file_with_too_many_values_is_refused_before_it_is_parsed(name, monkeypatch):
     files = filled(name, b"[" * 100 + b"]" * 100)
     monkeypatch.setattr(engine, "MAX_SEPARATORS", SIZE // 4)
+    run(TARGETS[name][0], files)  # Once before it counts: the first call loads the code for the format.
     tracemalloc.start()
     try:
         assert run(TARGETS[name][0], files).reason == "import_too_large"

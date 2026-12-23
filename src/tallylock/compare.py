@@ -116,16 +116,22 @@ def _minus(text: str) -> str:
     return text[1:] if text.startswith("-") else f"-{text}" if text.strip("0.") else text
 
 
+def _percent(share: Decimal) -> str:
+    """Whole from 10%, one decimal from 1%, else two; always rounded up."""
+    places = "0.01" if share >= Decimal("0.1") else "0.001" if share >= Decimal("0.01") else "0.0001"
+    return f"{format((share.quantize(Decimal(places), rounding=ROUND_CEILING) * 100).normalize(), 'f')}%"
+
+
 def _how_often(scores_a: list[Fraction], scores_b: list[Fraction]) -> str:
     """How often chance alone gives a gap this large in either direction: twice the p that tallylock gate has for one."""
-    from . import gatewords, noise
+    from . import noise
     low, high = sorted((scores_a, scores_b), key=lambda scores: tally.statistics(scores)["mean"])
     p = noise.welch(low, high, noise.SCORE)[0]["p"]
     if p is None:
         return "Every run on each side gave the same value, so run-to-run noise does not explain the gap."
     # p is rounded up, so its smallest value stands for every smaller one too.
     return ("With nothing changed, a gap this large in either direction shows up "
-            f"{'at most' if p == '0.0001' else 'about'} {gatewords.chance(str(2 * Decimal(p)))} of the time.")
+            f"{'at most' if p == '0.0001' else 'about'} {_percent(2 * Decimal(p))} of the time.")
 
 
 def _as_the_gate_reads(side) -> dict:

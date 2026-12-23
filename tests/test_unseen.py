@@ -195,6 +195,14 @@ def test_what_tallylock_was_told_about_is_not_named(repo, capsys):
     assert machine(capsys, *argv)["changed"] == ["outer.txt"]
 
 
+@pytest.mark.parametrize("line, ours", [
+    ("## TallyLock release check: blocked, worse.", True), ("### TallyLock (release): worse, check blocked", True), ("### TallyLock (safety): worse, so the check fails", True),
+    ("### TallyLock: better overall, but 3 cases broke, and the check passes", True), ("### TallyLock: worse, so this check is red", True),
+    ("### TallyLock: how we use it", False), ("## TallyLock", False)])
+def test_a_comment_of_every_version_is_known_by_its_first_line(line, ours):
+    assert bool(unseen._OURS.search(f"{line}\n\nMore.\n".encode())) is ours
+
+
 def test_what_tallylock_wrote_itself_is_not_named(repo, capsys):
     assert machine(capsys, "--", *ON_SCORE) == NOTHING
     plan, = ledger.list_plans(repo)

@@ -32,7 +32,7 @@ _TOOLS = frozenset((".tallylock", ".venv", "venv", "env", "node_modules", "__pyc
                     ".mypy_cache", ".ipynb_checkpoints", ".tox", ".nox", ".idea", ".vscode"))
 # A file that TallyLock wrote: a receipt file, any JSON with one of its format names, the summary or the comment of a gate.
 _OURS = re.compile(rb'\A\{"attempts":\[\{"attempt_id":"run-|\b(?:tallylock|prove)\.[a-z-]+\.v[0-9]'
-                   rb'|\A#{2,3} TallyLock (?:release check: |\()')
+                   rb'|\A#{2,3} TallyLock (?:release check: |\()|\A### TallyLock: [a-z0-9 ,]+ check ')
 
 
 def look(plan: ledger.Plan, given=()) -> dict:

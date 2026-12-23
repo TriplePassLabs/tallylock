@@ -65,7 +65,7 @@ def test_the_demo_plays_offline_and_leaves_no_trace(user):
                  "$ tallylock gate version-c.json", "blocked, worse", "- dates-01", "gone now"):
         assert part in text, part
     # The harmless version really scores a little lower, and it comes first.
-    assert "candidate 0.880" in text and "baseline 0.910" in text
+    assert "candidate 88.0%" in text and "baseline 91.0%" in text
     assert text.index("passed, no clear change") < text.index("blocked, worse")
     assert not re.search(r"\([12] more lines?\)", text)
     assert sys.executable not in text and "tallylock-demo-" not in text
