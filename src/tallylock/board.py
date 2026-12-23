@@ -483,7 +483,7 @@ def _to_check(row, name):
     warning = (f'<p class="warn">This record is number {row["_number"]} in the folder that it comes from. '
                'The earlier ones are not part of this entry.</p>' if row["_number"] > 1 else "")
     parts = [f'<div class="block"><div class="bar"><h3>{name}</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
-             f'{_BEST_FIRST if " best of " in row["claim"] else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
+             f'{_BEST_FIRST if re.match(r"[0-9.]+ best of ", row["claim"]) else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
              f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
              f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
              f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
@@ -594,15 +594,16 @@ _ALL_UNTIMED = ('<p class="warn">No entry here has a checked time. A record that
 
 
 def _senders(rows) -> str:
-    """Who submitted the entries, when it was one to three of them. A visitor should not have to open one to see that."""
+    """Whom the entries name as their submitter, when that is one to three names. Nobody should have to open an entry to see that."""
     found = sorted(Counter(row["submitted_by"] for row in rows).items(), key=lambda item: (-item[1], item[0]))
     if not 1 <= len(found) <= 3:
         return ""
     if len(found) == 1:
         [(name, number)] = found
-        return f'<p class="from">{"The entry was" if number == 1 else f"All {number:,} entries were"} submitted by “{_cell(name)}”.</p>\n'
+        who = "The entry names" if number == 1 else "Both entries name" if number == 2 else f"All {number:,} entries name"
+        return f'<p class="from">{who} “{_cell(name)}” as {"its" if number == 1 else "their"} submitter.</p>\n'
     named = [f'“{_cell(name)}” ({number:,} {"entry" if number == 1 else "entries"})' for name, number in found]
-    return f'<p class="from">Submitted by {", ".join(named[:-1])} and {named[-1]}.</p>\n'
+    return f'<p class="from">The entries name {len(found)} submitters: {", ".join(named[:-1])} and {named[-1]}.</p>\n'
 
 
 def _html(rows, excluded, groups, asks) -> str:
@@ -680,7 +681,7 @@ def _html(rows, excluded, groups, asks) -> str:
     parts.append('<footer>\n')
     if any(row["other_plans_not_in_bundle"] and row["_number"] == 1 for row in rows):
         parts.append('<p class="note">Some claims count other records in the folder that they come from. An entry here is one '
-                     'record, so the others are not part of it and were not checked here.</p>\n')
+                     'record, and shows nothing about the others.</p>\n')
     parts.append('<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and '
                  f'decoding settings. {"With a lock, that is the same lock and the same recorded settings. " if locked else ""}'
                  f'Built with TallyLock {_cell(__version__)}. The data is in '

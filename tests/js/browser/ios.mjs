@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
 import { makeFixtures, onShow, MADE, MOVED, ERRORS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
-import { SAID, VERDICTS } from '../helpers/verdicts.mjs';
+import { SAID } from '../helpers/verdicts.mjs';
 
 const [OUT, ...UDIDS] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const QUICK = process.env.QUICK === '1';

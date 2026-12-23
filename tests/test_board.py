@@ -127,7 +127,7 @@ def test_empty_registry_and_groups_hook(tmp_path):
     out = tmp_path / "site"
     assert board.build(reg, out)["rows"] == 0
     page = (out / "index.html").read_text()
-    assert "checked time" not in page and "submitted by" not in page.lower()
+    assert "checked time" not in page and "submitter" not in page
     (tmp_path / "two").mkdir()
     reg2, plan = make_registry(tmp_path / "two")
     board.build(reg2, tmp_path / "site2", groups=[{"label": "Statistical tie", "plan_ids": [plan.plan_id]}])
@@ -293,7 +293,7 @@ def test_other_plans_note_only_where_the_entry_shows_them(tmp_path):
     reg, _ = make_registry(tmp_path / "single")
     board.build(reg, tmp_path / "single-site")
     page = (tmp_path / "single-site" / "index.html").read_text()
-    assert "in the folder that it comes from" not in page and "not part of it" not in page
+    assert "in the folder that it comes from" not in page and "nothing about the others" not in page
     project = Project(tmp_path, [{"stdout": "tallylock: score=0.5\n"}, {"stdout": "tallylock: score=0.6\n"}])
     first = project.plan()
     project.run(first)
@@ -309,8 +309,8 @@ def test_other_plans_note_only_where_the_entry_shows_them(tmp_path):
     # The second plan's locked number proves an earlier plan exists; the first only has the claimed count.
     assert page.count("in the folder that it comes from") == 1
     assert "This record is number 2 in the folder that it comes from. The earlier ones are not part of this entry." in page
-    assert page.count("not part of it") == 1
-    assert page.index("not part of it") > page.index("<footer>")
+    assert page.count("nothing about the others") == 1
+    assert page.index("nothing about the others") > page.index("<footer>")
 
 
 def test_ties_are_pairs_and_never_chain(tmp_path):
@@ -354,10 +354,12 @@ def row(name="A lab", seqs=(), runs=3):
 
 
 @pytest.mark.parametrize("names, said", [
-    (["A lab"], "The entry was submitted by “A lab”."), (["A lab"] * 4, "All 4 entries were submitted by “A lab”."),
-    (["B", "A lab", "B"], "Submitted by “B” (2 entries) and “A lab” (1 entry)."), (["C", "B", "A"], "Submitted by “A” (1 entry), “B” (1 entry) and “C” (1 entry)."),
-    (["A", "B", "C", "D"], None), ([], None), (["<b>"], "The entry was submitted by “&lt;b&gt;”.")])
-def test_the_top_says_who_submitted_the_entries_when_it_was_few(names, said):
+    (["A lab"], "The entry names “A lab” as its submitter."), (["A lab"] * 4, "All 4 entries name “A lab” as their submitter."),
+    (["B", "A lab", "B"], "The entries name 2 submitters: “B” (2 entries) and “A lab” (1 entry)."),
+    (["C", "B", "A"], "The entries name 3 submitters: “A” (1 entry), “B” (1 entry) and “C” (1 entry)."), (["A", "B", "C", "D"], None), ([], None),
+    (["<b>"], "The entry names “&lt;b&gt;” as its submitter."), (["<b>"] * 2, "Both entries name “&lt;b&gt;” as their submitter."),
+    (["<b>", "A"], "The entries name 2 submitters: “&lt;b&gt;” (1 entry) and “A” (1 entry).")])
+def test_the_top_says_whom_the_entries_name_as_their_submitter_when_that_is_few(names, said):
     assert board._senders([row(name) for name in names]) == (f'<p class="from">{said}</p>\n' if said else "")
 
 
@@ -395,8 +397,12 @@ def test_what_explains_the_marks_is_closed_and_the_top_says_what_was_done(tmp_pa
     # The script moves entries only, so this part opens by itself.
     assert "details.entry" in board._SCRIPT and ".how" not in board._SCRIPT
     # The line to copy begins with the best run, and says so.
-    before = page.split('<p class="claim"')[0]
-    assert before.endswith('<p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p>')
+    said = '<p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p>'
+    assert page.split('<p class="claim"')[0].endswith(said) and page.count(said) == 1
+    # Without a score there is no best run.
+    row = {"plan_id": "ab" * 32, "links": [], "_number": 1, "recheck": "", "_receipt": None}
+    words = [board._to_check({**row, "claim": f"{best} best of 3 runs; adjusted"}, "Claim line")[0] for best in ("0.742", "unscored")]
+    assert [said in text for text in words] == [True, False]
 
 
 def test_failed_runs_and_bitcoin_state_show_in_the_record(tmp_path):

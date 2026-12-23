@@ -12,7 +12,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pageServer, ROOT, HOME } from './server.mjs';
 import { SAMPLE_SAYS } from './fixtures.mjs';
-import { VERDICTS } from '../helpers/verdicts.mjs';
 
 const [OUT, ...DEVICES] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const PORT = 4799;
@@ -60,7 +59,7 @@ async function device(type) {
     await tap('#sample');
     await until('result-title', SAMPLE_SAYS);
     await tap('#tamper');
-    await until('result-title', `${VERDICTS.broken.edited.opening}.`);
+    await until('result-title', 'You changed a copy, and this page noticed.');
     await shot('tampered');
     await call('POST', `${at}/element/${await find('#file')}/value`, { text: join(ROOT, 'web/verify/sample.tallylock.json') });
     await until('status', 'Checked the file.');
