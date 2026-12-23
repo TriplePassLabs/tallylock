@@ -155,3 +155,10 @@ def test_the_demo_explains_the_option_and_where_the_rest_is(capsys):
     assert lines[first] == ("   (The demo is offline, so its runs have no timestamps. That is why the gate gets "
                             "--no-require-timestamp.)")
     assert lines[-2] == "Long output was cut here. All of it is in the report of: tallylock demo --json"
+
+
+def test_a_file_name_in_front_of_a_message_keeps_its_letters():
+    from tallylock.render import _sentence
+    assert [_sentence(text) for text in ("the file has no rows", "no rows", "a line is too long", "results has no rows", "nofile.jsonl is empty", "",
+                                         "The end")] == ["The file has no rows", "No rows", "A line is too long", "results has no rows",
+                                                         "nofile.jsonl is empty", "", "The end"]

@@ -514,6 +514,27 @@ def test_the_cases_that_fell_are_named_by_state_and_place():
     assert "- h: 0 of 5 runs before, 3 of 5 now" in said()
 
 
+def test_a_comparison_for_reading_names_the_cases_that_fell_although_nothing_is_worse(capsys):
+    """The gate stays silent then. Its answer is that nothing is worse, and the list would look like an accusation."""
+    folder = CASES/"tolerance-holds-a-real-drop"
+    old, new = (str(folder/f"{side}.tallylock.json") for side in ("baseline", "candidate"))
+    title = "Other cases that passed less often (6). The largest moves come first, and one case alone can also move by chance:"
+    assert cli.main(["compare", "--claims", old, new, "--human"]) == 0
+    shown = capsys.readouterr().out
+    assert "Pass rate: not worse." in shown and title in shown
+    assert cli.main(["gate", new, "--baseline", old, "--no-require-timestamp", "--human"]) == 0
+    assert "passed less often" not in capsys.readouterr().out
+
+
+def test_the_exact_rule_keeps_its_sentence_about_uncommitted_changes(tmp_path):
+    """The noise rule names the way out. The text of the rule of 0.2 is part of its report."""
+    old = "The candidate plan was recorded with uncommitted changes to tracked files."
+    for rule, more in (("exact", ""), ("noise", " Commit them and record the runs again. Or, if a version that is in no commit is good "
+                                               "enough, pass --allow-dirty.")):
+        report, _ = GATES.run(VECTORS/"gate"/"candidate-dirty", tmp_path, rule)
+        assert [item["detail"] for item in report["reasons"] if item["code"] == "candidate_dirty"] == [old + more]
+
+
 def test_an_estimated_chance_is_not_called_a_limit():
     """The tests of cases are exact. Welch's, for costs and plain scores, is an approximation (docs/METHODS.md)."""
     rate, cost = (blocks("worse")[name] for name in ("pass_rate", "cost"))
