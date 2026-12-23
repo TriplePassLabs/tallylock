@@ -179,11 +179,11 @@ def _failures(rows):
     return lines + ([f"{len(runs) - 3} more reasons."] if len(runs) > 4 else ["1 more reason."] if len(runs) == 4 else [])
 
 
-def _not_started(stopped):
+def _not_started(stopped, stays=''):
     left = stopped['of'] - stopped['after']
     way = f" {stopped['next']}" if stopped['next'] else ''
     return (f"The other {f'{left} runs' if left > 1 else 'run'} would most likely end the same way, so {'they were' if left > 1 else 'it was'} "
-            f"not started.{way}")
+            f"not started.{stays}{way}")
 
 
 def _stays(stopped):
@@ -197,7 +197,7 @@ def stopped(report):
     """Why a repeat ended early, on one line."""
     reason = _sentence(report['repeat'][-1]['import_message'])
     return (f"Stopped after {report['stopped']['after']} of {report['stopped']['of']} runs. {reason}{'' if reason.endswith(('.', '?')) else '.'} "
-            + _not_started(report['stopped']) + _stays(report['stopped']))
+            + _not_started(report['stopped'], _stays(report['stopped'])))
 
 
 def _recorded(score, cases):

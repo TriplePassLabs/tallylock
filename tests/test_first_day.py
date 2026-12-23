@@ -149,7 +149,7 @@ def test_a_repeat_stops_when_the_next_runs_would_fail_the_same_way(locked, capsy
     stays = stays.replace("Its failed run stays", "Its 2 failed runs stay").replace("-runs 1", "-runs 2")
     assert err.count("tallylock: note: Stopped after 1 of 5 runs. ") == 1 and "lasting" not in json.dumps(report)
     sentence = said.partition(". ")[2]
-    assert f"{sentence}. The other 4 runs would most likely end the same way, so they were not started.{way}{stays}\n" in err
+    assert f"{sentence}. The other 4 runs would most likely end the same way, so they were not started.{stays}{way}\n" in err
 
 
 def test_a_plan_goes_on_after_a_stop_and_the_gate_counts_its_failed_run(locked, capsys):
