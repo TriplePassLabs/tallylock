@@ -10,10 +10,10 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | 0.001485, worst 0.001579 | 0.001103, worst 0.001154 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
-- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run.
 - Blocked: `claim_worse`. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.07% of the time.
+- Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 Broken cases (4). They passed every baseline run and no candidate run:
 - `case-001`

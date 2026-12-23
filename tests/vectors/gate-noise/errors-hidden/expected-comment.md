@@ -1,4 +1,4 @@
-### TallyLock (release): no clear change overall, but 1 case gave only errors, check passed
+### TallyLock (release): no clear change overall, but 1 case gave only errors or no result, check passed
 
 1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases.
 
@@ -11,7 +11,7 @@
 
 Broken case (1). It passed every baseline run and no candidate run:
 
-- `case-001`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
 
 1 case failed every baseline run and passed every candidate run.
 

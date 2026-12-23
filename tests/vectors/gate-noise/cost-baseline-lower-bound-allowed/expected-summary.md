@@ -10,9 +10,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | unknown | 0.002000, worst 0.002100 | at least 0.001975, worst at least 0.002100 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
+- Warning: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
 - Note: `identical_to_baseline`. 4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
-- Warning: `claim_unknown`. The cost per finished task could not be compared with the baseline's: the baseline's cost is only a lower bound, because some tasks have no recorded cost.
 
 No case broke. All 20 cases passed every run on both sides.
 

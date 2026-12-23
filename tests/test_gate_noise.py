@@ -896,7 +896,7 @@ def test_only_a_comparison_with_such_a_case_has_the_new_field():
     found = sorted({path.parent.name for folder in ("compare-noise", "gate-noise") for path in (VECTORS/folder).glob("*/expected.json")
                     if '"no_result"' in path.read_text()})
     assert found == ["case-without-a-result", "case-without-a-result-hidden", "cases-without-a-result-among-others",
-                     "cases-without-a-result-before", "errors-among-others"]
+                     "cases-without-a-result-before", "errors-among-others", "errors-and-no-result"]
 
 
 def test_the_help_says_what_min_detectable_is():
@@ -923,12 +923,30 @@ def test_errors_are_counted_and_the_cases_with_nothing_else_are_named():
     assert compare["interventions"]["broken"]["cases"] == ["case-001", "case-009"]
 
 
+def test_errors_and_no_result_together_are_no_failure_either():
+    """With an error in two baseline runs and no result in the other three, a case "failed every baseline run". It failed in none."""
+    compare = expected("errors-and-no-result")["compare"]
+    rate, human = compare["pass_rate"], compare["interventions"]
+    # case-001 had both before. case-002 and case-003 have both now. case-004 and case-005 never had a usable result.
+    assert rate["fixed"]["errored"] == {"count": 1, "cases": ["case-001"]} and rate["fixed"]["count"] == 2
+    assert rate["errored"] == {"count": 2, "broken": 1, "cases": ["case-002", "case-003"]}
+    # A result that is missing counts as needing a human, so there only some runs did.
+    assert human["errored"]["count"] == 2 and "errored" not in human["fixed"]
+    comment, summary = texts("errors-and-no-result")
+    assert "\n1 case had an error or no result in every baseline run and passed every candidate run.\n" in comment
+    assert "\n1 case failed every baseline run and passed every candidate run:\n- `case-006`\n" in summary.replace("\n\n- ", "\n- ")
+    for text in (comment, summary.replace("- case", "- `case")):
+        assert "- `case-002`: an error or no result in every candidate run\n" in text
+    for text in (comment.replace("`", ""), "\n".join(claim_lines("errors-and-no-result"))):
+        assert "- case-003: 3 of 5 runs before, 0 of 5 now (only errors or no result)\n" in text
+
+
 def test_a_case_that_only_gave_errors_before_was_not_fixed():
     """Half of the baseline's calls failed, and the report said that 5 cases "failed every baseline run" and pass now."""
     fixed = expected("errors-in-half-of-the-baseline")["compare"]["pass_rate"]["fixed"]
     names = [f"case-{number:03d}" for number in range(1, 6)]
     assert fixed == {"count": 5, "cases": names, "left_out": 0, "errored": {"count": 5, "cases": names}}
-    words = "5 cases had an error in every baseline run and passed every candidate run"
+    words = "5 cases had an error or no result in every baseline run and passed every candidate run"
     comment, summary = texts("errors-in-half-of-the-baseline")
     assert f"\n{words}.\n" in comment and f"\n{words}:" in summary and "failed every baseline run" not in comment + summary
     # Among others: one had no result before, one had an error, and one did fail.
@@ -938,7 +956,7 @@ def test_a_case_that_only_gave_errors_before_was_not_fixed():
     said = gatewords.evidence_lines(lines, str, 10)
     for block in (["1 case failed every baseline run and passed every candidate run:", "- a"],
                   ["1 case had no result in any baseline run and passed every candidate run:", "- c"],
-                  ["1 case had an error in every baseline run and passed every candidate run:", "- b"]):
+                  ["1 case had an error or no result in every baseline run and passed every candidate run:", "- b"]):
         assert block in said
 
 
@@ -953,15 +971,38 @@ def test_another_dataset_file_is_named_and_changes_no_answer(whole):
         assert report["compare"]["dataset_changed"] is True and report["verdict"] == "pass"
         [reason] = [item for item in report["reasons"] if item["code"] == "dataset_changed"]
         assert reason == {"code": "dataset_changed", "severity": "warn", "claim": None, "detail": OTHER_FILE}
+        # Right under the answer: "look at that change first" is no use at the end.
         comment, summary = texts(name)
-        assert f"\n- Warning: {OTHER_FILE}\n" in comment and f"\n- Warning: `dataset_changed`. {OTHER_FILE}\n" in summary
-        assert f"Warning (dataset_changed): {OTHER_FILE}" in shown(whole(name)) and f"Warning: {OTHER_FILE}" in claim_lines(name)
+        assert comment.splitlines()[1:4] == ["", f"Warning: {OTHER_FILE}", ""] and comment.count("The dataset file") == 1
+        assert summary.splitlines()[1:4] == ["", f"Warning: `dataset_changed`. {OTHER_FILE}", ""] and summary.count("The dataset file") == 1
+        lines = shown(whole(name))
+        assert lines[1] == f"Warning (dataset_changed): {OTHER_FILE}" and sum("dataset" in line for line in lines) == 1
+        assert claim_lines(name)[0] == f"Warning: {OTHER_FILE}"
     assert texts("dataset-changed")[0].startswith("### TallyLock (release): better, check passed\n")
+    # Errors come before it: with a wrong key there is nothing else to look at.
+    both = whole("errors-in-every-result")
+    both["reasons"] = [{"code": "dataset_changed", "severity": "warn", "claim": None, "detail": OTHER_FILE}, *both["reasons"]]
+    assert [line.split(")")[0] for line in shown(both)[1:3]] == ["Warning (errors", "Warning (dataset_changed"]
+    assert gate.comment(both, {}).splitlines()[4] == f"Warning: {OTHER_FILE}" and gate.summary(both, {}).splitlines()[4].endswith(OTHER_FILE)
     # Nothing is known when only one side recorded its file, and nothing changed when both recorded the same.
     found = {path.parent.name for path in (VECTORS/"compare-noise").glob("*/expected.json") if '"dataset_changed"' in path.read_text()}
     assert found == {"dataset-changed", "dataset-changed-with-added-cases"}
     for name in ("dataset-the-same", "dataset-recorded-on-one-side", "dataset-in-a-broken-setup"):
         assert not any("dataset" in line for line in claim_lines(name))
+
+
+def test_what_blocks_stands_before_what_warns(whole):
+    """The head said "worse, check blocked", and the first paragraph under it ended in "so this is a warning and not a block"."""
+    name = "a-broken-case-inside-the-tolerance"
+    comment, summary = texts(name)
+    assert comment.splitlines()[0] == "### TallyLock (release): worse, check blocked"
+    assert comment.splitlines()[2].startswith("The cost per finished task rose from 0.001000 to 0.001026 USD. Every run on each side")
+    assert comment.splitlines()[4].endswith("so this is a warning and not a block. Look at these cases.")
+    for lines, start in ((summary.splitlines(), "- {}: `"), (shown(whole(name)), "{} (")):
+        marks = [word for line in lines for word in ("Blocked", "Warning", "Note") if line.startswith(start.format(word))]
+        assert marks == sorted(marks, key=["Blocked", "Warning", "Note"].index) and {"Blocked", "Warning", "Note"} == {*marks}
+    # The report itself keeps the order in which the checks ran.
+    assert [item["severity"] for item in expected(name)["reasons"]][-3:] == ["warn", "note", "block"]
 
 
 def test_another_dataset_file_in_the_anchor_is_only_a_note(whole):
@@ -977,8 +1018,9 @@ def test_another_dataset_file_in_the_anchor_is_only_a_note(whole):
 
 def test_only_a_comparison_with_errors_has_the_new_fields():
     for key, names in (("error_results", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden",
-                                   "errors-in-one-of-ten", "few-errors"}),
-                       ("errored", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden"})):
+                                   "errors-in-one-of-ten", "few-errors", "errors-and-no-result"}),
+                       ("errored", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden",
+                                    "errors-and-no-result"})):
         assert {path.parent.name for path in (VECTORS/"compare-noise").glob("*/expected.json") if f'"{key}": {{' in path.read_text()} == names
 
 
@@ -1070,14 +1112,16 @@ def claim_lines(name):
 def test_the_lists_say_which_cases_gave_only_errors():
     for text in ("\n".join(claim_lines("errors-among-others")), *texts("errors-among-others")):
         text = text.replace("`", "")
-        for line in ("- case-001: an error in every candidate run", "- case-003\n", "- case-009: no result in any candidate run",
-                     "- case-002: 3 of 5 runs before, 0 of 5 now (only errors)", "- case-006: 4 of 5 runs before, 2 of 5 now\n",
-                     "- case-002: 0 of 5 runs before, 2 of 5 now (only errors)"):
+        for line in ("- case-001: an error or no result in every candidate run", "- case-003\n", "- case-009: no result in any candidate run",
+                     "- case-002: 3 of 5 runs before, 0 of 5 now (only errors or no result)", "- case-006: 4 of 5 runs before, 2 of 5 now\n",
+                     "- case-002: 0 of 5 runs before, 2 of 5 now (only errors or no result)"):
             assert line in text, line
     # The headline too, when nothing else broke.
-    assert "### TallyLock (release): no clear change overall, but 1 case gave only errors, check passed" in texts("errors-hidden")[0]
-    for causes, words in (({"errored": {"broken": 2}}, "2 cases gave only errors"), ({"errored": {"broken": 1}}, "2 cases broke"),
-                          ({"errored": {"broken": 1}, "no_result": {"broken": 1}}, "2 cases broke"), ({}, "2 cases broke")):
+    assert "### TallyLock (release): no clear change overall, but 1 case gave only errors or no result, check passed" in texts("errors-hidden")[0]
+    for causes, words in (({"errored": {"broken": 2}}, "2 cases gave only errors or no result"), ({"errored": {"broken": 1}}, "2 cases broke"),
+                          ({"errored": {"broken": 1}, "no_result": {"broken": 1}}, "2 cases gave only errors or no result"),
+                          ({"no_result": {"broken": 2}}, "2 cases have no result"), ({"no_result": {"broken": 1}}, "2 cases broke"),
+                          ({}, "2 cases broke")):
         assert gatewords._but([("pass_rate", {"broken": {"count": 2, "significant": True}, **causes})]) == f" overall, but {words}"
 
 

@@ -10,9 +10,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | none, worst unbounded | 0.012500, worst unbounded | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 0.080 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 2.4% of the time. 1 of 10 cases passed less often than before.
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
+- Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Case that passed less often (1). One case alone can also move by chance:
 - `case-001`: 4 of 5 runs before, 0 of 5 now

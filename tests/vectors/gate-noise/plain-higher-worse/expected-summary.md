@@ -8,8 +8,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 |---|---|---|---|---|
 | score | worse | 0.700, worst 0.690 | 0.900, worst 0.890 | 0 |
 
-- Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `claim_worse`. The score fell from 0.900 to 0.700. That is more than run-to-run noise: with nothing changed, a drop this large shows up about 0.01% of the time.
+- Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
 What this check could see: a drop of the score under 0.012 would look like noise. With 16 runs a side the limit would be about 0.006.
 Five runs a side can see smaller changes than three.

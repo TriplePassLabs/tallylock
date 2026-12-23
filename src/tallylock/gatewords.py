@@ -92,8 +92,8 @@ _FIXED = {"pass_rate": "failed every baseline run and passed every candidate run
 # The fixed ones that did not simply fail before.
 _NOT_FIXED = {"no_result": {"pass_rate": "had no result in any baseline run and passed every candidate run",
                             "interventions": "had no result in any baseline run and needed a human in no candidate run"},
-              "errored": {"pass_rate": "had an error in every baseline run and passed every candidate run",
-                          "interventions": "had an error in every baseline run and needed a human in no candidate run"}}
+              "errored": {"pass_rate": "had an error or no result in every baseline run and passed every candidate run",
+                          "interventions": "had an error or no result in every baseline run and needed a human in no candidate run"}}
 _BREAK = {"pass_rate": "always passed broke", "interventions": "never needed a human now always needed one"}
 
 
@@ -243,6 +243,16 @@ def dataset_changed(side: str) -> str:
         return f"{start} in the anchor. The lock fixes which cases count, not what stands in that file."
     return (f"{start} on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there "
             "can look like a better version. Look at that change first.")
+
+
+def first(reasons: list[dict]) -> list[dict]:
+    """The reasons to read before any other, because they can make the whole answer worthless."""
+    return sorted((item for item in reasons if item["code"] in FIRST), key=lambda item: FIRST.index(item["code"]))
+
+
+def blocks_first(reasons) -> list[dict]:
+    """What blocks, then what warns, then the notes, each in the order in which the checks ran."""
+    return sorted(reasons, key=lambda item: ("block", "warn", "note").index(item["severity"]))
 
 
 def many_errors(count: dict) -> bool:
@@ -425,7 +435,7 @@ def _moved(name: str, key: str) -> str:
 def _marks(evidence: dict) -> dict[str, str]:
     """What a list says beside a case that did not simply fail."""
     return {name: words for key, words in (("no_result", ": no result in any candidate run"),
-                                           ("errored", ": an error in every candidate run"))
+                                           ("errored", ": an error or no result in every candidate run"))
             for name in evidence.get(key, {}).get("cases", ())}
 
 
@@ -442,7 +452,7 @@ def _moved_rows(evidence: dict, key: str, limit: int, code) -> list[str]:
     left = item["count"] - min(limit, len(item["cases"]))
     return [*[f"- {code(row['case'])}: {row['baseline']} of {counted(runs['baseline'], 'run')} before, "
               + ("no result now" if row["case"] in absent else
-                 f"{row['candidate']} of {runs['candidate']} now{' (only errors)' if row['case'] in erred else ''}")
+                 f"{row['candidate']} of {runs['candidate']} now{' (only errors or no result)' if row['case'] in erred else ''}")
               for row in item["cases"][:limit]], *([f"- and {left} more"] if left else [])]
 
 
@@ -578,9 +588,9 @@ def _but(tested: list[tuple[str, dict]]) -> str:
     """The cases that really broke while the average did not (test B is significant), or that gave no answer at all."""
     for name, item in tested:
         if name in _BROKE and item["broken"] and item["broken"]["significant"]:
-            count = item["broken"]["count"]
-            what = (f"{'has' if count == 1 else 'have'} no result" if item.get("no_result", {}).get("broken") == count else
-                    "gave only errors" if item.get("errored", {}).get("broken") == count else
+            count, (absent, erred) = item["broken"]["count"], (item.get(key, {}).get("broken", 0) for key in ("no_result", "errored"))
+            what = (f"{'has' if count == 1 else 'have'} no result" if absent == count else
+                    "gave only errors or no result" if absent + erred == count else
                     "broke" if name == "pass_rate" else f"now always {'needs' if count == 1 else 'need'} a human")
             return f" overall, but {counted(count, 'case')} {what}"
     return ""
@@ -669,10 +679,9 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     tested = _tested(compare)
     done = {"pass": "check passed", "blocked": "check blocked", "recorded": "nothing blocked"}[report["verdict"]]
     out = [f"### TallyLock ({report['policy']['name']}): {headline(report)}, {done}", ""]
-    for item in report["reasons"]:
-        if item["code"] in ERRORS:
-            out += [f"Warning: {item['detail']}", ""]
-    main = [item for item in report["reasons"] if item["code"] in _LEAD]
+    for item in first(report["reasons"]):
+        out += [f"Warning: {item['detail']}", ""]
+    main = blocks_first(item for item in report["reasons"] if item["code"] in _LEAD)
     good = [better(name, item) for name, item in tested if item["better"]]
     lead = list(dict.fromkeys(item["detail"] for item in main)) + good
     if not lead and tested and "unknown" not in report["claims"].values():
@@ -699,8 +708,8 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     for block in evidence_lines(compare, code, COMMENT_CASES, brief=True, anchored=report["anchor"] is not None, fell=COMMENT_FELL):
         out += [*([" ".join(block)] if not block[-1].startswith("- ") else [block[0], "", *block[1:]]), ""]
     out += fold(compare, code)
-    rest = [item for item in report["reasons"] if item not in main and item["severity"] != "note" and item["code"] not in ERRORS]
-    rest.sort(key=lambda item: item["severity"] != "block")
+    rest = [item for item in report["reasons"] if item not in main and item["severity"] != "note" and item["code"] not in FIRST]
+    rest = blocks_first(rest)
     if rest:
         words = {"block": "Blocked", "warn": "Warning"}
         out += [f"- {words[item['severity']]}: {unlinked(escape(item['detail'], 1000))}"
@@ -738,7 +747,8 @@ def own_run(branch: str, head: str | None, show) -> str:
 
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
          "claim_unknown", "cases_broken", "drop_within_tolerance")
-ERRORS = ("errors", "anchor_errors")  # Said right under the answer, so nobody reads the cases first.
+# Said right under the answer, in this order, so nobody reads the cases first.
+FIRST = ("errors", "anchor_errors", "dataset_changed")
 _VERDICTS = {"pass": "passed", "blocked": "**blocked**", "recorded": "recorded, not compared",
              "no_answer": "no answer"}
 

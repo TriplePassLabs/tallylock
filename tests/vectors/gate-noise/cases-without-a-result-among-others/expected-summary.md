@@ -10,10 +10,10 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | at least 0.001128, worst at least 0.001173 | 0.001056, worst 0.001071 | 0% |
 | human intervention rate | worse | 0.120, worst 0.167 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 0.947 to 0.780. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 6 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run. 3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 - Blocked: `claim_worse`. The cost per finished task rose from 0.001056 to at least 0.001128 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.25% of the time.
 - Blocked: `claim_worse`. The human intervention rate rose from 0.000 to 0.120. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.01% of the time. 5 of 30 cases needed a human more often than before. 3 of them needed a human in no baseline run and in every candidate run.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 Broken cases (4). They passed every baseline run and no candidate run:
 - `case-001`: no result in any candidate run

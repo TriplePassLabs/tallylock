@@ -1,5 +1,7 @@
 ## TallyLock release check: passed, no clear change.
 
+Warning: `dataset_changed`. The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.
+
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
 The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
@@ -11,7 +13,6 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Note: `cases_added`. 1 case is new in the candidate's lock and passed 5 of 5 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 30 cases.
-- Warning: `dataset_changed`. The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed every candidate run too.

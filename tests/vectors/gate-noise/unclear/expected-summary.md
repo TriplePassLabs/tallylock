@@ -10,9 +10,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | unclear | 0.001181, worst 0.001304 | 0.001163, worst 0.001250 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The pass rate fell from 0.860 to 0.847. This check cannot tell it from noise: with nothing changed, a drop this large shows up as much as 42% of the time.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 36% of the time.
+- Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
 

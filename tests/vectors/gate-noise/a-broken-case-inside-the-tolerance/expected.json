@@ -1,0 +1,209 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "identical_case_results",
+   "severity": "note",
+   "claim": null,
+   "detail": "4 candidate attempts have the same case results as an earlier attempt of the candidate plan."
+  },
+  {
+   "code": "cases_broken",
+   "severity": "warn",
+   "claim": "pass_rate",
+   "detail": "1 of 40 cases passed every baseline run and no candidate run, more than chance explains. The pass rate fell by no more than the tolerance of 0.05, so this is a warning and not a block. Look at these cases."
+  },
+  {
+   "code": "drop_within_tolerance",
+   "severity": "note",
+   "claim": "pass_rate",
+   "detail": "The pass rate fell from 1.000 to 0.975. This is a real drop, more than chance explains, but inside the tolerance of 0.05."
+  },
+  {
+   "code": "claim_worse",
+   "severity": "block",
+   "claim": "cost",
+   "detail": "The cost per finished task rose from 0.001000 to 0.001026 USD. Every run on each side gave the same value, so run-to-run noise does not explain the rise."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_worse",
+  "cost": "worse",
+  "interventions": "not_worse",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "added_cases": 0,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 5
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0.05",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 40,
+   "observed": {
+    "baseline": "1",
+    "candidate": "39/40",
+    "worse_by": "1/40"
+   },
+   "worst": {
+    "baseline": "1",
+    "candidate": "39/40"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.0040",
+    "significant": true,
+    "method": "exact",
+    "informative_cases": 1,
+    "run_guard": "agrees",
+    "half_width": "0.040000",
+    "half_width_4x": "0.013750",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "0.0040",
+    "significant": true,
+    "eligible": 1,
+    "count": 1,
+    "steady": 40,
+    "cases": [
+     "case-001"
+    ],
+    "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "runs_disagree": null
+  },
+  "cost": {
+   "state": "worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "compared_runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "observed": {
+    "baseline": "1/1000",
+    "candidate": "1/975",
+    "worse_by": "1/39000"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "1/1000",
+    "candidate": "1/975"
+   },
+   "test": {
+    "level": "0.005",
+    "p": null,
+    "significant": true,
+    "method": "welch",
+    "df": null,
+    "half_width": "0.000000"
+   }
+  },
+  "interventions": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 40,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "half_width": "0.045000",
+    "half_width_4x": "0.011250",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "steady": 40,
+    "cases": [],
+    "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "runs_disagree": null
+  },
+  "score": null,
+  "setup": null
+ }
+}

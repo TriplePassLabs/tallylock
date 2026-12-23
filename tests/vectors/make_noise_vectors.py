@@ -592,6 +592,11 @@ def compare_pairs(files: Files):
     yield "many-cases-that-moved", *pair(
         rows(*["11111/11101", "10111/11111"] * 12, *["11111/11111"] * 16),
         b_counts=helped(40, c30="11010", c31="00111"), c_counts=helped(40, c30="00001", c31="01000", c32="10001"))
+    # Some of the runs gave an error and the others no result, first or now. None of these cases failed there.
+    yield "errors-and-no-result", *pair(rows("eemmm/11111", "11111/emmme", "10110/mmmme", "mmmmm/eeeee", "eeeee/mmmmm", "00000/11111",
+                                             *["11111/11111"] * 24))
+    # What blocks here is the cost. The broken case alone is inside the tolerance.
+    yield "a-broken-case-inside-the-tolerance", *pair(rows("11111/00000", *["11111/11111"] * 39), tolerance=pairs.tol("0.05"))
     files.builder.forge.serial = serial
 
 
@@ -745,6 +750,7 @@ def gate_cases(files: Files):
     for name in ("case-without-a-result-hidden", "cases-without-a-result-before"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
     for name, intent in (("errors-in-every-result", "blocked"), ("errors-among-others", "blocked"), ("errors-hidden", "pass"),
+                         ("errors-and-no-result", "blocked"), ("a-broken-case-inside-the-tolerance", "blocked"),
                          ("the-only-case-that-passed", "blocked"),
                          ("few-errors", "pass"), ("better-with-cases-that-moved", "pass"), ("dataset-changed", "pass"),
                          ("dataset-changed-with-added-cases", "pass"), ("dataset-recorded-on-one-side", "pass")):

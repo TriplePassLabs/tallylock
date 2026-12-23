@@ -12,9 +12,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001000, worst 0.001000 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
+- Warning: `anchor_too_few_runs`. Compared with the anchor: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
 - Note: `identical_to_baseline`. 5 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
-- Warning: `anchor_too_few_runs`. Compared with the anchor: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
 
 No case broke against the baseline. All 14 cases passed every run on both sides.
 

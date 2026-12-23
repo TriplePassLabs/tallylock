@@ -94,15 +94,18 @@ def errors(data) -> dict:
     return {"errors": flat.count("error"), "results": len(flat) - flat.count("missing")}
 
 
-def _only(data, verdict: str) -> list[int]:
-    """The places of the cases that have this verdict in every one of these runs."""
-    return [place for place, seen in enumerate(zip(*data.columns("verdict"))) if set(seen) == {verdict}]
+def _unanswered(data) -> dict[str, list[int]]:
+    """The places of the cases that no run of these answered: without a result in all of them, or with an error in some and
+    no result in the others."""
+    seen = [set(case) for case in zip(*data.columns("verdict"))]
+    return {"no_result": [place for place, kinds in enumerate(seen) if kinds == {"missing"}],
+            "errored": [place for place, kinds in enumerate(seen) if "error" in kinds and kinds <= {"error", "missing"}]}
 
 
 def _explained(claim: dict, before: list, after: list, names: list[str], was: dict, now: dict) -> dict:
     """A case that gives no result or only errors counts as failed, so it looks like one that broke, or like one that was
     fixed when the baseline did so. before and after say in which runs a case was good. was and now hold the places of the
-    cases with nothing else in any baseline run, and in any candidate run but not before: no_result and errored."""
+    cases that no baseline run answered, and that no candidate run did but one before: no_result and errored."""
     if claim["broken"] is None:
         return claim
     out = {**claim, "fixed": dict(claim["fixed"])}
@@ -155,10 +158,10 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     def without(data):
         return [[not flag for flag in run] for run in needed(data)]
 
-    names, kinds = lock["set"]["case_ids"], {"no_result": "missing", "errored": "error"}
-    was = {key: _only(left, verdict) for key, verdict in kinds.items()}
-    # What was the same before explains nothing.
-    now = {key: sorted({*_only(right, verdict)} - {*was[key]}) for key, verdict in kinds.items()}
+    names, was, now = lock["set"]["case_ids"], _unanswered(left), _unanswered(right)
+    # What was the same before explains nothing. A case with an error had a result, so one that has none now was not run.
+    now = {"no_result": sorted({*now["no_result"]} - {*was["no_result"]}),
+           "errored": sorted({*now["errored"]} - {*was["no_result"], *was["errored"]})}
     found = {"baseline": errors(left), "candidate": errors(right)}
     if any(side["errors"] for side in found.values()):
         out["error_results"] = found  # Not "errors": in a report of the command line that is why it failed.

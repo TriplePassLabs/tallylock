@@ -8,8 +8,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 |---|---|---|---|---|
 | score | not enough runs | 200.640, worst 0.800 | 0.900, worst 0.900 | 0 |
 
-- Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `too_few_runs`. This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 426.029 would look like noise. Record more runs.
+- Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
 What this check could see: a drop of the score under 426.029 would look like noise. With four times as many runs the limit would be about 213.015.
 Five runs a side can see smaller changes than three.

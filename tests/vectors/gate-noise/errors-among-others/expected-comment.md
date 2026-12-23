@@ -18,7 +18,7 @@ The human intervention rate rose from 0.027 to 0.087. That is more than run-to-r
 
 Broken cases (5). They passed every baseline run and no candidate run:
 
-- `case-001`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
 - `case-003`
 - `case-004`
 - `case-005`
@@ -26,7 +26,7 @@ Broken cases (5). They passed every baseline run and no candidate run:
 
 Cases that now always need a human (2). They needed one in no baseline run and in every candidate run:
 
-- `case-001`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
 - `case-009`: no result in any candidate run
 
 5 of 150 baseline results are errors and count as failed.
@@ -37,12 +37,12 @@ What this check could see: it would usually notice if 1 of 30 cases that always 
 
 Passed less often:
 
-- `case-002`: 3 of 5 runs before, 0 of 5 now (only errors)
+- `case-002`: 3 of 5 runs before, 0 of 5 now (only errors or no result)
 - `case-006`: 4 of 5 runs before, 2 of 5 now
 
 Needed a human more often:
 
-- `case-002`: 0 of 5 runs before, 2 of 5 now (only errors)
+- `case-002`: 0 of 5 runs before, 2 of 5 now (only errors or no result)
 
 Needed a human less often:
 

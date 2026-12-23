@@ -17,22 +17,22 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Blocked: `claim_worse`. The human intervention rate rose from 0.027 to 0.087. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.49% of the time. 3 of 30 cases needed a human more often than before. 2 of them needed a human in no baseline run and in every candidate run.
 
 Broken cases (5). They passed every baseline run and no candidate run:
-- `case-001`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
 - `case-003`
 - `case-004`
 - `case-005`
 - `case-009`: no result in any candidate run
 
 Other cases that passed less often (2). The largest moves come first, and one case alone can also move by chance:
-- `case-002`: 3 of 5 runs before, 0 of 5 now (only errors)
+- `case-002`: 3 of 5 runs before, 0 of 5 now (only errors or no result)
 - `case-006`: 4 of 5 runs before, 2 of 5 now
 
 Cases that now always need a human (2). They needed one in no baseline run and in every candidate run:
-- `case-001`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
 - `case-009`: no result in any candidate run
 
 Other case that needed a human more often (1). One case alone can also move by chance:
-- `case-002`: 0 of 5 runs before, 2 of 5 now (only errors)
+- `case-002`: 0 of 5 runs before, 2 of 5 now (only errors or no result)
 
 5 of 150 baseline results are errors and count as failed.
 

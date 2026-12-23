@@ -1,10 +1,10 @@
 ### TallyLock (release): not enough runs, check blocked
 
+This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
+
 The pass rate fell from 1.000 to 0.900. The drop is more than case noise explains, but only some of the runs show it.
 
 The runs disagree with each other about the pass rate, even without the candidate's worst runs. Something such as an outage may have hit some of them. Run it again.
-
-This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|

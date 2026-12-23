@@ -10,10 +10,10 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not enough runs | 0.001111, worst 0.002000 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The pass rate fell from 1.000 to 0.900. The drop is more than case noise explains, but only some of the runs show it.
 - Warning: `runs_disagree`. The runs disagree with each other about the pass rate, even without the candidate's worst runs. Something such as an outage may have hit some of them. Run it again.
 - Warning: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000921 USD would look like noise. Record more runs.
+- Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Cases that passed less often (20). The largest moves come first, and one case alone can also move by chance:
 - `case-001`: 5 of 5 runs before, 4 of 5 now

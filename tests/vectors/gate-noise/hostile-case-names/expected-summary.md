@@ -10,10 +10,10 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | none, worst unbounded | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | not enough runs | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 1.000 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 10 of 10 cases passed every baseline run and no candidate run.
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
 - Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
+- Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Broken cases (10). They passed every baseline run and no candidate run:
 - `#1`

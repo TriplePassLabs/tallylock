@@ -16,15 +16,15 @@ No candidate run finished a task, so the cost per finished task has no upper lim
 
 Broken cases (9). They passed every baseline run and no candidate run:
 
-- `case-001`: an error in every candidate run
-- `case-002`: an error in every candidate run
-- `case-003`: an error in every candidate run
-- `case-004`: an error in every candidate run
-- `case-005`: an error in every candidate run
-- `case-006`: an error in every candidate run
-- `case-007`: an error in every candidate run
-- `case-008`: an error in every candidate run
-- `case-009`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
+- `case-002`: an error or no result in every candidate run
+- `case-003`: an error or no result in every candidate run
+- `case-004`: an error or no result in every candidate run
+- `case-005`: an error or no result in every candidate run
+- `case-006`: an error or no result in every candidate run
+- `case-007`: an error or no result in every candidate run
+- `case-008`: an error or no result in every candidate run
+- `case-009`: an error or no result in every candidate run
 
 What this check could see: it would usually notice if 2 of 14 cases that always passed broke, or if 2 of 14 cases that never needed a human now always needed one. A drop of the pass rate under 0.310 can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 0.131. A rise of the human intervention rate under 0.215 can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 0.054. Five runs a side can see smaller changes than three.
 
@@ -32,10 +32,10 @@ What this check could see: it would usually notice if 2 of 14 cases that always 
 
 Passed less often:
 
-- `case-010`: 2 of 3 runs before, 0 of 3 now (only errors)
-- `case-011`: 2 of 3 runs before, 0 of 3 now (only errors)
-- `case-012`: 1 of 3 runs before, 0 of 3 now (only errors)
-- `case-013`: 1 of 3 runs before, 0 of 3 now (only errors)
+- `case-010`: 2 of 3 runs before, 0 of 3 now (only errors or no result)
+- `case-011`: 2 of 3 runs before, 0 of 3 now (only errors or no result)
+- `case-012`: 1 of 3 runs before, 0 of 3 now (only errors or no result)
+- `case-013`: 1 of 3 runs before, 0 of 3 now (only errors or no result)
 
 </details>
 

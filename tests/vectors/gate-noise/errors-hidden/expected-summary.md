@@ -1,4 +1,4 @@
-## TallyLock release check: passed, no clear change overall, but 1 case gave only errors.
+## TallyLock release check: passed, no clear change overall, but 1 case gave only errors or no result.
 
 This check compared the claims in two receipt files under the locked rules. It found cases that got worse, more than chance explains, but no average that was shown to be worse by more than run-to-run noise and the tolerance. Read the reasons, and what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
@@ -9,11 +9,11 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | pass rate | not worse | 0.950, worst 0.950 | 0.950, worst 0.950 | 0 |
 | cost per finished task | not worse | 0.001053, worst 0.001053 | 0.001053, worst 0.001053 | 0% |
 
-- Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Warning: `cases_broken`. 1 of 20 cases passed every baseline run and no candidate run, more than chance explains. The pass rate did not fall, because other cases improved, so this is a warning and not a block. Look at these cases.
+- Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Broken case (1). It passed every baseline run and no candidate run:
-- `case-001`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
 
 1 case failed every baseline run and passed every candidate run:
 - `case-002`

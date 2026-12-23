@@ -12,26 +12,26 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | worse | none, worst unbounded | 0.001273, worst 0.001400 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Blocked: `claim_worse`. The pass rate fell from 0.786 to 0.000. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 13 of 14 cases passed less often than before. 9 of them passed every baseline run and no candidate run.
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
+- Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Broken cases (9). They passed every baseline run and no candidate run:
-- `case-001`: an error in every candidate run
-- `case-002`: an error in every candidate run
-- `case-003`: an error in every candidate run
-- `case-004`: an error in every candidate run
-- `case-005`: an error in every candidate run
-- `case-006`: an error in every candidate run
-- `case-007`: an error in every candidate run
-- `case-008`: an error in every candidate run
-- `case-009`: an error in every candidate run
+- `case-001`: an error or no result in every candidate run
+- `case-002`: an error or no result in every candidate run
+- `case-003`: an error or no result in every candidate run
+- `case-004`: an error or no result in every candidate run
+- `case-005`: an error or no result in every candidate run
+- `case-006`: an error or no result in every candidate run
+- `case-007`: an error or no result in every candidate run
+- `case-008`: an error or no result in every candidate run
+- `case-009`: an error or no result in every candidate run
 
 Other cases that passed less often (4). The largest moves come first, and one case alone can also move by chance:
-- `case-010`: 2 of 3 runs before, 0 of 3 now (only errors)
-- `case-011`: 2 of 3 runs before, 0 of 3 now (only errors)
-- `case-012`: 1 of 3 runs before, 0 of 3 now (only errors)
-- `case-013`: 1 of 3 runs before, 0 of 3 now (only errors)
+- `case-010`: 2 of 3 runs before, 0 of 3 now (only errors or no result)
+- `case-011`: 2 of 3 runs before, 0 of 3 now (only errors or no result)
+- `case-012`: 1 of 3 runs before, 0 of 3 now (only errors or no result)
+- `case-013`: 1 of 3 runs before, 0 of 3 now (only errors or no result)
 
 What this check could see: it would usually notice if 2 of 14 cases that always passed broke, or if 2 of 14 cases that never needed a human now always needed one. A drop of the pass rate under 0.310 can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 0.131. A rise of the human intervention rate under 0.215 can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 0.054.
 Five runs a side can see smaller changes than three.

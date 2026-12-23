@@ -1174,8 +1174,9 @@ def _twins(report: dict) -> bool:
 
 
 def _listed(report: dict) -> list[dict]:
-    """The reasons as they are shown: with the noise rule, one line when several claims share a sentence. The errors stand
-    right under the answer. Equal runs are worth a note only when the answer could come from a run that never happened."""
+    """The reasons as they are shown: with the noise rule, one line when several claims share a sentence, and what blocks
+    first. Some stand right under the answer. Equal runs are worth a note only when the answer could come from a run that
+    never happened."""
     if report["format"] == FORMAT:
         return report["reasons"]
     quiet = {"anchor_identical_to_baseline"}
@@ -1183,13 +1184,9 @@ def _listed(report: dict) -> list[dict]:
         quiet.add("identical_to_baseline")
     seen = {}
     for item in report["reasons"]:
-        if item["code"] not in gatewords.ERRORS and (item["severity"] != "note" or item["code"] not in quiet):
+        if item["code"] not in gatewords.FIRST and (item["severity"] != "note" or item["code"] not in quiet):
             seen.setdefault((item["code"], item["severity"], item["detail"]), item)
-    return list(seen.values())
-
-
-def _errors(report: dict) -> list[dict]:
-    return [item for item in report["reasons"] if item["code"] in gatewords.ERRORS]
+    return gatewords.blocks_first(seen.values())
 
 
 def summary(report: dict, figures: dict) -> str:
@@ -1205,7 +1202,7 @@ def summary(report: dict, figures: dict) -> str:
     trust = report["trust"]
     split = 3 if report["baseline"] is not None else 2
     out = [f"## {_first_line(report)}", ""]
-    for item in _errors(report):
+    for item in gatewords.first(report["reasons"]):
         out += [f"{_SEVERITY[item['severity']]}: `{item['code']}`. {escape(item['detail'], 10000)}", ""]
     out += [*[f"{escape(line, 10000)}" for line in trust[:split]], ""]
     out += ["| Claim | State | Candidate | Baseline | Baseline tolerance |", "|---|---|---|---|---|"]
@@ -1266,7 +1263,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     def said(items):
         return [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in items]
 
-    out = [_first_line(report), *said(_errors(report))]
+    out = [_first_line(report), *said(gatewords.first(report["reasons"]))]
     for name, state, own, other, tolerance in parts["rows"]:
         line = f"{_TITLES[name]}: {state}"
         if own is not None:
