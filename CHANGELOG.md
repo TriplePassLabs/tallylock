@@ -12,6 +12,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **Clearer sentences in the answers of the gate.** "No average got worse." and not "No claim got worse.", because no comment explains what a claim is. "All 40 cases passed every run on both sides." where that is so, and not "at least one candidate run". "The policy asks it to notice 1 of 40", without a percentage that looked wrong. No verdict, code or exit code changes.
 - **From this version on, the receipt check page never runs files of two versions.** A browser can keep old files of a page, or load it at the moment a new version goes online. Now nothing runs in that case. The page says at the top when its code did not start and what to do, also without JavaScript, and its buttons stay off until then.
 - The check page has the changes of `verify` and `gate` too: its online check takes a file with many Bitcoin blocks, and a comparison says when every case passed every run on both sides.
+- In Firefox, a reload of the check page left "Tamper with it" on although no file was open. Now it starts over.
 
 ## 0.3.1 (2026-12-23)
 
