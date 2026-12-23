@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.1 (not released yet)
+## 0.3.1 (2026-12-23)
 
 - **A timestamp service that you name is asked.** `tallylock run --no-anchor --tsa URL` asked nobody, and did not say so. Now it asks that service, and nothing goes to OpenTimestamps.
 - **The receipt check page and the Receipts Board look like the rest of the site.** Both are dark for everyone now. They are light on paper, and for a reader whose system asks for light with more contrast. The checks, their words and the file formats did not change.

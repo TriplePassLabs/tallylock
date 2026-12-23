@@ -1,8 +1,120 @@
-# Check a release or a pull request
+# Check a pull request or a release
 
-The release check compares the receipt file of a new release with the one attached to the previous release. It blocks when the pass rate, the cost per finished task or the human intervention rate got worse by more than run-to-run noise explains ([how it decides](METHODS.md#when-is-a-new-result-worse)). By default it also blocks on too few runs to tell, a claim that cannot be compared, a lock change, a wider tolerance, a dirty tree, a missing timestamp and a failed attempt. A passed check means "not shown to be worse than the baseline", never "good". Record 5 runs a side; under 3 it does not judge at all.
+The check compares the runs of a new version with the runs of an earlier one, the baseline. It blocks when the pass rate, the cost per finished task or the human intervention rate got worse by more than run-to-run noise explains ([how it decides](METHODS.md#when-is-a-new-result-worse)). By default it also blocks on too few runs to tell, a claim that cannot be compared, a lock change other than new cases, a wider tolerance, a dirty tree and a failed attempt, and on a release also on a missing or damaged timestamp. A passed check means "not shown to be worse than the baseline", never "good".
 
-`tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Here it runs on two receipt files from the test vectors (`tests/vectors/gate-noise/not-worse/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
+On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
+
+The current release of the action is [v2.0.0](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.0.0), an immutable release that installs TallyLock 0.3.0. Its README has the two workflow files, ready to copy, and every option.
+
+## Check every pull request
+
+The action runs your eval 5 times when a pull request opens or changes, compares the runs with those of your main branch, and writes one comment.
+
+1. Let your eval write `results.jsonl`, one line for each case. Lock the cases once, and commit the lock as `evals/lock.json`: [how to do both](IMPORTS.md#any-eval-cases-jsonl-v1). The files of DeepEval, Inspect AI, promptfoo and other tools [work too](IMPORTS.md). An eval that prints only a score needs no lock and [other options](https://github.com/TriplePassLabs/tallylock-action#an-eval-that-prints-one-number).
+2. Copy [the workflow file](https://github.com/TriplePassLabs/tallylock-action#check-every-pull-request) to `.github/workflows/tallylock.yml`, and change the lines that install and run your eval.
+3. Merge it into `main`. That push records the first baseline. The pull request that brings the workflow has nothing to compare with, so it passes with a warning.
+4. Go through [what you have to set](#what-you-have-to-set). Until the check is a required one, a red check stops nothing.
+
+This is the part about your eval:
+
+```yaml
+      - run: python -m pip install -r evals/requirements.txt
+      - uses: TriplePassLabs/tallylock-action@a9af9e86f00394028f5115a86ffb6a56302a79b5 # v2.0.0
+        with:
+          lock: evals/lock.json
+          command: '["python", "evals/run_eval.py"]'
+          import: cases-jsonl-v1:results.jsonl
+          baseline: branch
+```
+
+`command` is your eval as a JSON list, and no shell reads it. `import` names the format and the file that your eval writes. `repeat` changes the number of runs: 5 are enough for most sets, and fewer than 3 are refused. The comment job compares again on its own. So give `lock`, `baseline` and every option of the rule, such as `on-unclear`, the same value in both jobs.
+
+### What the comment says
+
+The first line is the answer. Below it stand the numbers, the cases that got worse, and what the check could have seen:
+
+> **TallyLock (pulls-s6): worse, check blocked**
+>
+> The pass rate fell from 1.000 to 0.850. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 6 of 40 cases passed every baseline run and no candidate run.
+>
+> | | Baseline | Candidate | Change | Result |
+> |---|---|---|---|---|
+> | pass rate | 1.000 | 0.850 | -0.150 | worse |
+>
+> 5 baseline runs and 5 candidate runs of 40 cases.
+>
+> Broken cases (6). They passed every baseline run and no candidate run:
+>
+> - `case-01`
+> - `case-02`
+> - `case-03`
+> - `case-04`
+> - `case-05`
+> - `case-06`
+>
+> What this check could see: it would usually notice if 1 of 40 cases that always passed broke.
+>
+> This answers only for commit 68e789b2, merged into `pulls-s6` at 710f855d. The baseline is from run 51131290449, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
+
+[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/13) is from the demo repository, shown here without its links and its list of earlier checks. The check and the base branch are both called `pulls-s6` there. Your check is called `release` until you give it a `name`.
+
+| First line | What it means | The check |
+|---|---|---|
+| worse | A drop that noise does not explain. The comment lists the cases that broke, or else those that passed less often | blocks |
+| no clear change | No drop beyond noise. If the numbers went down a little, the comment says so | passes |
+| better | A rise that noise does not explain, and nothing got worse | passes |
+| not enough runs | The check could not have seen a real loss. It does not say that something got worse | blocks |
+| the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | passes, unless you set `on-unclear: block` |
+| not compared | There was nothing to compare with, and the comment says why | blocks, except on the pull request that brings the check and with `on-lock-change: accept` |
+
+The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against a baseline started by hand". The action's README explains [every first line](https://github.com/TriplePassLabs/tallylock-action#what-the-comment-says).
+
+There is one comment, and every new check updates it. Each earlier check of the same commit stays in it as a line, and one line counts the answers for earlier commits. So running a red check again hides nothing. The comment is there to read. The required check decides.
+
+### Where the baseline comes from
+
+With `baseline: branch`, the baseline comes from the same workflow on the base branch. Each push to `main` runs the eval too, and the run keeps its receipt file as an artifact. Such a run is recorded and never blocked. The check takes the receipt file of the commit of `main` that your pull request would be merged onto. If there is none, it takes the nearest older one, and the first line says how many commits older it is.
+
+GitHub deletes artifacts after 90 days or sooner, so the workflow also runs once a month, on your default branch. In a public repository, GitHub turns that schedule off after 60 days without activity. When no baseline is left, the check blocks and says so. Then open Actions, choose the workflow, press "Run workflow" on `main`, and run the check again.
+
+A person can repeat a run until it suits. So at one commit, a run that a push or the schedule started counts before one that a person started, with one exception. The first line says when the baseline was started by hand. The action's README has [the exact rules](https://github.com/TriplePassLabs/tallylock-action#baseline-branch) and says what to do after a bad run of `main`.
+
+If a release has a receipt file of the same check, the newest one is a second baseline, the anchor. The check also blocks when the pull request is worse than that, so many small steps down cannot add up unseen.
+
+### When your cases change
+
+To add cases, put them into your eval and write a new lock in the same pull request. The check compares all the old cases, and the comment says how many are new and how often they passed. From the next run of `main` on, every case counts.
+
+Taking a case out or renaming one is different, because that can hide a drop. The check then blocks with "not compared", and a person has to decide. The action's README has [the commands and the two ways to merge such a change](https://github.com/TriplePassLabs/tallylock-action#when-your-cases-change).
+
+### What you have to set
+
+- In the rules of your repository, make the job `check` a required status check for `main`. Do not put an `if:` on that job, because GitHub counts a skipped job as a success.
+- Keep the permissions that the file gives each job. `check` runs your code with `contents: read` and `actions: read`, and it needs the second to find the baseline. `comment` also has `pull-requests: write`. It checks out nothing and runs none of your code. Neither job can push to your repository, and the default permissions of your repository can be read-only.
+- If your eval calls a model, give the key to the check step only, with `env:`. Pull requests from forks and from Dependabot get no secrets: [what happens then](https://github.com/TriplePassLabs/tallylock-action#forks).
+- If your base branch is not called `main`, change `branches: [main]`. If it has a merge queue, add [`merge_group:`](https://github.com/TriplePassLabs/tallylock-action#merge-queue).
+- Name a code owner for `.github/`. A pull request can change the workflow that checks it, and even take the comment job out. A person has to read such a change.
+
+## Check a release
+
+When you push a tag, the action runs the eval, compares it with the receipt file attached to the previous release, and creates the release only when the check passed. Copy [the release workflow](https://github.com/TriplePassLabs/tallylock-action#check-a-release) to `.github/workflows/release.yml`, and change the lines that install and run your eval. If the eval or the lock is not the one of your pull requests, give the check, `store` and `attach` a `name` of their own. The workflow has four jobs:
+
+| Job | What it does | Permissions |
+|---|---|---|
+| `check` | Runs your eval and compares it with the previous release | `contents: read` |
+| `store` | Keeps every attempt in [the ledger store](#the-ledger-store), also when the check blocked | `contents: write` |
+| `release` | Needs the check to pass. Compares again without your code, creates the release, and attaches the receipt file and the gate report | `contents: write` |
+| `publish` | Needs the release. Your own steps go here, such as publishing a package | what your steps need |
+
+The baseline is the newest earlier release with a receipt file (`baseline: release`, the default). The first release has none and passes with a warning. With `sign: 'true'` on `attach`, the release job also [signs the receipt file](SIGNED_LABELS.md). It then needs `id-token: write`.
+
+Rules that make the gate hold: never gate on `release: published` (the release is already public by then); push one tag at a time; turn on immutable releases, so a baseline receipt cannot be replaced; protect `v*` tags and the `tallylock-ledger` branch with rulesets; keep release secrets in an environment that only the release job uses. The action's README has [the commands for these settings](https://github.com/TriplePassLabs/tallylock-action#repository-settings).
+
+If you use v1 of the action: the tag `v1` stays on v1.2.0, so nothing changes until you change the pins. v1 blocked any drop. v2 blocks a drop that noise does not explain, and it needs more runs for that. If your file says `repeat: '3'`, take the line out, and v2 runs the eval 5 times. If the first release with v2 blocks with `too_few_runs`, because the last one was made with too few, set `rule: exact` on the check and on `attach` for that release only. [Everything that changed](https://github.com/TriplePassLabs/tallylock-action#what-changed-from-v1).
+
+## Check two receipt files yourself
+
+`tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Record 5 runs a side; under 3 it does not judge at all. Here it runs on two receipt files from the test vectors (`tests/vectors/gate-noise/not-worse/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
 
 ```text
 $ tallylock gate v1.4.0.tallylock.json --baseline v1.3.0.tallylock.json --no-require-timestamp --human
@@ -40,109 +152,17 @@ What this check could see: it would usually notice if 2 of 30 cases that always 
 Exit code 3: blocked.
 ```
 
-An eval without a lock can be gated by its plain score: `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` for each version, then `tallylock gate` with `--score-direction higher` or `lower`. `--rule exact` brings back the 0.2 rule, where any drop blocks.
+An eval without a lock can be gated by its plain score. Let it print the score on a line of its own, in Python `print(f"tallylock: score={passed / total}")`. For each version, use `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` and `tallylock export`. Then run `tallylock gate` with `--score-direction higher` or `lower`.
+
+`--rule exact` brings back the 0.2 rule, where any drop blocks.
 
 Read the first line of the answer, also when the check passed. `the baseline runs disagree with each other` means that a baseline run is far below the others and that without it the check would say `worse`. The text names the run. Look at it, or record the baseline again.
 
 Every reason has a code and a severity (`block`, `warn` or `note`), listed in [the protocol](PROTOCOL.md#release-gate-step-3). Add `--json` for the `tallylock.release-gate.v2` report, `--summary-md FILE` for a GitHub job summary and `--comment-md FILE` for a short pull request comment.
 
-## The GitHub workflow
-
-A separate GitHub Action, `TriplePassLabs/tallylock-action`, runs the locked tests in CI, keeps every attempt in a ledger store branch and creates the release only after the gate passed. Its current release is [v1.2.0](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v1.2.0), an immutable release that installs TallyLock 0.2.0 and can also sign the receipt file (`sign: true`), and the example pins it by its full commit. What the store keeps: in a public repository it stores each attempt redacted, without stdout, stderr or export files, and in a private one it stores them in full.
-
-A tag push starts one workflow. The check job runs the eval with read-only permissions. The store job keeps the ledger whatever the verdict. The release job needs the check to pass, and anything that publishes needs the release job. `evals/lock.json` was made with `tallylock lock new` and committed before the first release.
-
-```yaml
-name: Release
-
-on:
-  push:
-    tags:
-      - 'v*'
-
-permissions: {}
-
-concurrency:
-  group: tallylock-ledger
-  cancel-in-progress: false
-  queue: max
-
-jobs:
-  check:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    outputs:
-      verdict: ${{ steps.gate.outputs.verdict }}
-    steps:
-      - name: Check out the tagged commit with full history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-
-      - name: Install the eval's dependencies
-        run: python -m pip install --require-hashes -r evals/requirements.txt
-
-      - name: Run the locked tests and compare with the previous release
-        id: gate
-        uses: TriplePassLabs/tallylock-action@20b386e248b3c137225d29d93c7aaf4fcffd2df4 # v1.2.0
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        with:
-          lock: evals/lock.json
-          command: '["deepeval", "test", "run", "evals/test_arith.py"]'
-          import: deepeval-test-run-v1:.deepeval/.latest_run_full.json
-          repeat: '3'
-
-  store:
-    needs: check
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    outputs:
-      tip: ${{ steps.store.outputs.tip }}
-    steps:
-      - name: Keep every attempt in the ledger store
-        id: store
-        uses: TriplePassLabs/tallylock-action/store@20b386e248b3c137225d29d93c7aaf4fcffd2df4 # v1.2.0
-
-  release:
-    needs: [check, store]
-    if: ${{ needs.check.outputs.verdict == 'pass' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: release
-    permissions:
-      contents: write
-    steps:
-      - name: Create the release with the receipt attached
-        uses: TriplePassLabs/tallylock-action/attach@20b386e248b3c137225d29d93c7aaf4fcffd2df4 # v1.2.0
-        with:
-          store-tip: ${{ needs.store.outputs.tip }}
-
-  publish:
-    needs: release
-    runs-on: ubuntu-24.04
-    environment: release
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - run: echo "Publish packages here. This job runs only after the check passed and the release exists."
-```
-
-Rules that make the gate hold: never gate on `release: published` (the release is already public by then); push one tag at a time; turn on immutable releases, so a baseline receipt cannot be replaced; protect `v*` tags and the `tallylock-ledger` branch with rulesets; keep release secrets in an environment that only the release job uses.
-
 ## The ledger store
+
+For releases, the action keeps every attempt in a branch of your repository, `tallylock-ledger`, so that a re-run cannot hide a bad one. In a public repository it stores each attempt redacted, without stdout, stderr or export files. In a private one it stores them in full. Checks of pull requests do not use the store.
 
 `tallylock merge-ledger --from DIR --into DIR` merges ledger plans append only. The action uses it to restore the store before a run and to write it after, so a re-run of a failed check adds attempts instead of starting a fresh ledger. A changed, removed or reordered ledger line, or a changed or deleted stored file, exits 3 with `ledger_conflict` and writes nothing. `--redact` stores new attempts without their output files, and `--check` checks that a later store only adds to an earlier one:
 
@@ -156,3 +176,12 @@ Check passed: the later store only adds to the earlier one. Nothing was written.
 ```
 
 A redacted plan still verifies and still exports the same receipt file, because a receipt file never holds stdout, stderr or exports unless you ask with `--with-outputs`, which a redacted plan refuses.
+
+## Limits
+
+- With nothing changed, independent runs and equally many on both sides, one comparison says `worse` at most 5% of the time. The anchor is a second comparison, and so is every re-run ([the numbers](METHODS.md#when-is-a-new-result-worse)).
+- A passed check can miss a small loss. "What this check could see" says how small.
+- Losses smaller than noise add up over many merges. The anchor limits that, against one release only.
+- The receipt file of a pull request is made by a job that ran the pull request's code. It is only as honest as that code, and every comment says so.
+- TallyLock sees only the runs it recorded, and it cannot tell whether your eval measures the right thing ([what else it cannot tell you](METHODS.md#what-it-cannot-tell-you)).
+- The action needs Linux runners and does not support GitHub Enterprise Server. Its README lists [its other limits](https://github.com/TriplePassLabs/tallylock-action#limits) and [what someone with write access can still do](https://github.com/TriplePassLabs/tallylock-action#security).
