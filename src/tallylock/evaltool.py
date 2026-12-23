@@ -46,8 +46,7 @@ def _named(cases: Counter, of: int, runs: str, words: tuple, tool: str, show) ->
 
 def _way_on(lock: dict, tool: str) -> str:
     """What decides, and how to count what the tool counts."""
-    default = locks.DEFAULT_PASS_SCORE.get(lock["profile"])
-    if default is not None and lock["pass_rule"]["conditions"] == [{"name": default, "source": "any", "test": "==", "value": "1"}]:
+    if locks.own_verdict_rule(lock):
         # Then only an error can differ. DeepEval says pass from the start, until a metric that decides fails.
         why = "A metric gave no answer there, or none ran that can decide. " if tool == "DeepEval" else ""
         return f"{why}TallyLock never counts an error as a pass."
