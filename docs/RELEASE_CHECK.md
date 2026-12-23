@@ -98,6 +98,10 @@ Taking a case out or renaming one is different, because that can hide a drop. Th
 - If your base branch is not called `main`, change `branches: [main]`. If it has a merge queue, add [`merge_group:`](https://github.com/TriplePassLabs/tallylock-action#merge-queue).
 - Name a code owner for `.github/`. A pull request can change the workflow that checks it, and even take the comment job out. A person has to read such a change.
 
+### When the baseline is old
+
+A model behind an API can change while your code stays as it is. When the baseline's last run is more than a week older than yours, the comment says by how many days, because such a change is in the comparison too. Beside a loss it says so in the line "Next:". Otherwise it is one of the lines that "More" opens. `tallylock gate` has it on the terminal too. That takes a checked timestamp in both receipt files, and without one nothing is said.
+
 ## Check a release
 
 When you push a tag, the action runs the eval, compares it with the receipt file attached to the previous release, and creates the release only when the check passed. Copy [the release workflow](https://github.com/TriplePassLabs/tallylock-action#check-a-release) to `.github/workflows/release.yml`, and change the lines that install and run your eval. If the eval or the lock is not the one of your pull requests, give the check, `store` and `attach` a `name` of their own. The workflow has four jobs:

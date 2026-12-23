@@ -14,6 +14,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 What this check could see: a drop of the score under 0.012 would look like noise. With 16 runs a side the limit would be about 0.006.
 Five runs a side can see smaller changes than three.
 
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 77ae8bea950ba1b3b9ce307fc5f14392b073db7d1cde90daa484c39c621c77e8; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 
 Candidate: plan afb5e1c6 at commit c0c0c0c0, no lock; 4 runs, 4 completed, 0 failed; file SHA-256 2f7a82d01eca17963b6a7c1ff6c4be3a1d092c3db1cf89df57b9807ac69b044a.

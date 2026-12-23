@@ -25,6 +25,8 @@ Broken cases (3). They passed every baseline run and no candidate run:
 
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise. A drop of the pass rate under 9.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.0 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
 
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 76524e2ce5d4644972ba5220f14d0b9376e8987b3cdd1ca0375294aa5ea564f8; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
 Candidate: plan d291afba at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 42238add9ede13e561bc66ae68bdcf72266a17aff9b24e26179ddd953a7abff9.

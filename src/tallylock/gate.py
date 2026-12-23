@@ -9,6 +9,7 @@ caller (the action) and passed in as arguments, and the report shows it as decla
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 from functools import partial
 import hashlib
@@ -820,7 +821,7 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
         failed = "It did not pass its own check, so this check blocked and compared nothing with it."
         branch = _branch(context)
         if branch is not None or options.baseline_ancestor or options.baseline_commit is None:
-            lead = (f"The baseline is {gatewords.own_run(branch, baseline.head, str)}." if branch is not None else
+            lead = (f"The baseline is {gatewords.own_run(branch, baseline.facts(), str)}." if branch is not None else
                     "The baseline is a receipt file chosen by the team and committed in the repository."
                     if options.rule == "exact" else f"The baseline is {_given(options.baseline_ancestor)}.")
             body = ("TallyLock checked that it is intact. It cannot know whether that baseline was a fair one."
@@ -850,6 +851,12 @@ def _given(ancestor: bool) -> str:
     return ("a receipt file that was given to this check; " + (
         "the caller says that its commit is an ancestor of the candidate's, and whether it is the right one was not checked"
         if ancestor else "whether it is the right one was not checked"))
+
+
+def _days_older(baseline: _Side, cand: _Side) -> int | None:
+    """0.3.6: how much older the baseline's last run is, by checked timestamps on both sides. Up to a week is not worth a word."""
+    before, now = (receipt.signed_at(side.report["time"]) for side in (baseline, cand))
+    return (now - before).days if None not in (before, now) and now - before > timedelta(days=7) else None
 
 
 def _branch(context: dict | None) -> str | None:
@@ -986,6 +993,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         figures["candidate"] = numbers(cand, base_side.counts()["runs"])
     elif figures is not None and compared and main["compare"].get("added_cases"):
         figures["candidate"] = cand.numbers(lock=base_side.lock, percent=True)
+    if noisy and compared and (days := _days_older(base_side, cand)) is not None:
+        report["baseline_days_older"] = days
     if noisy and cand.lock is None and store is not None and (changed := _policy_changed(store, options)):
         reasons.add("policy_changed", "warn", "score", **changed)
     if main["stopped"] and main["compare"] is None:
@@ -1002,7 +1011,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
             result = _against(cand, anchor_side, options, reasons, prefix="anchor_", commit=options.anchor_commit)
         report["anchor"] = {"file_sha256": anchor_side.sha256, "plan_id": result["facts"]["plan_id"],
                             "head": result["facts"]["head"], "tag": tag, "lock8": result["facts"]["lock8"],
-                            "compare": result["compare"], "claims": result["claims"]}
+                            "compare": result["compare"], "claims": result["claims"],
+                            **({"diff_clean": result["facts"]["diff_clean"]} if noisy else {})}
     # G-18
     if earlier:
         plans = []
@@ -1091,6 +1101,9 @@ def _lines(report: dict, numbers: dict, text) -> dict:
     def runs(side: dict) -> str:
         return gatewords.counted(side["runs"], "run") if noisy else f"{side['runs']} runs"
 
+    def commit(side: dict) -> str:
+        return f"{_short(side['head'])}{gatewords.changes(side) if noisy else ''}"
+
     def states(claims: dict, compare: dict | None) -> dict:
         return {name: gatewords.state_word(compare[name]) if noisy and claims[name] in ("unknown", "not_worse")
                 else _STATE_WORDS[claims[name]] for name in names}
@@ -1116,7 +1129,7 @@ def _lines(report: dict, numbers: dict, text) -> dict:
             where = f"release {text(tag)}" if tag else "the baseline release"
             lead = f"Baseline: receipt file from {where}, {state}"
         elif base["source"] == "branch":
-            lead = f"Baseline: {gatewords.own_run(context['baseline_branch'], base['head'], text)}"
+            lead = f"Baseline: {gatewords.own_run(context['baseline_branch'], base, text)}"
         elif report["format"] == FORMAT:
             lead = "Baseline: a receipt file chosen by the team and committed in the repository"
         else:
@@ -1124,13 +1137,13 @@ def _lines(report: dict, numbers: dict, text) -> dict:
                     f"Baseline: {_given(report['policy']['baseline_ancestor'])}")
         if base["plan_id"] is not None:
             out["base"] = (f"{lead}; file SHA-256 {base['file_sha256']}; plan {base['plan_id'][:8]} at commit "
-                           f"{_short(base['head'])}; {runs(base)}, {base['completed']} completed, "
+                           f"{commit(base)}; {runs(base)}, {base['completed']} completed, "
                            f"{base['failed']} failed.")
         else:
             out["base"] = f"{lead}; file SHA-256 {base['file_sha256']}."
     if cand["plan_id"] is not None:
         lock = f", set {text(cand['set_name'])}, lock {cand['lock8']}" if cand["lock8"] else ", no lock"
-        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {_short(cand['head'])}{lock}; "
+        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {commit(cand)}{lock}; "
                        f"{runs(cand)}, {cand['completed']} completed, {cand['failed']} failed; file SHA-256 "
                        f"{cand['file_sha256']}.")
     else:
@@ -1193,7 +1206,7 @@ def _listed(report: dict) -> list[dict]:
 def summary(report: dict, figures: dict) -> str:
     """G-S1 to G-S3: GitHub-flavored Markdown, at most 900 KiB, with no raw HTML."""
     plain, escape = _writers(report)
-    noisy = report["format"] == NOISE_FORMAT
+    noisy, context = report["format"] == NOISE_FORMAT, report["context"]
 
     def code(value):
         return gatewords.code_span(plain(value))
@@ -1221,9 +1234,12 @@ def summary(report: dict, figures: dict) -> str:
         for block in [*gatewords.lock_lines(report["reasons"], code),
                       *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
             out += [*block, ""]
-    for key in ("base", "cand", "earlier"):
-        if parts[key]:
-            out += [parts[key], ""]
+        if step := gatewords.next_step(report, code, gatewords.as_new(context)):
+            out += [step, ""]
+    old = gatewords.old_baseline(report, gatewords.as_new(context)) if noisy else None
+    for line in (parts["base"], parts["cand"], old, parts["earlier"]):
+        if line:
+            out += [line, ""]
     for line in parts["anchor"]:
         out += [line, ""]
     out += [parts["store"], ""]
@@ -1278,11 +1294,12 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
         out += gatewords.whole_lists(
             gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None),
             f": tallylock compare {' '.join(files)} --claims")
+        out.append(gatewords.next_step(report, plain, gatewords.as_new(report["context"])))
     earlier = parts["earlier"] if report["earlier_plans"]["count"] else None
     store = parts["store"].removeprefix("Ledger store: not stated.").strip()
-    out += [line for line in (parts["base"], parts["cand"], earlier, *parts["anchor"], store, parts["run"], _short_trust(report))
-            if line]
+    old = gatewords.old_baseline(report, gatewords.as_new(report["context"])) if report["format"] == NOISE_FORMAT else None
+    out += [parts["base"], parts["cand"], old, earlier, *parts["anchor"], store, parts["run"], _short_trust(report)]
     out.append(f"Exit code {report['code']}: " + ("passed." if report["verdict"] == "pass" else
                                                    "recorded, nothing compared." if report["verdict"] == "recorded"
                                                    else "blocked."))
-    return out
+    return [line for line in out if line]

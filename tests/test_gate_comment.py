@@ -1,6 +1,8 @@
 """0.3.5: the numbers of the gate, and its pull request comment for somebody who typed no command and holds a phone."""
+import base64
 import copy
 from fractions import Fraction
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -10,6 +12,7 @@ import sys
 import pytest
 
 from tallylock import gate, gatecomment, gatewords, noise, noisecompare
+from test_rfc3161 import Forge
 
 
 ROOT = Path(__file__).parents[1]
@@ -37,6 +40,7 @@ def whole(tmp_path):
     def report(name):
         (tmp_path/name).mkdir()
         return GATES.run(CASES/name, tmp_path/name, "noise")[0]
+    report.folder = tmp_path
     return report
 
 
@@ -219,7 +223,7 @@ def test_the_anchor_is_explained_where_it_is_named():
 
 def against_an_anchor(report, name, *found):
     """The report with the comparison of another vector as the one with the anchor, and its reasons."""
-    report["anchor"] = {"compare": expected(name)["compare"], "head": "a0" * 20, "plan_id": "a" * 64, "tag": None}
+    report["anchor"] = {"compare": expected(name)["compare"], "head": "a0" * 20, "diff_clean": True, "plan_id": "a" * 64, "tag": None}
     report["reasons"] += [{"code": code, "severity": severity, "claim": "pass_rate", "detail": "Compared with the anchor: Detail."} for code, severity in found]
     report["verdict"] = "blocked" if any(item["severity"] == "block" for item in report["reasons"]) else "pass"
     return [line for line in gate.comment(report).splitlines() if line]
@@ -444,7 +448,8 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     for name, text in COMMENTS.items():
         worse = text.startswith("### TallyLock: worse")
         # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
-        words = SAME if name.startswith("same-plan") else NEXT.format(f"commit `{'a0a0a0a0' if name == 'anchor-worse' else 'b0b0b0b0'}`")
+        since = {"anchor-worse": "commit `a0a0a0a0`", "a-baseline-with-uncommitted-changes": "the baseline (commit `c0c0c0c0` and uncommitted changes)"}
+        words = SAME if name.startswith("same-plan") else NEXT.format(since.get(name, "commit `b0b0b0b0`"))
         assert (words in parts(text)[0]) is (worse and name not in known), name
         assert text.count("Next: ") == (worse and name not in known), name
     # One commit on both sides, such as a run every night: nothing changed since then, unless it is in no commit.
@@ -452,11 +457,21 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     report = copy.deepcopy(first)
     report["candidate"]["head"] = report["baseline"]["head"]
     assert SAME in gate.comment(report)
-    for side in ("baseline", "candidate"):
-        report[side]["diff_clean"] = False
-        assert NEXT.format("commit `b0b0b0b0`") in gate.comment(report)
-        report[side]["diff_clean"] = True
+    report["candidate"]["diff_clean"] = False
+    assert NEXT.format("commit `b0b0b0b0`") in gate.comment(report)
+    # The commit is not all that the baseline was, whichever commit the new version has. In one plan both sides have the same changes.
+    report["baseline"]["diff_clean"] = False
+    changed = NEXT.format("the baseline (commit `b0b0b0b0` and uncommitted changes)")
+    assert changed in gate.comment(report)
+    report["compare"]["same_plan"] = True
+    assert SAME in gate.comment(report)
+    report["compare"]["same_plan"], report["candidate"]["diff_clean"] = False, True
+    assert changed in gate.comment(report)
+    report["candidate"]["head"] = "c0" * 20
+    assert changed in gate.comment(report)
     report["candidate"]["head"] = report["baseline"]["head"] = None
+    assert NEXT.format("the baseline") in gate.comment(report)
+    report["baseline"]["diff_clean"] = True
     assert NEXT.format("the baseline") in gate.comment(report)
     report = first
     report["baseline"]["head"] = None
@@ -468,8 +483,148 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     report["compare"]["error_results"] = {"baseline": {"errors": 0, "results": 50}, "candidate": many}
     assert "Next: " not in gate.comment(report)
     report = whole("anchor-worse")
+    report["anchor"]["diff_clean"] = False
+    assert NEXT.format("the anchor (commit `a0a0a0a0` and uncommitted changes)") in gate.comment(report)
     report["anchor"]["compare"]["error_results"] = {"baseline": {"errors": 0, "results": 50}, "candidate": many}
     assert "Next: " not in gate.comment(report)
+
+
+def test_the_terminal_and_the_summary_have_the_same_next_step(whole):
+    """Only the comment named a cause outside the code."""
+    said = 0
+    for name, text in COMMENTS.items():
+        if not (CASES/name/"expected-summary.md").exists():
+            continue
+        step = [line for line in text.splitlines() if line.startswith("Next: ")]
+        lines = (CASES/name/"expected-summary.md").read_text().splitlines()
+        assert [line for line in lines if line.startswith("Next: ")] == step, name
+        if step:
+            assert lines.index(step[0]) < next(place for place, line in enumerate(lines) if line.startswith("Baseline: "))
+            said += 1
+    assert said > 10
+    report = whole("worse")
+    lines = gate.human_lines(report)
+    place = lines.index(NEXT.format("commit b0b0b0b0"))
+    assert lines[place - 1].startswith("What this check could see: ") and lines[place + 1].startswith("Baseline: ")
+    assert not any(line.startswith("Next: ") for line in gate.human_lines(whole("not-worse")))
+    # What the reasons say of cases that nobody ran comes first there too.
+    assert not any(line.startswith("Next: ") for line in gate.human_lines(whole("case-without-a-result")))
+
+
+def test_changes_that_are_in_no_commit_are_said_beside_it(whole):
+    """After the advice for changed test cases, both sides name one commit, and the baseline had the old prompt in it."""
+    report = whole("anchor-worse")
+    for changed in ((), ("baseline",), ("candidate",), ("anchor",), ("baseline", "candidate", "anchor")):
+        for side in ("baseline", "candidate", "anchor"):
+            report[side]["diff_clean"] = side not in changed
+        after = {side: " and changes" if side in changed else "" for side in ("baseline", "candidate", "anchor")}
+        [line] = [line for line in gate.comment(report).splitlines() if line.startswith("The baseline: ")]
+        assert line == (f"The baseline: release `v1.3.0` at commit a0a0a0a0{after['baseline']}. Now (the candidate): plan "
+                        f"{report['candidate']['plan_id'][:8]} at commit c0c0c0c0{after['candidate']}. The anchor: plan "
+                        f"{report['anchor']['plan_id'][:8]} at commit a0a0a0a0{after['anchor']}.")
+        for lines in (gate.human_lines(report), gate.summary(report, {}).splitlines()):
+            assert [f" at commit {head}{after[side]}{end}" in line for side, head, end in (("baseline", "a0a0a0a0", ";"), ("candidate", "c0c0c0c0", ", set"))
+                    for line in lines if line.startswith(f"{side.capitalize()}: ")] == [True, True]
+    # A baseline of a branch has words of its own, and the summary says them twice.
+    report = whole("branch-baseline")
+    report["baseline"]["diff_clean"] = False
+    assert "own run on `main` at b0b0b0b0 and changes. Now " in gate.comment(report)
+    assert "own run on `main` at b0b0b0b0 and changes; file SHA-256" in gate.summary(report, {})
+    # Text of the rule of 0.2 stays as it was.
+    report, _ = GATES.run(VECTORS/"gate"/"candidate-dirty", whole.folder, "exact")
+    assert report["candidate"]["diff_clean"] is False and not any("and changes" in line for line in gate.human_lines(report))
+    (whole.folder/"anchor").mkdir()
+    report, _ = GATES.run(VECTORS/"gate"/"anchor-worse", whole.folder/"anchor", "exact")
+    assert set(report["anchor"]) == {"file_sha256", "plan_id", "head", "tag", "lock8", "compare", "claims"}
+
+
+# An old baseline.
+
+OLDER = "By their timestamps, the baseline's runs are {} days older"
+BESIDE = f"{OLDER}, so any such change since then is in this comparison too."
+ALONE = f"{OLDER}. A change outside the code since then, such as the model behind an API, is in this comparison too."
+LEAVE_OUT = "To leave that out, record the baseline again now."
+
+
+def aged(name, before, now, **options):
+    """The gate's report on a pair of compare --claims whose last runs were signed at these times: one, several, or None for no
+    timestamp. A number in front of a time says that another run was signed then, and "x" that nobody trusts who signed."""
+    forge, other = Forge(), Forge()
+    sides = []
+    for side, times in (("candidate", now), ("baseline", before)):
+        doc, heads = json.loads((VECTORS/"compare-noise"/name/f"{side}.tallylock.json").read_bytes()), {}
+        for item in [] if times is None else [times] if isinstance(times, str) else times:
+            mark, time = item if isinstance(item, tuple) else (len(doc["ledger"]), item)
+            seq = len(doc["ledger"]) if mark == "x" else mark
+            reply = (other if mark == "x" else forge).reply(hashlib.sha256(doc["ledger"][seq - 1].encode()).digest(), gen_time=time)
+            heads.setdefault(seq, []).append(base64.b64encode(reply).decode())
+        doc["heads"] = [{"seq": seq, "ots": None, "tsr": tokens} for seq, tokens in sorted(heads.items())]
+        sides.append(json.dumps(doc).encode())
+    return gate.evaluate(sides[0], gate.Options(require_timestamp=False, **options), baseline=sides[1], roots=(forge.root,))
+
+
+def test_how_much_older_a_baseline_is():
+    """Compared with a baseline of November, nothing said how old it was, and the model behind the API had changed since."""
+    now = "20261222120000Z"
+    for before, days in (("20261107120000Z", 45), ("20261215115959Z", 7), ("20261215120000Z", None), ("20261215120001Z", None),
+                         ("20261222120000Z", None), ("20270301120000Z", None), ("20251222120000.5Z", 364), ("20251222120000Z", 365), (None, None),
+                         # Two services signed one head: it was there at the earlier time.
+                         (["20261214110000Z", "20261216120000Z"], 8), (["20261216120000Z", "20261214110000Z"], 8),
+                         # Only the last run counts, and only a signature that passes its check.
+                         ([(1, "20261001120000Z"), "20261220120000Z"], None), ([("x", "20261001120000Z"), "20261220120000Z"], None),
+                         ([("x", "20261220120000Z"), "20261001120000Z"], 82)):
+        report = aged("not-worse", before, now)
+        assert report["baseline"]["time"] == ("no_proof" if before is None else "checked"), before
+        assert report.get("baseline_days_older") == days, before
+        assert any("days older" in line for line in gate.human_lines(report)) == ("days older" in gate.comment(report)) == (days is not None)
+    for times in ((None, now), ("20261107120000Z", None), ([(1, "20261107120000Z")], now), ("20261107120000Z", [(1, now)])):
+        assert "baseline_days_older" not in aged("not-worse", *times), times
+    # Without a comparison, nothing is in it. The rule of 0.2 has a report of its own.
+    for name, options in (("case-gone", {}), ("same-plan-forked", {}), ("not-worse", {"record_only": True}), ("not-worse", {"rule": "exact"})):
+        assert "baseline_days_older" not in aged(name, "20261107120000Z", now, **options), name
+
+
+def test_an_old_baseline_is_a_part_of_the_next_step_beside_a_loss():
+    report = aged("worse", "20261107120000Z", "20261222120000Z")
+    more = f"{BESIDE.format(45)} {LEAVE_OUT}"
+    text = gate.comment(report)
+    assert f"\n{NEXT.format('commit `b0b0b0b0`')} {more}\n" in parts(text)[0] and text.count("days older") == 1
+    here = f"{more[:-1]}, as a new record (tallylock run --new-record)."
+    assert f"{NEXT.format('commit b0b0b0b0')} {here}" in gate.human_lines(report)
+    summary = gate.summary(report, {})
+    assert f"\n{NEXT.format('commit `b0b0b0b0`')} {here}\n" in summary and summary.count("days older") == 1
+    # A workflow makes a new record each time.
+    report["context"] = {"run_id": "7"}
+    assert f"{NEXT.format('commit b0b0b0b0')} {more}" in gate.human_lines(report)
+    assert f"\n{NEXT.format('commit `b0b0b0b0`')} {more}\n" in gate.summary(report, {}) and f" {more}\n" in gate.comment(report)
+    # Without that line, it stands where it does beside any other answer.
+    report["compare"]["error_results"] = {"baseline": {"errors": 0, "results": 50}, "candidate": {"errors": 9, "results": 50}}
+    seen, fold = parts(gate.comment(report))
+    assert "Next: " not in seen and "days older" not in seen and f"\n{ALONE.format(45)} {LEAVE_OUT}\n" in fold
+
+
+def test_an_old_baseline_beside_another_answer_waits_in_the_fold():
+    for name in ("not-worse", "better", "unclear"):
+        report = aged(name, "20261107120000Z", "20261222120000Z")
+        seen, fold = parts(gate.comment(report))
+        words = f"{ALONE.format(45)} {LEAVE_OUT}"
+        assert "days older" not in seen and f"\n{words}\n" in fold.partition(" runs before and ")[2] and fold.count("days older") == 1, name
+        assert "<summary>More: the runs, " in fold
+        here = f"{words[:-1]}, as a new record (tallylock run --new-record)."
+        lines = gate.human_lines(report)
+        assert lines[lines.index(here) - 1].startswith("Candidate: ") and f"\n{here}\n" in gate.summary(report, {})
+        report["context"] = {"run_id": "7"}
+        assert words in gate.human_lines(report) and f"\n{words}\n" in gate.summary(report, {})
+    # One record on both sides: nobody can record its first runs again.
+    report = aged("same-plan-later-runs-worse", "20261107120000Z", "20261222120000Z")
+    assert f"\n{SAME} {BESIDE.format(45)}\n" in gate.comment(report) and f"{SAME} {BESIDE.format(45)}" in gate.human_lines(report)
+    # An anchor is an old release, and is meant to be old.
+    report = aged("not-worse", "20261107120000Z", "20261222120000Z")
+    report["claims"], report["anchor"] = {"pass_rate": "not_worse"}, {**report["baseline"], "compare": aged("worse", None, None)["compare"],
+                                                                         "claims": {"pass_rate": "worse"}, "tag": None}
+    report["reasons"].append({"code": "anchor_claim_worse", "severity": "block", "claim": "pass_rate", "detail": "x"})
+    seen, fold = parts(gate.comment(report))
+    assert NEXT.format("commit `b0b0b0b0`") in seen and "days older" not in seen and f"\n{ALONE.format(45)} {LEAVE_OUT}\n" in fold
 
 
 def test_cases_that_were_not_run_have_advice_of_their_own():

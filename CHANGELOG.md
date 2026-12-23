@@ -5,6 +5,9 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 ## 0.3.6 (not released yet)
 
 - **`compare` begins with what it compares.** It gave an answer and did not say which version was which, so two records in the wrong order looked like "better" for a version that got worse. Now the first line names both records with their commits, and says "and changes" for one that was recorded with uncommitted changes. When git shows that the second record is the older version, a warning gives the command the other way round. The JSON report has both in `sides` and `order`.
+- **`gate` says when the baseline is old.** The model behind an API can change while the code stays as it is, and nothing said that a baseline was from last month. When its last run is more than a week older than the candidate's, by checked timestamps on both sides, `gate`, the job summary and the pull request comment now say by how many days, and how to leave such a change out. The JSON report has the number in `baseline_days_older`.
+- **`gate` names the next step on the terminal too.** Beside a loss it says where to look for the cause: in what changed since the baseline's commit, or in something outside the code, such as the model itself. Only the comment did.
+- `gate` says "and changes" behind the commit of a side that was recorded with uncommitted changes. After the advice for changed test cases, it showed the same commit for both sides, and the comment looked for the cause in what changed since that commit.
 - `share NEW --baseline OLD` warned of swapped files also when one of them was recorded with uncommitted changes. Git knows nothing of those, and the advice for changed test cases makes such records of the old version. Now it warns only when both were recorded from committed files.
 
 ## 0.3.5 (2026-12-23)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from datetime import datetime
 import errno
 import hashlib
 import json
@@ -542,6 +543,14 @@ def _time_row(heads: list[dict], m: int, roots, budget: rfc3161.SignatureBudget 
     if stamps:
         return {**row, "state": "not_verified", "text": "No timestamp token in this file passed its check."}
     return row
+
+
+def signed_at(time: dict) -> datetime | None:
+    """When the newest run was signed, by the earliest of its checked timestamps; None without one."""
+    if time["state"] != "checked":
+        return None
+    newest = [item for item in time["tokens"] if item["state"] == "verified" and item["seq"] == time["seq"]]
+    return datetime.fromisoformat(min(newest, key=_moment)["time"])
 
 
 def damaged(time: dict) -> bool:

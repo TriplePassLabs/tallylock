@@ -699,6 +699,64 @@ def headline(report: dict) -> str:
     return answer + _but(tested)
 
 
+# What to do beside a claim that is worse, and what an old baseline adds to every answer (0.3.6).
+
+def _compared(report: dict, side: str) -> dict:
+    return report["anchor"]["compare"] if side == "anchor" else report["compare"]
+
+
+def left_out(report: dict) -> int:
+    """How many cases nobody ran in the candidate, when that is behind a reason of this answer. It has advice of its own."""
+    for reason in report["reasons"]:
+        if reason["code"] in ("claim_worse", "claim_unclear", "cases_broken", "anchor_claim_worse"):
+            compare = _compared(report, "anchor" if reason["code"].startswith("anchor_") else "baseline")
+            if "no_result" in compare[reason["claim"]]:
+                return compare["pass_rate"]["no_result"]["count"]
+    return 0
+
+
+def next_step(report: dict, code, again: str = "") -> str | None:
+    """One step that is right for every claim that is worse. None beside another answer, and when errors now or cases that nobody
+    ran are to be looked at first. again: see old_baseline."""
+    side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(headline(report))
+    if side is None or left_out(report) or many_errors(_compared(report, side).get("error_results", {}).get("candidate", {"errors": 0})):
+        return None
+    was, now = report[side], report["candidate"]
+    if side == "baseline" and (report["compare"]["same_plan"] or was["head"] is not None and was["head"] == now["head"]
+                               and was["diff_clean"] and now["diff_clean"]):
+        text = "Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."
+    else:
+        # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
+        since = f"commit {code(was['head'][:8])}" if was["head"] else f"the {side}"
+        if changes(was):
+            since = f"the {side} ({since} and uncommitted changes)"
+        text = f"Next: look for the cause in what changed since {since}, or in something outside the code, such as the model itself."
+    old = _older(report, ", so any such change since then is in this comparison too.", again) if side == "baseline" else None
+    return f"{text} {old}" if old else text
+
+
+def _older(report: dict, means: str, again: str) -> str | None:
+    """By timestamps: a run can be signed later than it was made, but not before."""
+    if (days := report.get("baseline_days_older")) is None:
+        return None
+    text = f"By their timestamps, the baseline's runs are {days} days older{means}"
+    # With one plan on both sides, the baseline is its first runs, and nobody can make those again.
+    return text if report["compare"]["same_plan"] else f"{text} To leave that out, record the baseline again now{again}."
+
+
+def old_baseline(report: dict, again: str = "") -> str | None:
+    """A model behind an API can change while the code stays as it is. None when the next step has said it. again: how to record
+    the baseline so that its old runs are not in the new record (see as_new)."""
+    if headline(report) == "worse" and next_step(report, str) is not None:
+        return None
+    return _older(report, ". A change outside the code since then, such as the model behind an API, is in this comparison too.", again)
+
+
+def as_new(context: dict | None) -> str:
+    """A plain run adds to the record that is there. A workflow begins a new one each time."""
+    return "" if (context or {}).get("run_id") else ", as a new record (tallylock run --new-record)"
+
+
 # The code points a reader cannot see, or that show text in another order: tests/vectors/display/invisible.json and
 # docs/PROTOCOL.md hold the same list, and so does the verify page.
 INVISIBLE = ((0x0000, 0x001F), (0x007F, 0x00A0), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C),
@@ -728,10 +786,15 @@ def unlinked(text: str) -> str:
     return re.sub(r"\.(?=[A-Za-z])", r"\\.", text)
 
 
-def own_run(branch: str, head: str | None, show) -> str:
+def own_run(branch: str, side: dict, show) -> str:
     """A-2: what a branch baseline is. The caller took it from the artifact of that run."""
-    where = f" at {head[:8]}" if head is not None else ""
+    where = f" at {side['head'][:8]}{changes(side)}" if side["head"] is not None else ""
     return f"the receipt recorded by this repository's own run on {show(branch)}{where}"
+
+
+def changes(side: dict) -> str:
+    """What to say behind the commit of a side when it was recorded with changes that were in no commit."""
+    return " and changes" if side["head"] is not None and side["diff_clean"] is False else ""
 
 
 # Said right under the answer, in this order, so nobody reads the cases first.
