@@ -745,10 +745,13 @@ def test_the_receipt_can_be_opened_by_somebody_who_gets_the_link(whole):
     report = whole("worse")
     for url, words in ((run, f'sign in to GitHub, open [this run]({run}), and take the file from "Artifacts" at the bottom. {page}{gone}'),
                        (f"{run}/artifacts/7", f"sign in to GitHub and [download it]({run}/artifacts/7). {page}{gone}"),
-                       # A file elsewhere: nothing is known about it.
-                       ("https://github.com/a/b/releases/download/v1/a.json", f"[download it](https://github.com/a/b/releases/download/v1/a.json). {page}"),
-                       ("https://github.com.example.com/a/b/actions/runs/1", f"[download it](https://github.com.example.com/a/b/actions/runs/1). {page}"),
-                       ("https://ci.example.com/a.zip", f"[download it](https://ci.example.com/a.zip). {page}")):
+                       # A company can have GitHub at an address of its own. Only GitHub has an attempt in the address of a run.
+                       *((there, f'sign in to GitHub, open [this run]({there}), and take the file from "Artifacts" at the bottom. {page}{gone}')
+                         for there in ("https://octo.ghe.com/a/b/actions/runs/7/attempts/2#artifacts", "https://git.example.com:8443/a/b/actions/runs/7/attempts/1")),
+                       # Elsewhere nothing is known: the link can be a file, or a page that has it.
+                       *((there, f"[get it here]({there}). {page}")
+                         for there in ("https://github.com/a/b/releases/download/v1/a.json", "https://git.example.com/a/b/actions/runs/1",
+                                       "https://git.example.com/a/b/actions/runs/1/attempts/1/jobs/2", "https://ci.example.com/a.zip"))):
         report["context"]["receipt_url"] = url
         assert f"\nReceipt file: {words}\n" in gate.comment(report), url
 

@@ -18,8 +18,10 @@ ROWS = {**TITLES, "interventions": "human help"}  # Short names, so that no colu
 FELL = 5  # The cases that got worse when none broke for sure.
 REASONS = 5
 _URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&-]{0,900}(#[A-Za-z0-9._-]{0,100})?\Z")
-# A run of GitHub Actions: its page, or one of its files.
-_RUN = re.compile(r"https://github\.com/[^/]+/[^/]+/actions/runs/[0-9]+(?:(?P<file>/artifacts/[0-9]+)|(?:/attempts/[0-9]+)?(?:#artifacts)?)\Z")
+# A run of GitHub Actions: its page, or one of its files. A company can have GitHub at an address of its own, and only GitHub
+# has the attempt in the address of a run.
+_RUN = re.compile(r"https://(?:github\.com/[^/]+/[^/]+/actions/runs/[0-9]+(?:(?P<file>/artifacts/[0-9]+)|(?:#artifacts)?)"
+                  r"|[^/]+/[^/]+/[^/]+/actions/runs/[0-9]+/attempts/[0-9]+(?:#artifacts)?)\Z")
 _VERDICTS = {"pass": "passed", "blocked": "**failed**", "recorded": "recorded, not compared", "no_answer": "no answer"}
 # The reasons that are the answer. All others that block or warn are listed.
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
@@ -426,7 +428,7 @@ def _origins(report: dict, code) -> list[str]:
 def _receipt(url: str) -> str:
     """How to get the file, for somebody who never saw a run of GitHub Actions: it gives its files only to who is signed in."""
     found = _RUN.match(url)
-    get = (f"[download it]({url})" if found is None else f"sign in to GitHub and [download it]({url})" if found["file"] else
+    get = (f"[get it here]({url})" if found is None else f"sign in to GitHub and [download it]({url})" if found["file"] else
            f'sign in to GitHub, open [this run]({url}), and take the file from "Artifacts" at the bottom')
     kept = " GitHub deletes the file, usually after 90 days." if found else ""
     return f"Receipt file: {get}. Then open it on [the check page]({PAGE}), which uploads nothing.{kept}"
