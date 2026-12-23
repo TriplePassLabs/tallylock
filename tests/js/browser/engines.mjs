@@ -10,7 +10,7 @@ import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
 import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
-import { SAID, VERDICTS } from '../helpers/verdicts.mjs';
+import { SAID, VERDICTS, NO_RECEIPT } from '../helpers/verdicts.mjs';
 
 const OUT = resolve(process.argv[2] || 'engine-screenshots');
 const ENGINES = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', 'firefox', 'webkit'];
@@ -164,6 +164,13 @@ async function run(engine) {
     await checked(page, 'Changed one byte');
     assert.equal(await verdict(page), 'This receipt is broken.');
     await layout(page, `${name} tampered`);
+    // A lock is no broken receipt.
+    await page.setInputFiles('#file', { name: 'lock.json', mimeType: 'application/json', buffer: Buffer.from(NO_RECEIPT.files[0].text) });
+    await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('lock.json'));
+    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [`${NO_RECEIPT.sentence}.`, 'state-warn']);
+    assert.ok((await text(page, '#row-integrity')).endsWith(NO_RECEIPT.writes_one));
+    await layout(page, `${name} no receipt`);
+    await page.locator('#result').screenshot({ path: join(OUT, `${engine}-${name}-no-receipt.png`) });
     // A forged timestamp beside a good one: the heading says it, here and in a comparison, and its row names it first.
     await page.setInputFiles('#file', join(MADE, 'bad-token.json'));
     await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('bad-token'));
