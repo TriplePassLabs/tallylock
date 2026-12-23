@@ -72,7 +72,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 352 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0 and 320 KB until 0.3.4. What came in 0.3.5 takes 39 KB: the sentences about a receipt and a comparison (22 KB), the view (11 KB), the `.zip` (5 KB) and the links (1 KB). Measured on this branch: 351,862 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 352 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0 and 320 KB until 0.3.4. What came in 0.3.5 takes 39 KB: the sentences about a receipt and a comparison (22 KB), the view (11 KB), the `.zip` (5 KB) and the links (1 KB). Measured on this branch: 351,964 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The largest files are the sentences (`words.js`, 45 KB), the view (`ui.js`, 37 KB), the noise rule (`noise.js`, 28 KB), the checks (`verify.js`, 23 KB) and the readers of three profiles (`reimport.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 

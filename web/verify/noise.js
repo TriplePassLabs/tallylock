@@ -100,9 +100,9 @@ function normalBeyond(S, M, q, nA, nB, level) {
 }
 
 // How small a drop can look like noise, as a share of the candidate's case runs in whole millionths, rounded up. null with too
-// few runs, or when not even a loss of all of them would do. The least visible loss is d more failed runs of the candidate, each in a case of its own that passed
+// few runs, or when no loss is large enough. The least visible one is d more failed runs, each in a case that passed
 // everywhere else. Each adds nA/n to the excess and nA nB/n^2 to the variance of the table with this q. The smallest d that
-// the normal form calls worse counts. times: the same for so many times the runs, when the cases scatter as they did.
+// the normal form calls worse counts. times: for so many times the runs, when the cases scatter as they did.
 export function leastDrop(q, nA, nB, K, level, times = 1n) {
   if (Math.min(nA, nB) < RUNS_MIN) return null;
   const [n, a, b] = [BigInt(nA + nB), BigInt(nA), BigInt(nB)];
@@ -428,8 +428,12 @@ export function compareReceipts(base, cand) {
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
   if (!valid(cand)) return stop('not_valid', 'candidate', cand.foreign);
   const [A, B] = [base.evidence, cand.evidence];
-  // one_record: how many runs each of two files of one plan holds.
-  if (A.lock === null && B.lock === null) return { ...stop('no_lock'), one_record: A.plan_id === B.plan_id ? [base.attempts_in_file, cand.attempts_in_file] : null };
+  if (A.lock === null && B.lock === null) {
+    // one_record: the runs in each file of one plan, or [] when neither is the other with more runs.
+    const last = Math.min(A.line_hashes.length, B.line_hashes.length) - 1;
+    const both = A.line_hashes[last] === B.line_hashes[last] ? [base.attempts_in_file, cand.attempts_in_file] : [];
+    return { ...stop('no_lock'), one_record: A.plan_id === B.plan_id ? both : null };
+  }
   if (A.lock === null || B.lock === null) return stop('no_lock', A.lock === null ? 'baseline' : 'candidate');
   const at = places(A.lock, B.lock);
   if (at === null) return stop('different_lock');
@@ -520,4 +524,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_1b270723 = true; // see version.js
+export const P_88a7660a = true; // see version.js

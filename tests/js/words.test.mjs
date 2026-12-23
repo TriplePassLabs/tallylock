@@ -408,10 +408,14 @@ test('plain scores and one missing lock say what to do', async () => {
   assert.deepEqual(words(null), ['This page compares test cases, and these two receipts hold none. They were recorded without a lock, the fixed list of cases, so they have at most one score for each run.',
     'On a computer, TallyLock compares such scores. Put the two files in the place of NEW and OLD, and write lower when less is better: `tallylock gate NEW --baseline OLD --score-direction higher --no-require-timestamp --human`']);
   // Two files of one record say that first.
-  assert.deepEqual([[3, 5], [1, 1]].map((one_record) => compareNotes({ reason: 'no_lock', side: null, one_record })[0]), ['Both files are one record: the one shown as before holds 3 runs, the one shown as now 5.',
-    'Both files are one record: the one shown as before holds 1 run, the one shown as now 1.']);
-  const [whole, other] = await Promise.all(['proofs-sample-real', 'valid-one-attempt'].map(async (at) => verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, 'receipt-file', at, 'receipt.tallylock.json'))))));
-  assert.deepEqual([compareReceipts({ ...whole, attempts_in_file: 3 }, whole).one_record, compareReceipts(other, whole).one_record], [[3, 5], null]);
+  const file = async (scores, nonce) => verifyReceiptBytes(toBytes(await makeReceipt({ N: 5, editPlan: (p) => { p.nonce = nonce ?? p.nonce; }, attempts: scores.map((numerator) => ({ outcome: 'completed', score: { numerator, denominator: 10 } })) })));
+  const said = async (was, is, nonce) => compareNotes(compareReceipts(await file(was), await file(is, nonce)));
+  const holds = (m, n) => `Both files are one record: the one shown as before holds ${m}, the one shown as now ${n}.`;
+  const FORK = 'Both files began as one record, but their runs differ: a copy of it went on by itself.';
+  const all = [5, 4, 6, 5, 7];
+  for (const [was, is, first] of [[all.slice(0, 3), all, holds('3 runs', 5)], [all, all.slice(0, 3), holds('5 runs', 3)], [all, all, holds('5 runs', 5)], [[5], all, holds('1 run', 5)],
+    [all, [3, 4, 2, 3, 4], FORK], [all, [5, 4, 2, 3, 4], FORK], [[5, 4, 2], all, FORK], [all, [5, 4, 6, 5, 1], FORK]]) assert.deepEqual(await said(was, is), [first, ...words(null)], `${was} | ${is}`);
+  assert.deepEqual(await said(all, all, 'f'.repeat(32)), words(null), 'two records with the same runs');
   assert.deepEqual(words('candidate'), ['The candidate has no lock, the fixed list of test cases, and the other receipt has one, so they do not measure the same thing. To compare, record the new version again with the lock of the baseline: run it with --lock and --import.']);
   assert.deepEqual(words('baseline'), ['The baseline has no lock, the fixed list of test cases, and the other receipt has one, so they do not measure the same thing. '
     + 'To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it.']);

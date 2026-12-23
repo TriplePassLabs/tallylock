@@ -33,10 +33,10 @@ export function tamperOneByte(bytes) {
 }
 
 // What stands in the place of the answer while the changed copy is on show: the first line, and those below it. The reader
-// changed the copy, so nothing here may sound as if the file was bad.
-export function tamperText(t, res) {
+// changed the copy, so nothing here may sound as if the file was bad. In a record that is all here, a missing run would show.
+export function tamperText(t, res, { attempts_in_file: m, max_attempts: n }) {
   const noticed = res.integrity === 'broken';
   return [`You changed a copy, and this page ${noticed ? 'noticed' : 'did not notice'}.`, `One byte of the copy is different: at position ${t.offset} stands a ${t.to}, and in the original a ${t.from}.`,
-    ...(noticed ? [`What does not fit now: ${whatDoesNotFit(res)}.`, 'This page cannot notice other words in the title, or last runs that were left out.'] : []), 'The original file is as it was.'];
+    ...(noticed ? [`What does not fit now: ${whatDoesNotFit(res)}.`, `This page cannot notice other words in the title${m < n ? ', or last runs that were left out' : ''}.`] : []), 'The original file is as it was.'];
 }
-export const P_1b270723 = true; // see version.js
+export const P_88a7660a = true; // see version.js

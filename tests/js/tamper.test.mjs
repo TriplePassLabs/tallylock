@@ -54,8 +54,11 @@ test('tampering the sample breaks it with exit 2, the same way every time', asyn
   assert.equal(again.offset, first.offset);
   assert.deepEqual(again.bytes, first.bytes);
   // The reader changed a copy, so no word may sound as if the file was bad.
-  assert.deepEqual(tamperText(first, res), ['You changed a copy, and this page noticed.', `One byte of the copy is different: at position ${first.offset} stands a 2, and in the original a 1.`,
+  const has = (attempts_in_file, max_attempts) => ({ attempts_in_file, max_attempts });
+  assert.deepEqual(tamperText(first, res, has(5, 100)), ['You changed a copy, and this page noticed.', `One byte of the copy is different: at position ${first.offset} stands a 2, and in the original a 1.`,
     'What does not fit now: a recorded result or entry was changed or is missing.', 'This page cannot notice other words in the title, or last runs that were left out.', 'The original file is as it was.']);
+  // In a record that is all there, a missing run would show.
+  assert.equal(tamperText(first, res, has(5, 5))[3], 'This page cannot notice other words in the title.');
 });
 
 test('a 9 becomes 0', () => {
@@ -73,6 +76,6 @@ test('without a ledger array, the first digit in the file changes', () => {
 });
 
 test('a change that the page does not see is not called noticed', () => {
-  assert.deepEqual(tamperText({ offset: 3, from: '1', to: '2' }, { integrity: 'intact', reason: null }),
+  assert.deepEqual(tamperText({ offset: 3, from: '1', to: '2' }, { integrity: 'intact', reason: null }, { attempts_in_file: 5, max_attempts: 100 }),
     ['You changed a copy, and this page did not notice.', 'One byte of the copy is different: at position 3 stands a 2, and in the original a 1.', 'The original file is as it was.']);
 });

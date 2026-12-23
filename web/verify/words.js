@@ -1,13 +1,13 @@
 // The page's own sentences: the verdict line of one receipt, and the comparison of two (I-4).
-// Every function returns plain text built from fixed words and numbers; case IDs stay separate, as data.
+// Fixed words and numbers: case IDs, and names from a file, come in as data.
 
 import { scaled } from './claim.js';
 import { RUNS_MIN } from './noise.js';
 import { differs } from './reimport.js';
 import { readSetup } from './protocol.js';
 
-// Why a file is broken: its first line, and the reason in words. The words of this part are those of tallylock verify, a test
-// on each side reads tests/vectors/display/verdict.json.
+// Why a file is broken: its first line, and the reason in words. tallylock verify has the same words, from
+// tests/vectors/display/verdict.json.
 const [CHANGED, DAMAGED] = ['This file was changed after it was made', 'This file is damaged or not complete'];
 const BROKEN = {
   malformed: [DAMAGED, 'it is not in the form of a receipt file'],
@@ -98,7 +98,7 @@ export function belowHeadline(res) {
   const missing = left ? [[left, 'state-warn']] : [];
   // Beside bad news the date has no sentence that it belongs to, and it stands under "Every detail".
   if (fault(res)) return missing;
-  // Without a checked time on the newest run, the file is weaker than one whose last runs were left out.
+  // No checked time on the newest run is worse than last runs that were left out.
   const weak = !times.some((x) => x?.seq === res.attempts_in_file);
   return [[block ? `${time} ${block}` : time, weak ? 'state-warn' : null], ...freshBitcoin(res).map((text) => [text, null]), ...missing, [limits, null]];
 }
@@ -184,8 +184,8 @@ export function freshBitcoin(res) {
   return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.'];
 }
 
-// The list of what this file does not show, {title, first}: its first item, or null. Beside bad news, no line under the date says
-// that. shared: a link opened the file, with an owner in its address.
+// What this file does not show, {title, first}: the first item, or null. Beside bad news, no line under the date says that.
+// shared: a link opened the file, with an owner in its address.
 export function notShown(res, shared) {
   if (fault(res)) return { title: 'What this file does not show', first: `Who made it${shared ? ' (its address on GitHub does not show that either)' : ''}, what really ran, and how many other tries there were.` };
   return { title: 'What else this file does not show', first: shared ? 'That the owner of its address on GitHub made it.' : null };
@@ -492,14 +492,13 @@ export function whichFiles(...both) {
   const [a, b] = both.map((res) => whichFile(res).signed?.slice(0, 10));
   return both.map((res) => whichFile(res, a === b));
 }
-// Said as a fact: the baseline may well be recorded again, later than the new version.
-// A missing time (null) is neither earlier nor later.
+// Only a fact: the baseline may well be recorded again, later than the new version. A missing time (null) is neither.
 export const signedBefore = (a, b) => (b.signed < a.signed ? 'The file shown as now was signed earlier than the one shown as before.' : null);
 
 // The name of the file with the test cases, as the plan has it, or null.
 export const caseFile = (res) => readSetup(res.plan?.plan_fields.setup)?.dataset?.name ?? null;
 
-// What can make the answer a wrong one, as [words in the title, sentence below]. was, is: the quoted names of the two files with
+// What can make the answer a wrong one, as [words in the title, sentence below]. was, is: the quoted name of each file with
 // the test cases, or null.
 function speaksAgainst(got, [was, is] = []) {
   const { baseline: a, candidate: b } = got.error_results ?? { baseline: { errors: 0 }, candidate: { errors: 0 } };
@@ -554,8 +553,9 @@ const COPIES_MAX = 20;
 export function compareNotes(got) {
   if (got.reason !== null) {
     const [m, n] = got.one_record ?? [];
-    // Two files of one record: one of them is the other with more runs.
-    return [...(m ? [`Both files are one record: the one shown as before holds ${count(m, 'run')}, the one shown as now ${n}.`] : []), ...REASONS[got.reason](got.side, got.foreign)];
+    const record = m ? `Both files are one record: the one shown as before holds ${count(m, 'run')}, the one shown as now ${n}.`
+      : got.one_record && 'Both files began as one record, but their runs differ: a copy of it went on by itself.';
+    return [record, ...REASONS[got.reason](got.side, got.foreign)].filter(Boolean);
   }
   const { baseline: a, candidate: b } = got.runs;
   const out = [`${count(a, 'run')} before and ${b} now, with ${count(got.cases, 'case')} each.`];
@@ -584,4 +584,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_1b270723 = true; // see version.js
+export const P_88a7660a = true; // see version.js

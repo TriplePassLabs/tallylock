@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_1b270723 as PAGE } from './version.js';
+import { P_88a7660a as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -74,12 +74,12 @@ function put(node, text) {
 }
 
 const say = (text) => put($('status'), text);
-// The answer to a wrong link in the field stands right below it, where the reader looks.
+// The answer to a wrong link stands right below the field.
 function wrongLink(text) {
   say('');
   put($('wrong'), text);
   $('wrong').hidden = false;
-  // In the middle, because the keyboard of a phone covers the lower half.
+  // In the middle: a phone's keyboard covers the lower half.
   $('wrong').scrollIntoView({ block: 'center' });
 }
 
@@ -509,7 +509,7 @@ async function readFile(file) {
 
 const check = (file) => checkOriginal(() => readFile(file), 'the file');
 
-// The only address that the page makes: its parts passed the grammar in share.js, and it always leads to GitHub.
+// The one address that the page makes. Its parts passed the grammar in share.js.
 function fromGitHub({ owner, repo, commit, path }) {
   const a = el('a', `${owner}/${repo}`, 'jump');
   a.href = `https://github.com/${owner}/${repo}/blob/${commit}/${path}`;
@@ -702,7 +702,7 @@ async function tamper() {
     usable(false);
     progress(null);
     show(res, { bytes: t.bytes, line: sized(`${original.file.name}, a copy with one byte changed`, t.bytes.length) }, '');
-    const [title, ...rest] = tamperText(t, res);
+    const [title, ...rest] = tamperText(t, res, original.res);
     heading('result', [title, null]);
     const back = el('button', 'Show the original again', 'secondary');
     back.type = 'button';
@@ -753,7 +753,7 @@ function controls(on) {
   for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = true;
 }
 
-// Where this page cannot check anything, it says why, at the top too, and its buttons are off, also those of an older index.html.
+// Where this page cannot check anything, it says why, at the top too, and its buttons are off.
 function refuse(why) {
   say(why);
   $('offline').textContent = why;
