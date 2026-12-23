@@ -71,7 +71,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 296,509 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 296,783 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -127,7 +127,7 @@ A checker made of files from two versions could give a wrong verdict. A browser 
 
 No code runs when a module is missing, cannot be read or comes from another version, or when a number in the Unicode tables is wrong. Then the reader sees what `index.html` and the style sheet hold:
 
-- Every button and field is off. `ui.js` turns them on once it runs.
+- Every button and field is off. `ui.js` turns them on once it runs. Firefox would give a button of a reloaded page the state that it had before, so they all have `autocomplete="off"`.
 - The status line says "The code of this page has not started. If this line stays, reload the page."
 - After five seconds a box at the top says the same and names the possible reasons. On a slow line it goes away when the code starts.
 - Without JavaScript a `noscript` line at the top says that the page needs it, and names `tallylock verify`. The other two lines stay away then.

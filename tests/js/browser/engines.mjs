@@ -463,6 +463,22 @@ async function run(engine) {
     await page.context().close();
   });
 
+  // A reload starts over, also with files that do not fit together. Without autocomplete="off", Firefox gives a button
+  // the state that it had before. It does so here only when the page itself reloads, not with Playwright's reload().
+  await part('a reload', async () => {
+    const again = () => Promise.all([page.waitForEvent('load'), page.evaluate(() => { setTimeout(() => location.reload(), 0); })]);
+    serve();
+    page = await open({ serviceWorkers: 'block' });
+    await works(page);
+    assert.equal(await off(page), '');
+    await again();
+    assert.equal(await off(page), 'tamper use-base use-cand');
+    serve({ 'noise.js': other('noise.js') });
+    await again();
+    assert.equal(await off(page), ALL);
+    await page.context().close();
+  });
+
   // Without JavaScript the page says what it needs. The two lines about a page that does not start stay away.
   await part('no JavaScript', async () => {
     serve();
@@ -474,7 +490,7 @@ async function run(engine) {
     await page.screenshot({ path: join(OUT, `${engine}-no-javascript.png`), fullPage: true });
     await page.context().close();
   });
-  console.log(`${engine}: a damaged table, no JavaScript`);
+  console.log(`${engine}: a damaged table, a reload, no JavaScript`);
 
   // A slow line: one script is still on its way after five seconds. The box at the top goes away when the code starts.
   await part('a slow line', async () => {

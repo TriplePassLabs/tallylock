@@ -59,12 +59,13 @@ test('index.html: no inline script, handlers or style attributes', () => {
 
 test('index.html has the sample and tamper buttons, and every button and field is off until the code runs', () => {
   const html = read('index.html');
-  assert.match(html, /<button type="button" id="pick" disabled>Choose a file<\/button>/);
-  assert.match(html, /<button type="button" id="sample" disabled>Try a sample<\/button>/);
-  assert.match(html, /<button type="button" id="tamper" class="secondary" disabled>Tamper with it<\/button>/);
+  assert.match(html, /<button type="button" id="pick" autocomplete="off" disabled>Choose a file<\/button>/);
+  assert.match(html, /<button type="button" id="sample" autocomplete="off" disabled>Try a sample<\/button>/);
+  assert.match(html, /<button type="button" id="tamper" class="secondary" autocomplete="off" disabled>Tamper with it<\/button>/);
   const shown = html.match(/<(button|input)\b[^>]*>/g).filter((tag) => !/\bhidden\b/.test(tag));
   assert.equal(shown.length, 9);
-  for (const tag of shown) assert.match(tag, /\bdisabled\b/);
+  // Without autocomplete="off", Firefox gives a button of a reloaded page the state that it had before.
+  for (const tag of shown) assert.match(tag, /\bautocomplete="off"[^>]*\bdisabled\b/);
 });
 
 test('a page whose code takes long or does not start says so at its top, without any code', () => {

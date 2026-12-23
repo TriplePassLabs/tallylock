@@ -584,17 +584,25 @@ test('I-5: any address under saved/ says that this is the saved copy', async () 
   }
 });
 
+test('a reloaded page has no file on show, so what needs one is off', async () => {
+  // Firefox gives a button of a reloaded page the state that it had before.
+  for (const id of ids) nodes[id].disabled = false;
+  await import('../../web/verify/ui.js?reloaded');
+  assert.deepEqual(off(), ['tamper', 'use-base', 'use-cand']);
+});
+
 test('an index.html of another version: the page says so, starts no worker and turns its buttons off', async () => {
   for (const page of ['P_00000000', undefined]) {
     doc.documentElement.dataset.page = page;
     // The buttons of 0.3.1 are on from the start.
-    for (const id of ['status', 'pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) Object.assign(nodes[id], { text: '', disabled: false });
+    for (const id of ids) nodes[id].disabled = false;
+    nodes.status.text = '';
     Object.assign(nodes.offline, { text: '', hidden: true });
     globalThis.Worker = class { constructor() { assert.fail('a worker'); } };
     await import(`../../web/verify/ui.js?of=${page}`);
     delete globalThis.Worker;
     assert.equal(nodes.status.textContent, 'This page got files from two versions, so it checks nothing. Reload the page.');
     assert.deepEqual([nodes.offline.textContent, nodes.offline.hidden], [nodes.status.textContent, false]);
-    assert.ok(['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand'].every((id) => nodes[id].disabled), page);
+    assert.equal(off().length, 9, page);
   }
 });

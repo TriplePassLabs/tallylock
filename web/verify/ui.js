@@ -10,7 +10,7 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
-import { P_aa0815d5 as PAGE } from './version.js';
+import { P_946cb14a as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -613,9 +613,10 @@ function offline() {
   $('offline').hidden = false;
 }
 
-// index.html has these off, so that none looks alive before this code runs.
+// index.html has all of these off, so that none looks alive before this code runs. What needs a file on show stays off.
 function controls(on) {
   for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = !on;
+  for (const id of ['tamper', 'use-base', 'use-cand']) $(id).disabled = true;
 }
 
 // Where this page cannot check anything, it says why, at the top too, and its buttons are off, also those of an older index.html.
