@@ -599,13 +599,14 @@ def test_the_sample_in_the_docs_is_what_the_tool_writes(whole):
     report["reasons"] = [item for item in report["reasons"] if item["code"] == "claim_worse" and item["claim"] == "pass_rate"]
     report["compare"].update(cost=None, interventions=None, pass_rate=noise.pass_rate(side(5, 5, 5, 3, 4, 4), side(0, 0, 0, 4, 4, 4), "0", names))
     report["claims"] = {"pass_rate": "worse"}
-    report["baseline"]["head"] = "243a2ba7" + 32 * "0"
     report["context"] = {"receipt_url": "https://github.com/a/b/actions/runs/1#artifacts"}
-    seen, fold = parts(gate.comment(report))
     docs = (ROOT/"docs/RELEASE_CHECK.md").read_text("utf-8")
+    commit = re.search(r"in what changed since commit ([0-9a-f]{8}),", docs).group(1)
+    report["baseline"]["head"] = commit + 32 * "0"
+    seen, fold = parts(gate.comment(report))
     quote = "".join(f"{line[2:]}\n" for line in docs.splitlines() if line.startswith(">"))
     shown, _, rest = quote.partition("\u25b8 ")
-    assert seen.replace("`243a2ba7`", "243a2ba7") == shown.replace("**TallyLock: worse, so this check is red**", "### TallyLock: worse, so the check fails")
+    assert seen.replace(f"`{commit}`", commit) == shown.replace("**TallyLock: worse, so this check is red**", "### TallyLock: worse, so the check fails")
     assert f"<summary>{rest.splitlines()[0]}</summary>" in fold
 
 
