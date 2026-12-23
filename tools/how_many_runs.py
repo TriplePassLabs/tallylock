@@ -97,7 +97,8 @@ def main() -> None:
     print("\n".join(rows(cells, "spread", RUNS, lambda row: f"{row[0]} | {row[1]} points")))
     print(f"\n| Cases | Cases that broke | {heads} |\n|---|---|{'---|' * len(RUNS)}")
     print("\n".join(rows(cells, "broken", RUNS, lambda row: f"{row[0]} | {row[1]}")))
-    print("\n| Cases | Flaky ones | Runs a side | No drop | Half of the number | The number | One and a half times |\n|---|---|---|---|---|---|---|")
+    print("\n| Cases | Flaky ones | Runs a side | No drop | Half of the number | The number | One and a half times |\n"
+          f"|{'---|' * 7}")
     print("\n".join(rows(cells, "limit", (0, 0.5, 1, 1.5), lambda row: " | ".join(map(str, row)))))
 
 
