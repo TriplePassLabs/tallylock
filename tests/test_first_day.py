@@ -8,6 +8,7 @@ import sys
 import pytest
 
 from tallylock import cli, gate, ledger
+from tallylock.capabilities import capabilities
 from tallylock.errors import Exists
 from test_cli_tally import call
 
@@ -361,6 +362,14 @@ def test_a_command_that_failed_says_why_on_standard_error_too(repo, capsys):
     code, report, err = call(capsys, "gate", str(worse/"candidate.tallylock.json"), "--baseline", str(worse/"baseline.tallylock.json"),
                              "--no-require-timestamp")
     assert (code, report["verdict"], err) == (3, "blocked", "")
+    code, report, err = call(capsys, "run", "--no-anchor", "--no-tsa", "--", sys.executable, "-c", "raise SystemExit(1)")
+    assert (code, report["outcome"], err) == (1, "failed", "")
+    (repo/"other.json").write_text("{}")
+    code, report, err = call(capsys, "verify", "other.json")
+    assert (code, report["reason"], err) == (2, "malformed", "")
+    [note] = [text for text in capabilities()["notes"] if "stderr" in text]
+    assert note == ("With JSON output, a report that has errors also writes the first one to stderr, as one line of plain text. A failed "
+                    "run, a receipt that does not pass and a blocked gate are answers, and write no such line.")
 
 
 @pytest.mark.parametrize("errors, line", [

@@ -610,6 +610,11 @@ def test_a_stop_while_only_stamps_are_missing_is_no_failure(program, service, hu
             "Stopped waiting for timestamps. Every finished run is recorded"]
 
 
+# A release check does ask for one, and whoever deletes the list has to know that.
+LEAVE = ("No score depends on it, but tallylock gate asks for a timestamp unless you pass --no-require-timestamp. To go without it "
+         "and stop this reminder, delete .tallylock/plans/")
+
+
 def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, service):
     repo, start = program
     service.behavior.update(one="ok", two="refuse")
@@ -619,7 +624,7 @@ def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, s
     assert b"No score depends on it" not in out  # First there is a way to get it.
     child = start("refresh", "--human", "--wait", "1")
     out, _ = child.communicate(timeout=HANG)
-    assert child.returncode == 0 and b"No score depends on it. To go without it and stop this reminder, delete .tallylock/plans/" in out
+    assert child.returncode == 0 and LEAVE.encode() in out
     service.behavior.update(two="ok")
     child = start("refresh", "--human")
     out, _ = child.communicate(timeout=HANG)
@@ -662,7 +667,7 @@ def test_the_human_summary_knows_a_service_of_the_users_own(program, service, mo
     assert set(service.calls) == {"two"}
     # It asks the other service, and cannot finish this one. Without a way out, this reminder came back for ever.
     [folder] = (Path(repo)/".tallylock"/"plans").iterdir()
-    leave = f"No score depends on it. To go without it and stop this reminder, delete .tallylock/plans/{folder.name}/stamps-pending.json"
+    leave = f"{LEAVE}{folder.name}/stamps-pending.json"
     for lines_shown in (out, said("refresh", "--human")):
         assert lines_shown[lines_shown.index(waits) + 1] == leave
     kept = (folder/stamps.PENDING_FILE).read_bytes()

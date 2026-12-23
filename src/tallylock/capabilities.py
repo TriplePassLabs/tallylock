@@ -408,7 +408,8 @@ _DATA = {"format": FORMAT, "tool": "tallylock",
                             _opt("--human", "Print a short plain-language summary", value=False)],
          "exit_codes": _EXIT_CODES, "commands": _COMMANDS,
          "notes": ["Give at most one of --json and --human. Without either, output is JSON when piped.",
-                   "With JSON output, a command that fails also writes its reason to stderr, as one line of plain text.",
+                   "With JSON output, a report that has errors also writes the first one to stderr, as one line of plain text. "
+                   "A failed run, a receipt that does not pass and a blocked gate are answers, and write no such line.",
                    "Every listed command is available in this version."]}
 
 

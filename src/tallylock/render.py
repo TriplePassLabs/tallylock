@@ -145,7 +145,8 @@ def _waiting(context):
     leave = context.get('stamps_list')
     return [f"{count} recorded {'run still waits' if count == 1 else 'runs still wait'} for a timestamp. "
             f'Finish it with: tallylock refresh{how}',
-            *([] if leave is None else [f'No score depends on it. To go without it and stop this reminder, delete {leave}'])]
+            *([] if leave is None else ['No score depends on it, but tallylock gate asks for a timestamp unless you pass '
+                                        f'--no-require-timestamp. To go without it and stop this reminder, delete {leave}'])]
 
 
 def _asked(report, what):
