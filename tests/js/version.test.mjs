@@ -4,10 +4,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import * as version from '../../web/verify/version.js';
 import { render } from './gen/make_sw.mjs';
 
@@ -24,13 +26,26 @@ function copy(t, edit = {}) {
   for (const [f, text] of Object.entries({ 'package.json': '{"type": "module"}', ...edit })) writeFileSync(join(dir, f), text);
   return dir;
 }
-const start = (dir, f) => import(pathToFileURL(join(dir, f)).href);
+
+// Starts a file in a thread of its own and says how it ended. GitHub runs all test files in one process, where
+// ui_smoke.test.mjs makes a stand-in page. A started ui.js would find that page, and leave its own marks on it.
+const THREAD = `const { parentPort } = require('node:worker_threads');
+  parentPort.on('message', (file) => import(file).then(() => 'started', String).then((end) => parentPort.postMessage(end)));`;
+function starter(t) {
+  const thread = new Worker(THREAD, { eval: true });
+  t.after(() => thread.terminate());
+  return async (dir, f) => {
+    thread.postMessage(pathToFileURL(join(dir, f)).href);
+    return (await once(thread, 'message'))[0];
+  };
+}
 
 test('one file of another version: neither the page nor the worker starts', async (t) => {
+  const start = starter(t);
   assert.equal(value, PAGE);
   // Without a page around it, the first line that runs fails. That is how to see that something ran.
   const whole = copy(t);
-  for (const f of ['ui.js', 'worker.js']) await assert.rejects(start(whole, f), { name: 'ReferenceError' });
+  for (const f of ['ui.js', 'worker.js']) assert.match(await start(whole, f), /^ReferenceError: /);
   const modules = CODE.filter((f) => f.endsWith('.js') && f !== 'sw.js');
   assert.ok(modules.length > 25);
   for (const f of modules) {
@@ -38,7 +53,7 @@ test('one file of another version: neither the page nor the worker starts', asyn
     const dir = copy(t, { [f]: read(f).replaceAll(PAGE, 'P_00000000') });
     for (const first of ['ui.js', 'worker.js']) {
       if (first !== f && ['ui.js', 'worker.js'].includes(f)) continue;
-      await assert.rejects(start(dir, first), (e) => e instanceof SyntaxError && /P_[0-9a-f]{8}/.test(e.message), `${f} under ${first}`);
+      assert.match(await start(dir, first), /^SyntaxError: .*\bP_[0-9a-f]{8}\b/, `${f} under ${first}`);
     }
   }
 });
