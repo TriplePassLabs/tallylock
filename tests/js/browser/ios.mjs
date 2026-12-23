@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, ERRORS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, ERRORS, METRICS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID } from '../helpers/verdicts.mjs';
 
@@ -70,12 +70,14 @@ async function device(udid) {
     fits(`${name} ${what}`, got.page);
     await shot(what);
   };
-  // An eval that got no answer: the warning stands with the comparison.
-  const noAnswer = async (what) => {
-    const got = await scene('errors');
-    assert.deepEqual([got.title, got.warning], ['Worse, but many results are errors', [ERRORS, CUT]], `${name} ${what}`);
-    fits(`${name} ${what}`, got.page);
-    await shot(what);
+  // An eval that got no answer, and metrics that are not the same on both sides: the warning stands with the comparison.
+  const warnings = async (more = '') => {
+    for (const [what, title, warning] of [['errors', 'Worse, but many results are errors', ERRORS], ['metrics', 'Better, but the DeepEval metrics differ', METRICS]]) {
+      const got = await scene(what);
+      assert.deepEqual([got.title, got.warning], [title, [warning, CUT]], `${name} ${what}${more}`);
+      fits(`${name} ${what}${more}`, got.page);
+      await shot(`${what}${more}`);
+    }
   };
   try {
     await simctl('ui', udid, 'appearance', 'light');
@@ -90,7 +92,7 @@ async function device(udid) {
     await shot('compare');
     console.log(name, `layout at ${first.start.width} px, root ${first.start.root}`);
     await badTimestamp('bad-timestamp');
-    await noAnswer('errors');
+    await warnings();
     // The page is dark for a light system too. Light with more contrast gives the light one.
     await simctl('ui', udid, 'increase_contrast', 'enabled');
     const light = await scene('look');
@@ -107,7 +109,7 @@ async function device(udid) {
       await shot(`compare-dark-${size}`);
     }
     await badTimestamp('bad-timestamp-dark-largest-text');
-    await noAnswer('errors-dark-largest-text');
+    await warnings('-dark-largest-text');
     console.log(name, 'a forged timestamp takes the good heading away');
     await simctl('ui', udid, 'content_size', 'large');
     const all = QUICK ? { got: want } : await scene('verdicts');

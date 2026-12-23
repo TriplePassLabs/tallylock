@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, METRICS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID, VERDICTS, NO_RECEIPT } from '../helpers/verdicts.mjs';
 
@@ -237,6 +237,15 @@ async function run(engine) {
     assert.ok(await page.evaluate(() => { const [title, warning, claims] = ['comparison-title', 'comparison-warnings', 'claims'].map((i) => document.getElementById(i).getBoundingClientRect()); return title.bottom <= warning.top && warning.height > 0 && warning.bottom <= claims.top; }));
     await layout(page, `${name} errors`);
     await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-errors.png`) });
+    // Metrics that are not the same on both sides.
+    await page.setInputFiles('#file-base', join(MADE, 'strict.json'));
+    await page.setInputFiles('#file-cand', join(MADE, 'easy.json'));
+    await page.waitForFunction(() => document.getElementById('comparison-title').textContent.includes('metrics differ'));
+    assert.deepEqual([await text(page, '#comparison-title'), await page.getAttribute('#comparison-title', 'class')], ['Better, but the DeepEval metrics differ', 'state-warn']);
+    assert.deepEqual(await page.locator('#comparison-warnings p').allTextContents(), [METRICS, CUT]);
+    assert.equal(await page.locator('#comparison-warnings b').count(), 0);
+    await layout(page, `${name} metrics`);
+    await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-metrics.png`) });
     // Text at 200%: the root size doubles, as when a reader sets larger text.
     await page.addStyleTag({ content: '' }).catch(() => {});
     await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });
