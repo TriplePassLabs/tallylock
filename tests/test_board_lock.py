@@ -292,7 +292,7 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', "Each run", "Cost per finished task",
              "0.002927 USD as declared", "Human intervention rate", "0.067", "The lock", lock8, "deepeval-test-run-v1",
              "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "<h3>Record</h3>",
-             "Plan locked", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",
+             "Fixed before the first run", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",
              f"tallylock verify REGISTRY/entries/{doc['plan_id']}/receipt.tallylock.json", "Receipt file</a>", '<a href="../verify/">']
     places = [card.index(part) for part in parts]
     assert places == sorted(places)
@@ -301,7 +301,7 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     assert "41 of 60 passed (0 errors, 0 missing)" in text_of(card) and "0.600 and 0.750 (not the score)" in text_of(card)
     assert "worst run 0.003333; the task alone" in card and "4 of 60 case runs needed a human; worst run 0.150" in card
     assert " ".join(importrow.trust(GENERATOR.make_lock(), True)[:2]) in html.unescape(card)
-    assert "This file holds all 3 attempts this plan allows." in card and "Plan 2 in its repo." in card
+    assert "begins with the best run" not in card and "These are all the runs of the record." in card and "This record is number 2 in the folder that it comes from." in card
     row, = data["rows"]
     assert (row["score"], row["range"], row["best"], row["runs"], row["completed"], row["failed"]) == ("0.683", "0.190", "0.750", 3, 3, 0)
     assert row["claim"] == doc["claim"] and row["lock"]["sha256"][:8] == lock8 and row["lock"]["case_count"] == 20
@@ -499,8 +499,20 @@ def test_settings_that_all_plans_of_a_lock_share_stand_once_above_them(tmp_path)
     assert settings(found) == [] and "No setup file was recorded here, so the prompt and the model settings are not known." in found
 
 
+def test_what_a_lock_asks_stands_under_its_name_and_a_plan_without_a_score_does_not_hide_the_percent(tmp_path):
+    lock, reg = lock_of(), tmp_path/"reg"
+    for title, specs in (("None", [FAILED, KILLED]), ("Some", runs(12, 14))):
+        put(reg, plan(lock, specs, title=title))
+    (reg/"benchmarks.json").write_text(json.dumps({"format": "tallylock.registry-benchmarks.v1", "asks": {LOCKS.digest(lock): "Twenty sums."}}))
+    found, = sections(built(reg, tmp_path/"site")[1])
+    said = '<p class="asks">The owner of this board says: “Twenty sums.”</p>'
+    assert found.index('class="bench-title"') < found.index(said) < found.index('class="rule"')
+    assert found.count("A pass rate of 0.650 means 65.0%.") == 1
+
+
 ORDER = "Benchmarks are in the order of their oldest verified timestamp, not of their scores."
-UNDATED = "No entry here has a verified timestamp."
+NONE, OLDER = "no checked time", "newest run without a checked time"
+EVERYONE = "No entry here has a checked time."
 ALIKE = "Another benchmark on this board has the same name, or one that looks like it. They are not the same: "
 
 
@@ -529,6 +541,11 @@ def names(page):
     return re.findall(r'<p class="bench-title">(.*?)</p>', page)
 
 
+def lacks(page):
+    """What each entry says about its time, section by section."""
+    return [re.findall(r'class="untimed">(.*?)<', part) for part in sections(page)]
+
+
 def test_sections_stand_in_the_order_of_their_oldest_verified_timestamp_and_not_of_their_scores(tmp_path, services):
     """Anyone can make up a set with a pass rate of 1.000 today, but nobody gets a timestamp for the past."""
     known, unknown = services
@@ -540,9 +557,10 @@ def test_sections_stand_in_the_order_of_their_oldest_verified_timestamp_and_not_
         put(reg, doc if service is None else stamped(doc, service, moment))
     result, page, _ = built(reg, tmp_path/"site")
     assert result["rows"] == 6 and names(page) == ["First", "Second", "Third", "No date", "No date either"]
-    assert [part.count(UNDATED) for part in sections(page)] == [0, 0, 0, 1, 1]
+    # Their services signed the first of two runs.
+    assert lacks(page) == [[OLDER, OLDER], [OLDER], [OLDER], [NONE], [NONE]] and EVERYONE not in page
     assert re.findall(r"<h2>(Benchmark \d)</h2>", page) == [f"Benchmark {number}" for number in range(1, 6)]
-    assert page.count(ORDER) == 1 and page.index("</header>") < page.index(ORDER) < page.index('<section class="bench')
+    assert page.count(ORDER) == 1 and page.index('<details class="how">') < page.index(ORDER) < page.index("</header>")
 
 
 def test_sections_without_a_verified_timestamp_stand_by_name_and_then_by_lock_and_say_so(tmp_path):
@@ -550,12 +568,10 @@ def test_sections_without_a_verified_timestamp_stand_by_name_and_then_by_lock_an
     for number, (lock, passed) in enumerate(((named("B set"), 20), (named("a set"), 1), *((lock, 5 - place) for place, lock in enumerate(reversed(twins))))):
         put(tmp_path/"reg", plan(lock, runs(passed, passed), title=str(number)))
         page = built(tmp_path/"reg", tmp_path/f"site-{number}")[1]
-        # One section alone has no place among others.
-        assert page.count(UNDATED) == (number + 1 if number else 0) and page.count(ORDER) == bool(number)
+        # What holds for all stands once, at the top. One section alone has no place among others.
+        assert page.count(EVERYONE) == 1 and not any(lacks(page)) and page.count(ORDER) == bool(number)
     assert names(page) == ["a set", "B set", "C set", "C set", "C set"]
     assert re.findall(r"Lock <b>(\w+)</b>", page)[2:] == [LOCKS.digest(lock)[:16] for lock in twins]
-    first = sections(page)[0]
-    assert first.index('<p class="bench-title">') < first.index(UNDATED) < first.index('<div class="setup">')
 
 
 def test_beside_a_lock_plain_plans_follow_the_same_order_and_alone_they_keep_theirs(tmp_path, services):
@@ -570,9 +586,9 @@ def test_beside_a_lock_plain_plans_follow_the_same_order_and_alone_they_keep_the
     put(tmp_path/"both", stamped(plan(named("A lock"), runs(20, 20)), services[0], "20261110120000Z"))
     page = built(tmp_path/"both", tmp_path/"site-both")[1]
     assert names(page) == ["Old", "A lock", "New", "No date"] and page.count(ORDER) == 1
-    assert [part.count(UNDATED) for part in sections(page)] == [0, 0, 0, 1]
+    assert lacks(page) == [[], [OLDER], [], [NONE]]
     page = built(tmp_path/"plain", tmp_path/"site-plain")[1]
-    assert names(page) == ["New", "No date", "Old"] and ORDER not in page and UNDATED not in page
+    assert names(page) == ["New", "No date", "Old"] and ORDER not in page and lacks(page) == [[], [NONE], []]
 
 
 @pytest.mark.parametrize("one, other", [("golden set", name) for name in (
@@ -692,8 +708,7 @@ def test_a_folder_entry_gives_the_card_of_the_receipt_entry(tmp_path):
     (page, data, receipt_file), (folder_page, folder_data, folder_receipt) = found
     command = folder_data["rows"][0].pop("recheck")
     assert command.endswith(f"tallylock check '{doc['claim']}'")
-    page = page.replace(data["rows"][0].pop("recheck"), html.escape(command, quote=True)).replace(
-        "This file holds all 3 attempts this plan allows.", "This plan holds all 3 attempts that it allows.")
+    page = page.replace(data["rows"][0].pop("recheck"), html.escape(command, quote=True))
     assert (page, data, receipt_file) == (folder_page, folder_data, folder_receipt)
 
 

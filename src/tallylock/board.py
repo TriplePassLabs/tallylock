@@ -5,6 +5,7 @@ deep links, the Esc key and copy buttons; it never inserts entry text into the p
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
@@ -19,14 +20,16 @@ from .errors import TallyLockError
 
 
 BOARD_FORMAT = "tallylock.board.v1"
+NO_TIME = "no checked time"
+_BEST_FIRST = '<p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p>'
 
 _STYLE = """
 :root { color-scheme: dark; --bg: #000000; --ink: #f4f6f8; --muted: #a5b0be; --faint: #8b98aa; --accent: #6aa8f0;
   --accent-soft: rgba(106,168,240,0.16); --rule: #243247;
-  --panel: transparent; --panel-hi: #070c14; --warn: #ffd9a0; --bad: #ff9d8a; --good: #6aa8f0; }
+  --panel: transparent; --panel-hi: #070c14; --warn: #ffd9a0; --bad: #ff9d8a; }
 /* Dark by design. On paper, or when a reader asks for light and more contrast, it is black on white. */
 @media print, (prefers-color-scheme: light) and (prefers-contrast: more) { :root { color-scheme: light; --bg: #ffffff; --ink: #000000; --muted: #444444; --faint: #555555;
-  --accent: #1d5ca8; --accent-soft: rgba(29,92,168,0.12); --rule: #bbbbbb; --panel-hi: #f4f6f8; --warn: #7a5600; --bad: #a3271f; --good: #1d5ca8; } }
+  --accent: #1d5ca8; --accent-soft: rgba(29,92,168,0.12); --rule: #bbbbbb; --panel-hi: #f4f6f8; --warn: #7a5600; --bad: #a3271f; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
@@ -39,7 +42,11 @@ p, li, dd, strong, code, .claim, .warn, .title { overflow-wrap: anywhere; }
 code { font-size: 0.92em; }
 h1 { font-size: clamp(3rem, 11vw, 8rem); line-height: 0.88; letter-spacing: -0.05em; font-weight: 900; margin: 0 0 20px -0.04em; }
 h2 { font-size: 1.05rem; font-weight: 700; color: var(--accent); margin: 0 0 6px; }
-p.lead { color: var(--ink); max-width: 44em; margin: 0 0 28px; font-size: 1.06rem; }
+p.lead { color: var(--ink); max-width: 44em; margin: 0 0 14px; font-size: 1.06rem; }
+p.from { max-width: 44em; margin: 0 0 22px; color: var(--muted); }
+details.how { margin: 0 0 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+details.how > summary { min-height: 44px; padding: 10px 0; font-weight: 700; cursor: pointer; }
+details.how .legend { margin: 14px 0; }
 p.asks { max-width: 44em; margin: 0 0 14px; }
 p.note { color: var(--faint); font-size: 0.88rem; margin: 10px 0; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; }
@@ -94,6 +101,8 @@ details[open] .rank { color: var(--accent); }
 .nums .score { color: var(--accent); font-weight: 600; font-size: 1.02rem; }
 .nums .pm { color: var(--muted); font-size: 0.8rem; margin-left: 4px; }
 .nums .bestnum { display: block; color: var(--faint); font-size: 0.72rem; }
+.untimed { color: var(--warn); }
+.nums .untimed { display: block; font-size: 0.72rem; white-space: normal; }
 .chev { width: 10px; height: 10px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg);
   transition: transform 0.4s cubic-bezier(.2,.8,.2,1); justify-self: center; margin-top: -4px; }
 details[open] .chev { transform: rotate(-135deg); margin-top: 4px; border-color: var(--accent); }
@@ -122,8 +131,7 @@ ol.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 
 ol.timeline strong { display: block; font-weight: 600; }
 ol.timeline span { color: var(--muted); }
 .versus { display: flex; flex-wrap: wrap; gap: 2px 18px; }
-.versus .chip.ahead { color: var(--good); }
-.versus .chip.tied { color: var(--ink); }
+.versus .chip.ahead, .versus .chip.tied { color: var(--ink); }
 .block { position: relative; }
 .claim { color: var(--muted); font-size: 0.8rem; line-height: 1.6; margin: 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); }
 code.cmd { display: block; padding: 10px 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 3px; font-size: 0.8rem;
@@ -285,7 +293,7 @@ def _row(item: dict, root: Path) -> dict:
             "recheck": recheck,
             "attempts": attempts, "setup": info.get("setup"), "head": info.get("head"), "argv": info.get("argv"),
             "instant_timestamps": facts["instant_timestamps"], "bitcoin": facts["bitcoin"],
-            **(boardlock.details(entry["claim"], info, item["kind"]) if locked else {}),
+            **(boardlock.details(entry["claim"], info) if locked else {}),
             "_kind": item.get("kind", "folder"), "_number": registry_module.place_in_repo(entry["claim"])[0],
             "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None],
             "_raw": (raw := [e["score"] for e in facts["ledger"] if e["outcome"] == "completed"]), "_of": _counted_of(raw), "_check": "../verify/",
@@ -409,17 +417,24 @@ def _duration(ms):
 
 
 def _room(row):
-    """The last runs can be cut off before somebody submits an entry. Then it only shows that its plan allows more."""
-    return (f'The plan allows {row["_allows"]:,} runs, so later ones may have been left out.' if row["runs"] < row["_allows"]
-            else "This is the one run that the plan allows." if row["runs"] == 1 else "These are all the runs that the plan allows.")
+    """The last runs can be cut off before somebody submits an entry. Then it only shows that there is room for more."""
+    return (f'The record has room for {row["_allows"]:,} runs, so later ones may have been left out.' if row["runs"] < row["_allows"]
+            else "This is the one run of the record." if row["runs"] == 1 else "These are all the runs of the record.")
+
+
+def _untimed(row) -> str:
+    """What an entry lacks when no timestamp that was verified here covers its newest run. Without one, a record that somebody
+    rewrote from start to end would look the same."""
+    covered = {stamp["seq"] for stamp in row["instant_timestamps"] if stamp["state"] == "verified"}
+    return "" if row["runs"] in covered else "newest run without a checked time" if covered else NO_TIME
 
 
 def _timeline(row):
     steps = []
     head = (row["head"] or "")[:7]
     command = " ".join(row["argv"] or [])
-    steps.append(("done", "Plan locked", f'Commit <span class="mono">{_cell(head) or "unknown"}</span>, command '
-                  f'<span class="mono">{_cell(command)}</span>. Changing either starts a new plan.'))
+    steps.append(("done", "Fixed before the first run", f'Commit <span class="mono">{_cell(head) or "unknown"}</span>, command '
+                  f'<span class="mono">{_cell(command)}</span>. Changing either starts a new record.'))
     total = sum(a["duration_ms"] for a in row["attempts"])
     steps.append(("done", f'{row["runs"]} run{"s" if row["runs"] != 1 else ""} recorded',
                   f'{row["completed"]} completed, {row["failed"]} failed, {_duration(total)} in all. {_room(row)}'))
@@ -465,10 +480,10 @@ def _to_check(row, name):
     short = row["plan_id"][:12]
     links = " ".join(f'<a href="{_cell(link)}" rel="noopener nofollow">{_cell(link)}</a>' for link in row["links"])
     # The locked plan number proves earlier plans exist; a larger claimed count alone is not checked.
-    warning = (f'<p class="warn">Plan {row["_number"]} in its repo. Only this plan is part of this entry; '
-               'the earlier plans stay in the repo.</p>' if row["_number"] > 1 else "")
+    warning = (f'<p class="warn">This record is number {row["_number"]} in the folder that it comes from. '
+               'The earlier ones are not part of this entry.</p>' if row["_number"] > 1 else "")
     parts = [f'<div class="block"><div class="bar"><h3>{name}</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
-             f'<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
+             f'{_BEST_FIRST if " best of " in row["claim"] else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
              f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
              f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
              f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
@@ -489,7 +504,7 @@ def _entry(row, rank, axis, peers, slug, names):
     else:
         pm = f'<span class="pm">± {_cell(row["range"])}</span>' if row["range"] is not None else '<span class="pm">no range</span>'
         nums = f'<span class="score">{_cell(row["score"])}</span>{pm}'
-    nums += f'<span class="bestnum">best {_cell(row["best"])}</span>'
+    nums += f'<span class="bestnum">best {_cell(row["best"])}</span>' + (f'<span class="untimed">{row["_lacks"]}</span>' if row["_lacks"] else "")
     failed = [a for a in row["attempts"] if a["outcome"] != "completed"]
     fails = ""
     if failed:
@@ -575,35 +590,54 @@ def _counted_of(scores) -> int | None:
     return number if number is not None and not re.fullmatch("10*", str(number)) else None
 
 
+_ALL_UNTIMED = ('<p class="warn">No entry here has a checked time. A record that somebody rewrote from start to end would look the same.</p>\n')
+
+
+def _senders(rows) -> str:
+    """Who submitted the entries, when it was one to three of them. A visitor should not have to open one to see that."""
+    found = sorted(Counter(row["submitted_by"] for row in rows).items(), key=lambda item: (-item[1], item[0]))
+    if not 1 <= len(found) <= 3:
+        return ""
+    if len(found) == 1:
+        [(name, number)] = found
+        return f'<p class="from">{"The entry was" if number == 1 else f"All {number:,} entries were"} submitted by “{_cell(name)}”.</p>\n'
+    named = [f'“{_cell(name)}” ({number:,} {"entry" if number == 1 else "entries"})' for name, number in found]
+    return f'<p class="from">Submitted by {", ".join(named[:-1])} and {named[-1]}.</p>\n'
+
+
 def _html(rows, excluded, groups, asks) -> str:
     from . import boardlock
     titles = {row["plan_id"]: row["title"] for row in rows}
     sections = _sections(rows)
     locked = any("lock" in row for row in rows)
     plain = not locked or any("lock" not in row for row in rows)
+    # What holds for every entry stands once, at the top.
+    none_timed = bool(rows) and all(_untimed(row) == NO_TIME for row in rows)
+    for row in rows:
+        row["_lacks"] = "" if none_timed else _untimed(row)
     parts = ['<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
              '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
              '<title>TallyLock Receipts Board</title>\n<style>' + _STYLE + (boardlock.STYLE if locked else "")
              + '</style>\n</head>\n<body>\n<main>\n'
              '<header>\n<h1>Receipts Board</h1>\n'
-             '<p class="lead">Every entry below was re-checked from its recorded runs when this page was built. '
-             'The score is the average over completed runs with its 95% range, not the best run. Failed runs are shown as failed. '
-             'Tap an entry to see each run.</p>\n'
-             '<p class="note">Each entry has a receipt file you can check yourself, in your browser at '
-             '<a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>\n'
-             + (boardlock.note(plain) if locked else "") +
+             '<p class="lead">Scores from AI tests, each with the record of its runs. When this page was built, TallyLock computed '
+             'every score again from its recorded runs. This board ran no test. Tap an entry to see each run.</p>\n'
+             + _senders(rows) + (_ALL_UNTIMED if none_timed else "") +
              '<dl class="stats">'
              f'<div><dt>Entries</dt><dd class="num">{len(rows)}</dd></div>'
              f'<div><dt>Runs recorded</dt><dd class="num">{sum(row["runs"] for row in rows)}</dd></div>'
              f'<div><dt>Failed runs</dt><dd class="num">{sum(row["failed"] for row in rows)}</dd></div>'
              f'<div><dt>Benchmarks</dt><dd class="num">{len(sections)}</dd></div></dl>\n'
+             '<details class="how">\n<summary>How to read this board</summary>\n'
+             '<p>The score is the average over the completed runs, with its 95% range. It is not the best run. '
+             'Failed runs are shown as failed.</p>\n'
              '<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span>'
              + ('<span><i class="key k-tick"></i>best single run</span>' if plain else "")
-             + ('<span><i class="key k-run"></i>one run</span>' if locked else "") + '</p>\n</header>\n']
-    remarks = [""] * len(sections)
-    if locked and len(sections) > 1:
-        parts.append(boardlock.ORDER)
-        remarks = boardlock.remarks(sections)
+             + ('<span><i class="key k-run"></i>one run</span>' if locked else "") + '</p>\n'
+             + (boardlock.note(plain) if locked else "") + (boardlock.ORDER if locked and len(sections) > 1 else "") +
+             '<p class="note">Each entry has a receipt file you can check yourself, in your browser at '
+             '<a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>\n</details>\n</header>\n']
+    remarks = boardlock.remarks(sections) if locked and len(sections) > 1 else [""] * len(sections)
     used, short_names = set(), {}
     for index, (section, remark) in enumerate(zip(sections, remarks), 1):
         if "lock" in section[0]:
@@ -645,8 +679,8 @@ def _html(rows, excluded, groups, asks) -> str:
         parts.append('</ul>\n</section>\n')
     parts.append('<footer>\n')
     if any(row["other_plans_not_in_bundle"] and row["_number"] == 1 for row in rows):
-        parts.append('<p class="note">Some claims count other plans in the same repo. A board entry holds one plan, '
-                     'so those plans are not part of it and were not checked here.</p>\n')
+        parts.append('<p class="note">Some claims count other records in the folder that they come from. An entry here is one '
+                     'record, so the others are not part of it and were not checked here.</p>\n')
     parts.append('<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and '
                  f'decoding settings. {"With a lock, that is the same lock and the same recorded settings. " if locked else ""}'
                  f'Built with TallyLock {_cell(__version__)}. The data is in '

@@ -90,13 +90,12 @@ def figures(claim: str, summary: dict) -> dict:
             **{name: int(rate[name]) for name in ("runs", "completed", "failed")}, "unscored": 0}
 
 
-def details(claim: str, info: dict, kind: str) -> dict:
+def details(claim: str, info: dict) -> dict:
     """What the row of a plan with a lock has beyond a plain one. Names with an underscore stay out of entries.json."""
     lock, groups = info["lock"], dict(claims.parse_set(claim))
-    holds = receipt.completeness if kind == "receipt" else receipt.plan_holds
     return {"lock": {"sha256": locks.digest(lock), "profile": lock["profile"], "pass_rule": lock["pass_rule"],
                      **{name: lock["set"][name] for name in ("name", "case_count", "tool_ref", "content_sha256")}},
-            "_claims": groups, "_holds": holds(int(groups["pass_rate"]["runs"]), info["max_attempts"])}
+            "_claims": groups}
 
 
 # What is ranked against what.
@@ -202,7 +201,7 @@ def _scale(axis) -> str:
 
 
 def _as_percent(rows: list[dict]) -> str:
-    score = next((row["score"] for row in rows if row["score"] is not None), None)
+    score = rows[0]["score"]  # The best one: rows without a score come last.
     return "" if score is None else f'<p class="note">A pass rate of {score} means {float(score) * 100:.1f}%.</p>\n'
 
 
@@ -259,15 +258,14 @@ def _alike(one: str, other: str) -> bool:
 
 
 def remarks(sections: list[list[dict]]) -> list[str]:
-    """For each section what a visitor must know below its name: that nothing in it has a verified timestamp, and that another
-    section goes by its name. Two sections of plain plans say no such thing: they often have one name and other settings."""
+    """For each section what a visitor must know below its name: that another section goes by it too. Two sections of plain plans
+    say no such thing: they often have one name and other settings."""
     found = [(_look(_name(rows)), "lock" in rows[0]) for rows in sections]
     notes = []
-    for place, (rows, (name, locked)) in enumerate(zip(sections, found)):
+    for place, (name, locked) in enumerate(found):
         twin = any((locked or other_locked) and _alike(name, other) for number, (other, other_locked) in enumerate(found) if number != place)
-        notes.append(('<p class="warn">Another benchmark on this board has the same name, or one that looks like it. They are not the same: '
-                      f'{"compare the lock" if locked else "this one has no lock"}.</p>\n' if twin else "")
-                     + ('<p class="note">No entry here has a verified timestamp.</p>\n' if since(rows)[0] else ""))
+        notes.append('<p class="warn">Another benchmark on this board has the same name, or one that looks like it. They are not the same: '
+                     f'{"compare the lock" if locked else "this one has no lock"}.</p>\n' if twin else "")
     return notes
 
 
@@ -294,7 +292,7 @@ def _every_run(row: dict) -> str:
         f'<li class="bad"><b>{attempt["seq"]}</b>✕ {_OUTCOMES[attempt["outcome"]]}</li>' for attempt in row["attempts"])
     failed = (f'<div class="fails">{_counted(row["failed"], "run")} without a result: counted in the claim as failed, never averaged in.</div>'
               if row["failed"] else "")
-    return f'<div><h3>Each run</h3><ol class="each num">{items}</ol>{failed}<p class="note">{_text(row["_holds"])}</p></div>'
+    return f'<div><h3>Each run</h3><ol class="each num">{items}</ol>{failed}<p class="note">{board._room(row)}</p></div>'
 
 
 def _money(groups: dict) -> str:
@@ -356,7 +354,8 @@ def _card(row: dict, group: list[dict], axis, names: dict, slug: str) -> str:
         nums = f'<span class="score">{row["score"]}</span><span class="pm">{spread}</span><span class="bestnum">pass rate</span>'
     ends = Counter(attempt["outcome"] for attempt in row["attempts"])
     failed = "".join(f', <span class="bad">✕ {ends[name]:,} {word}</span>' for name, word in _OUTCOMES.items() if ends[name])
-    count = f'{_counted(row["runs"], "run")} of {_counted(lock["case_count"], "case")}{failed}'
+    lacks = f', <span class="untimed">{row["_lacks"]}</span>' if row["_lacks"] else ""
+    count = f'{_counted(row["runs"], "run")} of {_counted(lock["case_count"], "case")}{failed}{lacks}'
     panel = [f'<p class="fulltitle">{board._cell(row["title"])}</p>' if shown != row["title"] else "", _every_run(row), _facts(row),
              f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:DIGITS]}</span>, format {lock["profile"]}. '
              f'{passes_when(lock)}</p><p class="note">{" ".join(importrow.trust(lock, True)[:2])}</p></div>',

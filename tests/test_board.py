@@ -86,7 +86,7 @@ def test_every_text_can_be_read_in_both_themes():
     assert contrast(rgb(label), rgb(button)) >= 4.5
     for theme in (found[0], {**found[0], **found[1]}):
         page, card = rgb(theme["bg"]), rgb(theme["panel-hi"])
-        for name in ("ink", "muted", "faint", "accent", "warn", "bad", "good"):
+        for name in ("ink", "muted", "faint", "accent", "warn", "bad"):
             colour = rgb(theme[name])
             assert min(contrast(colour, page), contrast(colour, card), contrast(mixed(colour, page, dimmed), page)) >= 4.5, name
         *soft, share = [float(part) for part in re.findall("[0-9.]+", theme["accent-soft"])]
@@ -126,6 +126,8 @@ def test_empty_registry_and_groups_hook(tmp_path):
     (reg / "entries").mkdir(parents=True)
     out = tmp_path / "site"
     assert board.build(reg, out)["rows"] == 0
+    page = (out / "index.html").read_text()
+    assert "checked time" not in page and "submitted by" not in page.lower()
     (tmp_path / "two").mkdir()
     reg2, plan = make_registry(tmp_path / "two")
     board.build(reg2, tmp_path / "site2", groups=[{"label": "Statistical tie", "plan_ids": [plan.plan_id]}])
@@ -291,7 +293,7 @@ def test_other_plans_note_only_where_the_entry_shows_them(tmp_path):
     reg, _ = make_registry(tmp_path / "single")
     board.build(reg, tmp_path / "single-site")
     page = (tmp_path / "single-site" / "index.html").read_text()
-    assert "Only this plan is part of this entry" not in page and "not part of it" not in page
+    assert "in the folder that it comes from" not in page and "not part of it" not in page
     project = Project(tmp_path, [{"stdout": "tallylock: score=0.5\n"}, {"stdout": "tallylock: score=0.6\n"}])
     first = project.plan()
     project.run(first)
@@ -305,8 +307,8 @@ def test_other_plans_note_only_where_the_entry_shows_them(tmp_path):
     board.build(reg, out)
     page = (out / "index.html").read_text()
     # The second plan's locked number proves an earlier plan exists; the first only has the claimed count.
-    assert page.count("Only this plan is part of this entry") == 1
-    assert "Plan 2 in its repo. Only this plan is part of this entry; the earlier plans stay in the repo." in page
+    assert page.count("in the folder that it comes from") == 1
+    assert "This record is number 2 in the folder that it comes from. The earlier ones are not part of this entry." in page
     assert page.count("not part of it") == 1
     assert page.index("not part of it") > page.index("<footer>")
 
@@ -343,7 +345,58 @@ def test_benchmarks_runs_and_verdicts(tmp_path):
     assert "Tied with Beta" in page and "Tied with Alpha" in page and "Gamma beyond noise" not in page
     assert page.count('class="tie-link"') == 1
     assert 'id="alpha"' in page and 'id="beta"' in page and 'id="gamma"' in page
-    assert page.count('class="run"') == 9 and "Plan locked" in page and "3 runs recorded" in page
+    assert page.count('class="run"') == 9 and "Fixed before the first run" in page and "3 runs recorded" in page
+
+
+def row(name="A lab", seqs=(), runs=3):
+    """What the top of the board reads of an entry. seqs: the runs with a timestamp that was verified."""
+    return {"submitted_by": name, "runs": runs, "instant_timestamps": [{"seq": seq, "state": "verified"} for seq in seqs] + [{"seq": runs, "state": "invalid"}]}
+
+
+@pytest.mark.parametrize("names, said", [
+    (["A lab"], "The entry was submitted by “A lab”."), (["A lab"] * 4, "All 4 entries were submitted by “A lab”."),
+    (["B", "A lab", "B"], "Submitted by “B” (2 entries) and “A lab” (1 entry)."), (["C", "B", "A"], "Submitted by “A” (1 entry), “B” (1 entry) and “C” (1 entry)."),
+    (["A", "B", "C", "D"], None), ([], None), (["<b>"], "The entry was submitted by “&lt;b&gt;”.")])
+def test_the_top_says_who_submitted_the_entries_when_it_was_few(names, said):
+    assert board._senders([row(name) for name in names]) == (f'<p class="from">{said}</p>\n' if said else "")
+
+
+@pytest.mark.parametrize("seqs, lacks", [((), "no checked time"), ((1, 2), "newest run without a checked time"), ((3,), ""), ((1, 3), "")])
+def test_an_entry_lacks_a_checked_time_unless_a_verified_one_covers_its_newest_run(seqs, lacks):
+    assert board._untimed(row(seqs=seqs)) == lacks
+
+
+def test_a_missing_checked_time_stands_beside_the_score_or_once_at_the_top(tmp_path, monkeypatch):
+    reg, _ = three_entries(tmp_path)
+    everyone = "No entry here has a checked time. A record that somebody rewrote from start to end would look the same."
+
+    def page(**lacks):
+        monkeypatch.setattr(board, "_untimed", lambda item: lacks.get(item["title"], board.NO_TIME))
+        board.build(reg, tmp_path / "site")
+        return (tmp_path / "site" / "index.html").read_text()
+    text = page()
+    assert text.count(everyone) == 1 and 'class="untimed"' not in text and text.index(everyone) < text.index('<dl class="stats">')
+    text = page(Alpha="", Beta="newest run without a checked time")
+    assert everyone not in text
+    assert {title: re.findall(r'class="untimed">(.*?)<', text.split(f'id="{title}"')[1].split("</summary>")[0]) for title in ("alpha", "beta", "gamma")} == {
+        "alpha": [], "beta": ["newest run without a checked time"], "gamma": ["no checked time"]}
+
+
+def test_what_explains_the_marks_is_closed_and_the_top_says_what_was_done(tmp_path):
+    reg, _ = make_registry(tmp_path)
+    board.build(reg, tmp_path / "site")
+    page = (tmp_path / "site" / "index.html").read_text()
+    head = page[:page.index("</header>")]
+    lead = ("Scores from AI tests, each with the record of its runs. When this page was built, TallyLock computed every score again from its "
+            "recorded runs. This board ran no test. Tap an entry to see each run.")
+    how = head[head.index('<details class="how">'):]
+    assert lead in head and head.index(lead) < head.index('<dl class="stats">') < head.index(how)
+    assert "<summary>How to read this board</summary>" in how and 'class="legend"' in how and "Failed runs are shown as failed." in how and "/tallylock/verify/" in how
+    # The script moves entries only, so this part opens by itself.
+    assert "details.entry" in board._SCRIPT and ".how" not in board._SCRIPT
+    # The line to copy begins with the best run, and says so.
+    before = page.split('<p class="claim"')[0]
+    assert before.endswith('<p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p>')
 
 
 def test_failed_runs_and_bitcoin_state_show_in_the_record(tmp_path):
