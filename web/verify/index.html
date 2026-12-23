@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161615" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000">
 <title>TallyLock receipt check</title>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -18,6 +17,7 @@
 <body>
 <main>
   <header>
+    <p class="brand"><a href="../../">TRIPLE<i>::</i>PASS</a><a href="../">TallyLock</a></p>
     <h1>Check a TallyLock receipt</h1>
     <p id="offline" class="offline" hidden></p>
     <p class="trust">This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded. For a check that does not depend on us, run <code>pipx install tallylock</code> and <code>tallylock verify FILE</code>, or build this page from its published source and compare its digest.</p>
