@@ -2,6 +2,7 @@
 from decimal import Decimal
 import json
 import math
+import re
 from pathlib import Path
 import statistics
 
@@ -103,11 +104,12 @@ def test_five_runs_a_side_say_how_often_chance_does_it(tmp_path):
     def said(left, right):
         return [line for line in compare.compare(sides[left], sides[right])["plain"] if "shows up" in line]
     # The smallest number it can show stands for every rarer one too.
-    assert said("a", "b") == said("b", "a") == ["With nothing changed, a gap this large in either direction shows up at most 0.02% of the time."]
-    assert said("a", "big") == ["With nothing changed, a gap this large in either direction shows up about 0.04% of the time."]
+    assert said("a", "b") == said("b", "a") == ["With nothing changed, a gap this large in either direction shows up at most 2 times in 10,000."]
+    assert said("a", "big") == ["With nothing changed, a gap this large in either direction shows up about 4 times in 10,000."]
     for name in ("near", "down"):
         [line] = said("a", name)
-        shown = float(line.removeprefix("With nothing changed, a gap this large in either direction shows up about ").split("%")[0]) / 100
+        count, base = re.fullmatch(r"With nothing changed, a gap this large in either direction shows up about (\d+) times in ([\d,]+)\.", line).groups()
+        shown = int(count) / int(base.replace(",", ""))
         # Rounded up, and never by much.
         exact = either_way([float(item) for item in scores["a"]], [float(item) for item in scores[name]])
         assert .01 < exact < .05 and exact <= shown < exact + .0012

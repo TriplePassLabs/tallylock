@@ -460,14 +460,14 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     tested, worse, line = _tested(compare), _word(report).startswith("worse"), _first_line(report, stops)
     runs = _Runs(compare, was) if tested else None
     listed = _listed(report, escape, code)
-    early = not tested or line.endswith("another reason")
+    early = "not compared, " in line or line.endswith("another reason")
     # Beside a claim that is worse, all others wait until its cases and the next step are said.
     (answer, later), cases = _answer(report, was), _cases(compare, runs, code, worse)
     if worse:
         later += _cases(compare, runs, code, False)
     if tested:
         later = [*_failed(compare, was), *later]
-    if anchor is not None and "anchor_claim_worse" in _blocks(report):
+    if anchor is not None:
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True)
     seen = _joined(_open(compare, tested)) if tested and not worse else []
     out = [line, *_warnings(report, was), *(listed if early else []), *answer, *cases, *_next(report), *later, *seen,

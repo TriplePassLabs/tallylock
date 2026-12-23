@@ -104,6 +104,8 @@ def test_the_lines_of_the_terminal_show_rates_in_percent(whole):
     assert "candidate 90.00%, worst 63.3%; baseline 90.01%, worst 86.7%" in gate.human_lines(report, figures)[1]
     assert "| pass rate | not worse | 67.3%, worst 63.3% | 90.7%, worst 86.7% | 0.25 (25.0 points) |" in (
         (CASES/"tolerance-holds-a-real-drop"/"expected-summary.md").read_text().replace("\\", ""))
+    # With new cases, the rate of the candidate is that of the old ones.
+    assert "| pass rate | not worse | 86.0%, worst 80.0% | 86.0%, worst 80.0% | 0 |" in (CASES/"added-cases"/"expected-summary.md").read_text()
     # A side without a finished run has no rate.
     report["compare"]["pass_rate"]["observed"]["candidate"] = None
     assert "candidate 67.3%" in gate.human_lines(report, figures)[1]
@@ -219,8 +221,21 @@ def against_an_anchor(report, name, *found):
     """The report with the comparison of another vector as the one with the anchor, and its reasons."""
     report["anchor"] = {"compare": expected(name)["compare"], "head": "a0" * 20, "plan_id": "a" * 64, "tag": None}
     report["reasons"] += [{"code": code, "severity": severity, "claim": "pass_rate", "detail": "Compared with the anchor: Detail."} for code, severity in found]
-    report["verdict"] = "blocked" if ("anchor_claim_unclear", "block") in found else "pass"
+    report["verdict"] = "blocked" if any(item["severity"] == "block" for item in report["reasons"]) else "pass"
     return [line for line in gate.comment(report).splitlines() if line]
+
+
+def test_beside_a_lock_that_changed_the_anchor_can_still_be_compared(whole):
+    changed = "- Fails the check: The lock changed since the baseline"
+    lines = against_an_anchor(whole("case-gone"), "worse", ("anchor_claim_worse", "block"))
+    assert lines[0] == "### TallyLock: worse than the anchor, so the check fails"
+    assert lines[1].startswith("Compared with the anchor, an older version: the pass rate fell from 90.7% to 67.3%. ")
+    places = [next(place for place, line in enumerate(lines) if line.startswith(words)) for words in ("Broken cases (4).", "Next: ", changed)]
+    assert places == sorted(places)
+    # When the first line is about the lock, so is the next one.
+    lines = against_an_anchor(whole("case-gone-in-a-pull-request"), "unclear", ("anchor_claim_unclear", "block"))
+    assert lines[0] == "### TallyLock: not compared, so the check fails" and lines[1].startswith(changed)
+    assert any(line.startswith("Compared with the anchor, an older version: the pass rate went from 86.0% to 84.7%") for line in lines)
 
 
 def test_what_the_anchor_says_stands_under_a_first_line_about_it(whole):
@@ -256,6 +271,7 @@ def test_the_answer_in_the_words_of_the_comment():
                         "drop this large shows up as often as 42 times in 100.\n\nThe cost per finished task went from 0.001163 to 0.001181 USD, and this "),
             ("broken-cases-only", "\nThe pass rate fell from 84.0% to 80.7%. 3 of 30 cases always passed before and never pass now, more than chance explains: with "
                                   "nothing changed, that many show up at most 1 time in 10,000.\n"),
+            ("work-bound-normal-form", "a drop this large shows up more than 25 times in 1,000.\n"),
             ("better", "\nThe pass rate rose from 77.3% to 90.7%, more than noise explains.\n"),
             ("tolerance-passed", "\nThe pass rate fell from 90.7% to 67.3%, beyond the tolerance of 0.1 (10.0 points). That is more than noise: "),
             ("tolerance-holds-a-real-drop", "\nThe pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the "
@@ -279,6 +295,25 @@ def test_the_answer_in_the_words_of_the_comment():
             ("a-broken-case-inside-the-tolerance", "\n1 of 40 cases always passed before and never passes now, more than chance explains. The pass rate fell by no more "
                                                    "than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at this case.\n")):
         assert words in COMMENTS[name], (name, words)
+
+
+def test_one_case_or_more_of_them():
+    def said(name, count, was="before"):
+        item = claims()[name]
+        item["broken"]["count"] = count
+        return gatecomment._never(name, item, was)
+    assert said("pass_rate", 3) == "3 of 30 cases always passed before and never pass now" and said("pass_rate", 1) == "1 of 30 cases always passed before and never passes now"
+    assert said("interventions", 3) == "3 of 30 cases never needed a human before and always need one now"
+    assert said("interventions", 1, "in the anchor") == "1 of 30 cases never needed a human in the anchor and always needs one now"
+
+
+def test_errors_beside_an_anchor_say_of_which_side_they_are(whole):
+    report = whole("anchor-with-fewer-cases")
+    many, few = {"errors": 9, "results": 50}, {"errors": 0, "results": 50}
+    report["compare"]["error_results"] = {"baseline": many, "candidate": few}
+    assert gate.comment(report).splitlines()[2] == (
+        "Warning: 9 of 50 results in the baseline are errors and count as failed, so that side may look worse than it was. Record it again before you trust this "
+        "answer.")
 
 
 def test_a_cost_with_too_few_known_runs_says_which(whole):
@@ -445,6 +480,14 @@ def test_cases_that_were_not_run_have_advice_of_their_own():
     assert "no result now" not in COMMENTS["case-without-a-result-on-either-side"]
 
 
+def test_cases_that_ran_for_the_anchor_and_not_now_have_that_advice_too(whole):
+    report = whole("anchor-worse")
+    report["anchor"]["compare"]["pass_rate"]["no_result"] = {"count": 2, "broken": 2, "cases": ["case-001", "case-002"]}
+    text = gate.comment(report)
+    assert "\n2 cases have no result now. Were they taken out of the eval? " in text and "Next: " not in text
+    assert "- `case-002`: no result now\n- `case-003`\n" in text
+
+
 # How small a drop the check can see.
 
 def limits(*names, **changes):
@@ -460,6 +503,10 @@ def test_how_small_a_drop_it_can_see_is_in_sight_unless_the_answer_is_worse():
             "can look like noise" not in fold), name
         assert "would usually notice" not in seen, name
     assert sum("can look like noise" in text for text in COMMENTS.values()) > 40
+    for name in ("worse", "cost-worse", "a-broken-case-inside-the-tolerance", "plain-higher-worse"):
+        assert "can look like noise" in parts(COMMENTS[name])[1], name
+    # Costs without any noise have no such limit.
+    assert "of less than 0.000000" not in "".join(COMMENTS.values()) and "of the cost per finished task" not in parts(COMMENTS["a-broken-case-inside-the-tolerance"])[1]
 
 
 def test_the_limits_say_what_they_are_about():
@@ -561,6 +608,15 @@ def test_the_sample_in_the_docs_is_what_the_tool_writes(whole):
     assert f"<summary>{rest.splitlines()[0]}</summary>" in fold
 
 
+def test_beside_a_loss_a_gain_is_said_too(whole):
+    report = whole("broken-cases-only")
+    report["compare"]["cost"] = expected("better")["compare"]["cost"]
+    report["reasons"] = [item for item in report["reasons"] if item["claim"] != "cost"]
+    lines = [line for line in gate.comment(report).splitlines() if line]
+    [place] = [place for place, line in enumerate(lines) if line == "The cost per finished task fell from 0.001293 to 0.001103 USD, more than noise explains."]
+    assert lines[place - 1].startswith("Next: ") and lines[0] == "### TallyLock: worse, so the check fails"
+
+
 def test_the_first_screen_holds_the_answer_the_broken_cases_and_the_next_step(whole):
     order = ["The pass rate fell", "Broken cases (4).", "6 other cases", "Next: ", "| | Result |", "<details>"]
     places = [COMMENTS["worse"].index(text) for text in order]
@@ -629,7 +685,9 @@ def test_a_new_version_that_may_never_have_run_is_in_sight(whole):
     for item in report["reasons"]:
         item["severity"] = "warn"
     assert gate.comment(report).count("same results as") == 1
-    assert "same results as" not in COMMENTS["better"] and "5 runs now gave the same results as a run in the baseline" in COMMENTS["errors-in-the-anchor"]
+    said = {name for name, text in COMMENTS.items() if "the same results as a run" in text}
+    assert len(said) > 5 and all(COMMENTS[name].startswith("### TallyLock: no clear change, ") for name in said)
+    assert "5 runs now gave the same results as a run in the baseline" in COMMENTS["errors-in-the-anchor"]
 
 
 def test_in_one_plan_only_the_later_runs_are_the_ones_now(whole):
