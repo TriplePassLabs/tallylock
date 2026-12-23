@@ -8,7 +8,7 @@ import pytest
 
 from test_ledger import three_runs, edit_line
 from test_share import git, needs_git
-from tallylock import __version__, board, receipt, registry, tally
+from tallylock import __version__, board, receipt, registry, render, tally
 from tallylock.errors import TallyLockError
 
 META = {"source": "tallylock", "trust": "anchored", "title": "Demo model", "submitted_by": "alice",
@@ -160,8 +160,10 @@ def test_the_check_page_opens_the_receipt_when_the_registry_is_a_clone_from_gith
     reg, plan = make_registry(tmp_path)
     alone = '<a href="../verify/">Check it in your browser</a>'
 
-    def page():
-        board.build(reg, tmp_path / "site")
+    def page(named=None):
+        report = board.build(reg, tmp_path / "site")
+        # Whoever builds the board is told which repository the links name.
+        assert report["check_links"] == named and render.human(report, None).count("github.com/") == (named is not None)
         return (tmp_path / "site" / "index.html").read_text()
 
     def save(word):
@@ -173,11 +175,11 @@ def test_the_check_page_opens_the_receipt_when_the_registry_is_a_clone_from_gith
     assert alone in page(), "no address at GitHub"
     git(reg, "remote", "add", "origin", "https://github.com/Some-Org/board.git")
     link = f'../verify/#gh=Some-Org/board/{first}/entries/{plan.plan_id}/receipt.tallylock.json'
-    assert f'<a href="{link}">Check it in your browser</a>' in page()
+    assert f'<a href="{link}">Check it in your browser</a>' in page("Some-Org/board")
     # It names the commit that last changed the file, so the page stays the same when others are added.
     (reg / "other").write_text("x")
     save("two")
-    assert link in page()
+    assert link in page("Some-Org/board")
     # A file that is in no commit gets no link, because the link would show another one.
     path = reg / "entries" / plan.plan_id / "receipt.tallylock.json"
     path.write_bytes(path.read_bytes() + b"\n")

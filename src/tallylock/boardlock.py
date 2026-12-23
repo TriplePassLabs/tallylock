@@ -294,7 +294,7 @@ def _every_run(row: dict) -> str:
         f'<li class="bad"><b>{attempt["seq"]}</b>✕ {_OUTCOMES[attempt["outcome"]]}</li>' for attempt in row["attempts"])
     failed = (f'<div class="fails">{_counted(row["failed"], "run")} without a result: counted in the claim as failed, never averaged in.</div>'
               if row["failed"] else "")
-    return f'<div><h3>Every run</h3><ol class="each num">{items}</ol>{failed}<p class="note">{_text(row["_holds"])}</p></div>'
+    return f'<div><h3>Each run</h3><ol class="each num">{items}</ol>{failed}<p class="note">{_text(row["_holds"])}</p></div>'
 
 
 def _money(groups: dict) -> str:

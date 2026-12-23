@@ -289,7 +289,7 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     assert (result["rows"], result["excluded"], result["receipts"]) == (1, 0, 1)
     card, = cards(page).values()
     lock8 = doc["claim"].split("lock ")[1][:8]
-    parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', "Every run", "Cost per finished task",
+    parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', "Each run", "Cost per finished task",
              "0.002927 USD as declared", "Human intervention rate", "0.067", "The lock", lock8, "deepeval-test-run-v1",
              "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "<h3>Record</h3>",
              "Plan locked", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",

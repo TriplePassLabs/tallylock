@@ -288,7 +288,8 @@ def _row(item: dict, root: Path) -> dict:
             **(boardlock.details(entry["claim"], info, item["kind"]) if locked else {}),
             "_kind": item.get("kind", "folder"), "_number": registry_module.place_in_repo(entry["claim"])[0],
             "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None],
-            "_raw": (raw := [e["score"] for e in facts["ledger"] if e["outcome"] == "completed"]), "_of": _counted_of(raw), "_check": "../verify/"}
+            "_raw": (raw := [e["score"] for e in facts["ledger"] if e["outcome"] == "completed"]), "_of": _counted_of(raw), "_check": "../verify/",
+            "_allows": info["max_attempts"]}
 
 
 def _cell(text):
@@ -407,6 +408,12 @@ def _duration(ms):
     return f"{seconds // 60} min {seconds % 60} s" if seconds >= 60 else f"{seconds} s"
 
 
+def _room(row):
+    """The last runs can be cut off before somebody submits an entry. Then it only shows that its plan allows more."""
+    return (f'The plan allows {row["_allows"]:,} runs, so later ones may have been left out.' if row["runs"] < row["_allows"]
+            else "This is the one run that the plan allows." if row["runs"] == 1 else "These are all the runs that the plan allows.")
+
+
 def _timeline(row):
     steps = []
     head = (row["head"] or "")[:7]
@@ -415,7 +422,7 @@ def _timeline(row):
                   f'<span class="mono">{_cell(command)}</span>. Changing either starts a new plan.'))
     total = sum(a["duration_ms"] for a in row["attempts"])
     steps.append(("done", f'{row["runs"]} run{"s" if row["runs"] != 1 else ""} recorded',
-                  f'{row["completed"]} completed, {row["failed"]} failed, {_duration(total)} in all. Every run is in the ledger.'))
+                  f'{row["completed"]} completed, {row["failed"]} failed, {_duration(total)} in all. {_room(row)}'))
     stamps = row["instant_timestamps"]
     good = [s for s in stamps if s["state"] == "verified" and s["time"]]
     if stamps:
@@ -493,7 +500,7 @@ def _entry(row, rank, axis, peers, slug, names):
     facts = [("Score", _cell(_score(row))), ("Best run", f'{_cell(row["best"])} <span class="by">(not the score)</span>'),
              ("Runs", f'{row["runs"]} recorded, {row["failed"]} failed'), ("Model", _cell(model or "not recorded")), *_origin(row)]
     panel = [f'<p class="fulltitle">{_cell(row["title"])}</p>' if shown != row["title"] else "",
-             f'<div class="runs"><h3>Every run</h3>{_track(row, axis, runs=True)}{fails}</div>',
+             f'<div class="runs"><h3>Each run</h3>{_track(row, axis, runs=True)}{fails}</div>',
              '<dl class="facts">' + "".join(f'<div><dt>{name}</dt><dd>{value}</dd></div>' for name, value in facts) + '</dl>',
              f'<div><h3>Record</h3>{_timeline(row)}</div>']
     if versus:
@@ -580,8 +587,8 @@ def _html(rows, excluded, groups, asks) -> str:
              + '</style>\n</head>\n<body>\n<main>\n'
              '<header>\n<h1>Receipts Board</h1>\n'
              '<p class="lead">Every entry below was re-checked from its recorded runs when this page was built. '
-             'The score is the average over completed runs with its 95% range, not the best run, and failed runs are counted. '
-             'Tap an entry to see every run.</p>\n'
+             'The score is the average over completed runs with its 95% range, not the best run. Failed runs are shown as failed. '
+             'Tap an entry to see each run.</p>\n'
              '<p class="note">Each entry has a receipt file you can check yourself, in your browser at '
              '<a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>\n'
              + (boardlock.note(plain) if locked else "") +
@@ -701,5 +708,7 @@ def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) ->
     data = {"format": BOARD_FORMAT, "rows": public, "could_not_verify": excluded, "groups": groups}
     (out_dir/"entries.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     (out_dir/"index.html").write_text(_html(rows, excluded, groups, asks))
+    # The repository that the links to the check page name, for whoever publishes the board of a private one.
+    named = next((row["_check"].partition("#gh=")[2] for row in rows if "#gh=" in row["_check"]), None)
     return {"format": BOARD_FORMAT, "rows": len(rows), "excluded": len(excluded),
-            "receipts": sum(1 for row in rows if row["_receipt"]), "out": str(out_dir)}
+            "receipts": sum(1 for row in rows if row["_receipt"]), "check_links": named and "/".join(named.split("/")[:2]), "out": str(out_dir)}

@@ -59,6 +59,8 @@ class FakeGit:
             return self.diff
         if args == ["log", "-1", "--no-show-signature", "--format=%ct", "HEAD"]:
             return b"%d\n" % self.committed
+        if args == ["rev-parse", "--show-toplevel"]:  # Asked by a board, and the registry of a test is no repository.
+            raise TallyLockError("this folder is not in a git repository")
         raise AssertionError(args)
 
 

@@ -706,7 +706,11 @@ def _registry_check(report):
 
 
 def _board(report):
-    return [f"Board written to {report['out']}: {report['rows']} entries, {report['excluded']} could not be checked."]
+    lines = [f"Board written to {report['out']}: {report['rows']} entries, {report['excluded']} could not be checked."]
+    if report['check_links']:
+        lines.append(f"Its links to the check page name github.com/{report['check_links']}. They work for others once that repository is public "
+                     "and your commits are pushed.")
+    return lines
 
 
 def _compare(report):
