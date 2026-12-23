@@ -2,11 +2,11 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.2 (not released yet)
+## 0.3.2 (2026-12-23)
 
 - **`--wait SECONDS` for `run`, `import` and `refresh`.** It sets the longest time they wait for timestamps, from 1 to 600 seconds. Until now, one timestamp service that did not answer held up every CI run for 30 seconds. Without the option nothing changes.
 - **Ctrl-C while a run only waits for timestamps is no failure.** It says "Stopped waiting", and that every finished run is recorded. It said "Failed". The exit code stays 130.
-- **`tallylock verify FILE --online` takes a file with many Bitcoin blocks.** One online check asks for at most 16 separate blocks. A plan that gets one run a night passes that after 16 nights, and then the file was refused. Now the check starts with the newest proof, which covers every run, and says how many older ones it left out.
+- **`tallylock verify FILE --online` takes a file with many Bitcoin blocks.** One online check asks for at most 16 separate blocks. A plan that gets one run a night passes that after 16 nights at the latest, and then the file was refused. Now the check starts with the newest proof, which covers every run, and says how many older ones it left out.
 - **A changed lock names its cases.** "1 case is gone" did not say which one. Now `gate` names up to five cases that are gone and five that are new, in the terminal, the summary and the pull request comment. The JSON report holds up to 50 of each.
 - **The advice after a changed lock can be followed.** It told people to record the baseline again, which nobody can do in a pull request that is compared with the base branch's own run. There it now names the two ways that exist: `on-lock-change: accept` for the pull request, or somebody who may bypass the check. It also no longer asks for a new recording of an old release that serves as the anchor.
 - **Clearer sentences in the answers of the gate.** "No average got worse." and not "No claim got worse.", because no comment explains what a claim is. "All 40 cases passed every run on both sides." where that is so, and not "at least one candidate run". "The policy asks it to notice 1 of 40", without a percentage that looked wrong. No verdict, code or exit code changes.
