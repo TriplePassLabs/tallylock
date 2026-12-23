@@ -282,6 +282,29 @@ def test_records_from_a_merge_are_named_with_what_can_be_done(tmp_path, folder, 
     assert held(folder)[-1] == 2
 
 
+def test_a_record_that_both_copies_went_on_with_and_the_way_for_the_others(tmp_path, folder, capsys, monkeypatch):
+    run(capsys)
+    other = tmp_path/"other"
+    shutil.copytree(folder, other, ignore=shutil.ignore_patterns("run.lock"))
+    run(capsys)
+    monkeypatch.setattr(cli, "_repo", lambda: other)
+    run(capsys)
+    run(capsys, score="7")
+    monkeypatch.chdir(other)
+    shared, theirs = ledger.list_plans(other)
+    code, lines, _ = human(capsys, "merge-ledger", "--from", str(other), "--into", str(folder))
+    assert code == 3 and lines[0].startswith("Refused (ledger_conflict, ledger_not_prefix): plan ") and lines[1:] == [
+        "Nothing was written.", "Both folders hold this record, with different runs, and no command puts them together. Other records can be "
+        "taken over one at a time: tallylock export RECORD_ID --out one, in the folder that they come from. Then: tallylock merge-ledger --from one "
+        "--into FOLDER", "Exit code 3."]
+    assert human(capsys, "export", theirs[:8], "--out", "one")[0] == 0
+    assert human(capsys, "merge-ledger", "--from", "one", "--into", str(folder))[0] == 0
+    assert ledger.list_plans(folder) == [shared, theirs]
+    # A check of a store against an older state of it has another reason to fail.
+    code, lines, _ = human(capsys, "merge-ledger", "--check", "--from", str(other), "--into", str(folder))
+    assert code == 3 and lines[1:] == ["The later store is not an append-only extension of the earlier one.", "Exit code 3."]
+
+
 @pytest.mark.parametrize("which", [0, 1, 2])
 def test_who_gives_a_result_away_hears_of_the_other_records_of_this_version(folder, capsys, which):
     run(capsys, score="9")  # Another command, so it is not counted.

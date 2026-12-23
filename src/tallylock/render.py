@@ -874,6 +874,9 @@ def _merge_ledger(report):
                 ('The later store is not an append-only extension of the earlier one.' if report['check'] else
                  'The merge was written, then the merged plan failed its ledger check. Restore the folder from its '
                  'copy.' if report.get('written') else 'Nothing was written.'),
+                *(['Both folders hold this record, with different runs, and no command puts them together. Other records can be taken over one at '
+                   'a time: tallylock export RECORD_ID --out one, in the folder that they come from. Then: tallylock merge-ledger --from one '
+                   '--into FOLDER'] if report['kind'] == 'ledger_not_prefix' and not report['check'] else ()),
                 'Exit code 3.']
     lines = []
     for item in report['plans']:
