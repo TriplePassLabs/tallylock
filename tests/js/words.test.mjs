@@ -703,6 +703,8 @@ test('which two files a comparison shows: commit and date first, the words of th
   const swapped = (...both) => signedBefore(...whichFiles(...both));
   const early = at(2, '2026-12-20T23:59:58.5Z');
   assert.deepEqual([swapped(late, early), swapped(early, late), swapped(late, late), swapped(late, none), swapped(none, early)], ['The file shown as now was signed earlier than the one shown as before.', null, null, null, null]);
+  // Never within the same second, because the two lines would show the same time.
+  assert.equal(swapped(early, at(2, '2026-12-20T23:59:58.2Z')), null);
   // On one day, the time of day shows which one came first.
   assert.deepEqual(whichFiles(late, early).map((file) => file.said), ['commit 3c363838, signed 20 December 2026 at 23:59:59 UTC', 'commit 3c363838, signed 20 December 2026 at 23:59:58 UTC']);
   assert.deepEqual(whichFiles(late, at(2, '2026-12-21T00:00:01Z')).map((file) => file.said), ['commit 3c363838, signed 20 December 2026', 'commit 3c363838, signed 21 December 2026']);
