@@ -954,7 +954,7 @@ def test_a_line_that_cannot_be_checked_here_says_where_it_can(repo, locked, caps
     monkeypatch.chdir(other)
     assert cli.main(["check", line, "--human"]) == 3
     out = capsys.readouterr().out
-    assert out.startswith("Claim not found: this repository has no record of that plan. The record is the folder .tallylock")
+    assert out.startswith("Claim not found: this repository has no record of that plan. It is in the folder .tallylock")
     assert "tallylock verify FILE" in out
 
 

@@ -119,7 +119,8 @@ $ tallylock verify f1f472f2.tallylock.json --reimport
 (trimmed)
 5 runs that fit together, but with no checked time.
 A file that somebody rewrote from start to end would look the same.
-The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.
+This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.
+This file does not show who ran this, what really ran, or how many other tries there were.
 The claim in this file matches its runs.
 5 runs, 5 completed, 0 failed.
 Pass rate 0.917 mean ± 0.000 (95% CI), worst 0.917; 55 of 60 case runs passed, 0 errors, 0 missing; 12 cases.
@@ -304,7 +305,8 @@ $ tallylock export a61efe8c --format receipt --with-outputs
 $ tallylock verify a61efe8c.tallylock.json --reimport
 1 run whose parts fit together, but with no checked time.
 A file that somebody rewrote from start to end would look the same.
-The plan allows 100 runs, and 1 is in this file. Later runs may have been left out.
+This record has room for 100 runs, and 1 is in this file. Later runs may have been left out.
+This file does not show who ran this, what really ran, or how many other tries there were.
 The claim in this file matches its run.
 1 run, 1 completed, 0 failed.
 Pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 7 cases.
@@ -317,7 +319,7 @@ These numbers come from exports in the format of DeepEval. TallyLock checked tha
 It did not check that the tool's scores, costs or human-intervention records are true.
 Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
 Committed in the plan (consistent with this file's hashes; not proof they are true). Set 'arith regression set', 7 cases, lock 9c38f5b6, deepeval-test-run-v1.
-This file does not show how many other plans were tried. This one is number 1 in the record that it comes from, and a new record starts at 1.
+This record is number 1 in the folder that it comes from, and a new folder starts at 1.
 Attempt 1: re-derived: matches.
 Time (RFC 3161): No RFC 3161 timestamp in this file.
 Bitcoin: No OpenTimestamps proof in this file.

@@ -187,11 +187,11 @@ tallylock export PLAN_ID --format receipt --out new.json
 tallylock verify new.json
 ```
 
-The answer then opens with "All 5 runs that this plan allows are here". A receipt with fewer runs says that later ones may have been left out.
+The answer then opens with "All 5 runs of this record are here". A receipt with fewer runs says that later ones may have been left out.
 
 A failed run takes one of the five places and stays in the record. When fewer places are left than the runs you ask for, `run` makes those that fit and says so. When none is left, it starts nothing. A new commit, another command or another `--max-attempts` starts a new plan.
 
-Another plan can still hold other runs. The receipt says which number a plan has in its record.
+Another plan can still hold other runs. The receipt only says which number this one has in the folder that it comes from.
 
 [Share a result people can check](../README.md#share-a-result-people-can-check) has the link and the badge.
 

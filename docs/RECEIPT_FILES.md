@@ -14,12 +14,13 @@ A sample is in this repository at [web/verify/sample.tallylock.json](../web/veri
 ```text
 These 5 runs have not changed since 8 November 2026.
 Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word.
-The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.
+This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.
+This file does not show who ran this, what really ran, or how many other tries there were.
 The claim in this file matches its runs.
 5 runs, 5 completed, 0 failed. Best 0.260. Real score 0.246 ± 0.013.
 Label supplied by the file, not checked: 'Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset' from 'TriplePass Labs (Colony Zero founders)'. Title and submitter are the words of whoever made the file, and a change in them would not show here.
 Plan de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150.
-This file does not show how many other plans were tried. This one is number 3 in the record that it comes from, and a new record starts at 1.
+This record is number 3 in the folder that it comes from, and a new folder starts at 1.
 Time (RFC 3161): Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by www.freetsa.org.
 Bitcoin: The OpenTimestamps proofs in this file were not checked, and a change in them would not show here. --online or --chain-cache FILE checks them.
 Other output files: committed, bytes not included.
@@ -32,9 +33,10 @@ What each line means:
 - **The numbers** are computed from the runs in the file, in the words of `tallylock score`. When the claim says something else, a line says what.
 - **The label** is the title and the submitter, as free text. No hash covers them, so anyone who has the file can change them, and the check still passes. A [signed label](SIGNED_LABELS.md) adds a name that can be checked.
 - **What the date rests on.** The second line names the service that signed the time, or the Bitcoin block after an online check.
-- **Runs that were left out.** A file can hold fewer runs than its plan allows, and a shorter file is still valid. The sample holds 5 of 100, so later runs could exist that are not in it, and the third line says so. When all the runs that the plan allows are there, the first line says that. So for a result that you publish, let the plan allow exactly the runs that you make: `tallylock run --repeat 5 --max-attempts 5 -- python eval.py`. `export` and `share` tell you when a file has room for more. Runs made outside TallyLock can never be ruled out.
+- **Runs that were left out.** A record is one plan with its runs. A file can hold fewer runs than its plan allows, and a shorter file is still valid. The sample holds 5 of 100, so later runs could exist that are not in it, and the third line says so. When a file holds all the runs that its plan allows, the first line says so, as in "All 5 runs of this record are here". So for a result that you publish, let the plan allow exactly the runs that you make: `tallylock run --repeat 5 --max-attempts 5 -- python eval.py`. `export` and `share` tell you when a file has room for more. Runs made outside TallyLock can never be ruled out.
+- **What the file does not show.** This line is the same for every file with nothing wrong. A score can be the best of many tries that were made in another folder or without TallyLock, and the file would look the same.
 - **Claim.** The claim line is checked field by field against what the file recomputes: best, runs, mean, range, completed, failed, unscored, plan, plan number and ledger.
-- **Other plans.** One file cannot show how many other plans were tried. Number 3 means that the record held two plans before this one. Number 1 says little, because a new record starts at 1.
+- **Other records.** One file cannot show how many other records were made. Number 3 means that the folder `.tallylock` held two before this one. Number 1 says little, because a new folder starts at 1.
 - **Time (RFC 3161) and Bitcoin.** These are the proof rows, checked on the latest attempt, head M. Without a proof, a file only shows that it agrees with itself, and anyone can build a fresh file that does. A proof on head M shows that attempts 1 to M existed by the time it states. If only an older head K has a proof, the row says that attempts after K have no checked proof in the file. A Bitcoin proof is checked only with `--online` or `--chain-cache FILE`. Without one of them, a changed byte in it can stay unseen. For some hours after a run no Bitcoin block holds the proof yet. Then `--online` gives exit code 3, and one of the first lines says that the proof is not finished yet.
 - **Other output files.** Without `--with-outputs`, the file holds only the hashes of the output files, so this line says `committed, bytes not included`. With it, the file also holds their bytes, stdout and stderr included, and `verify` checks each one against its hash. The file must still fit in 16 MiB.
 

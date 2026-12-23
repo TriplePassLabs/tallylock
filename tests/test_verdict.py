@@ -14,7 +14,7 @@ from test_receipt import GENERATOR, SAMPLE, VECTORS, _load_generator
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = json.loads((VECTORS/"display"/"verdict.json").read_text(encoding="utf-8"))
 SENTENCES, RECEIPTS, ONLINE = SHARED["sentences"], SHARED["receipts"], SHARED["receipts_online"]
-ORDER = ("first", "time", "block", "left_out", "claim")
+ORDER = ("first", "time", "block", "left_out", "limits", "claim")
 
 
 def verify(capsys, path, *options):
@@ -66,7 +66,8 @@ def block(seq, time=1794182399):
     return {"seq": seq, "height": 975020, "time": time}
 
 
-LEFT_OUT = "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out."
+LEFT_OUT = "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out."
+LIMITS = "This file does not show who ran this, what really ran, or how many other tries there were."
 WORD = "Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word."
 REWRITTEN = "A file that somebody rewrote from start to end would look the same."
 LATER = "If somebody rewrote what came later, it would look the same."
@@ -76,12 +77,12 @@ MATCHES = "The claim in this file matches its runs."
 @pytest.mark.parametrize("runs,allowed,claim,token,anchor,said", [
     # A checked time on the newest run: from a signature, with a Bitcoin block of the same or a later day, or from a block alone.
     (5, 100, "match", signed(5), None, ["These 5 runs have not changed since 8 November 2026.", WORD, LEFT_OUT, MATCHES]),
-    (5, 5, "no_claim", signed(5), None, ["All 5 runs that this plan allows are here, and they have not changed since 8 November 2026.",
+    (5, 5, "no_claim", signed(5), None, ["All 5 runs of this record are here, and they have not changed since 8 November 2026.",
                                          WORD, "This file makes no claim."]),
     (5, 100, "match", signed(5), block(5), ["These 5 runs have not changed since 8 November 2026.", WORD,
                                             "A Bitcoin block of 8 November 2026 holds a hash of these runs too.", LEFT_OUT, MATCHES]),
     (5, 5, "match", signed(5), block(5, 1794182400), [
-        "All 5 runs that this plan allows are here, and they have not changed since 8 November 2026.", WORD,
+        "All 5 runs of this record are here, and they have not changed since 8 November 2026.", WORD,
         "A Bitcoin block of 9 November 2026 holds a hash of these runs too.", MATCHES]),
     (5, 100, "match", None, block(5, 1794182400), [
         "These 5 runs have not changed since 9 November 2026.",
@@ -89,42 +90,50 @@ MATCHES = "The claim in this file matches its runs."
     # The block of an older run says nothing about the newest one, and a signature of an older run gives way to a newer block.
     (5, 100, "match", signed(5), block(4), ["These 5 runs have not changed since 8 November 2026.", WORD, LEFT_OUT, MATCHES]),
     (5, 5, "match", signed(4), block(5, 1794182400), [
-        "All 5 runs that this plan allows are here, and they have not changed since 9 November 2026.",
+        "All 5 runs of this record are here, and they have not changed since 9 November 2026.",
         "The date is that of Bitcoin block 975020, which holds a hash of these runs.", MATCHES]),
     # No checked time at all.
     (5, 100, "match", None, None, ["5 runs that fit together, but with no checked time.", REWRITTEN, LEFT_OUT, MATCHES]),
-    (5, 5, "no_claim", None, None, ["All 5 runs that this plan allows are here, but with no checked time.", REWRITTEN,
+    (5, 5, "no_claim", None, None, ["All 5 runs of this record are here, but with no checked time.", REWRITTEN,
                                     "This file makes no claim."]),
     # Only an older run has one: the newest of them counts, and of the same run the signature.
     (5, 100, "match", signed(3), None, ["5 runs that fit together, but the newest has no checked time.",
                                         f"The first 3 runs have not changed since 8 November 2026. {LATER}", LEFT_OUT, MATCHES]),
-    (5, 5, "match", None, block(1, 1794182400), ["All 5 runs that this plan allows are here, but the newest has no checked time.",
+    (5, 5, "match", None, block(1, 1794182400), ["All 5 runs of this record are here, but the newest has no checked time.",
                                                  f"The first run has not changed since 9 November 2026. {LATER}", MATCHES]),
     (5, 5, "match", signed(2), block(4, 1794182400), [
-        "All 5 runs that this plan allows are here, but the newest has no checked time.",
+        "All 5 runs of this record are here, but the newest has no checked time.",
         f"The first 4 runs have not changed since 9 November 2026. {LATER}", MATCHES]),
     (5, 5, "match", signed(4), block(2, 1794182400), [
-        "All 5 runs that this plan allows are here, but the newest has no checked time.",
+        "All 5 runs of this record are here, but the newest has no checked time.",
         f"The first 4 runs have not changed since 8 November 2026. {LATER}", MATCHES]),
     (5, 5, "match", signed(3), block(3, 1794182400), [
-        "All 5 runs that this plan allows are here, but the newest has no checked time.",
+        "All 5 runs of this record are here, but the newest has no checked time.",
         f"The first 3 runs have not changed since 8 November 2026. {LATER}", MATCHES]),
     # One run.
     (1, 100, "match", signed(1), block(1), [
         "This run has not changed since 8 November 2026.", WORD, "A Bitcoin block of 8 November 2026 holds a hash of this run too.",
-        "The plan allows 100 runs, and 1 is in this file. Later runs may have been left out.", "The claim in this file matches its run."]),
-    (1, 1, "match", signed(1), None, ["The one run that this plan allows is here, and it has not changed since 8 November 2026.", WORD,
+        "This record has room for 100 runs, and 1 is in this file. Later runs may have been left out.", "The claim in this file matches its run."]),
+    (1, 1, "match", signed(1), None, ["The one run of this record is here, and it has not changed since 8 November 2026.", WORD,
                                       "The claim in this file matches its run."]),
-    (1, 1, "no_claim", None, block(1), ["The one run that this plan allows is here, and it has not changed since 8 November 2026.",
+    (1, 1, "no_claim", None, block(1), ["The one run of this record is here, and it has not changed since 8 November 2026.",
                                         "The date is that of Bitcoin block 975020, which holds a hash of this run.",
                                         "This file makes no claim."]),
     (1, 2, "no_claim", None, None, ["1 run whose parts fit together, but with no checked time.", REWRITTEN,
-                                    "The plan allows 2 runs, and 1 is in this file. Later runs may have been left out.",
+                                    "This record has room for 2 runs, and 1 is in this file. Later runs may have been left out.",
                                     "This file makes no claim."]),
-    (1, 1, "no_claim", None, None, ["The one run that this plan allows is here, but with no checked time.", REWRITTEN,
+    (1, 1, "no_claim", None, None, ["The one run of this record is here, but with no checked time.", REWRITTEN,
                                     "This file makes no claim."])])
 def test_what_opens_the_check_when_nothing_is_wrong(runs, allowed, claim, token, anchor, said):
-    assert list(render._opening(runs, allowed, claim, token, anchor).values()) == said
+    # One line is the same for all of them. It stands after what the date rests on and the runs that may have been left out.
+    assert list(render._opening(runs, allowed, claim, token, anchor).values()) == [*said[:-1], LIMITS, said[-1]]
+
+
+def test_the_first_lines_have_one_word_for_one_thing():
+    """Somebody with a phone read "this plan allows" and thought of a subscription."""
+    said = {name: {item["lines"].get(name) for item in SHARED["examples"]} for name in ORDER}
+    assert not any(re.search(r"\b(plan|plans|planned|attempts?)\b", line) for lines in said.values() for line in lines if line)
+    assert said["limits"] == {LIMITS}
 
 
 def test_the_day_is_the_one_in_utc_in_every_month():
@@ -205,8 +214,8 @@ def test_runs_that_were_cut_off_are_said_to_be_missing(tmp_path, capsys):
     assert verify(capsys, path) == (0, [
         "These 3 runs have not changed since 8 November 2026.",
         "Signed at 2026-11-08 04:14 UTC by www.freetsa.org. The date is that service's word.",
-        "The plan allows 100 runs, and 3 are in this file. Later runs may have been left out.",
-        "This file makes no claim.", *lines_after(verify(capsys, path)[1], 4)])
+        "This record has room for 100 runs, and 3 are in this file. Later runs may have been left out.", LIMITS,
+        "This file makes no claim.", *lines_after(verify(capsys, path)[1], 5)])
 
 
 def lines_after(lines, number):
@@ -216,9 +225,10 @@ def lines_after(lines, number):
 
 def test_what_the_first_lines_say_is_not_said_again(tmp_path, capsys):
     whole, few = receipt.completeness(3, 3), receipt.completeness(5, 100)
-    _, lines = verify(capsys, vector("receipt-file/valid-full-plan"))
-    assert whole in lines and receipt.CONSISTENT not in lines
-    assert few not in verify(capsys, SAMPLE)[1]
+    for path in (vector("receipt-file/valid-full-plan"), SAMPLE):
+        _, lines = verify(capsys, path)
+        assert not {whole, few, receipt.CONSISTENT} & set(lines)
+        assert [line for line in lines if "other tries" in line or "other records" in line] == [LIMITS]
     # Where the first line names something wrong, both are still there.
     _, lines = verify(capsys, vector("receipt-file/claim-mismatch"))
     assert whole in lines and receipt.CONSISTENT in lines
@@ -228,11 +238,13 @@ def test_what_the_first_lines_say_is_not_said_again(tmp_path, capsys):
     assert few in verify(capsys, path)[1]
 
 
-def test_a_reader_is_told_that_other_plans_can_exist(capsys):
-    code, lines = verify(capsys, SAMPLE)
-    assert ("This file does not show how many other plans were tried. This one is number 3 in the record that it comes from, and a "
-            "new record starts at 1.") in lines
-    assert any("This one is number 1 in the record" in line for line in verify(capsys, vector("receipt-file/valid-full-plan"))[1])
+def test_a_reader_is_told_which_record_of_its_folder_this_is(capsys):
+    number = "is number {} in the folder that it comes from, and a new folder starts at 1.".format
+    assert f"This record {number(3)}" in verify(capsys, SAMPLE)[1]
+    assert f"This record {number(1)}" in verify(capsys, vector("receipt-file/valid-full-plan"))[1]
+    # Where something is wrong no first line says it, so this one does.
+    _, lines = verify(capsys, vector("receipt-file/claim-mismatch"))
+    assert f"This file does not show how many other records were made. This one {number(1)}" in lines and LIMITS not in lines
     assert receipt.verify_file(SAMPLE)["claim"]["note"] == receipt.PLANS_NOTE
 
 
@@ -405,17 +417,17 @@ FAILS_ONCE = "import sys; seed = int(sys.argv[1]); print(f'tallylock: score=0.{s
 def test_the_numbers_are_those_of_tallylock_score(repo, tmp_path, capsys):
     path, score = exported(capsys, tmp_path, FAILS_ONCE, 4)
     code, lines = verify(capsys, path)
-    assert (code, lines[:4]) == (0, ["4 runs that fit together, but with no checked time.",
+    assert (code, lines[:5]) == (0, ["4 runs that fit together, but with no checked time.",
                                      "A file that somebody rewrote from start to end would look the same.",
-                                     "The plan allows 100 runs, and 4 are in this file. Later runs may have been left out.",
+                                     "This record has room for 100 runs, and 4 are in this file. Later runs may have been left out.", LIMITS,
                                      "The claim in this file matches its runs."])
-    assert lines[4] == f"4 runs, 3 completed, 1 failed. {score[1]}" and score[0].endswith(": 4 runs, 3 completed, 1 failed.")
+    assert lines[5] == f"4 runs, 3 completed, 1 failed. {score[1]}" and score[0].endswith(": 4 runs, 3 completed, 1 failed.")
     assert re.fullmatch(r"Best 0\.400\. Real score 0\.267 ± [0-9.]+\. The range comes from only .+", score[1])
 
 
 def test_runs_without_a_score_are_said_to_have_none(repo, tmp_path, capsys):
     path, _ = exported(capsys, tmp_path, "print('no score here')", 2)
-    assert verify(capsys, path)[1][4] == "2 runs, 2 completed, 0 failed. No finished run has a score."
+    assert verify(capsys, path)[1][5] == "2 runs, 2 completed, 0 failed. No finished run has a score."
 
 
 def test_a_wrong_claim_is_put_next_to_what_the_runs_give(capsys):
@@ -490,6 +502,23 @@ def test_the_documented_output_is_the_real_one(capsys):
     text = (ROOT/"docs"/"RECEIPT_FILES.md").read_text(encoding="utf-8")
     shown = re.search(r"```text\n(.*?)```", text, re.DOTALL)[1].splitlines()
     assert shown == verify(capsys, SAMPLE)[1]
+
+
+def test_the_docs_have_the_first_lines_as_they_are():
+    pages = {name: (ROOT/name).read_text(encoding="utf-8") for name in ("README.md", "docs/QUICKSTART.md", "docs/RECEIPT_FILES.md",
+                                                                        "docs/IMPORTS.md", "docs/PROTOCOL.md")}
+    for name in ("README.md", "docs/QUICKSTART.md", "docs/RECEIPT_FILES.md"):
+        assert render._opening(5, 5, "match", None, None)["first"].startswith(re.search(r'"(All 5 runs [^"]+)"', pages[name])[1] + ", ")
+    for runs in (5, 1):
+        assert "\n".join(render._opening(runs, 100, "match", None, None).values()) + "\n" in pages["docs/IMPORTS.md"]
+    # The protocol has M, N, K, D and H in place of the numbers, the day and the height.
+    for allowed, claim, token, anchor in ((100, "match", signed(5), block(5)), (5, "no_claim", signed(5), None), (5, "match", None, block(5)),
+                                          (100, "match", None, None), (5, "match", None, None), (100, "match", signed(3), None),
+                                          (5, "match", signed(3), None)):
+        for line in render._opening(5, allowed, claim, token, anchor).values():
+            for text, mark in {"8 November 2026": "D", "975020": "H", r"\b100\b": "N", r"\b5\b": "M", r"\b3\b": "K"}.items():
+                line = re.sub(text, mark, line)
+            assert f"`{line}`" in pages["docs/PROTOCOL.md"], line
 
 
 NO_RECEIPT = json.loads((VECTORS/"display"/"no-receipt.json").read_text(encoding="utf-8"))

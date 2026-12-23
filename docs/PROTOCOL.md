@@ -326,7 +326,7 @@ Every failure is exit 2, except `unsupported` and `too_large`, which are exit 4.
 An intact receipt file shows that every hash in it agrees: the plan, attempts 1 to M in order, their results and records. On its own, that does not show when the file was made, or that it was not rebuilt from scratch. That needs a timestamp proof on head M or a digest obtained earlier. Without a checked proof, a result says only that the file is consistent with its own hashes. A shorter valid prefix is also a valid file, so every report states the limit in `completeness`:
 
 - If M < N: "This file holds M of the N attempts this plan allows. It cannot rule out later attempts left out of the file."
-- If M = N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." (The 0.3 gate report says "the 1 attempt" when N is 1. `tallylock score` reads a plan in its repository, not a file, and says "This plan holds M of the N attempts that it allows.") The text of `tallylock verify FILE` for a person leaves out the sentence for M < N where one of its first lines says the same.
+- If M = N: "This file holds all N attempts this plan allows. Runs made outside TallyLock can never be ruled out." (The 0.3 gate report says "the 1 attempt" when N is 1. `tallylock score` reads a plan in its repository, not a file, and says "This plan holds M of the N attempts that it allows.") The text of `tallylock verify FILE` for a person has these sentences only when something is wrong with the file. Otherwise its first lines say the same.
 
 The registry's rule that a claim must cover the latest head stays with the registry, because the registry holds the full directory.
 
@@ -347,19 +347,20 @@ The registry's rule that a claim must cover the latest head stays with the regis
 | The claim is not a claim line | `The recorded runs are intact, but the claim in this file is not a TallyLock claim line.` |
 | A token is damaged (see "Token kinds") | the timestamp sentence above |
 | A proof row is `unsupported` | `The recorded runs are intact, but some of the proofs in this file could not be checked.` |
-| The newest run has a checked time | `These M runs have not changed since D.` With M = N: `All M runs that this plan allows are here, and they have not changed since D.` |
-| Only an older run has one | `M runs that fit together, but the newest has no checked time.` With M = N: `All M runs that this plan allows are here, but the newest has no checked time.` |
-| No run has one | `M runs that fit together, but with no checked time.` With M = N: `All M runs that this plan allows are here, but with no checked time.` |
+| The newest run has a checked time | `These M runs have not changed since D.` With M = N: `All M runs of this record are here, and they have not changed since D.` |
+| Only an older run has one | `M runs that fit together, but the newest has no checked time.` With M = N: `All M runs of this record are here, but the newest has no checked time.` |
+| No run has one | `M runs that fit together, but with no checked time.` With M = N: `All M runs of this record are here, but with no checked time.` |
 
-M is the number of runs in the file and N the number that the plan allows. A checked time is the earliest verified RFC 3161 time of a run, or else the time of the Bitcoin block when its proof is `anchored`. It covers that run and all runs before it. D is its day in UTC. The time of a block is set by its miner and can be about two hours off. A proof that was not checked, that is not finished, or that comes from a service that the check does not trust, counts as no time. Anybody can make one for a file that was rewritten from start to end.
+M is the number of runs in the file and N the number that the plan allows. In the text for a person a record is one plan with its runs. A folder is what holds several of them: `.tallylock` in a repository. A checked time is the earliest verified RFC 3161 time of a run, or else the time of the Bitcoin block when its proof is `anchored`. It covers that run and all runs before it. D is its day in UTC. The time of a block is set by its miner and can be about two hours off. A proof that was not checked, that is not finished, or that comes from a service that the check does not trust, counts as no time. Anybody can make one for a file that was rewritten from start to end.
 
 `export` checks every file before it writes it. So a file that does not pass is not as it was, and the words "changed after it was made" follow from that. A file that another program put together, and that never passed, gets the same words.
 
-When nothing is wrong, these lines follow the first one, each only where it applies:
+When nothing is wrong, these lines follow the first one:
 
 1. What the date rests on. With a verified RFC 3161 time on the newest run: `Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word.`, and when a Bitcoin block was checked for that run too, `A Bitcoin block of D holds a hash of these runs too.` With a block alone: `The date is that of Bitcoin block H, which holds a hash of these runs.` When only run K, an older one, has a checked time: `The first K runs have not changed since D. If somebody rewrote what came later, it would look the same.` Without any: `A file that somebody rewrote from start to end would look the same.`
-2. When M < N: `The plan allows N runs, and M are in this file. Later runs may have been left out.`
-3. `The claim in this file matches its runs.` or `This file makes no claim.`
+2. Only when M < N: `This record has room for N runs, and M are in this file. Later runs may have been left out.`
+3. Always: `This file does not show who ran this, what really ran, or how many other tries there were.`
+4. `The claim in this file matches its runs.` or `This file makes no claim.`
 
 `tests/vectors/display/verdict.json` holds these sentences, the words for each reason, and the first lines of every intact receipt file in the vectors, also after an online check. Its `examples` have the lines for every kind of file with nothing wrong, with the words for a single run. The page gives the reason for a broken file in its own row, and says "This page cannot check this file." for `unsupported`. A file that is `broken` and no receipt file at all, such as a lock, a results file or a web page, gets other words: `tallylock verify FILE` and the page say "This is not a receipt file", `gate`, `compare --claims` and the page's comparison say it of the baseline or the candidate, and each names the command that writes one. The reasons, the codes and the exit codes are those of a broken file. A file counts as a receipt file when it holds the name of the format, or the fields `plan`, `ledger` and `attempts` (`tests/vectors/display/no-receipt.json`). A Bitcoin check that was asked for and found no block does not change the first line. `tallylock verify FILE` then ends with a line that says why the exit code is 3.
 
@@ -374,7 +375,7 @@ Each level gets its own row. There is no single "verified" badge.
 | Level | Result words |
 |---|---|
 | Integrity | intact / broken, with the reason code and its attempt and field / unsupported |
-| Claim | receipt fields match / do not match (naming each field) / not a TallyLock claim line / no claim. The command leaves this row out where one of the first lines says it. The report always has the note "Number of plans in the repository: not checkable from one file." In its place the text for a person says "This file does not show how many other plans were tried. This one is number P in the record that it comes from, and a new record starts at 1.", with the plan number P. The claim row never changes the integrity result |
+| Claim | receipt fields match / do not match (naming each field) / not a TallyLock claim line / no claim. The command leaves this row out where one of the first lines says it. The report always has the note "Number of plans in the repository: not checkable from one file." In its place the text for a person says "This record is number P in the folder that it comes from, and a new folder starts at 1.", with the plan number P. When something is wrong with the file, no first line says what the file cannot show, so the text is "This file does not show how many other records were made. This one is number P in the folder that it comes from, and a new folder starts at 1." The claim row never changes the integrity result |
 | Time (RFC 3161) | checked by `tallylock verify FILE` and, from 1B, by the page, offline in both. States in "Proof checks after 1B" |
 | Bitcoin | `tallylock verify FILE` and the page check the proofs offline and name the blocks. The blocks are checked with `--chain-cache` or `--online`; the page checks them online only when the reader presses "Check Bitcoin online". States in "Proof checks after 1B" |
 

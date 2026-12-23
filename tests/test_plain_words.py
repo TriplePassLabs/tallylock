@@ -62,7 +62,7 @@ def test_verify_with_a_plan_id_says_how_to_make_the_file(repo, capsys):
             "receipt --out receipt.json")
     # A file with such a name is a file.
     text(capsys, "export", plan, "--format", "receipt", "--out", plan[:8])
-    assert text(capsys, "verify", plan[:8])[4].startswith("1 run, 1 completed, 0 failed. Best 0.500.")
+    assert text(capsys, "verify", plan[:8])[5].startswith("1 run, 1 completed, 0 failed. Best 0.500.")
 
 
 def test_verify_says_plainly_that_there_is_no_such_file(repo, capsys):
@@ -139,7 +139,7 @@ def test_a_range_from_few_runs_says_how_few_they_are(repo, tmp_path, capsys, sco
     assert re.search(words if "\\" in words else re.escape(words), line).end() == len(line)
     # verify gives the same line about the file.
     text(capsys, "export", plan, "--format", "receipt", "--out", str(tmp_path/"plan.json"))
-    assert text(capsys, "verify", str(tmp_path/"plan.json"))[4].endswith(line)
+    assert text(capsys, "verify", str(tmp_path/"plan.json"))[5].endswith(line)
 
 
 def test_the_list_of_plans_gives_two_runs_no_range_either_and_the_claim_line_keeps_it(repo, capsys):
@@ -158,7 +158,7 @@ def test_the_closing_lines_of_a_repeat_ask_for_five(repo, capsys):
 
 def test_a_lock_with_few_runs_says_it_too(tmp_path, capsys):
     name = ROOT/"tests"/"vectors"/"claims"/"valid-set-of-two"/"receipt.tallylock.json"
-    line = text(capsys, "verify", str(name))[4]
+    line = text(capsys, "verify", str(name))[5]
     assert line.startswith("Pass rate ") and line.endswith("only 3 scored runs; 5 or more make it useful.")
 
 

@@ -374,8 +374,8 @@ def _check(report):
         if any(item['field'] == 'ledger' for item in report['reasons']):
             return ['Claim not found: the plan is here, but not the run list that this line names. The line may come from a newer copy of '
                     'this record. Get the newest one, or ask for the receipt file and check that: tallylock verify FILE']
-        return ['Claim not found: this repository has no record of that plan. The record is the folder .tallylock of the repository where '
-                'the runs were made, if its owner committed it. Or ask for the receipt file and check that: tallylock verify FILE']
+        return ['Claim not found: this repository has no record of that plan. It is in the folder .tallylock of the repository where the '
+                'runs were made, if its owner committed it. Or ask for the receipt file and check that: tallylock verify FILE']
     broken = next((item['detail'] for item in report['reasons'] if 'detail' in item), None)
     if broken is not None:
         return ['Claim not checked: the record itself fails its check, so its numbers cannot be trusted.', f'- {broken}']
@@ -499,8 +499,8 @@ def _opening(runs, allowed, claim, signed, block):
     one a file that was rewritten from start to end looks the same."""
     from .headers import _timestamp
     these, have, its = ('this run', 'it has', 'run') if runs == 1 else ('these runs', 'they have', 'runs')
-    here = None if runs < allowed else ('The one run that this plan allows is here' if runs == 1 else
-                                        f'All {runs} runs that this plan allows are here')
+    here = None if runs < allowed else ('The one run of this record is here' if runs == 1 else
+                                        f'All {runs} runs of this record are here')
     fit = here or ('1 run whose parts fit together' if runs == 1 else f'{runs} runs that fit together')
     covered = max((item['seq'] for item in (signed, block) if item), default=0)
     by_name = signed if signed and signed['seq'] == covered else None
@@ -522,8 +522,9 @@ def _opening(runs, allowed, claim, signed, block):
         lines['first'] = f'{fit}, but with no checked time.'
         lines['time'] = 'A file that somebody rewrote from start to end would look the same.'
     if runs < allowed:
-        lines['left_out'] = (f"The plan allows {allowed} runs, and {runs} {'is' if runs == 1 else 'are'} in this file. Later runs may "
-                             "have been left out.")
+        lines['left_out'] = (f"This record has room for {allowed} runs, and {runs} {'is' if runs == 1 else 'are'} in this file. Later "
+                             "runs may have been left out.")
+    lines['limits'] = 'This file does not show who ran this, what really ran, or how many other tries there were.'
     lines['claim'] = 'This file makes no claim.' if claim == 'no_claim' else f'The claim in this file matches its {its}.'
     return lines
 
@@ -618,11 +619,11 @@ def _receipt_file(report, context):
         lines = [_VERDICTS[verdict]]
     lines += [*_figures(report, found, verdict), *_instead(claim), *_bad_tokens(report['time']), _label_line(report),
               f"Plan {report['plan_id']}."]
-    # The first lines of a file with nothing wrong say these already, apart from the runs outside TallyLock.
-    if not fine or runs == allowed:
+    # The first lines of a file with nothing wrong say both of these already.
+    if not fine:
         lines.append(report['completeness'])
-    if not fine and report['consistency'] == CONSISTENT:
-        lines.append(CONSISTENT)  # Else a timestamp was checked, and its own row below says the same.
+        if report['consistency'] == CONSISTENT:
+            lines.append(CONSISTENT)  # Else a timestamp was checked, and its own row below says the same.
     if report['recovered']:
         lines.append('Recovered after a crash: ' + ', '.join(f"attempt {seq}" for seq in report['recovered']) + '.')
     row = report.get('import') or {}
@@ -650,8 +651,8 @@ def _receipt_file(report, context):
     if claim['state'] in words and not fine and verdict != 'not_a_claim':
         lines.append(f"Claim: {words[claim['state']]}")
     lines.append(claim['note'] if found is None else
-                 f"This file does not show how many other plans were tried. This one is number {found['plan']['plan_number']} in the "
-                 "record that it comes from, and a new record starts at 1.")
+                 f"{'This record' if fine else 'This file does not show how many other records were made. This one'} is number "
+                 f"{found['plan']['plan_number']} in the folder that it comes from, and a new folder starts at 1.")
     for item in report.get('reimport', []):
         lines.append(f"Attempt {item['seq']}: {item['text']}.")
     if report.get('proof_mismatch'):

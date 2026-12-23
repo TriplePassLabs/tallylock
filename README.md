@@ -52,7 +52,7 @@ The line to paste shows how many tries are behind the number:
 
 So the best run scored 0.776, but the average is 0.735. A failed run has no score: it is counted in the line, not averaged. `plan` and `ledger` are fingerprints of the version and of its list of runs.
 
-The record is the folder `.tallylock` in your repository. It holds everything your eval printed, and `check` works only where that folder is. So commit it only if all of that may be public. If not, share a receipt instead (below). It leaves out what your eval printed, but whoever has it can read your command and the names of your cases.
+The runs are kept in the folder `.tallylock` in your repository. It holds everything your eval printed, and `check` works only where that folder is. So commit it only if all of that may be public. If not, share a receipt instead (below). It leaves out what your eval printed, but whoever has it can read your command and the names of your cases.
 
 `run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. They can later show that the runs existed by then. `--no-anchor` turns that off. In a CI log, `--human` gives you text instead of JSON.
 
@@ -115,7 +115,7 @@ git add new.json && git commit -m "Receipt"
 tallylock share new.json --badge badge.svg
 ```
 
-**Show that no run is missing.** The last runs of a plan can be cut off before a receipt is given away. The file then only says how many runs the plan allows, and that is 100 if you do not set it. So for every result that you publish, let the plan allow exactly the runs that you make: `tallylock run --repeat 5 --max-attempts 5 -- python eval.py`. Its receipt opens with "All 5 runs that this plan allows are here", and one with fewer runs says that later ones may have been left out. Another plan can still hold other runs.
+**Show that no run is missing.** The last runs of a plan can be cut off before a receipt is given away. The file then only says how many runs the plan allows, and that is 100 if you do not set it. So for every result that you publish, let the plan allow exactly the runs that you make: `tallylock run --repeat 5 --max-attempts 5 -- python eval.py`. Its receipt opens with "All 5 runs of this record are here", and one with fewer runs says that later ones may have been left out. Another plan can still hold other runs.
 
 Commit first, because the link names the commit. `share` prints the link and a badge that opens it. The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/). This badge is a real one, so click it to check one of our own results:
 

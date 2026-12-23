@@ -72,8 +72,9 @@
    "signed": null,
    "block": null,
    "lines": {
-    "first": "The one run that this plan allows is here, but with no checked time.",
+    "first": "The one run of this record is here, but with no checked time.",
     "time": "A file that somebody rewrote from start to end would look the same.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "This file makes no claim."
    }
   },
@@ -88,8 +89,9 @@
     "time": 1770076859
    },
    "lines": {
-    "first": "The one run that this plan allows is here, and it has not changed since 3 February 2026.",
+    "first": "The one run of this record is here, and it has not changed since 3 February 2026.",
     "time": "The date is that of Bitcoin block 900001, which holds a hash of this run.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its run."
    }
   },
@@ -104,8 +106,9 @@
    },
    "block": null,
    "lines": {
-    "first": "The one run that this plan allows is here, and it has not changed since 3 March 2026.",
+    "first": "The one run of this record is here, and it has not changed since 3 March 2026.",
     "time": "Signed at 2026-03-03 23:59 UTC by tsa.example. The date is that service's word.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its run."
    }
   },
@@ -124,9 +127,10 @@
     "time": 1775347259
    },
    "lines": {
-    "first": "The one run that this plan allows is here, and it has not changed since 4 April 2026.",
+    "first": "The one run of this record is here, and it has not changed since 4 April 2026.",
     "time": "Signed at 2026-04-04 23:59 UTC by tsa.example. The date is that service's word.",
     "block": "A Bitcoin block of 5 April 2026 holds a hash of this run too.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its run."
    }
   },
@@ -139,7 +143,8 @@
    "lines": {
     "first": "1 run whose parts fit together, but with no checked time.",
     "time": "A file that somebody rewrote from start to end would look the same.",
-    "left_out": "The plan allows 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its run."
    }
   },
@@ -156,7 +161,8 @@
    "lines": {
     "first": "This run has not changed since 7 June 2026.",
     "time": "The date is that of Bitcoin block 900005, which holds a hash of this run.",
-    "left_out": "The plan allows 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "This file makes no claim."
    }
   },
@@ -173,7 +179,8 @@
    "lines": {
     "first": "This run has not changed since 7 July 2026.",
     "time": "Signed at 2026-07-07 23:59 UTC by tsa.example. The date is that service's word.",
-    "left_out": "The plan allows 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its run."
    }
   },
@@ -195,7 +202,8 @@
     "first": "This run has not changed since 8 August 2026.",
     "time": "Signed at 2026-08-08 23:59 UTC by tsa.example. The date is that service's word.",
     "block": "A Bitcoin block of 9 August 2026 holds a hash of this run too.",
-    "left_out": "The plan allows 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 2 runs, and 1 is in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its run."
    }
   },
@@ -206,8 +214,9 @@
    "signed": null,
    "block": null,
    "lines": {
-    "first": "All 2 runs that this plan allows are here, but with no checked time.",
+    "first": "All 2 runs of this record are here, but with no checked time.",
     "time": "A file that somebody rewrote from start to end would look the same.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -222,8 +231,9 @@
     "time": 1791676859
    },
    "lines": {
-    "first": "All 2 runs that this plan allows are here, but the newest has no checked time.",
+    "first": "All 2 runs of this record are here, but the newest has no checked time.",
     "time": "The first run has not changed since 11 October 2026. If somebody rewrote what came later, it would look the same.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -238,8 +248,9 @@
     "time": 1794441540
    },
    "lines": {
-    "first": "All 2 runs that this plan allows are here, and they have not changed since 11 November 2026.",
+    "first": "All 2 runs of this record are here, and they have not changed since 11 November 2026.",
     "time": "The date is that of Bitcoin block 900010, which holds a hash of these runs.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "This file makes no claim."
    }
   },
@@ -254,8 +265,9 @@
    },
    "block": null,
    "lines": {
-    "first": "All 2 runs that this plan allows are here, but the newest has no checked time.",
+    "first": "All 2 runs of this record are here, but the newest has no checked time.",
     "time": "The first run has not changed since 12 December 2026. If somebody rewrote what came later, it would look the same.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -274,8 +286,9 @@
     "time": 1768348740
    },
    "lines": {
-    "first": "All 2 runs that this plan allows are here, but the newest has no checked time.",
+    "first": "All 2 runs of this record are here, but the newest has no checked time.",
     "time": "The first run has not changed since 13 January 2026. If somebody rewrote what came later, it would look the same.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -294,8 +307,9 @@
     "time": 1771113659
    },
    "lines": {
-    "first": "All 2 runs that this plan allows are here, and they have not changed since 15 February 2026.",
+    "first": "All 2 runs of this record are here, and they have not changed since 15 February 2026.",
     "time": "The date is that of Bitcoin block 900013, which holds a hash of these runs.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -310,8 +324,9 @@
    },
    "block": null,
    "lines": {
-    "first": "All 2 runs that this plan allows are here, and they have not changed since 15 March 2026.",
+    "first": "All 2 runs of this record are here, and they have not changed since 15 March 2026.",
     "time": "Signed at 2026-03-15 23:59 UTC by tsa.example. The date is that service's word.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -330,8 +345,9 @@
     "time": 1776384059
    },
    "lines": {
-    "first": "All 2 runs that this plan allows are here, and they have not changed since 16 April 2026.",
+    "first": "All 2 runs of this record are here, and they have not changed since 16 April 2026.",
     "time": "Signed at 2026-04-16 23:59 UTC by tsa.example. The date is that service's word.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "This file makes no claim."
    }
   },
@@ -350,9 +366,10 @@
     "time": 1779062340
    },
    "lines": {
-    "first": "All 2 runs that this plan allows are here, and they have not changed since 17 May 2026.",
+    "first": "All 2 runs of this record are here, and they have not changed since 17 May 2026.",
     "time": "Signed at 2026-05-17 23:59 UTC by tsa.example. The date is that service's word.",
     "block": "A Bitcoin block of 17 May 2026 holds a hash of these runs too.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -365,7 +382,8 @@
    "lines": {
     "first": "5 runs that fit together, but with no checked time.",
     "time": "A file that somebody rewrote from start to end would look the same.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -382,7 +400,8 @@
    "lines": {
     "first": "These 5 runs have not changed since 19 July 2026.",
     "time": "Signed at 2026-07-19 23:59 UTC by tsa.example. The date is that service's word.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -399,7 +418,8 @@
    "lines": {
     "first": "These 5 runs have not changed since 21 August 2026.",
     "time": "The date is that of Bitcoin block 900019, which holds a hash of these runs.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -421,7 +441,8 @@
     "first": "These 5 runs have not changed since 21 September 2026.",
     "time": "Signed at 2026-09-21 23:59 UTC by tsa.example. The date is that service's word.",
     "block": "A Bitcoin block of 21 September 2026 holds a hash of these runs too.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "This file makes no claim."
    }
   },
@@ -442,7 +463,8 @@
    "lines": {
     "first": "These 5 runs have not changed since 22 October 2026.",
     "time": "Signed at 2026-10-22 23:59 UTC by tsa.example. The date is that service's word.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -463,7 +485,8 @@
    "lines": {
     "first": "These 5 runs have not changed since 23 November 2026.",
     "time": "The date is that of Bitcoin block 900022, which holds a hash of these runs.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -480,7 +503,8 @@
    "lines": {
     "first": "5 runs that fit together, but the newest has no checked time.",
     "time": "The first 3 runs have not changed since 24 December 2026. If somebody rewrote what came later, it would look the same.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -497,7 +521,8 @@
    "lines": {
     "first": "5 runs that fit together, but the newest has no checked time.",
     "time": "The first run has not changed since 25 January 2026. If somebody rewrote what came later, it would look the same.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -518,7 +543,8 @@
    "lines": {
     "first": "5 runs that fit together, but the newest has no checked time.",
     "time": "The first 4 runs have not changed since 27 February 2026. If somebody rewrote what came later, it would look the same.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "This file makes no claim."
    }
   },
@@ -539,7 +565,8 @@
    "lines": {
     "first": "5 runs that fit together, but the newest has no checked time.",
     "time": "The first 4 runs have not changed since 27 March 2026. If somebody rewrote what came later, it would look the same.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   },
@@ -560,7 +587,8 @@
    "lines": {
     "first": "5 runs that fit together, but the newest has no checked time.",
     "time": "The first 3 runs have not changed since 28 April 2026. If somebody rewrote what came later, it would look the same.",
-    "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+    "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
     "claim": "The claim in this file matches its runs."
    }
   }
@@ -613,8 +641,9 @@
   },
   "claims/claim-cost-plans": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-cost-profile": {
@@ -652,8 +681,9 @@
   },
   "claims/claim-cost-worst-unbounded-match": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-intervention-cases": {
@@ -688,8 +718,9 @@
   },
   "claims/claim-intervention-plans": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-intervention-profile": {
@@ -715,14 +746,16 @@
   },
   "claims/claim-leading-zeros-match": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-leading-zeros-money-match": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-new-segment-on-plan-without-lock": {
@@ -766,8 +799,9 @@
   },
   "claims/claim-pass-rate-plans": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-pass-rate-profile": {
@@ -784,8 +818,9 @@
   },
   "claims/claim-realistic-set-fits": {
    "says": "good",
-   "first": "All 5 runs that this plan allows are here, but with no checked time.",
+   "first": "All 5 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/claim-segment-out-of-order": {
@@ -802,20 +837,23 @@
   },
   "claims/identical-equal-verdicts-different-costs": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/identical-third-equals-first": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/identical-two-attempts-equal-columns": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/import-i1-cases-jsonl-human-source": {
@@ -928,242 +966,282 @@
   },
   "claims/import-replay-in-failed-attempt-allowed": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/reimport-cases-jsonl": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/reimport-cases-jsonl-differs": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/reimport-cases-jsonl-header-line": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/reimport-cases-jsonl-without-exports": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/reimport-export-the-importer-refuses": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/reimport-inspect-log": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/reimport-promptfoo": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-all-attempts-failed": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-attempt-never-recorded": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-attempt-never-recorded-classic-claim": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-boundary-money-half-even-down": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-boundary-money-half-even-up": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-boundary-money-lower-bound-rounds-down": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-boundary-rate-half-even-down": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-boundary-rate-half-even-up": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-cases-jsonl-run-repeats": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-classic-alone-on-import-plan": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-cost-finished-zero-everywhere": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-cost-finished-zero-in-one-attempt": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-cost-unknown-at-least": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-failed-import-among-completed": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-interventions-with-missing": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-matcher-equals-200": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-no-cost-no-interventions": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-one-attempt": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "claims/valid-set-of-four": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-set-of-one": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-set-of-three": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-set-of-two": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-t-table-c121": {
    "says": "good",
-   "first": "All 121 runs that this plan allows are here, but with no checked time.",
+   "first": "All 121 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-t-table-c2": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-t-table-c31": {
    "says": "good",
-   "first": "All 31 runs that this plan allows are here, but with no checked time.",
+   "first": "All 31 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-t-table-c32": {
    "says": "good",
-   "first": "All 32 runs that this plan allows are here, but with no checked time.",
+   "first": "All 32 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-t-table-c41": {
    "says": "good",
-   "first": "All 41 runs that this plan allows are here, but with no checked time.",
+   "first": "All 41 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-t-table-c501": {
    "says": "good",
-   "first": "All 501 runs that this plan allows are here, but with no checked time.",
+   "first": "All 501 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-task-and-eval": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-twenty-attempts": {
    "says": "good",
-   "first": "All 20 runs that this plan allows are here, but with no checked time.",
+   "first": "All 20 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "claims/valid-usd-tool-docs": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "receipt-file/budget-ots-bytes-at-limit": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "receipt-file/budget-ots-bytes-exceeded": {
@@ -1174,8 +1252,9 @@
   },
   "receipt-file/budget-ots-ops-at-limit": {
    "says": "good",
-   "first": "All 11 runs that this plan allows are here, but with no checked time.",
+   "first": "All 11 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/budget-ots-ops-exceeded": {
@@ -1183,8 +1262,9 @@
   },
   "receipt-file/budget-time-signature-at-limit": {
    "says": "good",
-   "first": "All 16 runs that this plan allows are here, but with no checked time.",
+   "first": "All 16 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/budget-time-signature-exceeded": {
@@ -1198,62 +1278,72 @@
   },
   "receipt-file/claim-boundary-best-half-even-up": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-boundary-half-even-down": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "receipt-file/claim-boundary-mean-half-even": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-df-120": {
    "says": "good",
-   "first": "All 121 runs that this plan allows are here, but with no checked time.",
+   "first": "All 121 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-df-30": {
    "says": "good",
-   "first": "All 31 runs that this plan allows are here, but with no checked time.",
+   "first": "All 31 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-df-31": {
    "says": "good",
-   "first": "All 32 runs that this plan allows are here, but with no checked time.",
+   "first": "All 32 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-df-39": {
    "says": "good",
-   "first": "All 40 runs that this plan allows are here, but with no checked time.",
+   "first": "All 40 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-df-40": {
    "says": "good",
-   "first": "All 41 runs that this plan allows are here, but with no checked time.",
+   "first": "All 41 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-df-500": {
    "says": "good",
-   "first": "All 501 runs that this plan allows are here, but with no checked time.",
+   "first": "All 501 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-leading-zero-decimals": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-ledger-prefix-differs": {
@@ -1270,56 +1360,65 @@
   },
   "receipt-file/claim-null": {
    "says": "no_claim",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "This file makes no claim."
   },
   "receipt-file/claim-one-scored-attempt": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-plan-count-not-compared": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-unscored-group-absent": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/claim-unscored-group-present": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/outputs-empty-object-for-attempt-without-output-files": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/outputs-some-attempts-only": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/outputs-valid-every-attempt": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/outputs-valid-nested-and-non-ascii-paths": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-moved-to-another-head": {
@@ -1327,14 +1426,16 @@
   },
   "receipt-file/proofs-ots-pending-on-head-m": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-pending-on-older-head-only": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-unreadable": {
@@ -1347,14 +1448,16 @@
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-304-headers": {
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-damaged-proof-in-a-skipped-head": {
@@ -1364,41 +1467,47 @@
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-newest-alone-309-headers": {
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-newest-pending": {
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-newest-pending-next-alone-17-blocks": {
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-wrong-recorded-header-online": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-sample-real": {
    "says": "good",
    "first": "These 5 runs have not changed since 8 November 2026.",
    "time": "Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-time-broken-signature-only": {
@@ -1406,8 +1515,9 @@
   },
   "receipt-file/proofs-time-checked-head-m": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, and they have not changed since 7 November 2026.",
+   "first": "All 3 runs of this record are here, and they have not changed since 7 November 2026.",
    "time": "Signed at 2026-11-07 12:00 UTC by Receipt Vectors Test TSA. The date is that service's word.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-time-damaged-token-and-changed-claim": {
@@ -1421,8 +1531,9 @@
   },
   "receipt-file/proofs-time-older-head-only": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but the newest has no checked time.",
+   "first": "All 3 runs of this record are here, but the newest has no checked time.",
    "time": "The first run has not changed since 7 November 2026. If somebody rewrote what came later, it would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-time-token-for-another-head": {
@@ -1430,8 +1541,9 @@
   },
   "receipt-file/proofs-time-untrusted-beside-a-good-token": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, and they have not changed since 7 November 2026.",
+   "first": "All 3 runs of this record are here, and they have not changed since 7 November 2026.",
    "time": "Signed at 2026-11-07 12:00 UTC by Receipt Vectors Test TSA. The date is that service's word.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-time-verified-and-rejected-on-head-m": {
@@ -1439,148 +1551,172 @@
   },
   "receipt-file/valid-all-unscored": {
    "says": "good",
-   "first": "All 2 runs that this plan allows are here, but with no checked time.",
+   "first": "All 2 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-completed-unscored": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-failed-attempt": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-failed-with-score": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-full-plan": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-heads-latest": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-heads-none": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-heads-older-only": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-key-order-utf16": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-label-astral-200": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-label-no-links": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-normal-recovered-normal": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-one-attempt": {
    "says": "good",
    "first": "1 run whose parts fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 5 runs, and 1 is in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 5 runs, and 1 is in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "receipt-file/valid-plan-depth-64": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-pretty-printed": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-recovered-line": {
    "says": "good",
-   "first": "The one run that this plan allows is here, but with no checked time.",
+   "first": "The one run of this record is here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its run."
   },
   "receipt-file/valid-result-path-dotless-i": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-result-path-unicode15-mark": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-result-path-unicode16-pair": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-result-resealed": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-text-title-allowed-neighbours": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-text-u2028-in-setup-notes": {
    "says": "good",
-   "first": "All 3 runs that this plan allows are here, but with no checked time.",
+   "first": "All 3 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-truncated-prefix": {
    "says": "good",
    "first": "3 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 5 runs, and 3 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 5 runs, and 3 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/valid-twenty-attempts": {
    "says": "good",
-   "first": "All 20 runs that this plan allows are here, but with no checked time.",
+   "first": "All 20 runs of this record are here, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   }
  },
@@ -1595,14 +1731,16 @@
    "says": "good",
    "first": "These 5 runs have not changed since 8 November 2026.",
    "time": "The date is that of Bitcoin block 975020, which holds a hash of these runs.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-304-headers": {
    "says": "good",
    "first": "These 5 runs have not changed since 8 November 2026.",
    "time": "The date is that of Bitcoin block 975020, which holds a hash of these runs.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-damaged-proof-in-a-skipped-head": {
@@ -1612,28 +1750,32 @@
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-newest-alone-309-headers": {
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-newest-pending": {
    "says": "good",
    "first": "5 runs that fit together, but the newest has no checked time.",
    "time": "The first 4 runs have not changed since 8 November 2026. If somebody rewrote what came later, it would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-walk-newest-pending-next-alone-17-blocks": {
    "says": "good",
    "first": "5 runs that fit together, but with no checked time.",
    "time": "A file that somebody rewrote from start to end would look the same.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   },
   "receipt-file/proofs-ots-wrong-recorded-header-online": {
@@ -1644,7 +1786,8 @@
    "first": "These 5 runs have not changed since 8 November 2026.",
    "time": "Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word.",
    "block": "A Bitcoin block of 8 November 2026 holds a hash of these runs too.",
-   "left_out": "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "left_out": "This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.",
+   "limits": "This file does not show who ran this, what really ran, or how many other tries there were.",
    "claim": "The claim in this file matches its runs."
   }
  }

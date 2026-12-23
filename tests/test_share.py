@@ -273,7 +273,7 @@ def test_export_says_what_a_file_with_room_for_more_runs_cannot_show(repo, capsy
     # The advice does what it says: such a file shows that nothing is missing.
     if said is None:
         assert cli.main(["verify", "plan.json", "--human"]) == 0
-        assert " that this plan allows " in capsys.readouterr().out.splitlines()[0]
+        assert " of this record " in capsys.readouterr().out.splitlines()[0]
 
 
 def test_share_says_what_a_file_with_room_for_more_runs_cannot_show(capsys):
