@@ -33,30 +33,27 @@ This is the part about your eval:
 
 The first line is the answer. Below it stand the numbers, the cases that got worse, and what the check could have seen:
 
-> **TallyLock (pulls-s6): worse, check blocked**
+> **TallyLock (release): worse, check blocked**
 >
-> The pass rate fell from 1.000 to 0.850. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 6 of 40 cases passed every baseline run and no candidate run.
+> The pass rate fell from 0.967 to 0.850. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.02% of the time. 3 of 24 cases passed every baseline run and no candidate run.
 >
 > | | Baseline | Candidate | Change | Result |
 > |---|---|---|---|---|
-> | pass rate | 1.000 | 0.850 | -0.150 | worse |
+> | pass rate | 0.967 | 0.850 | -0.117 | worse |
 >
-> 5 baseline runs and 5 candidate runs of 40 cases.
+> 5 baseline runs and 5 candidate runs of 24 cases.
 >
-> Broken cases (6). They passed every baseline run and no candidate run:
+> Broken cases (3). They passed every baseline run and no candidate run:
 >
-> - `case-01`
-> - `case-02`
-> - `case-03`
-> - `case-04`
-> - `case-05`
-> - `case-06`
+> - `date-launch`
+> - `date-outage`
+> - `date-renewal`
 >
-> What this check could see: it would usually notice if 1 of 40 cases that always passed broke.
+> What this check could see: it would usually notice if 1 of 24 cases that always passed broke.
 >
-> This answers only for commit 68e789b2, merged into `pulls-s6` at 710f855d. The baseline is from run 51131290449, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
+> This answers only for commit 83d4b07e, merged into `example` at 7be78b86. The baseline is from run 51225283265, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
 
-[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/13) is from the demo repository, shown here without its links and its list of earlier checks. The check and the base branch are both called `pulls-s6` there. Your check is called `release` until you give it a `name`.
+[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. The word in brackets is the name of the check, `release` until you give it another one. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
 
 | First line | What it means | The check |
 |---|---|---|
