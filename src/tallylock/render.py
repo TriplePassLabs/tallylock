@@ -13,7 +13,9 @@ _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
           130: 'The command was interrupted.'}
 
 
-def _failure(report):
+def _failure(report, context):
+    if context.get('waited'):
+        return [f"Stopped waiting (exit {report['code']}). Every finished run is recorded.", *_waiting(context)]
     errors = report.get('errors', [])
     written = report['code'] != 2 or not any(error['stage'] == 'output' for error in errors)
     what = _CODES.get(report['code'], 'The command failed.') if written else 'The output could not be written.'
@@ -751,7 +753,7 @@ def human(report, context=None):
     elif kind == 'prove.command.v1' and report['code'] == 0:
         lines = _command(report, context)
     elif kind == 'prove.command.v1':
-        lines = _failure(report)
+        lines = _failure(report, context)
     else:
         lines = [f"Finished with exit {report.get('code')}."]
     return '\n'.join(map(printable, lines)) + '\n'

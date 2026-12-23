@@ -591,6 +591,24 @@ def test_with_wait_a_silent_service_does_not_hold_up_a_run_or_a_refresh(program,
     assert "localhost" in json.loads((plan/stamps.PENDING_FILE).read_bytes())["heads"][str(lines(repo))]["services"]
 
 
+@pytest.mark.parametrize("human", [True, False])
+def test_a_stop_while_only_stamps_are_missing_is_no_failure(program, service, human):
+    """QUICKSTART tells people to press Ctrl-C there, and it once said "Failed"."""
+    repo, start = program
+    service.behavior.update(one="ok", two="hang")
+    child = start("run", "--human" if human else "--json", "--repeat", "2", "--", sys.executable, "-c", "print('tallylock: score=0.5')")
+    until(lambda: lines(repo) == 2 and "two" in service.calls)
+    child.send_signal(signal.SIGINT)
+    out, _ = child.communicate(timeout=HANG)
+    assert child.returncode == 130
+    if human:
+        assert out.decode() == ("tallylock: score=0.5\n" * 2 + "Stopped waiting (exit 130). Every finished run is recorded.\n"
+                                "2 recorded runs still wait for a timestamp. Finish it with: tallylock refresh\n")
+    else:
+        assert [item["message"] for item in json.loads(out)["errors"]] == [
+            "Stopped waiting for timestamps. Every finished run is recorded"]
+
+
 def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, service):
     repo, start = program
     service.behavior.update(one="ok", two="refuse")

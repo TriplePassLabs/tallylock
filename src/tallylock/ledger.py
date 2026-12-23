@@ -1216,6 +1216,8 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
     except command.Interrupted as error:
         if reports and reports[-1]["outcome"] == "aborted":
             error.message += f". It is recorded as attempt {reports[-1]['seq']} of this plan"
+        elif len(reports) == count and (anchor or services):
+            error.message, error.waited = "Stopped waiting for timestamps. Every finished run is recorded", plan.directory
         if count > 1 and (left := count - len(reports)):
             error.message += (f". {left} of the {count} runs {'was' if left == 1 else 'were'} not started. To do "
                               f"{'it' if left == 1 else 'them'}, give the same command with --repeat {left}")

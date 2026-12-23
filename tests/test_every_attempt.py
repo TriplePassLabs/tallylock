@@ -590,13 +590,19 @@ def test_a_short_wait_for_a_program_left_behind_says_nothing(program):
     assert run.returncode == 0 and b"note" not in err
 
 
-def test_a_signal_while_a_finished_run_is_recorded_waits_for_the_record(program):
+LEFT = "Command interrupted. 2 of the 3 runs were not started. To do them, give the same command with --repeat 2"
+
+
+@pytest.mark.parametrize("options, message", [
+    (["--no-anchor", "--repeat", "3"], LEFT), (["--repeat", "3"], LEFT), (["--no-anchor"], "Command interrupted"),
+    ([], "Stopped waiting for timestamps. Every finished run is recorded")])
+def test_a_signal_while_a_finished_run_is_recorded_waits_for_the_record(program, options, message):
     repo, start = program
-    run = start("run", "--json", "--no-anchor", "--repeat", "3", "--", sys.executable, "-c",
+    run = start("run", "--json", *options, "--", sys.executable, "-c",
                 "print('tallylock: score=0.5')", before="real = store.seal\n"
                 "def seal(*a, **k): os.kill(os.getpid(), signal.SIGINT); return real(*a, **k)\nstore.seal = seal")
-    run.communicate(timeout=HANG)
-    assert run.returncode == 130
+    out, _ = run.communicate(timeout=HANG)
+    assert run.returncode == 130 and json.loads(out)["errors"][0]["message"] == message
     assert [(item["outcome"], item["exit_code"]) for item in recorded(repo)[0]] == [("completed", 0)]
 
 

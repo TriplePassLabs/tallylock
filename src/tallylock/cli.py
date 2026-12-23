@@ -1709,6 +1709,9 @@ def main(argv=None) -> int:
     except KeyboardInterrupt as error:
         # A signal that TallyLock handles itself keeps the exit code a shell gives it.
         report['code'] = 128 + getattr(error, 'signum', 2)
+        if getattr(error, 'waited', None) is not None:
+            context['waited'] = True
+            _note_pending(args, [error.waited])
         if phase[0] == 'anchor':
             report['anchor_action'] = {'state': 'interrupted', 'report': None}
         report['errors'] = [{'stage': 'interrupt', 'code': report['code'],

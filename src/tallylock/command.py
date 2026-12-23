@@ -33,6 +33,7 @@ class Interrupted(KeyboardInterrupt):
     def __init__(self, signum: int):
         super().__init__()
         self.signum, self.message = signum, "Command interrupted"
+        self.waited = None  # The plan folder, when every run was done and only timestamps were on the way.
 
 
 class Signals:
