@@ -48,11 +48,14 @@ PROFILES = {
                                ("tool_docs", "lock_declared"), ("task_and_eval",)),
     "promptfoo-results-v1": _profile("promptfoo", ("any", "human", "automated"), False, ("metadata",),
                                      ("tool_docs", "lock_declared"), ("task",)),
+    # 0.3.6 (docs/PROTOCOL.md, "The profile deepeval-test-run-v2").
+    "deepeval-test-run-v2": _profile("DeepEval", ("any", "automated"), False, ("tag", "metadata"), ("lock_declared",),
+                                     ("task", "task_and_eval")),
 }
 # Profiles whose tool gives each run its own ID, so a repeated run_ref is a replay (R-11, I8).
 RUN_REF_PROFILES = ("langsmith-runs-v1", "braintrust-events-v1", "inspect-log-v1", "promptfoo-results-v1")
 # The score that is 1 on a pass when `lock new` is given no pass rule.
-DEFAULT_PASS_SCORE = {"cases-jsonl-v1": "pass", "promptfoo-results-v1": "success"}
+DEFAULT_PASS_SCORE = {"cases-jsonl-v1": "pass", "promptfoo-results-v1": "success", "deepeval-test-run-v2": "success"}
 FIRST_PATH = "import/1-export.json"
 DEFAULT_TOLERANCE = {"pass_rate": "0", "cost_per_finished_task": "0", "intervention_rate": "0"}
 
@@ -279,10 +282,16 @@ def build(profile: str, case_ids, name: str, pass_rule, *, cost=None, interventi
     return validate(lock)
 
 
+def needs(lock) -> str | None:
+    """What has to be new enough to read this lock: an older version calls it not valid, because it does not know the profile."""
+    return ("This lock needs TallyLock 0.3.6 or later everywhere, and version 2.1.4 or later of the GitHub Action."
+            if lock["profile"] == "deepeval-test-run-v2" else None)
+
+
 def warnings(lock) -> list[str]:
     """Advice that does not make a lock invalid."""
     found = []
-    if lock["profile"] == "deepeval-test-run-v1":
+    if lock["profile"] in ("deepeval-test-run-v1", "deepeval-test-run-v2"):
         unstable = [value for value in lock["set"]["case_ids"] if re.fullmatch(r"test_case_[0-9]+", value)]
         if unstable:
             found.append(f"{len(unstable)} case {'ID looks' if len(unstable) == 1 else 'IDs look'} like DeepEval's automatic "

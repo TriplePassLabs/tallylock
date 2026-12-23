@@ -15,6 +15,7 @@ MAX_BYTES = 1024 * 1024
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _FIELDS = {"format", "lock_sha256", "profile", "importer", "source", "verdict", "error", "human", "cost",
            "interventions", "extra_rows", "tool_disagreements", "aggregate"}
+_THRESHOLD = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]*[1-9])?\Z")
 _VERDICTS = ("pass", "fail", "error", "missing")
 _ERRORS = ("task_error", "score_missing", "score_ambiguous", "metric_error", "score_not_numeric", "label_missing")
 _SAFE = 2**53 - 1
@@ -37,8 +38,8 @@ def _text(value, limit: int) -> bool:
 
 def shape_problem(value, lock: dict) -> str | None:
     """I3: the closed shape of spec 1.4, as the name of the first failing field, or None."""
-    k = lock["set"]["case_count"]
-    if not isinstance(value, dict) or set(value) != _FIELDS:
+    k, own = lock["set"]["case_count"], lock["profile"] == "deepeval-test-run-v2"
+    if not isinstance(value, dict) or set(value) != (_FIELDS | {"tool"} if own else _FIELDS):
         return "case_results"
     if value["format"] != CASE_RESULTS:
         return "format"
@@ -91,6 +92,35 @@ def shape_problem(value, lock: dict) -> str | None:
     if not (isinstance(aggregate, dict) and set(aggregate) == {"numerator", "denominator"}
             and _int(aggregate["numerator"]) and _int(aggregate["denominator"])):
         return "aggregate"
+    return _tool_problem(value) if own else None
+
+
+def _tool_problem(value: dict) -> str | None:
+    """The part that only deepeval-test-run-v2 has: DeepEval's own verdict on each case and its metrics."""
+    from .imports.deepeval_v2 import MAX_LIMIT, MAX_METRICS, MAX_NAME
+    tool, verdict = value["tool"], value["verdict"]
+    if not isinstance(tool, dict) or set(tool) != {"success", "metrics", "case_metrics"}:
+        return "tool"
+    said, metrics, used = tool["success"], tool["metrics"], tool["case_metrics"]
+    if not (isinstance(said, list) and len(said) == len(verdict)
+            and all(item is None or isinstance(item, bool) and word != "missing" for item, word in zip(said, verdict))):
+        return "tool.success"
+    if value["tool_disagreements"] != sum(item is not None and item != (word == "pass") for item, word in zip(said, verdict)):
+        return "tool_disagreements"
+    if metrics is None and used is None:
+        return None
+    if not (isinstance(metrics, list) and len(metrics) <= MAX_METRICS and all(
+            isinstance(item, dict) and set(item) == {"name", "threshold", "flaky"} and isinstance(item["name"], str)
+            and len(item["name"]) <= MAX_NAME and isinstance(item["flaky"], bool) and (item["threshold"] is None or isinstance(
+                item["threshold"], str) and len(item["threshold"]) <= MAX_LIMIT and _THRESHOLD.match(item["threshold"])) for item in metrics)):
+        return "tool.metrics"
+    order = [(item["name"].encode("utf-8", "surrogatepass"), item["threshold"] or "", item["flaky"]) for item in metrics]
+    if any(left >= right for left, right in zip(order, order[1:])):
+        return "tool.metrics"
+    if not (isinstance(used, list) and len(used) == len(verdict) and all(
+            own is None if word == "missing" else isinstance(own, list) and all(_int(place, 0, len(metrics) - 1) for place in own)
+            and all(left < right for left, right in zip(own, own[1:])) for own, word in zip(used, verdict))):
+        return "tool.case_metrics"
     return None
 
 

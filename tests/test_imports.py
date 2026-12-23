@@ -54,7 +54,8 @@ def test_every_profile_covers_the_reason_codes_it_can_produce():
     extra = {"phoenix-experiment-v1": set(), "langsmith-runs-v1": {"import_bad_value"},
              "braintrust-events-v1": {"import_bad_value"}, "deepeval-test-run-v1": {"import_bad_value"},
              "otlp-json-v1": {"import_bad_value"}, "cases-jsonl-v1": {"import_bad_value"},
-             "inspect-log-v1": {"import_bad_value"}, "promptfoo-results-v1": {"import_bad_value"}}
+             "inspect-log-v1": {"import_bad_value"}, "promptfoo-results-v1": {"import_bad_value"},
+             "deepeval-test-run-v2": {"import_bad_value"}}
     # Braintrust exports carry no version marker (spec 2.3): another shape is import_wrong_shape.
     # cases-jsonl-v1 has no version marker either, and a promptfoo case ID that breaks the rule becomes a digest (0.3).
     absent = {"braintrust-events-v1": {"import_unknown_version"}, "cases-jsonl-v1": {"import_unknown_version"},

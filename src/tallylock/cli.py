@@ -20,7 +20,7 @@ LIMITATIONS = [
     "Timestamp submission is not completed anchoring; presence is unverified without independently selected chain evidence.",
 ]
 PROFILES = ['phoenix-experiment-v1', 'langsmith-runs-v1', 'braintrust-events-v1', 'deepeval-test-run-v1', 'otlp-json-v1',
-            'cases-jsonl-v1', 'inspect-log-v1', 'promptfoo-results-v1']
+            'cases-jsonl-v1', 'inspect-log-v1', 'promptfoo-results-v1', 'deepeval-test-run-v2']
 COMMANDS = {'init', 'pre-register', 'seal', 'anchor', 'upgrade', 'verify', 'inspect',
             'recover-seal', 'recover-lock', 'doctor', 'run', 'score', 'check', 'refresh', 'export',
             'board', 'compare', 'capabilities', 'agent-guide', 'import', 'gate', 'merge-ledger', 'share', 'demo'}
@@ -1727,7 +1727,7 @@ def _lock_new(args, phase):
     _write(args.out, data)
     digest = locks.digest(value)
     return {'format': 'tallylock.lock-new.v1', 'code': 0, 'out': str(args.out), 'profile': value['profile'],
-            'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'],
+            'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'], 'needs': locks.needs(value),
             'warnings': locks.warnings(value) + ([] if model is None else imports.advice(value, model))}
 
 

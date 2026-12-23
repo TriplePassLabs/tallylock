@@ -282,6 +282,8 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
         "extra_rows": sum(1 for row in model.rows if row.case_id is None or row.case_id not in locked),
         "tool_disagreements": disagreements,
         "aggregate": {"numerator": verdicts.count("pass"), "denominator": len(case_ids)}}
+    if hasattr(profile, "tool"):
+        results["tool"] = profile.tool(present)
     return Analysis(canonical.dumps(results), not any(row is not None for row in present),
                     [row.case_id for row in model.rows], normalized_sha256, model.declared.get("run_ref") if profile.RUN_REF else None,
                     [json_lines for _, json_lines in parsed])

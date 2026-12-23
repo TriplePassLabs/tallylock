@@ -1,0 +1,168 @@
+{
+ "testCases": [
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 0.5,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c2",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 0.5,
+     "success": true,
+     "score": 0.6,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c3",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 0.5,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    },
+    {
+     "name": "Style",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c4",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Style",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c5",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 0.5,
+     "success": false,
+     "strictMode": false,
+     "flaky": false,
+     "error": "boom"
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c6",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 0.5,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c7",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 0.5,
+     "success": false,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c8",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    },
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

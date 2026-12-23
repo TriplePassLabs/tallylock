@@ -1,0 +1,125 @@
+{
+ "testCases": [
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "evaluationCost": 0.0004
+    }
+   ],
+   "order": 0,
+   "tokenCost": 0.001,
+   "trace": {
+    "baseSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "acc",
+        "threshold": 1.0,
+        "success": true,
+        "score": 1.0,
+        "strictMode": false,
+        "flaky": false,
+        "evaluationCost": 0.002
+       }
+      ]
+     },
+     {
+      "uuid": "q",
+      "name": "q",
+      "status": "ERRORED",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "acc",
+        "threshold": 1.0,
+        "success": true,
+        "score": 1.0,
+        "strictMode": false,
+        "flaky": false,
+        "evaluationCost": 9
+       }
+      ]
+     }
+    ]
+   },
+   "classifications": [
+    {
+     "name": "Topic",
+     "expectedLabel": "a",
+     "success": true,
+     "label": "a",
+     "evaluationCost": 0.03
+    },
+    {
+     "name": "Topic",
+     "expectedLabel": "a",
+     "success": true,
+     "label": "b"
+    }
+   ],
+   "expectationsData": {
+    "success": true,
+    "score": 1,
+    "evaluationCost": 0.4
+   }
+  },
+  {
+   "name": "c2",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0,
+   "tokenCost": 1.49e-18
+  },
+  {
+   "name": "c3",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "evaluationCost": 0
+    }
+   ],
+   "order": 0
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

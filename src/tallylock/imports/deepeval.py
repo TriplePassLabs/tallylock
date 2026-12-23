@@ -10,10 +10,10 @@ BOOLEANS = False
 RUN_REF = False
 FAILED_TEST = 1  # pytest's exit code when a test failed, and that of a Python program that crashed.
 # LLMApiTestCase and ConversationalApiTestCase aliases in test_run/api.py; anything else is listed in ignored_keys.
-_KNOWN = ("expectationsData", "name", "input", "actualOutput", "expectedOutput", "context", "retrievalContext",
+KNOWN = frozenset(("expectationsData", "name", "input", "actualOutput", "expectedOutput", "context", "retrievalContext",
           "toolsCalled", "expectedTools", "tokenCost", "inputTokenCount", "outputTokenCount", "completionTime", "tags",
           "flaky", "imagesMapping", "success", "metricsData", "classifications", "runDuration", "evaluationCost",
-          "order", "metadata", "comments", "trace", "turns", "scenario", "expectedOutcome", "userDescription")
+          "order", "metadata", "comments", "trace", "turns", "scenario", "expectedOutcome", "userDescription"))
 _SNAKE = ("test_cases", "conversational_test_cases", "metrics_data", "metrics_scores", "test_passed")
 
 
@@ -29,6 +29,9 @@ class _Row:
         success = case.get("success")
         self.success = success if isinstance(success, bool) else None
         self._case = case
+
+    def names(self):
+        return [metric["name"] for metric in self._case["metricsData"]]
 
     def items(self, name, source, kind):
         found = []
@@ -53,7 +56,8 @@ class _Row:
                                   "metadata": lambda m: metadata_hit(case.get("metadata"), m)}, ())])
 
 
-def parse(values: list, lock: dict) -> Model:
+def opened(values: list) -> tuple[dict, list]:
+    """The test run in a file that DeepEval wrote, and its test cases, conversations behind the others."""
     run = values[0][0]
     kind(isinstance(run, dict), "a DeepEval test run is one JSON object")
     if "testRunData" in run:
@@ -67,11 +71,17 @@ def parse(values: list, lock: dict) -> Model:
         fail("import_unknown_version", "this file uses Python field names (test_cases, metrics_data); DeepEval "
              "writes camelCase aliases. Import the file DeepEval wrote itself.")
     kind("testCases" in run or "conversationalTestCases" in run, "the test run has no testCases")
-    cases, strings = [], []
+    cases = []
     for name in ("testCases", "conversationalTestCases"):
         if name in run:
             shape(isinstance(run[name], list), f"{name} is not an array")
             cases.extend(run[name])
+    return run, cases
+
+
+def parse(values: list, lock: dict) -> Model:
+    run, cases = opened(values)
+    strings = []
     for case in cases:
         shape(isinstance(case, dict), "a test case is not an object")
         shape(isinstance(case.get("name"), str), "a test case has no name")
@@ -80,7 +90,11 @@ def parse(values: list, lock: dict) -> Model:
         for metric in case["metricsData"]:
             shape(isinstance(metric, dict) and isinstance(metric.get("name"), str), "a metric has no name")
             strings.append(metric["name"])
-    model = Model([_Row(case) for case in cases], len(cases), strings, known_keys=frozenset(_KNOWN))
+    return declare(run, Model([_Row(case) for case in cases], len(cases), strings, known_keys=KNOWN))
+
+
+def declare(run: dict, model: Model) -> Model:
+    """What the run says of itself: the name that the user gave it and the dataset."""
     declared = {name: run.get(name) for name in ("identifier", "datasetAlias", "datasetVersion")}
     for name, value in declared.items():
         if value is not None and not isinstance(value, str):
