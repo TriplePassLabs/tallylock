@@ -1171,7 +1171,7 @@ def _tally(command, args, phase):
             results.append({'plan_id': plan_id, 'recovered': recovered,
                             'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None, wait=left()),
                             'upgraded': ledger.upgrade_heads(repo, plan_id, wait=left())})
-        _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans])
+        _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans], again=True)
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':
         from . import registry
@@ -1257,15 +1257,20 @@ def _note_open_runs(repo):
         _warn(None if notice is None else f'tallylock: note: {notice}\n')
 
 
-def _note_pending(args, directories):
+def _note_pending(args, directories, again=False):
     """Tell the human summary how many recorded runs still wait for a timestamp, and for which services when a plain
-    refresh would not ask them all; the JSON report does not change."""
+    refresh would not ask them all; the JSON report does not change. A service may never answer: after a refresh (again),
+    and with a service of the user's own, it also names the list to delete."""
     from .ledger import _services
-    from .stamps import Pending
-    heads = [head for path in directories for head in Pending(path).heads.values()]
+    from .stamps import PENDING_FILE, Pending
+    waiting = {path: heads for path in directories if (heads := Pending(path).heads)}
+    heads = [head for found in waiting.values() for head in found.values()]
     hosts = {host for _, services in heads for host in services}
-    getattr(args, 'render_context', {}).update(
-        stamps_pending=len(heads), stamps_named=sorted(hosts) if hosts - {host for _, host in _services(None)} else [])
+    named, leave = sorted(hosts) if hosts - {host for _, host in _services(None)} else [], None
+    if waiting and (again or named):
+        first, *more = waiting
+        leave = f'{PENDING_FILE} in each folder of {located(first.parent)}' if more else located(first/PENDING_FILE)
+    getattr(args, 'render_context', {}).update(stamps_pending=len(heads), stamps_named=named, stamps_list=leave)
 
 
 def _claims_compare(args, phase):

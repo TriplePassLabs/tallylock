@@ -142,8 +142,10 @@ def _waiting(context):
         return []
     services = context.get('stamps_named')
     how = f", with --tsa URL for each of these services: {', '.join(services)}" if services else ''
+    leave = context.get('stamps_list')
     return [f"{count} recorded {'run still waits' if count == 1 else 'runs still wait'} for a timestamp. "
-            f'Finish it with: tallylock refresh{how}']
+            f'Finish it with: tallylock refresh{how}',
+            *([] if leave is None else [f'No score depends on it. To go without it and stop this reminder, delete {leave}'])]
 
 
 def _asked(report, what):
@@ -262,8 +264,12 @@ def _runs(plan, aborted):
 
 
 def _best(plan, half):
-    spread = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)'
-    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{_few(plan)}"
+    if plan['scored'] == 2:
+        # The 95% range of two runs is often wider than the scale of the score. The claim line has it.
+        spread, few = '', f" Two scored runs are too few to tell how far the score moves; {ENOUGH} or more make a useful range."
+    else:
+        spread, few = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)', _few(plan)
+    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{few}"
 
 
 def _few(plan):
@@ -289,7 +295,7 @@ def _plan_list(report):
             runs, score = 'its record fails its check', plan['error']
         else:
             runs = f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}" + (f", {plan['failed']} failed" if plan['failed'] else '')
-            half = f" ± {plan['half_display']}" if plan['half_display'] is not None else ''
+            half = f" ± {plan['half_display']}" if plan['half_display'] is not None and plan['scored'] > 2 else ''
             score = 'no score' if plan['mean'] is None else f"score {plan['mean_display']}{half}"
         rows.append((plan['plan_id'][:8], runs, score,
                      f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"

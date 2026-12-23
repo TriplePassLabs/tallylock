@@ -97,8 +97,11 @@ def test_a_baseline_file_is_not_called_chosen_or_committed_when_nobody_looked(ca
         "the caller says that its commit is an ancestor of the candidate's, and " if ancestor else "")
     given += "whether it is the right one was not checked"
     assert any(line.startswith(f"Baseline: {given}; file SHA-256 ") for line in lines)
-    assert any(line.startswith(f"The baseline is {given}. TallyLock checked that it is intact.") for line in lines)
     assert "committed in the repository" not in " ".join(lines)
+    assert cli.main([*argv, "--json"]) == 0
+    trust = json.loads(capsys.readouterr().out)["trust"]
+    assert any(line.startswith(f"The baseline is {given}. TallyLock checked that it is intact.") for line in trust)
+    assert "committed in the repository" not in " ".join(trust)
     # The report of 0.2 keeps its words.
     assert "chosen by the team and committed in the repository" in " ".join(text(capsys, *argv, "--rule", "exact"))
 
@@ -122,9 +125,13 @@ def test_a_repeat_that_was_stopped_says_what_is_left(repo, repeat, at, words):
 
 @pytest.mark.parametrize("scores, words", [
     (["0.5"], "Best 0.500. Real score 0.500 (one scored run, no range yet)."),
-    (["0.5", "0.6"], "The range comes from only 2 scored runs; 5 or more make it useful."),
+    # The range of these two is wider than the scale: 0.500 ± 5.083.
+    (["0.9", "0.1"], "Best 0.900. Real score 0.500. Two scored runs are too few to tell how far the score moves; 5 or more make a "
+                     "useful range."),
+    (["0.5", "0.6", "0.7"], "The range comes from only 3 scored runs; 5 or more make it useful."),
     (["0.5", "0.6", "0.7", "0.6"], "The range comes from only 4 scored runs; 5 or more make it useful."),
-    (["0.5", "0.5"], "Real score 0.500 ± 0.000. The range comes from only 2 scored runs; 5 or more make it useful."),
+    (["0.5", "0.5"], "Best 0.500. Real score 0.500. Two scored runs are too few to tell how far the score moves; 5 or more make a "
+                     "useful range."),
     (["0.5", "0.6", "0.7", "0.6", "0.5"], r"± 0\.\d{3}\.")])
 def test_a_range_from_few_runs_says_how_few_they_are(repo, tmp_path, capsys, scores, words):
     plan = runs(capsys, *scores)
@@ -133,6 +140,13 @@ def test_a_range_from_few_runs_says_how_few_they_are(repo, tmp_path, capsys, sco
     # verify gives the same line about the file.
     text(capsys, "export", plan, "--format", "receipt", "--out", str(tmp_path/"plan.json"))
     assert text(capsys, "verify", str(tmp_path/"plan.json"))[1].endswith(line)
+
+
+def test_the_list_of_plans_gives_two_runs_no_range_either_and_the_claim_line_keeps_it(repo, capsys):
+    runs(capsys, "0.9", "0.1")
+    [plan] = [line for line in text(capsys, "score", "--all") if "2 runs" in line]
+    assert "score 0.500  " in plan and "±" not in plan
+    assert any("adjusted 0.500 ± 5.083 (95% CI, 2 completed, 0 failed)" in line for line in text(capsys, "score"))
 
 
 def test_the_closing_lines_of_a_repeat_ask_for_five(repo, capsys):

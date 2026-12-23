@@ -293,7 +293,8 @@ def test_a_file_that_is_no_receipt_file_is_called_that(tmp_path, monkeypatch, ca
             assert code == 3 and f"Not comparable: {who}. {WRITES_ONE}\n" in out
     code, out, _ = human(capsys, "gate", good, "--baseline", name, "--no-require-timestamp")
     assert "\nBaseline: a file that was given to this check; file SHA-256 " in out and "a receipt file that was given" not in out
-    assert "The baseline is not a receipt file, so this check blocked and compared nothing with it." in out
+    report = call(capsys, "gate", good, "--baseline", name, "--no-require-timestamp", "--json")[1]
+    assert "The baseline is not a receipt file, so this check blocked and compared nothing with it." in report["trust"]
 
 
 @pytest.mark.parametrize("change", [

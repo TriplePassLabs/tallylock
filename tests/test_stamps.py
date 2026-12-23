@@ -10,10 +10,11 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from tallylock import _http, canonical, command, ledger, ledgerstore, registry, rfc3161, stamps
+from tallylock import _http, canonical, cli, command, ledger, ledgerstore, registry, rfc3161, stamps
 from tallylock.errors import TallyLockError
 from portable import HANG, LONG
 from test_ledger import Project
@@ -615,16 +616,35 @@ def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, s
     child = start("run", "--human", "--repeat", "2", "--", sys.executable, "-c", "print('tallylock: score=0.5')")
     out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 0 and b"2 recorded runs still wait for a timestamp" in out and b"tallylock refresh" in out
+    assert b"No score depends on it" not in out  # First there is a way to get it.
+    child = start("refresh", "--human", "--wait", "1")
+    out, _ = child.communicate(timeout=HANG)
+    assert child.returncode == 0 and b"No score depends on it. To go without it and stop this reminder, delete .tallylock/plans/" in out
     service.behavior.update(two="ok")
     child = start("refresh", "--human")
     out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 0 and b"still wait" not in out
 
 
+def test_the_lists_of_several_plans_are_named_in_one(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    plans = [tmp_path/".tallylock"/"plans"/(letter * 64) for letter in "abc"]
+    for path in plans:
+        path.mkdir(parents=True)
+    for path in plans[:2]:
+        stamps.Pending(path).want(1, True, ["localhost"])
+    for waiting, again, shown in ((plans, True, "stamps-pending.json in each folder of .tallylock/plans"), (plans[2:], True, None),
+                                  (plans[1:], True, f".tallylock/plans/{'b' * 64}/stamps-pending.json"),
+                                  (plans[:1], False, f".tallylock/plans/{'a' * 64}/stamps-pending.json")):
+        args = SimpleNamespace(render_context={})
+        cli._note_pending(args, waiting, again)
+        assert args.render_context["stamps_list"] == shown
+
+
 def test_the_human_summary_knows_a_service_of_the_users_own(program, service, monkeypatch):
     """After --no-anchor --tsa URL it once said "not requested", and named a refresh that asks two other services."""
     monkeypatch.setenv("TEST_DEFAULT_TSAS", "1")  # So "localhost" is not one of TallyLock's own services.
-    _, start = program
+    repo, start = program
     named = ("--tsa", service.url("two", "localhost"))
 
     def said(*argv):
@@ -640,7 +660,15 @@ def test_the_human_summary_knows_a_service_of_the_users_own(program, service, mo
     out = said(*run)
     assert "Timestamp: could not be requested now. The run is still recorded." in out and waits in out
     assert set(service.calls) == {"two"}
-    assert waits in said("refresh", "--human")  # It asks the other service, and cannot finish this one.
+    # It asks the other service, and cannot finish this one. Without a way out, this reminder came back for ever.
+    [folder] = (Path(repo)/".tallylock"/"plans").iterdir()
+    leave = f"No score depends on it. To go without it and stop this reminder, delete .tallylock/plans/{folder.name}/stamps-pending.json"
+    for lines_shown in (out, said("refresh", "--human")):
+        assert lines_shown[lines_shown.index(waits) + 1] == leave
+    kept = (folder/stamps.PENDING_FILE).read_bytes()
+    (folder/stamps.PENDING_FILE).unlink()
+    assert not [line for line in said("refresh", "--human") if "still wait" in line or "No score depends" in line]
+    (folder/stamps.PENDING_FILE).write_bytes(kept)
     service.behavior.update(two="ok")
     assert not [line for line in said("refresh", "--human", *named) if "still wait" in line]
     out = said(*run)

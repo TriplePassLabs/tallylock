@@ -12,6 +12,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **Errors say where and what.** A broken line in a results file is named: "Line 2 is not valid JSON". A file that is no receipt file is called that, and the text says which command writes one. It used to read as if somebody had changed a receipt. And when a command fails while its report goes to a pipe as JSON, the reason also goes to standard error, as one line of plain text.
 - **`tallylock score PLAN_ID` shows one plan.** The first characters of the ID are enough, as for `compare`. `--plan` still works.
 - **`gate` says less on the terminal.** Lines that say nothing are gone, and what the answer rests on is one short paragraph at the end. Equal runs are named in plain words, with what to check. A list that ends in "and 2 more" says how to see the rest. The JSON report and the summary have everything, as before.
+- **Two scored runs get no range any more.** For 0.9 and 0.1 `score` said "0.500 ± 5.083". Now it says that two runs are too few to tell how far the score moves. The claim line keeps its format.
+- **A timestamp that never comes can be let go.** After a refresh, and with a service of your own, the reminder says that no score depends on it and which file to delete to go without it.
 - No verdict, code or exit code changes.
 
 ## 0.3.2 (2026-12-23)
