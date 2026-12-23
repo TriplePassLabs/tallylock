@@ -331,6 +331,18 @@ def test_results_from_before_the_commit_are_questioned(note, profile, fixture, b
     assert note(profile, data, "2026-12-17T08:00:00+00:00")[0] == ""
 
 
+@pytest.mark.parametrize("profile, fixture, key", [
+    ("phoenix-experiment-v1", "phoenix/experiment.json", "start_time"), ("langsmith-runs-v1", "langsmith/runs.json", "start_time"),
+    ("braintrust-events-v1", "braintrust/events.json", "created")])
+def test_an_eval_began_with_its_earliest_case(note, profile, fixture, key):
+    """The cases of a file do not stand in the order of their times."""
+    rows = json.loads((FIXTURES/fixture).read_bytes())
+    for place, row in enumerate(rows["events"] if isinstance(rows, dict) else rows):
+        row[key] = f"2026-12-17T{(10, 9, 11)[place % 3]:02}:00:00+00:00"
+    said, _ = note(profile, json.dumps(rows).encode(), "2026-12-17T10:30:00+00:00")
+    assert said.startswith("tallylock: note: this eval started on 2026-12-17 09:00 UTC, before the commit that it is recorded for")
+
+
 def test_a_format_without_a_time_is_judged_by_the_time_of_the_file(note):
     row = b'{"case": "a", "scores": {"exact": 1}}'
     said, _ = note("cases-jsonl-v1", row, "2026-12-23T09:10:00+00:00", name="my results.jsonl", changed="2026-12-22T15:03:59+01:00")
