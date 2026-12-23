@@ -4,8 +4,8 @@ from __future__ import annotations
 
 
 class TallyLockError(Exception):
-    """An expected validation failure from a TallyLock primitive; kind names it where the protocol does, and line is the
-    broken line of a JSON Lines file."""
+    """An expected validation failure from a TallyLock primitive; kind names it where the protocol does, and line is where a
+    JSON file breaks, when that is known."""
 
     kind: str | None = None
     line: int | None = None

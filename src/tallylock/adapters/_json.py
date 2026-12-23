@@ -134,6 +134,33 @@ def loads_lines(data: bytes) -> list:
     return values
 
 
+def loads_whole_or_lines(data: bytes) -> tuple[list, bool]:
+    """One value over several lines, or one value per line; and whether it was one per line. When both fail, the first two
+    lines say what the file was meant to be, and the error is the one of that reading."""
+    try:
+        return [loads(data)], False
+    except TallyLockError as error:
+        whole = TallyLockError(error.message)  # The error itself holds the whole text.
+        if isinstance(error.__cause__, json.JSONDecodeError):
+            whole.line = min(error.__cause__.lineno, data.rstrip().count(b"\n") + 1)
+    try:
+        return loads_lines(data), True
+    except TallyLockError as error:
+        raise error if _has_lines(data) else whole
+
+
+def _has_lines(data: bytes) -> bool:
+    """Whether one of the first two lines that are not blank stands for itself, and is no piece of a longer value."""
+    for line in islice((line for line in io.BytesIO(data) if line.strip(b" \t\r\n")), 2):
+        try:
+            loads(line)
+        except TallyLockError as error:
+            if error.message == "invalid JSON":
+                continue
+        return True
+    return False
+
+
 def decimal_text(value, *, exact: bool = False) -> str:
     """The canonical decimal spelling of a number: no exponent, no trailing fractional zeros, 0 for zero. The profiles of
     0.3 write a number exactly. Those of 0.2 round a decimal to 28 significant digits first, half to even, and always

@@ -129,13 +129,9 @@ def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[li
     try:
         if not lines:
             return [_json.loads(data, constants=constants)], False
-        found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n"))
-        if found > 1:
-            try:
-                return [_json.loads(data)], False
-            except TallyLockError:
-                pass  # read the lines once this error, which holds the whole text, is gone
-        return _json.loads_lines(data), found > 1
+        if sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n")) > 1:
+            return _json.loads_whole_or_lines(data)
+        return _json.loads_lines(data), False
     except TallyLockError as error:
         not_json(error)
 

@@ -55,10 +55,7 @@ def _header(data: bytes) -> tuple[Header | None, int]:
 def _values(data: bytes, found: int) -> tuple[list, bool]:
     """The rest of the file, with found lines that are not blank: one value, or one value a line (steps 3 to 5)."""
     if found > 1 and len(data) <= MAX_LINE_BYTES:
-        try:
-            return [_json.loads(data)], False
-        except TallyLockError:
-            pass
+        return _json.loads_whole_or_lines(data)
     return _json.loads_lines(data), found > 1
 
 

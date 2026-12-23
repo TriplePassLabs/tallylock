@@ -241,6 +241,7 @@ def test_a_lock_is_never_overwritten_and_the_message_says_what_to_do(locked, cap
     ('\n{"run": "one"}\n{"case": "b"', "line 3 is not valid JSON"),
     ('\n\n{"case": "b"', "line 3 is not valid JSON"),
     ('{"case": "ok", "pass": true}\n{"case": "b", "pass": true, "pass": false}\n', "line 2 is not strict JSON: duplicate JSON key: 'pass'"),
+    ('{"run": "one"}\n[\n  {"case": "ok", "pass": true},\n  {"case": "b", "pass": tru}\n]\n', "line 4 is not valid JSON"),
 ])
 def test_a_results_file_that_does_not_fit_says_why(locked, capsys, rows, said):
     (locked/"bad.jsonl").write_text(rows)
