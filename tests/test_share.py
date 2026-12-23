@@ -373,6 +373,50 @@ def test_a_comparison_says_what_others_can_read_in_both_files(pair, capsys, expo
 
 
 @needs_git
+def test_two_files_the_wrong_way_round_are_noticed(repo, exported, capsys, monkeypatch):
+    """The link said "before" for the new version and "now" for the old one. The commits of the two plans tell which came first."""
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/Some-Org/evals"], cwd=repo, check=True)
+    names, heads = ["CASE-A", "CASE-B"], []
+    for name in ("v1", "v2", "v3"):
+        if heads:
+            git(repo, "commit", "-q", "--allow-empty", "-m", name)
+        heads.append(git(repo, "rev-parse", "HEAD"))
+        exported(name, cases=names, run=["--config", "names.json"])
+    # A plan of the same commit, with a change that nobody committed.
+    (repo/"eval.py").write_text((repo/"eval.py").read_text() + "\n")
+    exported("dirty", cases=names)
+    git(repo, "add", "v1.json", "v2.json", "v3.json", "dirty.json")
+    git(repo, "commit", "-qm", "Receipts")
+
+    def order(new, old):
+        code, report = run(capsys, f"{new}.json", "--baseline", f"{old}.json")
+        assert code == 0
+        assert cli.main(["share", f"{new}.json", "--baseline", f"{old}.json", "--human"]) == 0
+        assert capsys.readouterr().out.splitlines()[0] == (report["order"] or "Share link:")
+        return report["order"]
+    assert order("v2", "v1") is order("v3", "v1") is order("v3", "dirty") is order("dirty", "v3") is None
+    assert order("v1", "v3") == (
+        f"The new receipt was recorded at commit {heads[0][:8]}, which comes before commit {heads[2][:8]} of the baseline. If the two files are "
+        "the wrong way round, swap them: tallylock share v3.json --baseline v1.json")
+    assert order("v2", "v3").startswith(f"The new receipt was recorded at commit {heads[1][:8]}, which comes before commit {heads[2][:8]} ")
+    # One file alone has no order. In another folder, the command is as it can be typed there.
+    assert run(capsys, "v1.json")[1]["order"] is None
+    monkeypatch.chdir(repo/"evals")
+    assert order("../v1", "../v3").endswith(" tallylock share ../v3.json --baseline ../v1.json")
+
+
+@needs_git
+def test_the_order_is_only_told_by_commits_that_this_repository_has(pair, capsys):
+    """Receipts of another repository, or a file whose commit is no commit at all."""
+    code, report = pair("pass-better")
+    assert code == 0 and report["order"] is None
+    for head in ("--output=x", "HEAD", "a" * 40, "", None, 7):
+        assert share.comes_before(pair.folder, head, pair.commits[1]) is share.comes_before(pair.folder, pair.commits[0], head) is False
+    assert share.comes_before(pair.folder, *pair.commits) and not share.comes_before(pair.folder, *reversed(pair.commits))
+    assert not share.comes_before(pair.folder, pair.commits[0], pair.commits[0]) and not (pair.folder/"x").exists()
+
+
+@needs_git
 @pytest.mark.parametrize("vector, code, words", [
     ("lock-changed-blocks", 3, "the two receipt files were built from different locks"),
     ("baseline-0.2.0a2-no-lock", 3, "a receipt file has no lock"),

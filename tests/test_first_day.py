@@ -116,7 +116,8 @@ STAYS = (" If only --import changes, the runs go on in this plan. Its failed run
 
 
 @pytest.mark.parametrize("path, script, said, way, stays", [
-    ("results.jsonl", OTHER_NAMES, NOT_LOCKED, "", ""),
+    # The wrong file, or the wrong lock: with the right file the same plan goes on.
+    ("results.jsonl", OTHER_NAMES, NOT_LOCKED, "", STAYS),
     ("nofile.jsonl", "pass", "import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link",
      " TallyLock looked for nofile.jsonl. Give --import the file that your command writes.", STAYS),
     # The file of the first run by hand is still there.
@@ -170,6 +171,17 @@ def test_a_plan_goes_on_after_a_stop_and_the_gate_counts_its_failed_run(locked, 
     # Once more, after 3 good runs: they are not counted.
     out = run(capsys, *[word.format("nofile.jsonl") for word in argv])[1]
     assert "Its 2 failed runs stay there, and tallylock gate then needs --max-failed-runs 2." in out
+
+
+def test_a_file_of_other_cases_leaves_a_failed_run_too(locked, capsys):
+    """The path named the results of another eval. With the right path the plan went on, and nobody had said that its failed run counts."""
+    (locked/"both.py").write_text((locked/"cases.py").read_text() + OTHER_NAMES.replace("results.jsonl", "others.jsonl") + "\n")
+    argv = ["--repeat", "3", "--lock", "lock.json", "--import", "cases-jsonl-v1:{}", "--", sys.executable, "both.py", "results.jsonl", "12"]
+    code, out, _ = run(capsys, *[word.format("others.jsonl") for word in argv])
+    assert code == 3 and "import_no_rows" in out and out.endswith(STAYS + "\n")
+    assert run(capsys, *[word.format("results.jsonl") for word in argv])[0] == 0
+    [plan] = ledger.list_plans(locked)
+    assert [entry["outcome"] for entry in ledger.verify_ledger(locked, plan)["ledger"]] == ["failed", *["completed"] * 3]
 
 
 def test_another_file_of_the_tool_is_the_same_plan(repo, capsys):

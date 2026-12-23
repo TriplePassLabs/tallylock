@@ -10,7 +10,7 @@ import re
 
 from . import claims, gatewords, ledger, noisecompare, receipt
 from .errors import TallyLockError
-from .terminal import example
+from .terminal import example, located
 
 
 FORMAT = "tallylock.share.v1"
@@ -155,6 +155,17 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
             f"{', and the files themselves' if files else ''}.")
 
 
+def comes_before(folder: Path, first, second) -> bool:
+    """Whether the repository around folder has both commits, and the first in the history of the second. They come from files."""
+    if first == second or not all(isinstance(commit, str) and COMMIT.match(commit) for commit in (first, second)):
+        return False
+    try:
+        ledger._git(folder, ["merge-base", "--is-ancestor", first, second])
+    except TallyLockError:
+        return False
+    return True
+
+
 def left_out(doc: dict) -> str | None:
     """What an intact receipt file with fewer runs than its plan allows cannot show, and what to do about it."""
     held, most = len(doc["ledger"]), json.loads(doc["plan"])["metadata"]["tallylock_plan"]["max_attempts"]
@@ -187,7 +198,7 @@ def share(file: Path, source: Source, *, badge_path: str | None = None, baseline
     _require(baseline is None or (source.commit, source.path, badge_path) == (None, None, None),
              "--commit, --path and --badge are for one receipt. With --baseline, both files come from their git repository")
     data, alt, found = _checked(file, source, ONE if baseline is None else "the new receipt file")
-    url, text, old = found.pop("link"), found["text"], None
+    url, text, old, order = found.pop("link"), found["text"], None, None
     if baseline is not None:
         earlier, _, old = _checked(baseline, Source(source.github), "the baseline")
         _require(earlier != data, "the baseline is the same receipt. Give the file of the older version")
@@ -195,6 +206,10 @@ def share(file: Path, source: Source, *, badge_path: str | None = None, baseline
         _require(reason is None, f"the page cannot compare these two, so there is no link: {gatewords._REASONS.get(reason)}. To see what "
                                  "can be compared here: tallylock gate NEW.json --baseline OLD.json", code=3)
         url += "&base=" + old.pop("link").partition("#gh=")[2]
+        now, before = (json.loads(json.loads(item)["plan"])["metadata"]["tallylock_plan"].get("head") for item in (data, earlier))
+        if comes_before(file.resolve().parent, now, before):
+            order = (f"The new receipt was recorded at commit {now[:8]}, which comes before commit {before[:8]} of the baseline. If the two "
+                     f"files are the wrong way round, swap them: tallylock share {located(baseline)} --baseline {located(file)}")
         alt = f"TallyLock: {old['text']} before, {text} now. Open the link to compare them."
     markdown = f"[{alt}]({url})"
     picture = None
@@ -204,11 +219,11 @@ def share(file: Path, source: Source, *, badge_path: str | None = None, baseline
         picture = badge(text, alt).encode("utf-8")
         markdown = f"[![{alt}]({badge_path})]({url})"
     return {"format": FORMAT, "code": 0, "link": url, "markdown": markdown, "badge": badge_path, **found, "baseline": old,
-            "note": NOTE if old is None else COMPARES}, picture
+            "order": order, "note": NOTE if old is None else COMPARES}, picture
 
 
 def human_lines(report: dict) -> list[str]:
-    lines = ["Share link:", report["link"], "Markdown to paste:", report["markdown"]]
+    lines = [*([report["order"]] if report["order"] else []), "Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
     old, room = report["baseline"], report["left_out"]

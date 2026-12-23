@@ -13,6 +13,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **How a receipt shows that no run is missing.** The last runs of a plan can be cut off before its receipt is given away, and the README said that every recorded attempt is counted. Now the docs say what a file cannot show, and what closes that gap: `tallylock run --repeat 5 --max-attempts 5` makes a plan that allows exactly the runs that you make. `export` and `share` say so when a file has room for more runs, also in the JSON report as `left_out`.
 - **`run` says before the first run when a plan has too little room.** A plan for five runs that already held one took four more, and only then came the word that it was full. Now you hear it before you pay for them, and what starts a new plan.
 - **The badge of `share` is blue.** It was green, and a score of 0.246 looked as if it had passed something.
+- **`share NEW --baseline OLD` notices two swapped files.** The page then said "before" for the new version and "now" for the old one. When the new receipt was recorded at a commit that comes before the baseline's, `share` says so and gives the command with the files swapped.
+- When the file at the `--import` path held only other cases, `run --repeat` stopped and did not say that the failed run stays in the plan. Now it does, with the option that `tallylock gate` then needs.
 
 ## 0.3.4 (2026-12-23)
 
