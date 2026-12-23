@@ -77,7 +77,7 @@ def test_json_shape_is_unchanged_by_the_flag(tmp_path):
 
 def test_help_and_version_are_unchanged(tmp_path):
     assert 'usage:' in launch('--help', tty=True)
-    assert launch('--version', tty=True).strip() == '0.3.3'
+    assert launch('--version', tty=True).strip() == '0.3.4'
     assert 'usage:' in launch('verify', '--help')
 
 

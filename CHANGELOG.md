@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.4 (not released yet)
+## 0.3.4 (2026-12-23)
 
 - **The answer says how small a drop it could have seen, also with cases.** It named only how many cases would have to break outright, and with 5 or 50 runs a side the sentence was the same. Now it also says "A drop of the pass rate under 0.114 can look like noise when it is spread over many cases", names the drop of this comparison beside it, and says how small the number gets with four times as many runs. The same for the human intervention rate and for a plain score. [How many runs do I need?](docs/METHODS.md#how-many-runs-do-i-need) has tables for it.
 - **Errors no longer look like wrong answers.** When a key is wrong or the service is down, every result is an error and counts as failed. `gate` and `compare --claims` named broken cases and did not say why. Now a warning stands right under the answer when a tenth of a side's results or more are errors, also when they are in the baseline, where they can make a worse version look better. Beside the names stands "an error or no result in every candidate run", and a case that had only errors before no longer counts as one that failed and was fixed. The report has the reason `errors` and new fields.

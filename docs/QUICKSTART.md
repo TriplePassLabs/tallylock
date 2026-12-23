@@ -211,7 +211,7 @@ With a supported interpreter and its venv support, create an isolated environmen
 ```sh
 /usr/bin/python3.12 -m venv .venv-tallylock
 . .venv-tallylock/bin/activate
-python -m pip install /absolute/path/to/tallylock-0.3.3-py3-none-any.whl
+python -m pip install /absolute/path/to/tallylock-0.3.4-py3-none-any.whl
 tallylock --version
 ```
 
@@ -219,7 +219,7 @@ If [`uv`](https://docs.astral.sh/uv/pip/environments/) is already installed, it 
 
 ```sh
 uv venv --python /absolute/path/to/supported/python .venv-tallylock
-uv pip install --python .venv-tallylock/bin/python /absolute/path/to/tallylock-0.3.3-py3-none-any.whl
+uv pip install --python .venv-tallylock/bin/python /absolute/path/to/tallylock-0.3.4-py3-none-any.whl
 uv pip check --python .venv-tallylock/bin/python
 . .venv-tallylock/bin/activate
 tallylock --version
@@ -227,7 +227,7 @@ tallylock --version
 
 The console command works after activation even if the environment has no `pip` command. Do not use `sudo pip`.
 
-Alternatively install a reviewed source checkout with `python -m pip install /absolute/path/to/tallylock`. Installation may fetch dependencies. A fully offline installation needs a separately prepared wheelhouse containing TallyLock and all dependencies, then `python -m pip install --no-index --find-links /absolute/path/to/wheelhouse tallylock==0.3.3`.
+Alternatively install a reviewed source checkout with `python -m pip install /absolute/path/to/tallylock`. Installation may fetch dependencies. A fully offline installation needs a separately prepared wheelhouse containing TallyLock and all dependencies, then `python -m pip install --no-index --find-links /absolute/path/to/wheelhouse tallylock==0.3.4`.
 
 ## Seal a folder of results
 
