@@ -226,6 +226,7 @@ const asPage = (text) => [
   [/ passed every candidate run too\./, ' passed every run now.'], [/ passed at least one candidate run\./, ' passed at least one run now.'], [/ no result in any candidate run\. /, ' no result now. '],
   [/ passed every baseline run and no candidate run/, ' passed every run before and no run now'], [/ needed a human in no baseline run and in every candidate run/, ' needed a human in no run before and in every run now'],
   [/(\d+ of \d+) candidate results /, '$1 results now '], [/(\d+ of \d+) baseline results /, '$1 results before '], [/ so the baseline may look worse /, ' so that side may look worse '],
+  [/^The dataset file that the runs recorded is /, 'The file with the test cases is '],
 ].reduce((said, [from, to]) => said.replace(from, to), text);
 
 // Which cases got worse: the page gives the lines of the gate's summary, in the same order, but at most ten cases a list.
