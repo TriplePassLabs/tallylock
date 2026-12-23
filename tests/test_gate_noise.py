@@ -533,14 +533,14 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
     assert "6 runs, 5 completed, 1 failed" in text and "every run on both sides" not in text
     text = (CASES/"all-passed-beside-a-failed-run"/"expected-comment.md").read_text()
     assert "All 8 cases passed every run before, and each of them passed at least one run now." in text
-    assert "\n5 runs before and 5 now, with 8 cases each. 1 run now failed, so it was not compared.\n" in text
+    assert "\n1 run now failed, so it was not compared, and these numbers do not show it.\n" in text
     # With one in the baseline, "every baseline run" would not be true either.
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-summary.md").read_text()
     assert "All 8 cases passed every completed baseline run, and each of them passed at least one candidate run." in text
     assert "6 runs, 5 completed, 1 failed" in text
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-comment.md").read_text()
     assert "All 8 cases passed every compared run before, and each of them passed at least one run now." in text
-    assert "\n5 runs before and 5 now, with 8 cases each. 1 run before failed, so it was not compared.\n" in text
+    assert "\n1 run before failed, so it was not compared, and these numbers do not show it.\n" in text
 
 
 @pytest.mark.parametrize("name, words", [("case-gone-in-a-pull-request", DECIDE), ("case-gone-in-a-merge-queue", DECIDE),
