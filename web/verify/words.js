@@ -143,21 +143,30 @@ export function claimRows(got) {
   });
 }
 
+// No case broke, and how the cases that passed every baseline run did. One that then failed a candidate run is among
+// those that passed less often. When that list was cut, the page says only what is always true.
+function held({ cases, claims, runs }, { broken: { steady }, fell }) {
+  const every = !fell.left_out && fell.cases.every((r) => r.baseline < runs.baseline);
+  const all = steady > 1 && steady === cases;
+  const start = claims.interventions?.broken?.broken ? '' : 'No case broke. ';
+  if (every && all) return `${start}All ${cases} cases passed every run on both sides.`;
+  return `${start}${all ? 'All' : `${steady} of`} ${count(cases, 'case')} passed every baseline run, and ${steady === 1 ? 'it' : 'each of them'} passed ${every ? 'every candidate run too' : 'at least one candidate run'}.`;
+}
+
 // Which cases moved, for the two counting claims, in the words of `tallylock compare --claims`: {title, note, rows,
 // more}. A row is a case ID, which is text from the file, and what follows it.
 export function caseLists(got) {
   return ['pass_rate', 'interventions'].flatMap((key, up) => {
     const c = got.claims?.[key];
     if (!c?.fell) return [];
-    const { cases, runs: { baseline: a, candidate: b } } = got;
+    const { baseline: a, candidate: b } = got.runs;
     const { broken, steady, significant } = c.broken;
     const n = c.fell.count;
     const named = (title, { ids, left_out: more }) => ({ title, rows: ids.map((id) => [id, '']), more });
     return [
       // So few can also be chance (test B).
       named(`${significant ? '' : 'Possibly broken. '}Cases that ${BROKE[up]}`, c.newly_broken),
-      !up && !broken && steady && enoughRuns(got) && !disagree(c) && { rows: [], note: `${got.claims.interventions?.broken?.broken ? '' : 'No case broke. '}${steady > 1 && steady === cases ? 'All' : `${steady} of`} ${count(cases, 'case')} `
-        + `passed every baseline run, and ${steady === 1 ? 'it' : 'each of them'} passed at least one candidate run.` },
+      !up && !broken && steady && enoughRuns(got) && !disagree(c) && { rows: [], note: held(got, c) },
       c.state !== 'unknown' && { title: `${broken ? 'Other c' : 'C'}ase${n === 1 ? '' : 's'} that ${FELL[up]}`,
         note: `${n === 1 ? 'One' : 'The largest moves come first, and one'} case alone can also move by chance.`,
         rows: c.fell.cases.slice(0, NAMED_MAX).map((r) => [r.case, `: ${r.baseline} of ${count(a, 'run')} before, ${r.candidate} of ${b} now`]), more: Math.max(0, n - NAMED_MAX) },

@@ -219,7 +219,7 @@ async function run(engine) {
   await page.waitForFunction(() => document.getElementById('comparison-notes').textContent.includes('new in the candidate'));
   assert.equal(await text(page, '#comparison-title'), 'No clear change');
   assert.match(await text(page, '#comparison-notes'), /on 24 cases in the locked set\. 2 cases are new in the candidate and passed 0 of 6 times\. The baseline does not have them, so they were not compared, and the numbers here are those of the other 24 cases\./);
-  assert.equal(await text(page, '#moved'), 'No case broke. All 24 cases passed every baseline run, and each of them passed at least one candidate run.');
+  assert.equal(await text(page, '#moved'), 'No case broke. All 24 cases passed every run on both sides.');
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('slow.json')}`);
   await page.click('#stop');
   await checked(page, 'This page could not check the linked file: you stopped the download.');

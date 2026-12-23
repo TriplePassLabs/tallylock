@@ -190,7 +190,14 @@ test('which cases got worse: the broken, the falling and the fixed ones, and a s
   assert.deepEqual(await lists(all, three(F(1) + P(29))), [`Possibly broken. ${broke} | case-0000`]);
   // Too few cases: which ones fell is no news then, but none broke.
   assert.deepEqual(await lists(['PF', 'PP', 'PF'], ['PF', 'PF', 'FF']), [none('1 of 2 cases', 'it')]);
-  assert.deepEqual(await lists(three('P'), three('P')), [none('1 of 1 case', 'it')]);
+  // Every one of them passed every candidate run: the sentence says so.
+  assert.deepEqual(await lists(three('P'), three('P')), ['No case broke. 1 of 1 case passed every baseline run, and it passed every candidate run too.']);
+  assert.deepEqual(await lists(all, all), ['No case broke. All 30 cases passed every run on both sides.']);
+  const some = three(P(28) + F(2));
+  assert.deepEqual(await lists(some, some), ['No case broke. 28 of 30 cases passed every baseline run, and each of them passed every candidate run too.']);
+  // 55 cases fell from 4 runs of 5 to 1. The list ends after 50, so nobody can see there whether one of the other 5 is among them.
+  const five = (hit, miss) => Array.from({ length: 5 }, (_, run) => `${P(5)}${Array.from({ length: 55 }, (_, i) => (i % 5 === run ? hit : miss)).join('')}`);
+  assert.equal((await lists(five('F', 'P'), five('P', 'F')))[0], none('5 of 60 cases'));
   // Nothing to say: no case could have broken, too few runs, and nothing compared.
   assert.deepEqual([await lists(['PF', 'FP', 'FF'], ['PF', 'FP', 'FF']), await lists([P(30)], [P(30)]), caseLists({ claims: null })], [[], [], []]);
 });
