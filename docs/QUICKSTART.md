@@ -46,6 +46,25 @@ Left out are files that an eval or TallyLock wrote, files that you gave in an op
 
 In the JSON report of `run` this is `unversioned`. `command` and `changed` hold the names, at most 20 of the changed ones, and `changed_count` is their number. `uncommitted` stands for the last point. `complete` is false when git took more than 5 seconds or there were too many files to look at.
 
+### What comes from the environment
+
+TallyLock records the command and the code, not the variables of your shell. When your eval reads its model from a variable such as `SUPPORT_MODEL`, two versions can stand in one record. So when a record starts, `run` names such variables and says where they are read. Put the value into the command, and every value gets a record of its own:
+
+```sh
+tallylock run --repeat 5 -- env SUPPORT_MODEL=small python eval.py
+```
+
+The command is part of every receipt, so never put a secret there.
+
+When the value changes between two runs of a record, `run` says so before the next run and at the end, and `tallylock score` says it too. For this TallyLock keeps a fingerprint of the value in `.tallylock/local`, never the value itself. Nothing is stopped.
+
+- **What it sees:** variables with `MODEL`, `PROVIDER`, `TEMPERATURE`, `PROMPT` or `VARIANT` in their name, written as `os.environ["X"]`, `os.environ.get("X")`, `os.getenv("X")`, `process.env.X` or, for promptfoo, `{{env.X}}`. It looks into the files that the command names and the code files beside them, at most 200 files of up to 1 MB. A name that looks like a secret, such as one with `KEY` or `TOKEN`, is left out.
+- **What it does not see:** a module in another folder, a settings class, a `.env` file that a library reads, a shell script that uses `$X`, and the `env:` of a workflow.
+
+In the JSON report of `run` this is `environment`, with `name`, `path` and `line`. `changed_after` is the run after which the value was first another one, or null.
+
+A record can also go on after a long time. When its last run is more than a day old, `run` says when that was, because the model behind an API can change while the code stays the same. [`--new-record`](#begin-again-after-a-bad-run) starts a new one.
+
 ### Timestamps
 
 Every ledger head gets its own stamps: a token from each of two RFC 3161 services, and one OpenTimestamps proof from four calendars. Each service is asked in the background while the next run works, one request at a time, newest head first. Every token is checked before it is written. After the last run, `run` waits for the stamps still on the way, 30 seconds at most in all. `--wait SECONDS` sets another limit, from 1 to 600. With `--wait 10`, a service that does not answer costs a CI job 10 seconds and not 30, and every stamp that comes in time is kept. Press Ctrl-C to stop waiting at once: every finished run is already recorded.

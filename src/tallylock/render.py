@@ -212,8 +212,8 @@ def _recorded(score, cases):
 
 def _run(report, context):
     from . import unseen
-    notes = (unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True, top=context.get('top'))
-             if 'unversioned' in report else [])
+    notes = [*(unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True, top=context.get('top'))
+               if 'unversioned' in report else ()), *filter(None, (context.get('environment'),))]
     how = 'finished' if report['outcome'] == 'completed' else f"failed ({report['reason']})"
     if report['exit_code'] < 0:
         how = f"was stopped by signal {-report['exit_code']}"
@@ -377,7 +377,7 @@ def _score(report, context):
     lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
         lines.append(_best(plan, report['half_display']))
-    lines += [report['records_note']] if report['records_note'] else []
+    lines += filter(None, (report['records_note'], context.get('environment')))
     if report['plans_in_repo'] > 1:
         lines += [f"Command: {_one_line(report['command'], 1000)}",
                   f"This folder has {report['plans_in_repo']} records. Each change of the code, the command or the config "

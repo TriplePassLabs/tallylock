@@ -1,12 +1,14 @@
 """The records of a folder: which of them ran last, what `score --all` says about each, and which one an ID or a commit names."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 import re
 
 from . import compare, ledger, local, share, tally
 from .errors import TallyLockError
 from .imports import lock as locks
+from .render import _day
 
 
 SHOWN = 10  # The most records to name in a message.
@@ -31,6 +33,24 @@ def newest_first(repo: Path, plans: list[str]) -> list[str]:
             when = None
         return when is not None, when and when.timestamp(), path.stat().st_mtime_ns if path.exists() else 0
     return sorted(reversed(plans), key=key, reverse=True)
+
+
+def from_before(repo: Path, plan_id: str) -> str | None:
+    """What to say before new runs go to a record whose last run is more than a day old, by the clock of this computer. Where no
+    time was kept, the signed time of that run counts, when it has one."""
+    entries = ledger._read(repo, plan_id)[0]
+    when, signed = last_run(repo, plan_id), False
+    if when is None and entries:
+        times = [item["time"] for item in ledger.verify_ledger(repo, plan_id)["instant_timestamps"]
+                 if item["seq"] == len(entries) and item["state"] == "verified"]
+        when, signed = local.when({"started_at": min(times, default=None)}), True
+    if when is None or local.now() - when <= timedelta(days=1):
+        return None
+    day = _day(f"{when if signed else when.astimezone():%Y-%m-%d}")
+    has = f"{len(entries)} runs already, the last one" if len(entries) > 1 else "1 run already,"
+    return (f"This record has {has} {'signed ' if signed else ''}on {day}. TallyLock adds to it, because the commit, the tracked files and the "
+            "command are the same. If the model or another service behind your eval has changed since then, start a new record: with "
+            "--new-record, or with a new commit.")
 
 
 def listed(repo: Path) -> tuple[dict, str | None]:

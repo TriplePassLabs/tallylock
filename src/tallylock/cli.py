@@ -1053,7 +1053,7 @@ def _tally(command, args, phase):
     phase[0] = 'local'
     getattr(args, 'render_context', {})['cases'] = command == 'import' or getattr(args, 'import_spec', None) is not None
     if command == 'run':
-        from . import unseen
+        from . import environment, folder, local, unseen
         _behind(args)
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
@@ -1102,6 +1102,10 @@ def _tally(command, args, phase):
             *(f'{located(config)} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
               'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
+        read = environment.look(repo, argv)
+        values, kept = environment.values(plan.plan_id, read), local.runs(repo, plan.plan_id, ledger._read(repo, plan.plan_id)[0])
+        _say('note', environment.at_the_start(read, argv) if plan.created else folder.from_before(repo, plan.plan_id))
+        _say('warning', environment.before(environment.changed(kept, values), argv))
         most, room = args.max_attempts, ledger.room(plan)
         count = min(args.repeat, room) if room > 0 else args.repeat  # With no room at all, the first run is refused.
         if count < args.repeat:
@@ -1127,7 +1131,7 @@ def _tally(command, args, phase):
         results = ledger.run_attempts(plan, count, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
                                       importing=importing, dataset=args.dataset, between=between,
-                                      wait=args.wait)
+                                      wait=args.wait, environment=values)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
@@ -1149,7 +1153,11 @@ def _tally(command, args, phase):
         if importing is not None and any(item['outcome'] == 'completed' and item['exit_code'] == code for item in results):
             from . import scorehint
             getattr(args, 'render_context', {})['why'] = scorehint.exit_code(importing.lock['profile'], code)
-        report = {**results[-1], 'code': code, 'unversioned': found}
+        changed = environment.changed(local.runs(repo, plan.plan_id, ledger._read(repo, plan.plan_id)[0]))
+        getattr(args, 'render_context', {})['environment'] = environment.after(changed, argv)
+        report = {**results[-1], 'code': code, 'unversioned': found, 'environment': [
+            {**item, 'changed_after': changed.pop(item['name'], None)} for item in read] + [
+                {'name': name, 'path': None, 'line': None, 'changed_after': seq} for name, seq in changed.items()]}
         if args.repeat > 1:
             keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
             report['repeat'] = [{key: item[key] for key in keys} for item in results]
@@ -1238,6 +1246,10 @@ def _tally(command, args, phase):
                                    if data is not None and entries else None)
             if row['state'] == 'inconsistent':
                 report['code'] = 2
+        from . import environment, local
+        changed = environment.changed(local.runs(repo, plan_id, ledger._read(repo, plan_id)[0]))
+        report['environment'] = [{'name': name, 'changed_after': seq} for name, seq in changed.items()]
+        getattr(args, 'render_context', {})['environment'] = environment.after(changed, report['command'])
         if args.online:
             _online(report, repo, plan_id)
         return report
@@ -1320,6 +1332,11 @@ def _warn(text):
         sys.stderr.flush()
     except (OSError, ValueError):
         pass
+
+
+def _say(kind, text):
+    """One note or warning of its own, or nothing."""
+    _warn(text and f'tallylock: {kind}: {text}\n')
 
 
 def _all_in_one(repeat, most):
@@ -1607,7 +1624,7 @@ def _plan_id(repo, text):
     """The record that an ID or a commit names."""
     from . import folder
     plan_id, said = folder.find(repo, text)
-    _warn(said and f'tallylock: note: {said}\n')
+    _say('note', said)
     return plan_id
 
 
