@@ -151,20 +151,27 @@ def _sentence(report: dict, reason: dict, was: str) -> str:
     return f"{start}{text[0].lower()}{text[1:]}" if start else text
 
 
+def _leads(report: dict, reason: dict) -> bool:
+    """Whether a reason is a part of the answer. That it may be worse than the anchor is one when that fails the check, or when
+    runs disagree about it."""
+    return reason["code"] in _LEAD or reason["code"] == "anchor_claim_unclear" and (
+        reason["severity"] == "block" or gatewords.disagree(_compared(report, "anchor")[reason["claim"]]) is not None)
+
+
 def _answer(report: dict, was: str) -> tuple[list[str], list[str]]:
     """What came out, and beside a worse claim what the others say. "Not shown to be worse" only when nothing at all speaks
     against it."""
     tested, codes = _tested(report["compare"]), {item["code"].removeprefix("anchor_") for item in report["reasons"]}
-    main = gatewords.blocks_first(item for item in report["reasons"] if item["code"] in _LEAD)
+    main = gatewords.blocks_first(item for item in report["reasons"] if _leads(report, item))
     gains = [gatewords.better(name, item, "noise") for name, item in tested if item["better"]]
     if worse := [item for item in main if item["code"].endswith("claim_worse")]:
         return [_sentence(report, item, was) for item in worse], [
             *dict.fromkeys(_sentence(report, item, was) for item in main if item not in worse), *gains]
     out = [*dict.fromkeys(_sentence(report, item, was) for item in main), *gains]
-    if not out and tested:
+    if tested and not gains and all(item["code"].startswith("anchor_") for item in main):
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
         # Not "nothing": a case or a run can get worse while the others make up for it.
-        out = [f"No average got worse{' by more than its tolerance' if moved else ''}."]
+        out.append(f"{'Compared with the baseline, no' if main else 'No'} average got worse{' by more than its tolerance' if moved else ''}.")
     if _word(report) == "no clear change" and not codes & _DOUBTS:
         out[0] = f"Not shown to be worse. {out[0]}"
     return out, []
@@ -187,7 +194,7 @@ def _warnings(report: dict, was: str) -> list[str]:
 def _listed(report: dict, escape, code) -> list[str]:
     """The other reasons that block or warn, and the names behind a changed lock."""
     rest = gatewords.blocks_first(item for item in report["reasons"]
-                                  if item["code"] not in (*_LEAD, *gatewords.FIRST) and item["severity"] != "note")
+                                  if item["code"] not in gatewords.FIRST and item["severity"] != "note" and not _leads(report, item))
     label = {"block": "Fails the check", "warn": "Warning"}
     lines = [f"- {label[item['severity']]}: {gatewords.unlinked(escape(item['detail'], 1000))}" for item in rest[:REASONS]]
     if len(rest) > REASONS:

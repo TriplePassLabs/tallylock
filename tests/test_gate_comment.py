@@ -182,6 +182,7 @@ def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
     ("anchor_drop_within_tolerance", False), ("anchor_runs_disagree", False), ("anchor_too_few_runs", False), ("anchor_claim_unknown", False)])
 def test_what_speaks_against_it_can_be_the_anchor(code, plain, whole, monkeypatch):
     report = whole("not-worse")
+    report["anchor"] = {"compare": report["compare"]}
     monkeypatch.setattr(gatecomment, "_sentence", lambda *_: "Something.")
     report["reasons"].append({"code": code, "severity": "note", "claim": "pass_rate", "detail": "x"})
     assert gatecomment._answer(report, "before")[0][0].startswith("Not shown to be worse. ") is plain
@@ -190,6 +191,39 @@ def test_what_speaks_against_it_can_be_the_anchor(code, plain, whole, monkeypatc
 def test_the_anchor_is_explained_where_it_is_named():
     start = "\nCompared with the anchor, an older version: the "
     assert COMMENTS["anchor-worse"].count(start) == 2 and f"{start}pass rate fell from 90.7% to 67.3%. That is more" in COMMENTS["anchor-worse"]
+
+
+def against_an_anchor(report, name, *found):
+    """The report with the comparison of another vector as the one with the anchor, and its reasons."""
+    report["anchor"] = {"compare": expected(name)["compare"], "head": "a0" * 20, "plan_id": "a" * 64, "tag": None}
+    report["reasons"] += [{"code": code, "severity": severity, "claim": "pass_rate", "detail": "Compared with the anchor: Detail."} for code, severity in found]
+    report["verdict"] = "blocked" if ("anchor_claim_unclear", "block") in found else "pass"
+    return [line for line in gate.comment(report).splitlines() if line]
+
+
+def test_what_the_anchor_says_stands_under_a_first_line_about_it(whole):
+    """on-unclear: block. The reason stood below what the check can see, and "no average got worse" was the first thing to read."""
+    unclear = ("Compared with the anchor, an older version: the pass rate went from 86.0% to 84.7%, and this check cannot tell that from noise: with "
+               "nothing changed, a drop this large shows up as often as 42 times in 100.")
+    lines = against_an_anchor(whole("not-worse"), "unclear", ("anchor_claim_unclear", "block"))
+    assert lines[:3] == ["### TallyLock: it may be worse than the anchor, so the check fails", unclear, "Compared with the baseline, no average got worse."]
+    assert not any(line.startswith("- Fails the check: ") for line in lines)
+    # As a warning it is not the answer, and stands with the others.
+    lines = against_an_anchor(whole("eight-cases-and-five-runs"), "unclear", ("anchor_claim_unclear", "warn"))
+    assert lines[:2] == ["### TallyLock: no clear change, so the check passes", "Not shown to be worse. No average got worse."]
+    assert "- Warning: Compared with the anchor: Detail." in lines and unclear not in lines
+
+
+def test_a_bad_run_of_the_anchor_is_said_with_what_it_hides(whole):
+    pulled = "Compared with the anchor, an older version: the pass rate rose from 86.6% to 90.2%, but run 1 of the runs in the anchor pulls their average down."
+    look = ("Compared with the anchor, an older version: run 1 of the runs in the anchor is far below the others. Without it, this comparison would say that the "
+            "pass rate got worse. Check that run, or record that side again.")
+    for severity, first in (("warn", "the anchor runs disagree with each other, but the check passes"), ("block", "the anchor runs disagree with each other, so the check fails")):
+        name = "better" if severity == "warn" else "not-worse"
+        lines = against_an_anchor(whole(name), "baseline-run-far-below", ("anchor_claim_unclear", severity), ("anchor_runs_disagree", "warn"))
+        assert lines[0] == f"### TallyLock: {first}" and lines[1:3] == [pulled, look]
+        assert lines[3] == ("The pass rate rose from 77.3% to 90.7%, more than noise explains." if name == "better" else "Compared with the baseline, no average got worse.")
+        assert not any(line.startswith(("- Warning: ", "- Fails")) for line in lines)
 
 
 def test_the_answer_in_the_words_of_the_comment():
