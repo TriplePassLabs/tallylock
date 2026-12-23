@@ -191,7 +191,8 @@ def _warnings(report: dict, was: str, code) -> list[str]:
         return [f"Warning: {item['detail']}" for item in first]
 
     def told(item):  # Whoever reads this need not be the one who chose the metrics.
-        return gatewords.told(item, code, lambda text: text.replace("your DeepEval", "the DeepEval").replace("of your cases", "of the cases"))
+        return gatewords.told(item, code, lambda text: text.replace("your DeepEval", "the DeepEval").replace("of your cases", "of the cases")
+                              .replace(" before", f" {was}"))
     main, old = (((compare or {}).get("error_results", {})) for compare in (report["compare"], (report["anchor"] or {}).get("compare")))
     sides = (("candidate", main.get("candidate"), "now"), ("baseline", main.get("baseline"), was), ("anchor", old.get("baseline"), "in the anchor"))
     return [f"Warning: {text}" for text in (

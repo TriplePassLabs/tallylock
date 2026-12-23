@@ -1125,6 +1125,25 @@ def test_a_threshold_that_changed_since_the_anchor_is_only_a_note(tmp_path):
     assert f"Note (anchor_metrics_changed): {text.format(': ' + repr('Correctness [GEval]') + ' 0.7 before, 0.5 now (20 cases)')}" in shown(report)
 
 
+def test_the_comment_says_whose_metrics_and_of_which_side(tmp_path):
+    """Its reader need not be the one who chose them, and with an anchor there are two older sides."""
+    report = with_own_verdicts(tmp_path, ("0.7",), ("0.5",), anchor=("0.5",))
+    assert coded(report, "anchor_metrics_changed") == []
+    [reason] = coded(report, "metrics_changed")
+    said = gate.comment(report).splitlines()
+    assert said[2] == "Warning: " + THRESHOLDS.format(": `Correctness [GEval]` 0.7 in the baseline, 0.5 now (20 cases)").replace("your ", "the ")
+    # All the words that such a sentence can have. A name is left as it is.
+    reason["parts"] = ["The DeepEval metrics of your cases are not the same on both sides: ", "of your cases before", " only before (1 case); ", "B",
+                       " marked flaky now, not before (1 case); ", "C", " marked flaky before, not now (1 case). Look."]
+    assert gate.comment(report).splitlines()[2] == (
+        "Warning: The DeepEval metrics of the cases are not the same on both sides: `of your cases before` only in the baseline (1 case); `B` marked flaky now, "
+        "not in the baseline (1 case); `C` marked flaky in the baseline, not now (1 case). Look.")
+    report["anchor"] = None
+    assert gate.comment(report).splitlines()[2] == (
+        "Warning: The DeepEval metrics of the cases are not the same on both sides: `of your cases before` only before (1 case); `B` marked flaky now, not "
+        "before (1 case); `C` marked flaky before, not now (1 case). Look.")
+
+
 def test_the_same_metrics_and_the_older_rule_say_nothing(tmp_path):
     report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",))
     assert {item["code"] for item in report["reasons"]} == {"identical_to_baseline", "identical_case_results"}
