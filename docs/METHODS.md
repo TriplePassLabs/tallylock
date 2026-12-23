@@ -114,6 +114,7 @@ Every pair is a comparison of its own. Among many equally good models, some pair
 ## What it cannot tell you
 
 - It cannot show that the command did what its name says, or that the score is computed correctly. TallyLock records what the command printed.
+- A lock holds the names of the cases and TallyLock's own rule for a pass. It does not hold the checks inside your eval tool, such as the `assert` lines of promptfoo. Give the file that holds them to every run with `--dataset FILE`. Then `gate` and `compare --claims` say when it differs.
 - It cannot see attempts run outside TallyLock, in another clone, or before the plan existed. The plan count covers this repository only.
 - It cannot stop someone from deleting a whole plan or the whole `.tallylock` folder. An anchored ledger line shows a ledger existed; it does not show what was never anchored.
 - Timing is reported by the local clock and is not evidence of when anything ran.
