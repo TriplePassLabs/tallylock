@@ -27,7 +27,7 @@ This is the part about your eval:
           baseline: branch
 ```
 
-`command` is your eval as a JSON list, and no shell reads it. `import` names the format and the file that your eval writes. `repeat` changes the number of runs. 5 are made for cases that break outright, and fewer than 3 are refused. A small drop that is spread over many cases takes more: [how many runs do I need?](METHODS.md#how-many-runs-do-i-need) The comment job compares again on its own. So give `lock`, `baseline` and every option of the rule, such as `on-unclear`, the same value in both jobs.
+`command` is your eval as a JSON list, and no shell reads it. `import` names the format and the file that your eval writes. `repeat` changes the number of runs. 5 are made for cases that break outright, and fewer than 3 are refused. A small drop that is spread over many cases takes more ([how many runs do I need?](METHODS.md#how-many-runs-do-i-need)). The comment job compares again on its own. So give `lock`, `baseline` and every option of the rule, such as `on-unclear`, the same value in both jobs.
 
 ### What the comment says
 
@@ -60,7 +60,7 @@ The first line is the answer. Below it stand the numbers, the cases that got wor
 | worse | A drop that noise does not explain. The comment lists the cases that broke, or else those that passed less often | blocks |
 | no clear change | No drop beyond noise. If the numbers went down a little, the comment says so | passes |
 | better | A rise that noise does not explain, and nothing got worse | passes |
-| not enough runs | The check is too weak. More than 10% of your cases could break outright, and it might not notice (`min-detectable` sets this share), or the costs differ too much from run to run. It does not say that something got worse | blocks |
+| not enough runs | The check is too weak: a side has fewer than 3 runs, or 10% of your cases could break outright and it might not notice (`min-detectable` sets this share), or the costs differ too much from run to run. It does not say that something got worse | blocks |
 | the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | passes, unless you set `on-unclear: block` |
 | not compared | There was nothing to compare with, and the comment says why | blocks, except on the pull request that brings the check and with `on-lock-change: accept` |
 

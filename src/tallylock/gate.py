@@ -1259,6 +1259,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     figures, files = figures or {}, files or ("OLD.json", "NEW.json")
     plain, _ = _writers(report)
     parts = _lines(report, figures, plain)
+
     def said(items):
         return [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in items]
 
