@@ -5,6 +5,7 @@ import base64
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import stat
 
 from . import anchors, canonical, chain, merkle, records, schema, scoring
@@ -70,11 +71,12 @@ class _Report:
     def error(self, stage: str, error: TallyLockError) -> None:
         # Schema, version and JSON diagnostics put hostile values after a colon.
         # Preserve the descriptive prefix while bounding and removing controls.
+        # The colon in the address of a block server, https://, ends nothing.
         code = error.code
         if _PRIORITY[code] > _PRIORITY[self.value['code']]:
             self.value['code'] = code
         if len(self.value['errors']) < 32:
-            prefix = error.message.split(':', 1)[0]
+            prefix = re.split(':(?!//)', error.message, maxsplit=1)[0]
             message = ''.join(char if char.isprintable() else ' ' for char in prefix[:2048]).strip()
             if not message:
                 message = f'{stage}: {_state(error)} evidence or prerequisites.'

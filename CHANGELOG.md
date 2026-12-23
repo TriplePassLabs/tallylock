@@ -16,6 +16,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - The gate no longer says that it would notice a broken case when no case passed every baseline run.
 - `--rule exact` has none of this and stays as it was.
 - No verdict and no exit code changes. The new reasons `errors` and `dataset_changed` are only warnings.
+- **A block server that limits you is not called broken.** `--online` asks two public servers for Bitcoin block headers. When one of them had enough of your questions, the text said "is still failing after 3 attempts", which sounds like an outage. Now it says "limits how often you may ask, and refused. Try again later." For a receipt folder, `verify --online` gave only "https" as the reason. Now it gives the whole sentence.
 
 ## 0.3.3 (2026-12-23)
 

@@ -128,7 +128,9 @@ class _Client:
                     return body.decode("ascii")
                 _require(response.status in {403, 429} or 500 <= response.status <= 599,
                          f"{provider} returned HTTP {response.status}", 5, "http_status")
-            _require(attempt < 2, f"{provider} is still failing after 3 attempts", 5, "still_failing")
+            limited = response is not None and response.status == 429
+            _require(attempt < 2, f"{provider} limits how often you may ask, and refused. Try again later." if limited else
+                     f"{provider} is still failing after 3 attempts", 5, "still_failing")
             delay = 2 ** attempt
             due = None if response is None else _retry_at(response.retry_after)
             if due is not None:

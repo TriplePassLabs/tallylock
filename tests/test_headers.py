@@ -236,6 +236,21 @@ def test_timeouts_retry_three_times_then_fail():
     assert "still failing after 3 attempts" in message and clock.slept == [1, 2]
 
 
+@pytest.mark.parametrize("answers, limited", [
+    ([429, 429, 429], True), ([503, None, 429], True), ([429, 429, 503], False), ([429, 429, 403], False), ([429, 429, None], False)])
+def test_a_server_that_limits_how_often_you_ask_is_not_called_broken(answers, limited):
+    """Somebody who checks many receipts in a row is refused, and "still failing" sounds like an outage. The last answer decides."""
+    maps = replies()
+    maps[BLOCKSTREAM]["/blocks/tip/height"] = [
+        _http.NetworkError() if status is None else _http.Response(status, b"", None) for status in answers]
+    clock = Clock()
+    with pytest.raises(TallyLockError) as error:
+        observe(maps, clock=clock)
+    assert error.value.message == (f"{BLOCKSTREAM} limits how often you may ask, and refused. Try again later." if limited else
+                                   f"{BLOCKSTREAM} is still failing after 3 attempts")
+    assert (error.value.kind, error.value.code, clock.slept) == ("still_failing", 5, [1, 2])
+
+
 def test_operation_deadline_is_one_hundred_twenty_seconds():
     clock = Clock()
     fetch = Fetch(replies(), clock=clock, step=10.0)
@@ -467,6 +482,17 @@ def test_verify_provider_policy_failures_are_reported(tmp_path, regtest):
     assert output.code == 3 and output.report["provider_pow"]["state"] == "unavailable"
     assert output.report["errors"][0]["stage"] == "providers"
     assert output.report["manifest_anchor"]["state"] == "unavailable"
+
+
+@pytest.mark.parametrize("status, said", [(429, "limits how often you may ask, and refused. Try again later."),
+                                          (404, "returned HTTP 404")])
+def test_the_check_of_a_folder_gives_the_whole_reason(tmp_path, regtest, monkeypatch, status, said):
+    """The report cuts a message at its first colon, and these start with an address: all that was left was "https"."""
+    monkeypatch.setitem(api().observe.__kwdefaults__, "sleep", lambda seconds: None)
+    maps = anchored_receipt(tmp_path)
+    maps[BLOCKSTREAM]["/blocks/tip/height"] = _http.Response(status, b"", None)
+    output = verifier().full(tmp_path, policy="provider-pow", fetch=Fetch(maps))
+    assert output.code == 5 and [item["message"] for item in output.report["errors"]] == [f"{BLOCKSTREAM} {said}"]
 
 
 def test_verify_provider_policy_inclusion_and_untouched_existing_reports(tmp_path, regtest):
