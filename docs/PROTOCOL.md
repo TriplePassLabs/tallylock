@@ -403,7 +403,11 @@ Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rf
 
 The JSON reports of `tallylock export --format receipt` and `tallylock share` have a sentence in `missing_runs_note` when M < N, for the person who gives the file away: nobody can tell from it whether later runs were left out, and a plan that allows exactly the runs that are made closes that. It is null when the file holds all the runs that its plan allows. In a report of `share` for two files, `baseline` has one too.
 
-`share` with `--baseline` has a sentence in `order` when the commit of the new receipt's plan is an ancestor of the commit of the baseline's plan, because then the two files may be the wrong way round. It is null when that is not so, when the repository of the file does not have both commits, and for one file. The link is the same with and without it: an old version can also be recorded again later.
+`share` with `--baseline` has a sentence in `order` when both plans were recorded without uncommitted changes and the commit of the new receipt's plan is an ancestor of the commit of the baseline's plan, because then the two files may be the wrong way round. It is null when that is not so, when the repository of the file does not have both commits, and for one file. The link is the same with and without it: an old version can also be recorded again later.
+
+### What `compare` says about its two sides
+
+The JSON report of `tallylock compare`, with and without `--claims`, has two texts about what was compared. They stand first in the terminal. `sides` names the two records: `Before: record 6eb6436c, commit 1a2b3c4d. Now: record 91f0aa3e, commit 5e6f7a8b and changes.` "and changes" says that tracked files had changes that were in no commit. When the two commands differ, it shows both. When commit, command and changes look the same, it has what `tallylock score --all` shows to tell such plans apart. When both sides name one commit and one of them has changes, git knows nothing of the order, and `sides` says so. With `--claims` it is null when a file could not be read. `order` is a warning under the same condition as the one of `share`: git shows that the second side is the older version. It is null otherwise.
 
 ### Resolved in the 1A implementation
 

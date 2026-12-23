@@ -372,12 +372,13 @@ Next: tallylock score
 
 ### Compare a candidate with a baseline
 
-`tallylock compare BASELINE CANDIDATE --claims` takes two receipt files (or two plan IDs in one repository) made under the same lock, apart from tolerance, or under a newer lock that only adds cases. It says, for each claim type, `worse`, `unclear`, `not_worse`, `unknown` or `not_comparable`. It uses the baseline's tolerance. A claim is `worse` only when run-to-run noise does not explain the difference; [METHODS.md](METHODS.md#when-is-a-new-result-worse) says how. It exits 3 when a claim is worse, unknown or not comparable, else 0. Record at least 3 runs a side, better 5: with fewer, every claim is `unknown`.
+`tallylock compare BASELINE CANDIDATE --claims` takes two receipt files (or two plan IDs in one repository) made under the same lock, apart from tolerance, or under a newer lock that only adds cases. Its first line names the two records with their commits, and a warning follows when git shows that the second one is the older version. Then it says, for each claim type, `worse`, `unclear`, `not_worse`, `unknown` or `not_comparable`. It uses the baseline's tolerance. A claim is `worse` only when run-to-run noise does not explain the difference; [METHODS.md](METHODS.md#when-is-a-new-result-worse) says how. It exits 3 when a claim is worse, unknown or not comparable, else 0. Record at least 3 runs a side, better 5: with fewer, every claim is `unknown`.
 
 Here the two files come from the test vectors (`tests/vectors/compare-noise/worse/`), renamed. Each holds 5 runs of 30 cases:
 
 ```text
 $ tallylock compare v1.4.0.tallylock.json v1.5.0.tallylock.json --claims --human
+Before (the baseline): record 374375e3, commit b0b0b0b0. Now (the candidate): record d291afba, commit c0c0c0c0.
 Pass rate: worse. The pass rate fell from 90.7% to 67.3%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 10 of 30 cases passed less often than before. 4 of them passed every baseline run and no candidate run.
 Cost per finished task: worse. The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 7 times in 10,000.
 Human intervention rate: not worse. 0.0% before, 0.0% after.
@@ -582,6 +583,7 @@ $ tallylock score --all
 350248d3  5 runs  score 0.929 ± 0.063  commit da6d965b  promptfoo eval --no-cache -o results.json
 To compare two of them, the older one first: tallylock compare 350248d3 4d3cceae --claims
 $ tallylock compare 350248d3 4d3cceae --claims
+Before (the baseline): record 350248d3, commit da6d965b. Now (the candidate): record 4d3cceae, commit 1f15da95.
 Pass rate: worse. The pass rate fell from 92.9% to 87.1%. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 8 times in 1,000.
 Broken case (1). It passed every baseline run and no candidate run:
 - refund-after-20-days

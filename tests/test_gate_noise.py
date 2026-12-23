@@ -52,7 +52,11 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     wanted = json.loads((case/"expected.json").read_text())
     assert noisecompare.compare(*(path.read_bytes() for path in files)) == wanted
     code = cli.main(["compare", *map(str, files), "--claims", "--json"])
-    assert json.loads(capsys.readouterr().out) == {**wanted, "code": code}
+    report = json.loads(capsys.readouterr().out)
+    # The command says first which records it compares. This repository does not have their commits.
+    sides, order = report.pop("sides"), report.pop("order")
+    assert report == {**wanted, "code": code}
+    assert (sides is None) == (wanted["reason"] == "not_valid") and order is None
     states = {wanted[name]["state"] for name in noisecompare.CLAIMS if wanted[name] is not None}
     assert code == (3 if states & {"worse", "unknown", "not_comparable"} else 0)
 
@@ -1316,7 +1320,9 @@ def test_human_output_reads_as_plain_sentences(capsys):
     code = cli.main(["compare", str(case/"baseline.tallylock.json"), str(case/"candidate.tallylock.json"), "--claims",
                      "--human"])
     text = capsys.readouterr().out
-    assert code == 3 and text.startswith("Pass rate: worse. The pass rate fell from 90.7% to 67.3%.")
+    before, now = (json.loads((case/f"{side}.tallylock.json").read_bytes())["plan_id"][:8] for side in ("baseline", "candidate"))
+    assert code == 3 and text.startswith(f"Before (the baseline): record {before}, commit b0b0b0b0. Now (the candidate): record {now}, commit c0c0c0c0.\n"
+                                         "Pass rate: worse. The pass rate fell from 90.7% to 67.3%.")
     assert "Exit code 3: at least one result is worse or unknown." in text
     other = VECTORS/"compare"/"different-case-ids"
     cli.main(["compare", str(other/"baseline.tallylock.json"), str(other/"candidate.tallylock.json"), "--claims",

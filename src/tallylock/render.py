@@ -714,8 +714,13 @@ def _board(report):
     return lines
 
 
+def _sides(report):
+    """What is compared with what, before anything else. A file that cannot be read has no plan to name."""
+    return [*([report['sides']] if report.get('sides') else []), *([f"Warning: {report['order']}"] if report.get('order') else [])]
+
+
 def _compare(report):
-    return list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
+    return _sides(report) + list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
 
 
 def _lock_new(report):
@@ -756,7 +761,7 @@ def _claim_compare(report, context):
     from .gatewords import no_receipt
     names = (('pass_rate', 'Pass rate', ('mean', 'worst')), ('cost', 'Cost', ('per', 'worst')),
              ('interventions', 'Interventions', ('rate', 'worst')))
-    lines = []
+    lines = _sides(report)
     for key, title, tests in names:
         if key not in report:
             continue
@@ -796,7 +801,7 @@ def _adapter(report):
 
 def _noise_compare(report, context):
     from . import gate, gatewords
-    return gatewords.compare_lines(report, gate.plain, context.get('foreign', ()))
+    return _sides(report) + gatewords.compare_lines(report, gate.plain, context.get('foreign', ()))
 
 
 def _gate(report, context):

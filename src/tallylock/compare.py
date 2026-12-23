@@ -3,12 +3,20 @@ from __future__ import annotations
 
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
+import hashlib
+from itertools import zip_longest
+import json
 from pathlib import Path
+import re
+import shlex
 
-from . import ledger, registry as registry_module, tally
+from . import canonical, ledger, registry as registry_module, tally
 
 
 FORMAT = "tallylock.compare.v1"
+_NO_CHANGES = hashlib.sha256(b"").hexdigest()
+_COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+_COMMAND = 100  # The most characters of a command to show.
 ENOUGH = 5  # Fewer runs give a range that is not reliable: docs/METHODS.md, "How often it is wrong".
 _PLACES = Decimal("0.000001")
 
@@ -92,6 +100,61 @@ def welch(left: list[Fraction], right: list[Fraction]) -> dict:
             "positive": diff > 0}
 
 
+def changed(info: dict) -> bool:
+    """Whether a plan was recorded with changes to tracked files that were in no commit."""
+    return info.get("diff_sha256") != _NO_CHANGES
+
+
+def apart(infos: list[dict]) -> list[list[str]]:
+    """What tells plans apart that look the same by commit and command: the words for each."""
+    out = [[] for _ in infos]
+    for word, key in (("changes", "diff_sha256"), ("lock", "lock"), ("config", "configs"), ("setup", "setup")):
+        found = [None if not info.get(key) else canonical.digest(info[key])[:8] for info in infos]
+        if len(set(found)) > 1:
+            for words, digest in zip(out, found):
+                words.append(f"no {word}" if digest is None else f"{word} {digest}")
+    if len({info["max_attempts"] for info in infos}) > 1:
+        for words, info in zip(out, infos):
+            words.append(f"at most {info['max_attempts']} runs")
+    return out
+
+
+def _commands(infos: list[dict]) -> list[list[str]]:
+    """The two commands as somebody types them. Of a long one, the part where they begin to differ."""
+    typed = [shlex.join(info["argv"]).replace("'{seed}'", "{seed}") for info in infos]
+    start = max(0, next((place for place, (a, b) in enumerate(zip_longest(*typed)) if a != b), 0) - _COMMAND // 3)
+    shown = [text if len(text) <= _COMMAND else f"{'...' if start else ''}{text[start:start + _COMMAND]}{'...' if text[start + _COMMAND:] else ''}"
+             for text in typed]
+    return [[f"command {text}"] for text in shown]
+
+
+def sides(folder: Path, before: tuple[str, dict], now: tuple[str, dict], names: tuple[str, str], again: str) -> dict:
+    """What is compared with what, for the report: a sentence for each side, which is the ID of its plan and the plan, and in
+    order a warning when git shows that they are the wrong way round. again: the command with the two swapped."""
+    from .share import comes_before
+    infos = [info for _, info in (before, now)]
+    heads = [info.get("head") if isinstance(info.get("head"), str) and _COMMIT.fullmatch(info["head"]) else None for info in infos]
+    one_commit = heads[0] is not None and heads[0] == heads[1]
+    words = (_commands(infos) if infos[0]["argv"] != infos[1]["argv"] else
+             apart(infos) if one_commit and changed(infos[0]) == changed(infos[1]) else [[], []])
+    text = " ".join(f"{name}: record {plan_id[:8]}" + ("" if head is None else f", commit {head[:8]}{' and changes' if changed(info) else ''}")
+                    + "".join(f", {word}" for word in more) + "."
+                    for name, (plan_id, info), head, more in zip(names, (before, now), heads, words))
+    if one_commit and before[0] != now[0] and any(map(changed, infos)):
+        text += " Git cannot say which of the two came first."
+    order = None
+    if comes_before(folder, infos[1], infos[0]):
+        order = (f"The second one was recorded at commit {heads[1][:8]}, which comes before commit {heads[0][:8]} of the first one. If the two "
+                 f"are the wrong way round, swap them: {again}")
+    return {"sides": text, "order": order}
+
+
+def plan_in(data: bytes) -> tuple[str, dict]:
+    """The ID and the plan of a receipt file that passed its check."""
+    doc = json.loads(data)
+    return doc["plan_id"], json.loads(doc["plan"])["metadata"]["tallylock_plan"]
+
+
 def _side(side):
     repo, plan_id = side
     summary, scores = tally.plan_detail(Path(repo), plan_id)
@@ -104,8 +167,6 @@ def _entry_side(folder: Path, plan_id: str):
     path = folder/registry_module.RECEIPT_FILE
     if not path.is_file():
         return _side((folder, plan_id))
-    from . import canonical
-    import json
     doc = json.loads(path.read_bytes())
     entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
     info = canonical.loads(doc["plan"].encode("utf-8"))["metadata"]["tallylock_plan"]
@@ -242,7 +303,8 @@ def compare(left, right) -> dict:
         plain.append(f"These also differ, which is fine if it is what you are comparing: {', '.join(soft)}.")
     if difference is not None:
         plain += _blocking_command(left[1], right[1], info_a, info_b, "command" in soft)
-    return {"format": FORMAT, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
+    told = sides(Path(left[0]), (left[1], info_a), (right[1], info_b), ("Before", "Now"), f"tallylock compare {new} {old}")
+    return {"format": FORMAT, **told, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
             "difference": difference, "verdict": verdict, "plain": plain}
 
 
