@@ -238,7 +238,7 @@ def more_runs(alone: bool) -> str:
     return "Record more runs" + (", or pass --allow-unknown cost when the cost is not something to block on." if alone else ".")
 
 
-def too_weak(name: str, evidence: dict, min_detectable: str, alone: bool) -> str:
+def too_weak(name: str, evidence: dict, min_detectable: str, alone: bool, asks: str = "the policy") -> str:
     """N-8a: enough runs, and still no answer."""
     start = f"This check is too weak to say that the {TITLES[name]} held. That is not a finding that it got worse."
     if name in ("cost", "score"):
@@ -250,7 +250,7 @@ def too_weak(name: str, evidence: dict, min_detectable: str, alone: bool) -> str
     others = min(evidence["test"]["informative_cases"] - broken["count"], cases - most)
     enough = runs_needed(others, most, broken["level"])
     what = "broke outright" if name == "pass_rate" else "now always needed a human"
-    return (f"{start} If {most} of {counted(cases, 'case')} {what}, it might not notice, and the policy asks it to. Record at least "
+    return (f"{start} If {most} of {counted(cases, 'case')} {what}, it might not notice, and {asks} asks it to. Record at least "
             f"{enough} runs a side to notice that.")
 
 

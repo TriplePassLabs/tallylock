@@ -103,7 +103,7 @@ def _too_few(name: str, item: dict, was: str, report: dict, alone: bool) -> str:
     if name == "cost" and min(item["compared_runs"].values()) < 3:
         return (f"Too few runs to judge the cost per finished task: {both(item['compared_runs'], 'run')} finished a task with every cost "
                 f"known, and each side needs at least 3. {gatewords.more_runs(alone)}")
-    return gatewords.too_weak(name, item, report["policy"]["min_detectable"], alone)
+    return gatewords.too_weak(name, item, report["policy"]["min_detectable"], alone, "this project")
 
 
 def _unknown(item: dict, was: str) -> str:
@@ -285,7 +285,7 @@ def _next(report: dict) -> list[str]:
 # What the check can see.
 
 def _limits(tested: list[tuple[str, dict]]) -> list[str]:
-    """What this check can miss."""
+    """What this check can miss. A cost with too few runs has said it already."""
     out, alone = [], len(tested) == 1
     for name, item in gatewords.answers(tested):
         test, what = item["test"], _move(name, item)[1] + ("" if alone else f" of the {TITLES[name]}")
@@ -296,7 +296,7 @@ def _limits(tested: list[tuple[str, dict]]) -> list[str]:
                        f"about {four}." if limit else
                        f"Spread over many cases, a {what} of any size can look like noise."
                        + (f" {more}, only one of less than about {four} could." if four else ""))
-        elif name not in _BROKE and test["p"] is not None:
+        elif name not in _BROKE and test["p"] is not None and (name == "score" or item["reason"] is None):
             out.append(f"A {what} of less than {gatewords._up(test['half_width'], name)} can look like noise."
                        + (f" {more} the limit would be about {gatewords._up(test['half_width_4x'], name)}." if name == "score" else ""))
     if missed := gatewords.noticed(tested)[1]:

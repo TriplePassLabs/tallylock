@@ -19,7 +19,7 @@ Broken cases (10). They passed all 4 runs before and none of the 4 runs now:
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
+This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and this project asks it to. Record at least 5 runs a side to notice that.
 
 | | Result | Before | Now |
 |---|---|---|---|

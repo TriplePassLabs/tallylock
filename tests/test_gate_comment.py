@@ -247,7 +247,7 @@ def test_the_answer_in_the_words_of_the_comment():
             ("plain-too-few-runs", "\nToo few runs to judge: 4 scored runs before and 1 now, and each side needs at least 3. Record 5 runs a side.\n"),
             ("same-plan-one-later-run", " 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 "),
             ("too-few-cases", "\nThis check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke "
-                              "outright, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.\n"),
+                              "outright, it might not notice, and this project asks it to. Record at least 5 runs a side to notice that.\n"),
             ("run-guard-disagrees", "more than case noise explains, but only some of the runs show it.\n"),
             ("run-guard-disagrees", "\nThe runs disagree with each other about the pass rate, even when the worst runs now are left out. Something such as an outage "
                                     "may have hit some of them. Run it again.\n"),
@@ -449,6 +449,15 @@ def test_the_limits_say_what_they_are_about():
 
 
 # The table.
+
+def test_a_cost_with_too_few_runs_is_not_said_twice(whole):
+    for name, limit in (("baseline-run-far-below", "0.001871"), ("one-very-bad-run", "0.001411")):
+        text = gate.comment(whole(name))
+        assert text.count(limit) == 1 and f"The runs differ so much that a rise of {limit} USD would look like noise." in text, name
+    # Of a score there is more to say: what more runs would do.
+    text = gate.comment(whole("plain-too-uneven"))
+    assert re.search(r"so much that a (drop|rise) of ([0-9.]+) would look like noise\. .*\n\nA \1 of less than \2 can look like noise\. With .* the limit would be about", text)
+
 
 def test_the_table_is_narrow_enough_for_a_phone():
     """Four columns, the result in the second one. With five the last one was cut, and the last one was the result."""
