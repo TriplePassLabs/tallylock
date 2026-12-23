@@ -43,8 +43,13 @@ export function pageServer(options = {}) {
   const state = { requests: [], reports: [], edit: options.edit ?? {}, stall: options.stall ?? (() => false), held: [], age: 0, server: null, port: 0 };
   // Stall other requests from now on, and drop the ones that wait.
   state.hold = (stall) => {
-    for (const res of state.held.splice(0)) res.destroy();
+    for (const { res } of state.held.splice(0)) res.destroy();
     state.stall = stall;
+  };
+  // Answer the ones that wait, and stall no more.
+  state.release = () => {
+    state.stall = () => false;
+    for (const { answer } of state.held.splice(0)) answer();
   };
   const handler = (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -64,17 +69,17 @@ export function pageServer(options = {}) {
     if (url.pathname.startsWith(HOME)) file = join(WEB, url.pathname.slice(HOME.length) || 'index.html');
     else if (/^\/(tests|made)\//.test(url.pathname) && !url.pathname.includes('..')) file = join(ROOT, url.pathname.startsWith('/made/') ? '.worker' : '', url.pathname);
     const name = url.pathname.slice(HOME.length);
-    if (url.pathname.startsWith(HOME) && state.stall(name, req.headers['sec-fetch-dest'])) {
-      state.held.push(res);
-      return;
-    }
-    if (url.pathname.startsWith(HOME) && Object.hasOwn(state.edit, name)) return send(200, state.edit[name], TYPES[extname(name || 'index.html')]);
-    if (file === null || !(file.startsWith(WEB) || file.startsWith(ROOT)) || !existsSync(file) || !statSync(file).isFile()) return send(404, 'not found');
-    let body = readFileSync(file);
-    if (url.pathname === HOME && options.drive && url.searchParams.has('drive')) {
-      body = body.toString('utf8').replace('</head>', '<script type="module" src="/tests/js/browser/drive.mjs"></script>\n</head>');
-    }
-    return send(200, body, TYPES[extname(file)]);
+    const answer = () => {
+      if (url.pathname.startsWith(HOME) && Object.hasOwn(state.edit, name)) return send(200, state.edit[name], TYPES[extname(name || 'index.html')]);
+      if (file === null || !(file.startsWith(WEB) || file.startsWith(ROOT)) || !existsSync(file) || !statSync(file).isFile()) return send(404, 'not found');
+      let body = readFileSync(file);
+      if (url.pathname === HOME && options.drive && url.searchParams.has('drive')) {
+        body = body.toString('utf8').replace('</head>', '<script type="module" src="/tests/js/browser/drive.mjs"></script>\n</head>');
+      }
+      return send(200, body, TYPES[extname(file)]);
+    };
+    if (url.pathname.startsWith(HOME) && state.stall(name, req.headers['sec-fetch-dest'])) state.held.push({ res, answer });
+    else answer();
   };
   state.start = (port = state.port) => new Promise((ok) => {
     state.server = createServer(handler);

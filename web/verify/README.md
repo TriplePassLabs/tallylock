@@ -71,7 +71,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 294,744 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 295,437 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -117,7 +117,7 @@ What the page leaves out: plain scores without a lock (Part 2.1; the page says s
 
 A checker made of files from two versions could give a wrong verdict. A browser can end up with such a mix when it kept some files from an earlier visit, or when a new version goes online while the page loads. So every version has a stamp, a name such as `P_1a2b3c4d`:
 
-1. Every module exports the stamp, and `version.js` asks each of them for it. When one file comes from another version, that name is missing. A browser then runs none of the modules, and the page keeps its first line: "The code of this page has not started. If this line stays, reload the page."
+1. Every module exports the stamp, and `version.js` asks each of them for it. When one file comes from another version, that name is missing. A browser then runs none of the modules, and the page keeps its first line: "The code of this page has not started. If this line stays, reload the page." After five seconds the top of the page says that it is still loading, or that it may have got files from two versions. That box goes away when the code starts.
 2. `index.html` carries the stamp too. When it is not the one of the code, the page says "This page got files from two versions, so it checks nothing. Reload the page."
 3. The worker sends its stamp first. When it is another one, the page checks the file itself.
 

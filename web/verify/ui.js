@@ -10,7 +10,7 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
-import { P_c40d4e6e as PAGE } from './version.js';
+import { P_1492f455 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -613,13 +613,16 @@ function offline() {
   $('offline').hidden = false;
 }
 
-// Where this page cannot check anything, it says why, and its buttons are off.
+// Where this page cannot check anything, it says why, at the top too, and its buttons are off.
 function refuse(why) {
   say(why);
+  $('offline').textContent = why;
+  $('offline').hidden = false;
   for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = true;
 }
 
 function setup() {
+  $('late')?.remove();
   // Stop the browser from opening a file dropped anywhere on the page.
   for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
   // The modules are of one version, or none of them would run (version.js). index.html can still be of another one.

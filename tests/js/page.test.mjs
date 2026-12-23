@@ -64,6 +64,12 @@ test('index.html has the sample and tamper buttons, tamper disabled at first', (
   assert.match(html, /<button type="button" id="tamper" class="secondary" disabled>Tamper with it<\/button>/);
 });
 
+test('a page whose code takes long or does not start says so at its top, without any code', () => {
+  assert.match(read('index.html'), /<p id="late" class="offline late">This page is still loading, so its buttons do nothing yet\. If this line stays, reload the page\. It may have got files from two versions\.<\/p>/);
+  assert.match(read('verify.css'), /\.late \{[^}]*visibility: hidden; animation: late 0s 5s forwards; \}/);
+  assert.ok(read('ui.js').includes("function setup() {\n  $('late')?.remove();\n"));
+});
+
 test('index.html carries the required wording', () => {
   const html = read('index.html');
   assert.ok(html.includes('This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded.'));

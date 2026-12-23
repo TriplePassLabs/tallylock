@@ -415,11 +415,16 @@ async function run(engine) {
     if (engine !== 'firefox') assert.ok(problems.some((p) => p.includes(PAGE)), problems.join('\n'));
     await page.click('#sample');
     assert.deepEqual([await text(page, '#status'), await page.isHidden('#result')], ['The code of this page has not started. If this line stays, reload the page.', true]);
+    // After five seconds the top of the page says it too.
+    await page.locator('#late').waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await text(page, '#late'), 'This page is still loading, so its buttons do nothing yet. If this line stays, reload the page. It may have got files from two versions.');
+    await page.screenshot({ path: join(OUT, `${engine}-not-started.png`) });
     // Only index.html is: the code runs and says so.
     serve({ '': other('index.html') });
     await page.goto(server.url());
     await checked(page, TWO);
-    assert.equal(await page.isDisabled('#sample'), true);
+    assert.deepEqual([await text(page, '#offline'), await page.locator('#late').count(), await page.isDisabled('#sample')], [TWO, 0, true]);
+    await page.screenshot({ path: join(OUT, `${engine}-two-versions.png`) });
     // A worker that would answer, and one whose own files do not fit together: the page checks the file itself.
     for (const worker of ["self.postMessage({ ready: 'P_00000000' }); self.onmessage = ({ data: { id } }) => self.postMessage({ id, error: 'old' });", other('worker.js')]) {
       serve({ 'worker.js': worker });
@@ -444,6 +449,22 @@ async function run(engine) {
     await page.context().close();
   });
   console.log(`${engine}: files of two versions; ${returning}`);
+
+  // A slow line: one script is still on its way after five seconds. The box at the top goes away when the code starts.
+  await part('a slow line', async () => {
+    serve();
+    server.hold((name) => name === 'claim.js');
+    const context = await browser.newContext();
+    page = watch(await context.newPage());
+    await page.goto(server.url(), { waitUntil: 'commit' });
+    await page.locator('#late').waitFor({ state: 'visible', timeout: 10000 });
+    server.release();
+    await page.waitForFunction(() => document.getElementById('status').textContent === '');
+    assert.equal(await page.locator('#late').count(), 0);
+    await works(page);
+    await context.close();
+  });
+  console.log(`${engine}: a slow line`);
   const strange = requests.map(([u]) => u).filter((u) => ![`http://127.0.0.1:${server.port}`, RAW].includes(new URL(u).origin) && !Object.hasOwn(PROVIDERS, u));
   assert.deepEqual(strange, []);
   await browser.close();

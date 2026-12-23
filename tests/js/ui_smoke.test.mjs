@@ -583,10 +583,12 @@ test('an index.html of another version: the page says so, starts no worker and t
   for (const page of ['P_00000000', undefined]) {
     doc.documentElement.dataset.page = page;
     for (const id of ['status', 'pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) Object.assign(nodes[id], { text: '', disabled: false });
+    Object.assign(nodes.offline, { text: '', hidden: true });
     globalThis.Worker = class { constructor() { assert.fail('a worker'); } };
     await import(`../../web/verify/ui.js?of=${page}`);
     delete globalThis.Worker;
     assert.equal(nodes.status.textContent, 'This page got files from two versions, so it checks nothing. Reload the page.');
+    assert.deepEqual([nodes.offline.textContent, nodes.offline.hidden], [nodes.status.textContent, false]);
     assert.ok(['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand'].every((id) => nodes[id].disabled), page);
   }
 });
