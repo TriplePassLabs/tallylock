@@ -26,10 +26,13 @@ export const BACK = ['Fixed case: 1', id(1), 'Cases without a result before: 3',
 
 // The warning for errors.json, where nine cases were an error in every run and three in one.
 export const ERRORS = '30 of 72 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.';
+// The line after it, and the one about the sample in its own place: these records have room for more runs than the files hold.
+export const CUT = 'Both records have room for 20 runs, and 3 are in each file. Later runs may have been left out.';
+export const SAMPLE_CUT = 'This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.';
 
 // The first line for the sample, and for a receipt of so many runs that has all of them and no timestamp.
 export const SAMPLE_SAYS = 'These 5 runs have not changed since 8 November 2026.';
-export const allOf = (n) => `All ${n} runs that this plan allows are here, but with no checked time.`;
+export const allOf = (n) => `All ${n} runs of this record are here, but with no checked time.`;
 
 // The start of the time row for bad-token.json. Its heading is SAID.timestamp.
 export const BAD_TOKEN = ['A timestamp in this file does not check out: timestamp 1 of attempt 5 was changed after it was signed (digest).',

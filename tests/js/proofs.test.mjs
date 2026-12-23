@@ -124,8 +124,8 @@ test('a damaged or forged timestamp fails the check, also beside a good one; one
       const bytes = await receipt(1, async (d) => [{ seq: 1, ots: null, tsr: await Promise.all([make, ...good].map((token) => token(d[1]))) }]);
       const r = await run(bytes, { roots: [...PKI.roots, ...late.roots] });
       assert.deepEqual([r.proofs.time.tokens[0].reason, r.proofs.time.state, r.proofs.code, r.exit_code], [reason, state, fails ? 3 : 0, 0]);
-      const fine = state === 'checked' ? ['The one run that this plan allows is here, and it has not changed since 7 November 2026.', 'state-ok']
-        : ['The one run that this plan allows is here, but with no checked time.', null];
+      const fine = state === 'checked' ? ['The one run of this record is here, and it has not changed since 7 November 2026.', null]
+        : ['The one run of this record is here, but with no checked time.', null];
       assert.deepEqual(headline(r), fails ? NOT_GENUINE : fine, reason);
       assert.equal(badTokenLines(r.proofs).length, 1 + good.length, `${reason}: named in the time row`);
     }

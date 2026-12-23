@@ -92,6 +92,7 @@ async function until(fn) {
 // Every check takes the earlier result away first, and says nothing when it is done if a link opened the page.
 const checked = () => until(() => !nodes.result.hidden);
 const SAMPLE_SAYS = 'These 5 runs have not changed since 8 November 2026.';
+const CHANGED = 'You changed a copy, and this page noticed.';
 
 test('ui.js: sample, rows, button, online failure, Stop', async () => {
   assert.equal(off().length, 9);
@@ -102,7 +103,7 @@ test('ui.js: sample, rows, button, online failure, Stop', async () => {
   assert.deepEqual(fetches, ['sample.tallylock.json']);
   assert.match(nodes['row-time'].textContent, /^Attempts 1 to 5 signed at 2026-11-08T04:16:21Z by www\.freetsa\.org\./);
   assert.match(nodes['row-bitcoin'].textContent, /names Bitcoin block 975020, 975023, 975026/);
-  assert.match(nodes.bitcoin.textContent, /^This file also holds Bitcoin proofs, and this page has not checked them\. This asks blockstream\.info and mempool\.space for Bitcoin block headers at these heights: 975020, 975023, 975026\. It sends no part of your file\. These servers see your IP address and the heights\. This makes at most 115 requests\./);
+  assert.match(nodes.bitcoin.textContent, /^This file also holds Bitcoin proofs, and this page has not checked them\. The button checks the date another way, through Bitcoin\. It asks two public block services\. They are blockstream\.info and mempool\.space, and this page asks them for the block headers at these heights: 975020, 975023, 975026\. It sends no part of your file\. These servers see your IP address and the heights\. This makes at most 115 requests\./);
   assert.equal(nodes['time-note'].textContent, 'A timestamp proof on head 5 was checked, so attempts 1 to 5 existed by the time it shows.');
   assert.equal(nodes['output-line'].textContent, 'This file leaves out what the eval wrote: 20 files are named only by their hashes.');
 
@@ -137,17 +138,19 @@ test('the answer about the sample: the lines, the number, what it is and what th
   nodes.every.open = true;
   await nodes.sample.click();
   await checked();
-  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], [SAMPLE_SAYS, ''], 'no good colour while the plan allows more runs');
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], [SAMPLE_SAYS, ''], 'no colour for good news');
   assert.deepEqual(nodes.lines.children.map((n) => [n.textContent, n.className]), [
     ["Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word.", ''],
-    ['The plan allows 100 runs, and 5 are in this file. Later runs may have been left out.', 'state-warn']]);
-  assert.deepEqual(nodes.number.children.map((n) => n.textContent), ['Score', '0.246', '± 0.013, the average of 5 runs (about 98 of 400 in each), as the eval reported it', 'Each run: 94/400, 101/400, 104/400, 95/400, 98/400']);
-  assert.equal(nodes.said.textContent, 'The maker says: “Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset”, submitted by “TriplePass Labs (Colony Zero founders)”. Anyone can change these words, and no check would show it.');
+    ['This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.', 'state-warn'],
+    ['This file does not show who ran this, what really ran, or how many other tries there were.', '']]);
+  assert.deepEqual(nodes.number.children.map((n) => n.textContent), ['Score', '0.246', '± 0.013, the average of 5 runs (about 98 of 400 in each), as the eval reported it. That is 24.6%.', 'Each run: 94/400, 101/400, 104/400, 95/400, 98/400']);
+  assert.equal(nodes.said.textContent, 'The maker says: “Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset”, submitted by “TriplePass Labs (Colony Zero founders)”. Both quotes are free text: anyone can change them, and no check would show it. The numbers above do not come from them.');
   assert.deepEqual(nodes.named.children.map((row) => row.children.map((n) => n.textContent)), [['Model', 'ibm-granite__granite-4.0-h-350m-q8_0'],
     ['Test set', 'Colony Zero sealed set 4 (EXP-CZ-003a, revealed), board subset: 100 lowest task_ids per family']]);
   assert.equal(nodes['named-note'].textContent, "Model and test set: the maker's words too, but fixed together with the runs.");
-  assert.equal(nodes.who.textContent, 'Who made it, and what really ran.');
-  assert.equal(nodes.plans.textContent, 'How many other plans were tried. This one is number 3 in the record that it comes from, and a new record starts at 1.');
+  // Who and what stand above already, so the list does not say them again.
+  assert.deepEqual([nodes['limits-title'].textContent, nodes.who.hidden], ['What else this file does not show', true]);
+  assert.equal(nodes.place.textContent, 'This record is number 3 in the folder that it comes from, and a new folder starts at 1.');
   assert.equal(nodes.every.open, false, 'every detail is there, and closed');
   assert.equal(doc.focused, nodes['result-title']);
 });
@@ -245,7 +248,7 @@ test('P-5: the import row says what the page derived again, what differs and wha
   };
   const asIs = () => {};
   const [good, row] = await show(asIs);
-  assert.equal(good, 'All 2 runs that this plan allows are here, but with no checked time.');
+  assert.equal(good, 'All 2 runs of this record are here, but with no checked time.');
   assert.ok(row.includes('Re-derived: this page read the export of 2 attempts itself and got the same case results.'), row);
   assert.ok(!row.includes('Not re-derived'));
   assert.ok((await show(asIs, [0]))[1].includes('Re-derived: this page read the export of 1 attempt itself and got the same case results. The other exports are not in this file, only their hashes.'));
@@ -301,7 +304,7 @@ test('S-3: a share link loads one file, checks it and says where it came from', 
   assert.equal(nodes.status.textContent, '', 'the answer itself says that the check is done');
   assert.deepEqual(doc.parts.header.next, ['work', 'signed-label', 'result'], 'the answer first, and the form below it');
   assert.equal(nodes['result-title'].textContent, SAMPLE_SAYS);
-  assert.equal(nodes.who.textContent, 'Who made it (its address on GitHub does not show that either), and what really ran.');
+  assert.deepEqual([nodes.who.hidden, nodes.who.textContent], [false, 'That the owner of its address on GitHub made it.']);
   assert.equal(doc.focused, nodes['result-title'], 'a screen reader starts at the verdict');
   assert.equal(nodes['file-name'].textContent, `File: sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
   assert.equal(nodes['source-note'].hidden, false);
@@ -413,21 +416,36 @@ test('a changed copy has no address and is never what "Use the receipt above" ta
   go(`#gh=${at('sample.json')}`);
   await checked();
   assert.deepEqual([location.hash !== '', nodes['use-base'].disabled, nodes['use-cand'].disabled], [true, false, false]);
+  const hash = location.hash;
   await nodes.tamper.click();
-  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
-  assert.deepEqual([nodes['result-title'].textContent, location.hash, nodes['use-base'].disabled, nodes['use-cand'].disabled], [`${VERDICTS.broken.edited.opening}.`, '', true, true]);
+  await until(() => nodes['result-title'].textContent === CHANGED);
+  assert.deepEqual([location.hash, nodes['use-base'].disabled, nodes['use-cand'].disabled], ['', true, true]);
   await nodes.sample.click();
   await checked();
   assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled], [false, false]);
+  assert.notEqual(hash, '');
 });
 
-test('"Tamper with it" on a file that is no receipt file: the line under the buttons and the heading say the same', async () => {
-  await pickFile('file', NO_RECEIPT.files[0].text, 'lock.json');
+test('"Tamper with it" says that the reader changed a copy, and one button shows the original again', async () => {
+  go(`#gh=${at('sample.json')}`);
   await checked();
+  const [hash, says] = [location.hash, () => [nodes['result-title'].textContent, nodes['result-title'].className]];
   await nodes.tamper.click();
-  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
-  assert.equal(nodes['result-title'].textContent, `${NO_RECEIPT.sentence}.`);
-  assert.match(nodes.status.textContent, /^Changed one byte at position \d+ from '\d' to '\d'\. Result: not a receipt file\.$/);
+  await until(() => nodes['result-title'].textContent === CHANGED);
+  assert.deepEqual([says(), doc.focused, nodes.status.textContent], [[CHANGED, ''], nodes['result-title'], '']);
+  assert.match(nodes.lines.textContent, /^One byte of the copy is different: at position \d+ stands a \d, and in the original a \d\. What does not fit now: a recorded result or entry was changed or is missing\. The original file is as it was\. Show the original again$/);
+  assert.doesNotMatch(nodes.lines.textContent, /Do not use/);
+  assert.match(nodes['file-name'].textContent, /^File: sample\.json, a copy with one byte changed \(/);
+  await doc.getElementById('back').click();
+  assert.deepEqual([says(), doc.focused, location.hash, nodes['use-base'].disabled, nodes.number.hidden], [[SAMPLE_SAYS, ''], nodes['result-title'], hash, false, false]);
+  assert.match(nodes['file-name'].textContent, /^File: sample\.json at commit c{40} /);
+  assert.equal(nodes.from.textContent, 'Opened from the address octo/evals on GitHub.');
+  // In a file that did not fit before, a change shows nothing.
+  for (const [name, bytes] of [['lock.json', NO_RECEIPT.files[0].text], ['cut.json', SAMPLE.subarray(0, 5000)]]) {
+    await pickFile('file', bytes, name);
+    await checked();
+    assert.equal(nodes.tamper.disabled, true, name);
+  }
 });
 
 test('the label stands with its warning, and only while a file on show is intact', async () => {
@@ -442,13 +460,13 @@ test('the label stands with its warning, and only while a file on show is intact
   await pickFile('file', JSON.stringify(file), 'relabeled.json');
   await until(() => nodes['file-name'].textContent.includes('relabeled.json'));
   assert.equal(nodes['result-title'].textContent, SAMPLE_SAYS);
-  assert.equal(nodes.said.textContent, 'The maker says: “\u05d0 <b>new</b>”, submitted by “Somebody else”. Anyone can change these words, and no check would show it.');
+  assert.equal(nodes.said.textContent, 'The maker says: “\u05d0 <b>new</b>”, submitted by “Somebody else”. Both quotes are free text: anyone can change them, and no check would show it. The numbers above do not come from them.');
   assert.equal(nodes['row-label'].textContent, `Title: \u05d0 <b>new</b> Submitted by: Somebody else ${words} Links (shown as text): https://example.com/a https://example.com/b`);
   assert.deepEqual(nodes['row-label'].children[0].children.map((n) => [n.tag, n.textContent]), [['#text', 'Title: '], ['bdi', '\u05d0 <b>new</b>']]);
   assert.deepEqual(nodes['row-label'].all().filter((n) => n.tag === 'li').map((n) => n.children.map((c) => c.tag)), [['bdi'], ['bdi']], 'a link is shown, never made');
   // Of a broken file nothing is known, so its label is not shown either.
   await nodes.tamper.click();
-  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
+  await until(() => nodes['result-title'].textContent === CHANGED);
   assert.equal(nodes['label-row'].hidden, true);
   assert.equal(nodes['row-label'].textContent, '');
 });
@@ -466,7 +484,7 @@ test('a Bitcoin proof that is not finished yet is called normal after an online 
   await doc.getElementById('online').click();
   await until(() => nodes.status.textContent.startsWith('Online check done.'));
   assert.ok(nodes['row-bitcoin'].textContent.startsWith(`The proof on head 2 is waiting for a Bitcoin block. A newer copy of this file may include it. ${VERDICTS.bitcoin_not_finished} Observed at `), nodes['row-bitcoin'].textContent);
-  assert.deepEqual(nodes.lines.children.map((n) => [n.textContent, n.className]), [['A file that somebody rewrote from start to end would look the same.', ''], [VERDICTS.bitcoin_not_finished, '']]);
+  assert.deepEqual(nodes.lines.children.map((n) => [n.textContent, n.className]), [['A file that somebody rewrote from start to end would look the same.', ''], [VERDICTS.bitcoin_not_finished, ''], ['This file does not show who ran this, what really ran, or how many other tries there were.', '']]);
   providerFetch = answer;
   const result = (state, more = {}) => ({ integrity: 'intact', import: { state: 'not an import plan' }, reimport: null, claim: 'match', attempts_in_file: 5, proofs: {
     proof_mismatch_kind: null, damaged: false, time: { state: 'checked' }, bitcoin: { state: 'older_head', checked_against: 'online', items: [{ seq: 4, state: 'anchored' }, { seq: 5, state }] } }, ...more });
@@ -499,6 +517,11 @@ test('an online check that contradicts a proof takes the good heading away, here
   // The comparison would only repeat the check without a network, so the file leaves it.
   assert.equal(nodes['state-base'].textContent, SAID.timestamp);
   assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled, nodes.comparison.hidden], [true, true, true]);
+  // The original keeps what the servers said, also after a look at a changed copy.
+  await nodes.tamper.click();
+  await until(() => nodes['result-title'].textContent === CHANGED);
+  await doc.getElementById('back').click();
+  assert.deepEqual([nodes['result-title'].textContent, nodes['use-base'].disabled, nodes['use-cand'].disabled], [SAID.timestamp, true, true]);
   providerFetch = answer;
 });
 
@@ -611,12 +634,15 @@ test('F-1: a run whose TallyLock was killed is in the list with plain words', as
 test('I-4: two files give the comparison, with hostile case names as plain text', async () => {
   await pickFile('file-base', await side('PPPPP', 'base'), 'base.json');
   await until(() => nodes['state-base'].textContent !== 'Checking…' && nodes['state-base'].textContent !== '');
-  assert.ok(nodes['state-base'].textContent.startsWith('3 runs that fit together, but with no checked time. File: base.json'));
+  assert.ok(nodes['state-base'].textContent.startsWith('3 runs that fit together, but with no checked time. This record has room for 9 runs, and 3 are in this file. Later runs may have been left out. File: base.json'));
   assert.equal(nodes.comparison.hidden, true);
   await pickFile('file-cand', await side('FFFFP', 'cand'), 'cand.json');
   await until(() => nodes['comparison-title'].textContent !== 'Comparing…' && !nodes.comparison.hidden);
   assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
   assert.equal(doc.focused, nodes['comparison-title']);
+  // Which two files these are: what the plans say first, and the maker's words as a quote after it.
+  assert.deepEqual(nodes['comparison-files'].children.map((n) => [n.textContent, n.className]), [['Before: no checked time. The maker calls it “Demo receipt”.', ''], ['Now: no checked time. The maker calls it “Demo receipt”.', '']]);
+  assert.deepEqual(nodes['comparison-files'].children[0].children.filter((n) => n.tag === 'bdi').map((n) => n.textContent), ['Demo receipt']);
   assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 100\.0% to 20\.0%, by 80\.0 points\. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000\. 4 of 5 cases passed every run before and no run now\./);
   const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
   assert.deepEqual(items, [...HOSTILE].sort().slice(0, 4));
@@ -631,6 +657,7 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
   assert.ok(nodes['state-base'].textContent.startsWith(`${NO_RECEIPT.sentence}. File: x.json`));
   assert.equal(nodes['comparison-notes'].textContent, `The baseline is not a receipt file, so nothing was compared with it. ${NO_RECEIPT.writes_one}`);
+  assert.deepEqual(nodes['comparison-files'].children, [], 'of a file that is no receipt nothing is known');
 });
 
 test('a list whose names were all left out has its number and no empty list', async () => {
@@ -651,7 +678,7 @@ test('I-4: a damaged timestamp is said in the line of its file, and the comparis
   await pickFile('file', file('baseline'), 'alone.json');
   await until(() => nodes['file-name'].textContent.includes('alone.json'));
   const [good, cls] = [nodes['result-title'].textContent, nodes['result-title'].className];
-  assert.deepEqual([good, cls], ['All 5 runs that this plan allows are here, but with no checked time.', '']);
+  assert.deepEqual([good, cls], ['All 5 runs of this record are here, but with no checked time.', '']);
   assert.match(nodes['row-time'].textContent, /^A timestamp in this file does not check out: timestamp 1 of attempt 5 is not signed by a service that this check trusts \(untrusted\)\. No timestamp token in this file passed its check\./);
   const damaged = JSON.parse(file('candidate'));
   damaged.heads[0].tsr[0] = 'AAAA';
@@ -673,7 +700,9 @@ test('an eval that got no answer: the warning is there with the comparison, and 
   };
   assert.deepEqual(await warned('errors-in-every-result', 'with 14 cases'), [['p', 'state-warn', '42 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']]);
   assert.match(nodes.moved.textContent, /^Broken cases: 9 They passed all 3 runs before and none of the 3 runs now\. case-\d+: only errors or no result now /);
+  assert.equal(nodes['comparison-title'].textContent, 'Worse, but many results are errors');
   assert.deepEqual(await warned('worse', 'with 30 cases'), []);
+  assert.match(nodes['comparison-files'].textContent, /^Before: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\. Now: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\.$/);
 });
 
 test('I-4: a comparison link names the candidate first', async () => {

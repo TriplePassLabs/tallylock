@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
-import { headline, belowHeadline, opening, theNumber, saidToBe, outputLine, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
+import { headline, belowHeadline, inShort, opening, theNumber, saidToBe, aboutQuotes, outputLine, whichFile, signedBefore, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists, NOTHING } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes, makeReceipt } from './helpers/make_receipt.mjs';
 import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
@@ -28,11 +28,10 @@ test('the first line and the lines below it, for every kind of file with nothing
     const state = (seq, all) => ({ state: seq === runs ? all : 'older_head', seq });
     const res = { ...FINE, claim, attempts_in_file: runs, max_attempts: allowed, proofs: { ...FINE.proofs,
       time: signed ? { ...state(signed.seq, 'checked'), pick: signed } : NONE, bitcoin: block ? { ...state(block.seq, 'anchored'), checked_against: 'online', items: [block] } : NONE } };
-    // The good colour is for one kind of file: it has every run that its plan allows, and a checked time on the newest one.
-    const all = runs === allowed && [signed, block].some((x) => x?.seq === runs);
-    assert.deepEqual(headline(res), [lines.first, all ? 'state-ok' : null]);
+    // No colour, whatever the file holds: a stranger took one for a seal.
+    assert.deepEqual(headline(res), [lines.first, null]);
     const under = [[[lines.time, lines.block].filter(Boolean).join(' '), null], ...(lines.left_out ? [[lines.left_out, 'state-warn']] : [])];
-    assert.deepEqual(belowHeadline(res), under);
+    assert.deepEqual(belowHeadline(res), [...under, [lines.limits, null]]);
     // Beside bad news, only what may be missing.
     assert.deepEqual(belowHeadline({ ...res, claim: 'mismatch' }), under.slice(1));
   }
@@ -59,7 +58,7 @@ test('every intact shared receipt gets the lines that tallylock verify prints, o
     fresh += waits ? 1 : 0;
     assert.equal([first, ...belowHeadline(res).map(([text]) => text)].join(' '), [one, ...Object.values(date), waits && VERDICTS.bitcoin_not_finished, left].filter(Boolean).join(' '), at);
     const checked = res.proofs.time.state === 'checked' || res.proofs.bitcoin.state === 'anchored';
-    assert.equal(cls, checked && res.attempts_in_file === res.max_attempts ? 'state-ok' : null, at);
+    assert.equal(cls, null, at);
     assert.equal(first.includes('not changed since'), checked, at);
   }
   assert.deepEqual([[...seen].sort(), fresh], [[...Object.keys(SAID), 'good', 'no_claim'].sort(), 1]);
@@ -91,7 +90,7 @@ test('a file that is no receipt file is called that, and only a damaged one is c
   assert.deepEqual(headline(await verifyReceiptBytes(new Uint8Array(16 * 1024 * 1024 + 1))), ['This page cannot check this file.', 'state-warn']);
 });
 
-test('a real receipt with every run of its plan and a checked time gets the good colour, and loses it with the last run', async () => {
+test('a real receipt with every run of its record and a checked time, and what stands there without its last run', async () => {
   const text = readFileSync(join(VECTORS, 'display', 'full-plan.tallylock.json'), 'utf8');
   const says = async (edit) => {
     const file = JSON.parse(text);
@@ -99,14 +98,19 @@ test('a real receipt with every run of its plan and a checked time gets the good
     const res = await verifyReceiptBytes(new TextEncoder().encode(JSON.stringify(file)));
     return [...headline(res), ...belowHeadline(res)];
   };
-  assert.deepEqual(await says(() => {}), ['All 5 runs that this plan allows are here, and they have not changed since 23 December 2026.', 'state-ok',
-    ["Signed at 2026-12-23 17:04 UTC by DigiCert SHA256 RSA4096 Timestamp Responder 2026 1. The date is that service's word.", null]]);
+  const limits = ['This file does not show who ran this, what really ran, or how many other tries there were.', null];
+  assert.deepEqual(await says(() => {}), ['All 5 runs of this record are here, and they have not changed since 23 December 2026.', null,
+    ["Signed at 2026-12-23 17:04 UTC by DigiCert SHA256 RSA4096 Timestamp Responder 2026 1. The date is that service's word.", null], limits]);
   const cut = (file) => { for (const part of ['ledger', 'attempts', 'heads']) file[part].pop(); file.claim = null; };
-  const [first, cls, , left] = await says(cut);
-  assert.deepEqual([first, cls], ['These 4 runs have not changed since 23 December 2026.', null]);
-  assert.deepEqual(left, ['The plan allows 5 runs, and 4 are in this file. Later runs may have been left out.', 'state-warn']);
+  const [first, cls, , left, last] = await says(cut);
+  assert.deepEqual([first, cls, last], ['These 4 runs have not changed since 23 December 2026.', null, limits]);
+  assert.deepEqual(left, ['This record has room for 5 runs, and 4 are in this file. Later runs may have been left out.', 'state-warn']);
+  // Beside the other file of a comparison both sentences stand in one line.
+  const short = async (edit) => { const file = JSON.parse(text); edit(file); return inShort(await verifyReceiptBytes(new TextEncoder().encode(JSON.stringify(file)))); };
+  assert.deepEqual([await short(() => {}), await short(cut)], ['All 5 runs of this record are here, and they have not changed since 23 December 2026.', `${first} ${left[0]}`]);
+  assert.equal(await short((file) => { file.ledger = []; }), 'This file is damaged or not complete.');
   // Without the timestamps a file that somebody rewrote would look the same.
-  assert.deepEqual((await says((file) => { file.heads = []; })).slice(0, 2), ['All 5 runs that this plan allows are here, but with no checked time.', null]);
+  assert.deepEqual((await says((file) => { file.heads = []; })).slice(0, 2), ['All 5 runs of this record are here, but with no checked time.', null]);
 });
 
 test('a broken file is called changed or damaged, with what does not fit and what to do', async () => {
@@ -142,11 +146,11 @@ test('nobody is said to have changed a file of a later version', async () => {
 test('the verdict of one receipt: every sentence, and which one wins', () => {
   const signed = { state: 'checked', seq: 2, pick: { seq: 2, time: '2026-11-08T04:16:21Z', signer: 'a.example' } };
   const res = { ...FINE, max_attempts: 2, import: { state: 'consistent' }, proofs: { ...FINE.proofs, time: signed, bitcoin: { ...NONE } } };
-  const good = 'All 2 runs that this plan allows are here, and they have not changed since 8 November 2026.';
+  const good = 'All 2 runs of this record are here, and they have not changed since 8 November 2026.';
   // Each step adds one more fault to the same result, and that fault takes over.
   for (const [fault, want, cls] of [
-    [() => {}, good, 'state-ok'],
-    [() => { res.claim = 'no_claim'; }, good, 'state-ok'],
+    [() => {}, good, null],
+    [() => { res.claim = 'no_claim'; }, good, null],
     [() => { res.proofs.bitcoin.state = 'unsupported'; }, SAID.unchecked, 'state-warn'],
     [() => { res.proofs.damaged = true; }, SAID.timestamp, 'state-bad'],
     [() => { res.claim = 'not_a_claim'; }, SAID.not_a_claim, 'state-bad'],
@@ -180,15 +184,19 @@ test('the number: what it is, how far it moved, and each run', async () => {
     return [got.name, got.value, got.about, got.runs, ...got.notes];
   };
   const HOW = 'as the eval reported it';
-  assert.deepEqual(await say([[107, 400]]), ['Score', '0.268', `from 1 run (107 of 400), ${HOW}`, '']);
-  assert.deepEqual(await say([[107, 400], [120, 400]]), ['Score', '0.284', `the average of 2 runs (about 114 of 400 in each), ${HOW}`, 'Each run: 107/400, 120/400', 'Two runs are too few to tell how far the number moves by itself.']);
-  assert.deepEqual(await say([[107, 400], [107, 400]]), ['Score', '0.268', `the same in both runs (107 of 400 in each), ${HOW}`, 'Each run: 107/400, 107/400', 'Two runs are too few to tell how far the number moves by itself.']);
-  assert.deepEqual(await say(Array(5).fill([107, 400])), ['Score', '0.268', `the same in all 5 runs (107 of 400 in each), ${HOW}`, 'Each run: 107/400, 107/400, 107/400, 107/400, 107/400']);
+  assert.deepEqual(await say([[107, 400]]), ['Score', '0.268', `from 1 run (107 of 400), ${HOW}. That is 26.8%.`, '']);
+  assert.deepEqual(await say([[107, 400], [120, 400]]), ['Score', '0.284', `the average of 2 runs (about 114 of 400 in each), ${HOW}. That is 28.4%.`, 'Each run: 107/400, 120/400', 'Two runs are too few to tell how far the number moves by itself.']);
+  assert.deepEqual(await say([[107, 400], [107, 400]]), ['Score', '0.268', `the same in both runs (107 of 400 in each), ${HOW}. That is 26.8%.`, 'Each run: 107/400, 107/400', 'Two runs are too few to tell how far the number moves by itself.']);
+  assert.deepEqual(await say(Array(5).fill([107, 400])), ['Score', '0.268', `the same in all 5 runs (107 of 400 in each), ${HOW}. That is 26.8%.`, 'Each run: 107/400, 107/400, 107/400, 107/400, 107/400']);
   const [, , three, , few] = await say([[100, 400], [110, 400], [120, 400]]);
-  assert.match(three, /^± 0\.\d{3}, the average of 3 runs \(about 110 of 400 in each\), as the eval reported it$/);
+  assert.match(three, /^± 0\.\d{3}, the average of 3 runs \(about 110 of 400 in each\), as the eval reported it\. That is 27\.5%\.$/);
   assert.equal(few, 'The range comes from only 3 runs. 5 or more make it useful.');
   assert.equal((await say([[1, 4], [2, 4], [3, 4], [2, 4], [2, 4]])).length, 4, 'five runs are enough');
-  // Two totals are no share of one number, and a decimal is no count.
+  // Of one number that a run went over, the counts are no share.
+  assert.equal((await say([[5, 4], [1, 4], [2, 4]]))[2], `± 1.293, the average of 3 runs (about 3 of 4 in each), ${HOW}`);
+  assert.equal((await say([[4, 4], [4, 4], [4, 4]]))[2], `the same in all 3 runs (4 of 4 in each), ${HOW}. That is 100.0%.`);
+  // Two totals are no share of one number, and a decimal is no count, also when every run has the same number of digits.
+  assert.equal((await say([[249, 1000]]))[2], `from 1 run, ${HOW}`);
   assert.equal((await say([[107, 400], [60, 200]]))[2], `the average of 2 runs, ${HOW}`);
   assert.deepEqual((await say([[875, 1000], [5, 10], [9, 10]])).slice(2, 4), [`± 0.557, the average of 3 runs, ${HOW}`, 'Each run: 0.875, 0.5, 0.9']);
   const many = await say(Array.from({ length: 13 }, (_, i) => [i, 40]));
@@ -196,19 +204,23 @@ test('the number: what it is, how far it moved, and each run', async () => {
   assert.ok((await say(Array.from({ length: 10 }, (_, i) => [i, 40])))[3].endsWith(', 9/40'), 'ten are shown');
   // What is not in the number. A failed run can hold a score: the eval printed one and then stopped with an error.
   assert.deepEqual((await say([[1, 4], ['failed', 3, 4], [2, 4], null, [1, 4], [2, 4], [1, 4]])).slice(-3), ['Each run: 1/4, 2/4, 1/4, 2/4, 1/4', '1 run failed. It is not in the average.', '1 finished run has no score.']);
-  assert.deepEqual((await say(['failed', 'failed', null, null, [1, 4]])).slice(2), [`from 1 run (1 of 4), ${HOW}`, '', '2 runs failed. They are not in the number.', '2 finished runs have no score.']);
+  assert.deepEqual((await say(['failed', 'failed', null, null, [1, 4]])).slice(2), [`from 1 run (1 of 4), ${HOW}. That is 25.0%.`, '', '2 runs failed. They are not in the number.', '2 finished runs have no score.']);
   assert.deepEqual([await say(['failed', 'failed']), await say(['failed', null])], [[null, 'No score', 'No run finished.', ''], [null, 'No score', 'No finished run has a score.', '']]);
 });
 
 test('the number of a plan with a lock is its pass rate, and only all or nothing reads as 100.0% or 0.0%', async () => {
   const say = async (runs, K) => { const got = theNumber(await lockedFile(runs, K)); return [got.name, got.value, got.about, got.runs, ...got.notes]; };
+  const FEW = 'With only 24 cases, one case that breaks in every run moves this number by 4.2 points.';
   const HOW = 'as the eval reported it';
-  assert.deepEqual(await say([21, 21, 20, 22, 21], 24), ['Pass rate', '87.5%', `± 3.7 points, the average of 5 runs with 24 cases each, ${HOW}`, 'Each run: 21/24, 21/24, 20/24, 22/24, 21/24']);
-  assert.deepEqual(await say([24, 24, 24], 24), ['Pass rate', '100.0%', `the same in all 3 runs, with 24 cases each, ${HOW}`, 'Each run: 24/24, 24/24, 24/24']);
-  assert.deepEqual(await say([1], 1), ['Pass rate', '100.0%', `from 1 run with 1 case, ${HOW}`, '']);
+  assert.deepEqual(await say([21, 21, 20, 22, 21], 24), ['Pass rate', '87.5%', `± 3.7 points, the average of 5 runs with 24 cases each, ${HOW}`, 'Each run: 21/24, 21/24, 20/24, 22/24, 21/24', FEW]);
+  assert.deepEqual(await say([24, 24, 24], 24), ['Pass rate', '100.0%', `the same in all 3 runs, with 24 cases each, ${HOW}`, 'Each run: 24/24, 24/24, 24/24', FEW]);
+  // With few cases, one of them weighs much.
+  assert.deepEqual(await say([1], 1), ['Pass rate', '100.0%', `from 1 run with 1 case, ${HOW}`, '', 'With only 1 case, each run can only be 0% or 100%.']);
+  assert.deepEqual([(await say([6], 6)).at(-1), (await say([1], 2)).at(-1), (await say([1], 29)).at(-1)], [[6, '16.7'], [2, '50.0'], [29, '3.4']].map(([k, x]) => `With only ${k} cases, one case that breaks in every run moves this number by ${x} points.`));
+  assert.deepEqual((await say([1], 30)).slice(3), ['']);
   assert.deepEqual((await say([0, 0], 24)).slice(0, 3), ['Pass rate', '0.0%', `the same in both runs, with 24 cases each, ${HOW}`]);
   assert.deepEqual([(await say([3000, 2999], 3000))[1], (await say([1, 0], 3000))[1]], ['99.98%', '0.02%']);
-  assert.deepEqual((await say([21, null, 22], 24)).slice(-2), ['1 run failed. It is not in the average.', 'Two runs are too few to tell how far the number moves by itself.']);
+  assert.deepEqual((await say([21, null, 22], 24)).slice(-3), ['1 run failed. It is not in the average.', FEW, 'Two runs are too few to tell how far the number moves by itself.']);
 });
 
 test('no number beside a file that is broken or whose results do not follow from its exports', async () => {
@@ -270,7 +282,7 @@ async function side(runs, edit = {}) {
     ...(edit.cost ? { cost: each(text, () => edit.cost[i]) } : {}), ...(edit.human ? { interventions: each(text, (k) => (k < edit.human ? 1 : 0)) } : {}),
     ...(edit.needs ? { interventions: each(text, (k) => Number((edit.needs[i]?.includes ? edit.needs[i] : edit.needs).includes(k))) } : {}),
   }));
-  return verifyReceiptBytes(toBytes(await makeImportReceipt({ lock, N: edit.N ?? 20, attempts, editPlan: (p) => { p.nonce = nonce; } })));
+  return verifyReceiptBytes(toBytes(await makeImportReceipt({ lock, N: edit.N ?? runs.length, attempts, editPlan: (p) => { p.nonce = nonce; } })));
 }
 const say = async (a, b, ea, eb) => {
   const got = compareReceipts(await side(a, ea), await side(b, eb));
@@ -287,7 +299,7 @@ test('worse, better, no clear change, not enough runs', async () => {
   assert.deepEqual(worse.rows[0].lines, ['It fell from 100.0% to 86.7%, by 13.3 points.', 'That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.',
     '4 of 30 cases passed every run before and no run now.']);
   const better = await say(three(F(4) + P(26)), three(P(30)));
-  assert.deepEqual(better.head, ['Better', 'state-ok']);
+  assert.deepEqual(better.head, ['Better', null]);
   assert.deepEqual(better.rows[0].lines, ['It rose from 86.7% to 100.0%, by 13.3 points.']);
   const same = await say(three(P(20) + F(10)), three(P(20) + F(10)));
   assert.deepEqual(same.head, ['No clear change', null]);
@@ -299,7 +311,7 @@ test('worse, better, no clear change, not enough runs', async () => {
   assert.deepEqual(few.head, ['Not enough runs', 'state-warn']);
   assert.deepEqual(few.rows[0], { name: 'Pass rate', word: 'Not enough runs.', cls: 'state-warn', lines: ['It fell from 100.0% to 33.3%, by 66.7 points.'] });
   assert.deepEqual(compareWarnings(few.got), ['Too few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. This is not a pass and not a fail. Record 5 runs a side.']);
-  assert.deepEqual(few.notes, ['1 run before and 1 now, with 30 cases each.']);
+  assert.deepEqual(few.notes, ['1 run before and 1 now, with 30 cases each.', 'No file with the test cases was recorded, so this cannot show whether they changed.']);
   assert.ok(!few.notes.join(' ').includes('Worse'));
   const small = await say(three(P(8)), three(P(8)));
   assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
@@ -318,7 +330,7 @@ test('better overall with broken cases says both, and a drop inside the toleranc
   const hidden = await say(three(P(3) + F(3) + P(34)), three(F(3) + P(37)));
   assert.deepEqual([hidden.head, hidden.rows[0].word, hidden.rows[0].cls], [['No clear change overall, but 3 cases broke', 'state-warn'], 'No clear change.', 'state-warn']);
   // One case can be chance (test B), so the headline leaves it to the list.
-  assert.deepEqual((await say(three(P(1) + F(5) + P(34)), three(F(1) + P(39)))).head, ['Better', 'state-ok']);
+  assert.deepEqual((await say(three(P(1) + F(5) + P(34)), three(F(1) + P(39)))).head, ['Better', null]);
   const real = await say(three(P(40)), three(F(4) + P(36)), { tol: '0.1' }, { tol: '0.1' });
   assert.deepEqual([real.head, real.rows[0].word, real.rows[0].lines.at(-1)], [['A real drop, inside the tolerance', 'state-warn'], 'A real drop, inside the tolerance.',
     'This is a real drop, more than chance explains, but inside the tolerance of 0.1 (10.0 points).']);
@@ -440,6 +452,22 @@ test('failed runs are in none of the numbers, and that stands right under the an
   assert.deepEqual(compareWarnings({ ...got, reason: 'different_lock', failed: null, runs: null }), []);
 });
 
+test('a comparison says when later runs may have been left out of a file, because the cut could be made where it helps', async () => {
+  const { got } = await say(three(P(30)), three(P(30)));
+  const told = (baseline, candidate, same_plan = false) => compareWarnings({ ...got, in_file: { baseline, candidate }, same_plan });
+  const end = ' Later runs may have been left out.';
+  assert.deepEqual(told([3, 3], [3, 3]), []);
+  assert.deepEqual(told([5, 100], [5, 100]), [`Both records have room for 100 runs, and 5 are in each file.${end}`]);
+  assert.deepEqual(told([1, 100], [1, 100]), [`Both records have room for 100 runs, and 1 is in each file.${end}`]);
+  assert.deepEqual(told([5, 100], [5, 5]), [`Before: the record has room for 100 runs, and 5 are in the file.${end}`]);
+  assert.deepEqual(told([5, 5], [1, 2]), [`Now: the record has room for 2 runs, and 1 is in the file.${end}`]);
+  assert.deepEqual(told([5, 100], [4, 100]), [`Before: the record has room for 100 runs, and 5 are in the file. Now: the record has room for 100 runs, and 4 are in the file.${end}`]);
+  assert.deepEqual(compareWarnings((await say(three(P(30)), three(P(30)), { N: 100 }, { N: 5 })).got), [`Before: the record has room for 100 runs, and 3 are in the file. Now: the record has room for 5 runs, and 3 are in the file.${end}`]);
+  // Of one plan, the newer file holds what the older one lacks.
+  assert.deepEqual([told([5, 10], [10, 10], true), told([5, 100], [10, 100], true)], [[], [`Now: the record has room for 100 runs, and 10 are in the file.${end}`]]);
+  assert.deepEqual(compareWarnings({ ...got, reason: 'different_lock', runs: null, failed: null, in_file: null }), []);
+});
+
 test('a case that no candidate run has a result for: the list says so, and the reason asks once whether it was taken out', async () => {
   const id = (i) => `case-${String(i).padStart(4, '0')}`;
   const mark = ': no result now';
@@ -489,7 +517,7 @@ test('the headline does not call a case broken that was not run', async () => {
 test('a case that the baseline never ran did not fail there', async () => {
   const id = (i) => `case-${String(i).padStart(4, '0')}`;
   const both = await say(['MFMF' + P(26), ...Array(4).fill('MFFF' + P(26))], five(P(30)), NOBODY, NOBODY);
-  assert.deepEqual(both.head, ['Better', 'state-ok']);
+  assert.deepEqual(both.head, ['Better', null]);
   // The third case has a result in some baseline runs, and it failed there.
   assert.deepEqual(listed(both.got).slice(1), [`Fixed cases | ${[1, 2, 3].map(id).join(' | ')}`, `Case without a result before | ${id(0)}`, `Case that needs no human now, and had no result before | ${id(0)}`,
     `Other case that needed a human less often | ${id(2)}: 1 of 5 runs before, 0 of 5 now`]);
@@ -507,6 +535,7 @@ test('N-17: what the comparison could have seen', async () => {
   const { notes } = await say(three(P(30)), three(P(28) + F(2)));
   assert.deepEqual(notes, [
     '3 runs before and 3 now, with 30 cases each.',
+    'No file with the test cases was recorded, so this cannot show whether they changed.',
     'This check would usually notice if 2 of 30 cases that always passed broke.',
     'A drop of the pass rate under 8.9 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 3.1 points.',
     'Five runs a side can see smaller changes than three.',
@@ -565,7 +594,7 @@ test('errors are no answers: a warning right under the headline, or a quiet line
   assert.deepEqual(compareWarnings(all.got), ['42 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']);
   assert.ok(caseLists(all.got)[0].rows.every(([, what]) => what === ': only errors or no result now'));
   const before = await say([E(7) + P(7), E(7) + P(7), E(7) + P(7)], three(P(14)));
-  assert.equal(before.head[0], 'Better');
+  assert.equal(before.head[0], 'Better, but many results are errors');
   assert.deepEqual(compareWarnings(before.got), ['21 of 42 results before are errors and count as failed, so that side may look worse than it was. Record it again before you trust this answer.']);
   // One in ten is enough for the warning. Below that, one line stands among the notes.
   const some = async (...runs) => { const { got, notes } = await say(three(P(10)), runs); return [compareWarnings(got), notes.filter((n) => / results /.test(n))]; };
@@ -601,6 +630,59 @@ test('errors are no answers: a warning right under the headline, or a quiet line
   // It passed sometimes before, so it is in the other list. One that was always an error explains nothing.
   const fell = await say([E(1) + 'F' + P(28), ...Array(4).fill(E(1) + P(29))], five(E(2) + P(28)));
   assert.deepEqual([fell.got.claims.pass_rate.errored, listed(fell.got).filter((l) => l.startsWith('Case that'))], [{ broken: 0, count: 1, cases: [id(1)] }, [`Case that passed less often | ${id(1)}: 4 of 5 runs before, 0 of 5 now (only errors or no result)`]]);
+});
+
+test('what speaks against an answer stands in the title, in the words of the warning below it', async () => {
+  const title = (got, more) => compareHeadline({ ...got, ...more });
+  const [better, worse, same, few] = await Promise.all([[three(F(4) + P(26)), three(P(30))], [three(P(30)), three(F(4) + P(26))], [three(P(30)), three(P(30))], [[P(30)], [P(30)]]].map(async ([a, b]) => (await say(a, b)).got));
+  const [data, errors] = [{ dataset_changed: true }, (a, b) => ({ error_results: { baseline: { errors: a, results: 100 }, candidate: { errors: b, results: 100 } } })];
+  assert.deepEqual([title(better, data), title(worse, data), title(same, data)], [['Better, but the file with the test cases differs', 'state-warn'], ['Worse, but the file with the test cases differs', 'state-bad'], ['No clear change, but the file with the test cases differs', 'state-warn']]);
+  // On either side, once for both, and from a tenth of the results on, as the warning.
+  const many = 'Worse, but many results are errors';
+  assert.deepEqual([[0, 10], [10, 0], [10, 10], [9, 9], [0, 0]].map(([a, b]) => title(worse, errors(a, b))[0]), [many, many, many, 'Worse', 'Worse']);
+  assert.equal(title(better, { ...data, ...errors(0, 50) })[0], 'Better, but many results are errors and the file with the test cases differs');
+  // Beside a title that is no answer, or that has its own "but".
+  assert.deepEqual(title(few, data), ['Not enough runs, and the file with the test cases differs', 'state-warn']);
+  const broken = (await say(five(P(3) + F(6) + P(31)), five(F(3) + P(6) + P(31)))).got;
+  assert.deepEqual([title(broken, {}), title(broken, data)], [['Better overall, but 3 cases broke', 'state-warn'], ['Better overall, but 3 cases broke, and the file with the test cases differs', 'state-warn']]);
+  assert.deepEqual(title({ reason: 'different_lock', dataset_changed: false }, {}), ['Not compared', 'state-warn']);
+});
+
+test('without a file with the test cases, a comparison cannot show whether they changed, and says so', async () => {
+  const { got } = await say(three(P(30)), three(P(30)));
+  const told = (data_known) => compareNotes({ ...got, data_known }).filter((n) => /whether they changed/.test(n));
+  assert.equal(got.data_known, 'none');
+  assert.deepEqual([told('none'), told('one'), told('both')], [['No file with the test cases was recorded, so this cannot show whether they changed.'], ['Only one side recorded a file with its test cases, so this cannot show whether they changed.'], []]);
+  // The digest can stand in the plan, as the one of a dataset file, or in the lock.
+  const of = (a, b) => compareReceipts(...[a, b].map(([dataset, content], i) => { const one = structuredClone(sides[i]); one.evidence.dataset = dataset; one.evidence.lock.set.content_sha256 = content; return one; })).data_known;
+  const sides = await Promise.all([side(three(P(30))), side(three(P(30)))]);
+  assert.deepEqual([of(['a', null], ['a', null]), of(['a', null], ['b', null]), of(['a', null], [null, null]), of([null, null], ['b', null]), of([null, 'c'], [null, 'c']), of([null, null], [null, null])], ['both', 'both', 'one', 'one', 'both', 'none']);
+});
+
+test('which two files a comparison shows: commit and date first, the words of the maker apart, and the order only as a fact', async () => {
+  const at = (seq, time, more = {}) => ({ attempts_in_file: 2, plan: { plan_id: 'ab'.repeat(32), plan_fields: { head: '3c363838'.padEnd(40, 'a'), diff_sha256: NOTHING }, model: {}, dataset: {} }, lock: null, label: { title: 'Release 2.4', submitted_by: 'x' },
+    proofs: { time: { pick: seq && { seq, time, signer: 'a.example' } }, bitcoin: { seq: null } }, ...more });
+  const a = whichFile(at(2, '2026-12-20T23:59:59Z'));
+  assert.deepEqual([a.said, a.title], ['commit 3c363838, signed 20 December 2026', 'Release 2.4']);
+  assert.equal(whichFile(at(1, '2026-12-20T00:00:00Z')).said, 'commit 3c363838, no checked time for its newest run');
+  const none = whichFile(at(0));
+  assert.deepEqual([none.said, none.signed], ['commit 3c363838, no checked time', null]);
+  assert.equal(whichFile(at(0, null, { proofs: { time: {}, bitcoin: { seq: 2, items: [{ seq: 2, time: 1798000000, height: 1 }] } } })).said, 'commit 3c363838, in a Bitcoin block of 23 December 2026');
+  const plan = (fields) => ({ plan: { ...at(0).plan, plan_fields: fields } });
+  assert.equal(whichFile(at(0, null, plan({ head: 'f'.repeat(40), diff_sha256: 'a'.repeat(64) }))).said, 'commit ffffffff with changes that were not committed, no checked time');
+  assert.equal(whichFile(at(0, null, plan({}))).said, 'no checked time');
+  assert.equal(whichFile(at(0, null, { label: { title: 'TallyLock plan abababab', submitted_by: 'x' } })).title, null);
+  // The baseline may well be recorded again, later than the new version. So this is no guess that they were swapped.
+  const b = whichFile(at(2, '2026-12-20T23:59:58Z'));
+  assert.deepEqual([signedBefore(a, b), signedBefore(b, a), signedBefore(a, a), signedBefore(a, none), signedBefore(none, b)], ['The file shown as now was signed earlier than the one shown as before.', null, null, null, null]);
+});
+
+test('the quotes of the maker: free text, and not where the numbers come from', () => {
+  const number = { name: 'Score' };
+  assert.equal(aboutQuotes(1, number), 'This quote is free text: anyone can change it, and no check would show it. The numbers above do not come from it.');
+  assert.equal(aboutQuotes(2, number), 'Both quotes are free text: anyone can change them, and no check would show it. The numbers above do not come from them.');
+  // No numbers stand above.
+  for (const none of [null, { name: null }]) assert.equal(aboutQuotes(1, none), 'This quote is free text: anyone can change it, and no check would show it.');
 });
 
 test('cases with only errors before did not fail there, and another dataset file is said first', async () => {
@@ -670,7 +752,7 @@ test('cost and interventions read in their own direction', async () => {
   // Cases that now always need a human, while others stopped needing one.
   const people = (runs) => say(three(P(40)), three(P(40)), { needs: runs[0] }, { needs: runs[1] });
   assert.deepEqual((await people([[4, 5, 6], [0, 1, 2]])).head, ['No clear change overall, but 3 cases now always need a human', 'state-warn']);
-  assert.deepEqual([calm.head, calm.rows[1].word, calm.rows[1].lines[0]], [['Better', 'state-ok'], 'Better.', 'It fell from 16.0% to 1.0%, by 15.0 points.']);
+  assert.deepEqual([calm.head, calm.rows[1].word, calm.rows[1].lines[0]], [['Better', null], 'Better.', 'It fell from 16.0% to 1.0%, by 15.0 points.']);
 });
 
 test('copied runs are named, the first 20 one by one', async () => {

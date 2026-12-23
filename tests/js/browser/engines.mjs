@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID, VERDICTS, NO_RECEIPT } from '../helpers/verdicts.mjs';
 
@@ -200,7 +200,7 @@ async function run(engine) {
     await page.setInputFiles('#file-base', join(MADE, 'bad-token.json'));
     await page.setInputFiles('#file-cand', SAMPLE_FILE);
     await compared(page);
-    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `${SAID.timestamp} File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
+    assert.deepEqual([await text(page, '#comparison-title'), await text(page, '#state-base')], ['Not compared', `${SAID.timestamp} ${SAMPLE_CUT} File: bad-token.json (${sizes['bad-token.json']} bytes)`]);
     await layout(page, `${name} bad timestamp`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-bad-timestamp.png`), fullPage: true });
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
@@ -228,7 +228,7 @@ async function run(engine) {
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
     await page.setInputFiles('#file-cand', join(MADE, 'errors.json'));
     await page.waitForFunction(() => document.getElementById('moved').textContent.includes('only errors or no result now'));
-    assert.equal(await text(page, '#comparison-warnings'), ERRORS);
+    assert.deepEqual(await page.locator('#comparison-warnings p').allTextContents(), [ERRORS, CUT]);
     assert.ok(await page.evaluate(() => { const [title, warning, claims] = ['comparison-title', 'comparison-warnings', 'claims'].map((i) => document.getElementById(i).getBoundingClientRect()); return title.bottom <= warning.top && warning.height > 0 && warning.bottom <= claims.top; }));
     await layout(page, `${name} errors`);
     await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-errors.png`) });

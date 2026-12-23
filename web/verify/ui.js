@@ -10,15 +10,16 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, belowHeadline, theNumber, saidToBe, outputLine, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
+import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFile, signedBefore, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_8331d93c as PAGE } from './version.js';
+import { P_f80999b3 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
 const LINK_SECONDS = 120;
 // The maker's own title is a quote, so it stays short. All of it stands under "Every detail".
 const QUOTE_MAX = 160;
+const TITLE_MAX = 80;
 // The browser's fetch, handed to headers.js for "Check Bitcoin online" and to share.js for a share link.
 const NET = {
   fetch: (url, opts) => fetch(url, opts),
@@ -26,12 +27,12 @@ const NET = {
 // The page's own requests go to its own site: the sample next to the page when "Try a sample" is pressed, and a receipt of the
 // Receipts Board when a reader pastes its address.
 const SAMPLE_URL = 'sample.tallylock.json';
-// The last file checked, sample or chosen; "Tamper with it" always starts from it.
+// The last file checked, sample or chosen, as {file, res, hash}; "Tamper with it" always starts from it.
 let original = null;
 // The file shown now with the result on show and its offline one, and the online run in progress (an AbortController).
 let shownNow = null;
 let running = null;
-// The two files of a comparison, as {bytes, name}, or null.
+// The two files of a comparison, as {bytes, res}, or null.
 const slots = { base: null, cand: null };
 // The downloads of share links that run now; "Stop" ends them.
 const links = new Set();
@@ -163,8 +164,10 @@ function heading(part, [text, cls]) {
   $(`${part}-title`).className = cls ?? '';
 }
 
+const quote = (text, max = QUOTE_MAX) => `“${shown(text, max)}”`;
+
 // The answer, in the order of a person who was given the file. All the rest stands under "Every detail".
-function renderAnswer(res) {
+function renderAnswer(res, shared) {
   heading('result', headline(res));
   $('lines').replaceChildren(...belowHeadline(res).map(([text, cls]) => el('p', shown(text), cls)));
   const n = theNumber(res);
@@ -173,13 +176,16 @@ function renderAnswer(res) {
   $('about').hidden = $('limits').hidden = res.integrity !== 'intact';
   if ($('about').hidden) return;
   const { title, submitter, fixed } = saidToBe(res);
-  const quote = (text) => `“${shown(text, QUOTE_MAX)}”`;
   const said = title && submitter ? `The maker says: ${quote(title)}, submitted by ${quote(submitter)}.` : title ? `The maker says: ${quote(title)}.` : submitter ? `The maker says that ${quote(submitter)} submitted it.` : null;
-  $('said').replaceChildren(...(said ? [el('p', said), el('p', 'Anyone can change these words, and no check would show it.', 'note')] : []));
+  $('said').replaceChildren(...(said ? [el('p', said), el('p', aboutQuotes([title, submitter].filter(Boolean).length, n), 'note')] : []));
   $('named').replaceChildren();
   for (const [name, text] of fixed) fact($('named'), name, shown(text), false, 'row');
   $('named-note').textContent = fixed.length ? `${fixed.map(([name]) => name).join(' and ').replace(' and T', ' and t')}: the maker's words too, but fixed together with the runs.` : '';
-  $('plans').textContent = `How many other plans were tried. This one is number ${res.plan.plan_number} in the record that it comes from, and a new record starts at 1.`;
+  $('place').textContent = placeOf(res);
+  const list = notShown(res, shared);
+  $('limits-title').textContent = list.title;
+  $('who').hidden = list.first === null;
+  $('who').textContent = list.first ?? '';
 }
 
 // The color of a row, by what its check found. Any other state has none.
@@ -253,7 +259,7 @@ function onlineBox(res) {
   if (plan === null || (asked.checked_against === 'online' && asked.state !== 'failed')) return;
   const box = el('div', null, 'online');
   box.append(
-    el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${some(plan.heights)}. `
+    el('p', `They are blockstream.info and mempool.space, and this page asks them for the block headers at these heights: ${some(plan.heights)}. `
       + 'It sends no part of your file. These servers see your IP address and the heights. '
       + `This makes at most ${plan.requests} requests.`, 'note'),
   );
@@ -262,7 +268,7 @@ function onlineBox(res) {
   button.id = 'online';
   button.addEventListener('click', checkOnline);
   box.append(button, el('p', '', 'note progress'));
-  $('bitcoin').append(el('p', 'This file also holds Bitcoin proofs, and this page has not checked them.'), box);
+  $('bitcoin').append(el('p', `This file also holds Bitcoin proofs, and this page has not checked them. The button checks the date ${res.proofs.time.pick ? 'another way, ' : ''}through Bitcoin. It asks two public block services.`), box);
 }
 
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
@@ -306,6 +312,7 @@ async function checkOnline() {
     verdict(now.offline);
   } else {
     shownNow = { ...now, res };
+    if (original?.file.bytes === now.bytes) original.res = res;
     verdict(res);
     const line = bitcoinLines(res.proofs, res.attempts_in_file)[0];
     const against = res.proofs.proof_mismatch_kind !== null;
@@ -318,12 +325,11 @@ async function checkOnline() {
 // A comparison checks its files without a network, so one that a server's answer contradicts leaves it.
 function contradicted(bytes, res) {
   usable(false);
-  for (const side of ['base', 'cand']) if (slots[side] === bytes) empty(side, headline(res)[0]);
+  for (const side of ['base', 'cand']) if (slots[side]?.bytes === bytes) empty(side, headline(res)[0]);
 }
 
 // The parts of a plan that TallyLock writes itself, in words.
 const PLAN_WORDS = { configs: 'Files named with --config', diff_sha256: 'Changes that were not committed', head: 'Commit', key: 'Key of command, commit and files' };
-const NOTHING = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 // Its text, as one line. The SHA-256 of nothing means that there were no changes.
 function planField(name, value) {
   if (name === 'diff_sha256') return value === NOTHING ? 'none, everything was committed' : shown(`SHA-256 ${value}`);
@@ -390,7 +396,7 @@ function renderDetails(res) {
 
 // The heading and the rows always come from the same result.
 function verdict(res) {
-  renderAnswer(res);
+  renderAnswer(res, shownNow.shared);
   renderRows(res);
 }
 
@@ -402,13 +408,12 @@ function usable(on) {
 // The verdict comes first and takes the focus, so a screen reader starts there.
 function show(res, { bytes, line, note = '', from = note, shared = false }, done) {
   if (running) running.abort();
-  shownNow = { bytes, res, offline: res };
+  shownNow = { bytes, res, offline: res, shared };
   put($('file-name'), line);
   put($('source-note'), note);
   // Where it came from stands with what it is too: nobody has to open a fold to see that a .zip held other files.
   put($('from'), from);
   $('source-note').hidden = $('from').hidden = note === '';
-  $('who').textContent = `Who made it${shared ? ' (its address on GitHub does not show that either)' : ''}, and what really ran.`;
   verdict(res);
   renderDetails(res);
   $('every').open = false;
@@ -461,8 +466,7 @@ async function checkOriginal(load, what, hash = '') {
   progress(undefined);
   try {
     const file = await load(run);
-    const { bytes, name } = file;
-    const res = await runJob('check', [bytes], (x) => { if (run.current()) progress(x); });
+    const res = await runJob('check', [file.bytes], (x) => { if (run.current()) progress(x); });
     if (!run.current()) return;
     // P-1: a signed label gets one fixed block and nothing from the file.
     if (res.signed_label) {
@@ -474,8 +478,9 @@ async function checkOriginal(load, what, hash = '') {
     progress(null);
     // Where the answer stands first, it says itself that the check is done.
     show(res, file, linked ? '' : `Checked ${what}.`);
-    original = { bytes, name };
-    $('tamper').disabled = false;
+    original = { file, res, hash };
+    // A change shows nothing in a file that did not fit before.
+    $('tamper').disabled = res.integrity !== 'intact';
     usable(true);
   } catch (e) {
     if (run.current()) say(`This page could not check ${what}: ${errorText(e)}`);
@@ -601,12 +606,21 @@ async function fill(side, load) {
     const { bytes, line, note = '' } = await load(run);
     const res = await runJob('check', [bytes], () => {});
     if (!run.current()) return;
-    put(state, `${res.signed_label ? 'This is a signed label, not a receipt.' : headline(res)[0]} ${line} ${note}`.trim());
-    if (!res.signed_label) slots[side] = bytes;
+    put(state, `${res.signed_label ? 'This is a signed label, not a receipt.' : inShort(res)} ${line} ${note}`.trim());
+    if (!res.signed_label) slots[side] = { bytes, res };
   } catch (e) {
     if (run.current()) put(state, `This page could not check the file: ${errorText(e)}`);
   }
   if (run.current() && slots.base !== null && slots.cand !== null) await compare();
+}
+
+// F3: which two files these are, by commit and date. The maker's title is free text and comes after them.
+function theFiles() {
+  const both = [slots.base.res, slots.cand.res];
+  if (both.some((res) => res.integrity !== 'intact')) return [];
+  const [a, b] = both.map(whichFile);
+  const swapped = signedBefore(a, b);
+  return [...[['Before', a], ['Now', b]].map(([when, { said, title }]) => el('p', `${when}: ${said}.${title ? ` The maker calls it ${quote(title, TITLE_MAX)}.` : ''}`)), ...(swapped ? [el('p', swapped, 'state-warn')] : [])];
 }
 
 async function compare() {
@@ -615,13 +629,14 @@ async function compare() {
   state.textContent = 'Comparing…';
   let got;
   try {
-    got = await runJob('compare', [slots.base, slots.cand], () => {});
+    got = await runJob('compare', [slots.base.bytes, slots.cand.bytes], () => {});
   } catch (e) {
     if (run.current()) put(state, `This browser could not finish the comparison (${errorText(e)}). Run tallylock compare BASELINE CANDIDATE --claims instead.`);
     return;
   }
   if (!run.current()) return;
   heading('comparison', compareHeadline(got));
+  $('comparison-files').replaceChildren(...theFiles());
   $('comparison-warnings').replaceChildren(...compareWarnings(got).map((text) => el('p', text, 'state-warn')));
   $('claims').replaceChildren();
   for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);
@@ -654,15 +669,19 @@ async function ownFile(url, name) {
 
 const trySample = () => checkOriginal(() => ownFile(SAMPLE_URL, `${SAMPLE_URL}, the sample from this site`), 'the sample');
 
+// The file as it was, with the answer it had, also after an online check.
+function showOriginal() {
+  begin('file');
+  const { file, res, hash } = original;
+  address(hash);
+  show(res, file, '');
+  usable(res.proofs.proof_mismatch_kind === null);
+}
+
 async function tamper() {
   if (original === null) return;
-  const t = tamperOneByte(original.bytes);
-  if (t === null) {
-    say('This file has no digit to change, so there is nothing to tamper with.');
-    return;
-  }
+  const t = tamperOneByte(original.file.bytes);
   const run = begin('file');
-  const { name } = original;
   progress(0);
   try {
     const res = await runJob('check', [t.bytes], (x) => { if (run.current()) progress(x); });
@@ -671,7 +690,14 @@ async function tamper() {
     address('');
     usable(false);
     progress(null);
-    show(res, { bytes: t.bytes, line: sized(`${name}, a copy with one byte changed`, t.bytes.length) }, tamperText(t, res));
+    show(res, { bytes: t.bytes, line: sized(`${original.file.name}, a copy with one byte changed`, t.bytes.length) }, '');
+    const [title, ...rest] = tamperText(t, res);
+    heading('result', [title, null]);
+    const back = el('button', 'Show the original again', 'secondary');
+    back.type = 'button';
+    back.id = 'back';
+    back.addEventListener('click', showOriginal);
+    $('lines').replaceChildren(...rest.map((text) => el('p', text)), back);
   } catch (e) {
     if (run.current()) say(`This page could not check the changed copy: ${errorText(e)}`);
   } finally {
@@ -754,7 +780,7 @@ function setup() {
     };
     fileInput($(`slot-${side}`), $(`pick-${side}`), $(`file-${side}`), (file) => take(() => readFile(file)));
     $(`use-${side}`).addEventListener('click', () => {
-      const { bytes, name } = original;
+      const { bytes, name } = original.file;
       return take(async () => ({ bytes, line: sized(name, bytes.length) }));
     });
   }

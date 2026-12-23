@@ -1,8 +1,8 @@
-:root { --bg: #000; --fg: #f4f6f8; --muted: #a5b0be; --line: #243247; --edge: #5a7194; --ok: #6aa8f0; --bad: #ff9d8a; --warn: #ffd9a0; color-scheme: dark; }
+:root { --bg: #000; --fg: #f4f6f8; --muted: #a5b0be; --line: #243247; --edge: #5a7194; --accent: #6aa8f0; --bad: #ff9d8a; --warn: #ffd9a0; color-scheme: dark; }
 
 /* Dark by design; light on paper, or for light with more contrast. */
 @media print, (prefers-color-scheme: light) and (prefers-contrast: more) {
-  :root { --bg: #fff; --fg: #000; --muted: #444; --line: #bbb; --ok: #1d5ca8; --bad: #a3271f; --warn: #7a5600; color-scheme: light; }
+  :root { --bg: #fff; --fg: #000; --muted: #444; --line: #bbb; --accent: #1d5ca8; --bad: #a3271f; --warn: #7a5600; color-scheme: light; }
 }
 * { box-sizing: border-box; }
 
@@ -21,7 +21,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.55 syste
 main { max-width: 64rem; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
 a { color: inherit; }
 .brand a { display: inline-block; padding: 12px 14px 12px 0; font-weight: 900; text-decoration: none; }
-.brand i { font-style: normal; color: var(--ok); }
+.brand i { font-style: normal; color: var(--accent); }
 
 /* The installed app has no Back button, so it does not lead to the site. */
 @media (display-mode: standalone) {
@@ -54,7 +54,7 @@ code { font-size: 0.92em; }
 :root:has(#no-js) :is(#late, #status) { display: none; }
 .drop { margin-top: 28px; padding: 20px; border: 1.5px dashed var(--edge); }
 .drop h2, .drop h3 { margin-top: 0; }
-.drop.over { border-color: var(--ok); }
+.drop.over { border-color: var(--accent); }
 .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; margin-top: 16px; }
 .slot { margin: 0; min-width: 0; }
 button, input[type="text"] { font: inherit; min-height: 44px; min-width: 44px; border-radius: 3px; }
@@ -65,11 +65,11 @@ button { -webkit-user-select: none; user-select: none; padding: 8px 16px; border
 /* Safari zooms in on a field with text under 16px. */
 input[type="text"] { flex: 1 1 10rem; width: 100%; font-size: max(16px, 1rem); padding: 8px 12px; border: 1px solid var(--edge); background: var(--bg); color: var(--fg); }
 label { display: block; margin: 0 0 6px; }
-progress { display: block; width: 100%; height: 8px; margin: 0 0 8px; accent-color: var(--ok); }
+progress { display: block; width: 100%; height: 8px; margin: 0 0 8px; accent-color: var(--accent); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 button.secondary { background: transparent; border-color: var(--edge); color: var(--fg); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-:focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* A verdict takes the focus for screen readers, but it is no control: no ring. */
 h2[tabindex="-1"]:focus { outline: none; }
@@ -85,7 +85,7 @@ dt { flex: 1 1 10rem; min-width: 0; }
 dd { flex: 999 1 0; min-width: 60%; margin: 0; overflow-wrap: anywhere; }
 .row { padding: 10px 0; }
 .row:last-child { border-bottom: 1px solid var(--line); }
-dt, dd [class^="state"] { font-weight: 700; }
+dt, dd [class^="state"], #claims dd > p:first-child { font-weight: 700; }
 dd p { margin: 0 0 4px; }
 .value, #moved bdi { font-size: 0.9em; white-space: pre-wrap; }
 /* On a wide screen the number stands beside what the file does not show. */
@@ -104,7 +104,6 @@ dd p { margin: 0 0 4px; }
 details { margin-top: 22px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 summary { min-height: 44px; padding: 10px 0; font-weight: 800; cursor: pointer; }
 details[open] summary { margin-bottom: 10px; }
-.state-ok { color: var(--ok); }
 .state-bad { color: var(--bad); }
 .state-warn { color: var(--warn); }
 .trust, .note, .status, .file-name { color: var(--muted); }

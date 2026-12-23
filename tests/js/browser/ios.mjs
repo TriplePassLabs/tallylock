@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, ERRORS, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, ERRORS, CUT, SAMPLE_CUT, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID, VERDICTS } from '../helpers/verdicts.mjs';
 
@@ -66,14 +66,14 @@ async function device(udid) {
   const badTimestamp = async (what) => {
     const got = await scene('token');
     assert.deepEqual([got.verdict, got.time.slice(0, 3), got.mark], [SAID.timestamp, BAD_TOKEN, 'state-warn'], `${name} ${what}`);
-    assert.deepEqual(got.compared, ['Not compared', `${SAID.timestamp} File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
+    assert.deepEqual(got.compared, ['Not compared', `${SAID.timestamp} ${SAMPLE_CUT} File: bad-token.json (${sizes['bad-token.json']} bytes)`], `${name} ${what}`);
     fits(`${name} ${what}`, got.page);
     await shot(what);
   };
   // An eval that got no answer: the warning stands with the comparison.
   const noAnswer = async (what) => {
     const got = await scene('errors');
-    assert.deepEqual([got.title, got.warning], ['Worse', ERRORS], `${name} ${what}`);
+    assert.deepEqual([got.title, got.warning], ['Worse', [ERRORS, CUT]], `${name} ${what}`);
     fits(`${name} ${what}`, got.page);
     await shot(what);
   };

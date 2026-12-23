@@ -422,7 +422,7 @@ const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_k
 // compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ. dataset_changed:
 // the same for the dataset files that the plans recorded.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, in_file: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, data_known: 'none', copies: [], claims: null };
   // foreign: that side is no receipt file at all.
   const stop = (reason, side = null, foreign = false) => ({ ...out, reason, side, foreign });
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
@@ -447,12 +447,17 @@ export function compareReceipts(base, cand) {
   const [nA, nB] = [a.length, b.length];
   out.runs = { baseline: nA, candidate: nB };
   out.failed = { baseline: lost(A), candidate: lost(B) };
+  // How many runs a file holds, and how many its plan allows.
+  out.in_file = { baseline: [base.attempts_in_file, base.max_attempts], candidate: [cand.attempts_in_file, cand.max_attempts] };
   out.cases = K;
   out.added_cases = B.lock.set.case_count - K;
   out.added_passed = sum(later.map((r) => passes(r.cr))) - sum(b.map(passes));
   const changed = (was, is) => Boolean(was && is) && was !== is;
   out.data_changed = changed(L.set.content_sha256, B.lock.set.content_sha256);
   out.dataset_changed = changed(A.dataset, B.dataset);
+  // Did both sides, one or none record what the cases ask: the digest of a dataset file, or the one in the lock.
+  const pairs = [[A.dataset, B.dataset], [L.set.content_sha256, B.lock.set.content_sha256]];
+  out.data_known = pairs.some(([x, y]) => x && y) ? 'both' : pairs.flat().some(Boolean) ? 'one' : 'none';
   out.copies = copies(A.runs, later);
   const few = { state: 'unknown', reason: 'too_few_runs', better: false };
   // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.
@@ -514,4 +519,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_8331d93c = true; // see version.js
+export const P_f80999b3 = true; // see version.js

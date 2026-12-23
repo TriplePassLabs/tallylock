@@ -8,8 +8,6 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tamperOneByte, tamperText } from '../../web/verify/tamper.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
-import { headline } from '../../web/verify/words.js';
-import { NO_RECEIPT } from './helpers/verdicts.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const sample = () => new Uint8Array(readFileSync(join(WEB, 'sample.tallylock.json')));
@@ -55,8 +53,9 @@ test('tampering the sample breaks it with exit 2, the same way every time', asyn
   const again = tamperOneByte(input);
   assert.equal(again.offset, first.offset);
   assert.deepEqual(again.bytes, first.bytes);
-  assert.equal(tamperText(first, res),
-    `Changed one byte at position ${first.offset} from '${first.from}' to '${first.to}'. Result: broken (${res.reason}).`);
+  // The reader changed a copy, so no word may sound as if the file was bad.
+  assert.deepEqual(tamperText(first, res), ['You changed a copy, and this page noticed.', `One byte of the copy is different: at position ${first.offset} stands a 2, and in the original a 1.`,
+    'What does not fit now: a recorded result or entry was changed or is missing.', 'The original file is as it was.']);
 });
 
 test('a 9 becomes 0', () => {
@@ -73,21 +72,7 @@ test('without a ledger array, the first digit in the file changes', () => {
   assert.equal(tamperOneByte(bytes('{"a":"b"}')), null);
 });
 
-test('the status sentence for an intact result has no reason', () => {
-  const t = { offset: 3, from: '1', to: '2' };
-  assert.equal(tamperText(t, { integrity: 'intact', reason: null }),
-    "Changed one byte at position 3 from '1' to '2'. Result: intact.");
-});
-
-test('a changed copy of a file that is no receipt file is called that, as in the heading', async () => {
-  let seen = 0;
-  for (const { name, text: file } of NO_RECEIPT.files.filter((f) => !f.receipt_file)) {
-    const t = tamperOneByte(bytes(file));
-    if (t === null) continue;
-    seen += 1;
-    const res = await verifyReceiptBytes(t.bytes);
-    assert.equal(headline(res)[0], `${NO_RECEIPT.sentence}.`, name);
-    assert.equal(tamperText(t, res), `Changed one byte at position ${t.offset} from '${t.from}' to '${t.to}'. Result: not a receipt file.`, name);
-  }
-  assert.ok(seen >= 4);
+test('a change that the page does not see is not called noticed', () => {
+  assert.deepEqual(tamperText({ offset: 3, from: '1', to: '2' }, { integrity: 'intact', reason: null }),
+    ['You changed a copy, and this page did not notice.', 'One byte of the copy is different: at position 3 stands a 2, and in the original a 1.', 'The original file is as it was.']);
 });

@@ -1,6 +1,8 @@
 // "Tamper with it": change one digit in a copy of a receipt file, so a reader
 // can watch the check fail. The input is never changed.
 
+import { whatDoesNotFit } from './words.js';
+
 const MARK = [...'"ledger":['].map((c) => c.charCodeAt(0));
 const isDigit = (b) => b >= 0x30 && b <= 0x39;
 
@@ -30,9 +32,11 @@ export function tamperOneByte(bytes) {
   return { bytes: copy, offset, from: String.fromCharCode(from), to: String.fromCharCode(copy[offset]) };
 }
 
-// The status sentence after a tampered copy is checked. A file that is no receipt file is called that, as in the heading.
+// What stands in the place of the answer while the changed copy is on show: the first line, and those below it. The reader
+// changed the copy, so nothing here may sound as if the file was bad.
 export function tamperText(t, res) {
-  const result = res.foreign ? 'not a receipt file' : res.reason === null ? res.integrity : `${res.integrity} (${res.reason})`;
-  return `Changed one byte at position ${t.offset} from '${t.from}' to '${t.to}'. Result: ${result}.`;
+  const noticed = res.integrity === 'broken';
+  return [`You changed a copy, and this page ${noticed ? 'noticed' : 'did not notice'}.`, `One byte of the copy is different: at position ${t.offset} stands a ${t.to}, and in the original a ${t.from}.`,
+    ...(noticed ? [`What does not fit now: ${whatDoesNotFit(res)}.`] : []), 'The original file is as it was.'];
 }
-export const P_8331d93c = true; // see version.js
+export const P_f80999b3 = true; // see version.js

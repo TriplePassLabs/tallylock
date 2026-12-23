@@ -87,8 +87,8 @@ test('index.html carries the required wording', () => {
   assert.ok(html.includes('Who made this file and what actually ran are not proven.'));
   // The label has no hash, so the reader learns that right under the claim and not at the end.
   assert.match(html, /<dt>Claim<\/dt><dd id="row-claim"><\/dd><\/div>\n {6}<div class="row" id="label-row" hidden><dt>Label supplied by the file, not checked<\/dt><dd id="row-label"><\/dd><\/div>\n {6}<div class="row"><dt>Time /);
-  // Errors explain the numbers and the lists, so their warning stands above them.
-  assert.match(html, /id="comparison-title" tabindex="-1">Comparison<\/h2>\n {6}<div id="comparison-warnings"><\/div>\n {6}<dl id="claims"/);
+  // Which two files these are comes first. Errors explain the numbers and the lists, so their warning stands above them.
+  assert.match(html, /id="comparison-title" tabindex="-1">Comparison<\/h2>\n {6}<div id="comparison-files"><\/div>\n {6}<div id="comparison-warnings"><\/div>\n {6}<dl id="claims"/);
 });
 
 test('scripts: no HTML or attribute sinks and no network APIs', () => {
@@ -123,6 +123,10 @@ test('stylesheet loads nothing external', () => {
   assert.doesNotMatch(css, /@import/i);
 });
 
+test('good news has no colour: only bad news and warnings do', () => {
+  assert.deepEqual([...read('verify.css').matchAll(/\.(state-\w+) \{ color: var\(--(\w+)\)/g)].map((m) => m.slice(1)), [['state-bad', 'bad'], ['state-warn', 'warn']]);
+});
+
 test('dark for everyone, light on paper and for light with more contrast, and every colour can be read in both', () => {
   const css = read('verify.css');
   assert.equal(css.split('prefers-color-scheme').length, 2);
@@ -137,7 +141,7 @@ test('dark for everyone, light on paper and for light with more contrast, and ev
   const contrast = (a, b) => Math.max(bright(a) / bright(b), bright(b) / bright(a));
   // WCAG AA: 4.5 for text, 3 for the line around a button or a field.
   for (const theme of [dark, { ...dark, ...light }]) {
-    for (const name of ['fg', 'muted', 'ok', 'bad', 'warn']) assert.ok(contrast(theme[name], theme.bg) >= 4.5, name);
+    for (const name of ['fg', 'muted', 'accent', 'bad', 'warn']) assert.ok(contrast(theme[name], theme.bg) >= 4.5, name);
     assert.ok(contrast(theme.edge, theme.bg) >= 3);
   }
 });

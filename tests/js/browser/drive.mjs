@@ -106,7 +106,7 @@ const SCENES = {
     give('file-base', await bytesOf('/made/baseline.json'), 'baseline.json');
     give('file-cand', await bytesOf('/made/errors.json'), 'errors.json');
     await until(() => $('comparison-warnings').textContent !== '', 'the warning');
-    const got = { title: $('comparison-title').textContent, warning: $('comparison-warnings').textContent, page: layout() };
+    const got = { title: $('comparison-title').textContent, warning: [...$('comparison-warnings').children].map((e) => e.textContent), page: layout() };
     $('comparison').scrollIntoView();
     return got;
   },

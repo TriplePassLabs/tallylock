@@ -27,14 +27,15 @@ const OTHER_FORMAT = ['This file is damaged, or a later version of TallyLock mad
 const otherFormat = ({ field }) => (field ?? '').split('.').pop() === 'format';
 const broken = (res) => (otherFormat(res) ? OTHER_FORMAT : BROKEN[res.reason]);
 
-// The first thing a reader sees or hears. [sentence, class]: only a file that earns it gets 'state-ok', with every run that its
-// plan allows and a checked time on the newest one.
+export const whatDoesNotFit = (res) => broken(res)[1];
+
+// The first thing a reader sees or hears, as [sentence, class]. A file that passes has no colour, because a stranger took a
+// coloured line for a seal. Red is for bad news and amber for a warning.
 export function headline(res) {
   if (res.foreign) return ['This is not a receipt file.', 'state-warn'];
   if (res.integrity === 'broken') return [`${broken(res)[0]}.`, 'state-bad'];
   if (res.integrity === 'unsupported') return ['This page cannot check this file.', 'state-warn'];
-  const [M, N, times] = [res.attempts_in_file, res.max_attempts, checkedTimes(res)];
-  return fault(res) ?? [opening(M, N, ...times).first, M === N && times.some((x) => x?.seq === M) ? 'state-ok' : null];
+  return fault(res) ?? [opening(res.attempts_in_file, res.max_attempts, ...checkedTimes(res)).first, null];
 }
 
 // What is wrong with an intact file, the worst first, as [sentence, class], or null.
@@ -52,17 +53,19 @@ function fault(res) {
   return null;
 }
 
+// The SHA-256 of nothing: there were no changes that were not committed.
+export const NOTHING = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const dayOf = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1]} ${at.slice(0, 4)}`;
 const blockDay = (block) => dayOf(new Date(block.time * 1000).toISOString());
 // The signature and the Bitcoin block that count, each for the newest run that it covers (seq), or null.
 const checkedTimes = ({ proofs: { time, bitcoin } }) => [time.pick ?? null, bitcoin.items?.find((x) => x.seq === bitcoin.seq) ?? null];
 
-// The first line of a file with nothing wrong and the lines right below it, by name. M of the N runs that the plan allows are in
-// the file. A time counts only when it was checked: without one a file that was rewritten from start to end looks the same.
+// The first line of a file with nothing wrong and the lines right below it, by name. A record is one plan with its runs. M of the
+// N runs that it has room for are in the file. A time counts only when it was checked: without one a file that was rewritten from start to end looks the same.
 export function opening(M, N, signed, block) {
   const these = M === 1 ? 'this run' : 'these runs';
-  const here = M < N ? null : M === 1 ? 'The one run that this plan allows is here' : `All ${M} runs that this plan allows are here`;
+  const here = M < N ? null : M === 1 ? 'The one run of this record is here' : `All ${M} runs of this record are here`;
   const fit = here ?? (M === 1 ? '1 run whose parts fit together' : `${M} runs that fit together`);
   const covered = Math.max(signed?.seq ?? 0, block?.seq ?? 0);
   const named = signed?.seq === covered ? signed : null;
@@ -80,25 +83,35 @@ export function opening(M, N, signed, block) {
       : `The date is that of Bitcoin block ${block.height}, which holds a hash of ${these}.`;
     if (named && block?.seq === M) lines.block = `A Bitcoin block of ${blockDay(block)} holds a hash of ${these} too.`;
   }
-  if (M < N) lines.left_out = `The plan allows ${N} runs, and ${M} ${M === 1 ? 'is' : 'are'} in this file. Later runs may have been left out.`;
+  if (M < N) lines.left_out = `This record has room for ${N} runs, and ${M} ${M === 1 ? 'is' : 'are'} in this file. Later runs may have been left out.`;
+  lines.limits = 'This file does not show who ran this, what really ran, or how many other tries there were.';
   return lines;
 }
 
 // What stands right below the first line, [sentence, class], only what applies.
 export function belowHeadline(res) {
   if (res.integrity === 'broken' && !res.foreign) {
-    return [[`What does not fit: ${broken(res)[1]}.`, null], [`Do not use its numbers. ${otherFormat(res) ? 'Reload this page, because a saved copy of it can be older than the file. If that does not help, get' : 'Get'} the file again from where you found it, and check that one.`, null]];
+    return [[`What does not fit: ${whatDoesNotFit(res)}.`, null], [`Do not use its numbers. ${otherFormat(res) ? 'Reload this page, because a saved copy of it can be older than the file. If that does not help, get' : 'Get'} the file again from where you found it, and check that one.`, null]];
   }
   if (res.integrity !== 'intact') return [];
-  const { time, block, left_out: left } = opening(res.attempts_in_file, res.max_attempts, ...checkedTimes(res));
+  const { time, block, left_out: left, limits } = opening(res.attempts_in_file, res.max_attempts, ...checkedTimes(res));
+  const missing = left ? [[left, 'state-warn']] : [];
   // Beside bad news the date has no sentence that it belongs to, and it stands under "Every detail".
-  const date = fault(res) ? [] : [[block ? `${time} ${block}` : time, null], ...freshBitcoin(res).map((text) => [text, null])];
-  return [...date, ...(left ? [[left, 'state-warn']] : [])];
+  if (fault(res)) return missing;
+  return [[block ? `${time} ${block}` : time, null], ...freshBitcoin(res).map((text) => [text, null]), ...missing, [limits, null]];
+}
+
+// The place of one file in a comparison: its first line, and the one about runs that may be missing.
+export function inShort(res) {
+  const left = res.integrity === 'intact' && opening(res.attempts_in_file, res.max_attempts, null, null).left_out;
+  return left ? `${headline(res)[0]} ${left}` : headline(res)[0];
 }
 
 const RUNS_SHOWN = 10;
 // With fewer scored runs, a range mostly says how few they are, as in tallylock score.
 const ENOUGH = 5;
+// With fewer cases, one of them moves the pass rate by more than 3 points.
+const FEW_CASES = 30;
 // The number of an intact file, or null: {name, value, about, runs, notes}. The best run is not here, because it does not measure the version.
 export function theNumber(res) {
   if (res.integrity !== 'intact' || res.import.state === 'inconsistent' || differs(res.reimport)) return null;
@@ -112,15 +125,19 @@ export function theNumber(res) {
   const same = n > 1 && scored.every((s) => s === scored[0]);
   // A plain score that was recorded as counts, such as 107/400, and over the same number in every run.
   const [, of] = scored[0].split('/');
-  const counted = !lock && !/^10*$/.test(of) && scored.every((s) => s.endsWith(`/${of}`)) ? ` (${n === 1 || same ? '' : 'about '}${decimals([passed, BigInt(n)], 0)} of ${of}${n === 1 ? '' : ' in each'})` : '';
+  const counts = !lock && !/^10*$/.test(of) && scored.every((s) => s.endsWith(`/${of}`));
+  const counted = counts ? ` (${n === 1 || same ? '' : 'about '}${decimals([passed, BigInt(n)], 0)} of ${of}${n === 1 ? '' : ' in each'})` : '';
+  // Such a score is a share, and other pages give shares in percent.
+  const share = counts && scored.every((s) => BigInt(s.split('/')[0]) <= BigInt(of)) ? `. That is ${percentOf([passed, BigInt(n) * BigInt(of)])}.` : '';
+  const K = lock?.case_count;
   const spread = n > 2 && !same && half !== null ? `± ${lock ? `${decimals([BigInt(half.replace('.', '')), 10n], 1)} points` : half}, ` : '';
   return {
     name: lock ? 'Pass rate' : 'Score',
     value: lock ? percentOf([passed, BigInt(n * lock.case_count)]) : mean,
     about: `${spread}${n === 1 ? 'from 1 run' : same ? `the same in ${n === 2 ? 'both' : `all ${n}`} runs` : `the average of ${n} runs`}${counted}`
-      + `${lock ? `${same ? ',' : ''} with ${count(lock.case_count, 'case')}${n === 1 ? '' : ' each'}` : ''}, as the eval reported it`,
+      + `${lock ? `${same ? ',' : ''} with ${count(lock.case_count, 'case')}${n === 1 ? '' : ' each'}` : ''}, as the eval reported it${share}`,
     runs: n === 1 ? '' : `Each run: ${scored.slice(0, RUNS_SHOWN).map((s) => (lock ? s : plainScore(s))).join(', ')}${n > RUNS_SHOWN ? ` and ${n - RUNS_SHOWN} more below` : ''}`,
-    notes: [...left, n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
+    notes: [...left, K < FEW_CASES && (K === 1 ? 'With only 1 case, each run can only be 0% or 100%.' : `With only ${K} cases, one case that breaks in every run moves this number by ${decimals([100n, BigInt(K)], 1)} points.`), n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
   };
 }
 // A rate as a percentage with one decimal, and with more where 100% or 0% would not be exact.
@@ -143,6 +160,9 @@ export function saidToBe({ label, plan, lock }) {
   };
 }
 
+// What a reader has to know about the quotes of title and submitter. n: how many there are.
+export const aboutQuotes = (n, number) => `${n === 1 ? 'This quote is free text: anyone can change it' : 'Both quotes are free text: anyone can change them'}, and no check would show it.${number?.name ? ` The numbers above do not come from ${n === 1 ? 'it' : 'them'}.` : ''}`;
+
 // The files that the runs wrote. n: how many the runs name, k: how many the file holds.
 export function outputLine({ other_count: n, other_checked: k }) {
   const only = (m) => `${m === 1 ? 'is' : 'are'} named only by ${m === 1 ? 'its hash' : 'their hashes'}`;
@@ -159,6 +179,14 @@ export function freshBitcoin(res) {
   if (b?.checked_against !== 'online' || !['pending', 'insufficient_confirmations'].includes(newest?.state) || fault(res)) return [];
   return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.'];
 }
+
+// The list of what this file does not show, {title, first}: its first item, or null. The line under the date says who, what and how
+// often already, and beside bad news it is not there. shared: a link opened the file, with an owner in its address.
+export function notShown(res, shared) {
+  if (fault(res)) return { title: 'What this file does not show', first: `Who made it${shared ? ' (its address on GitHub does not show that either)' : ''}, what really ran, and how many other tries there were.` };
+  return { title: 'What else this file does not show', first: shared ? 'That the owner of its address on GitHub made it.' : null };
+}
+export const placeOf = (res) => `This record is number ${res.plan.plan_number} in the folder that it comes from, and a new folder starts at 1.`;
 
 export const WRITES_ONE = 'tallylock export PLAN_ID --format receipt writes one.';
 
@@ -242,10 +270,16 @@ const disagree = (c) => c.disagree?.side;
 // Cases that broke for sure (test B), whatever the average did.
 const broke = (c) => (c && c.broken && c.broken.significant ? c.broken.broken : 0);
 
-// [headline, class] of the whole comparison, worst news first. The words are those of the gate's own first line; the rows
-// below say which claim it is.
+// [headline, class] of the whole comparison, worst news first. The words are those of the gate's own first line, and what speaks
+// against the answer stands behind them: a stranger reads the title, and then ships. The rows below say which claim it is.
 export function compareHeadline(got) {
   if (got.reason !== null) return ['Not compared', 'state-warn'];
+  const [answer, cls] = theAnswer(got);
+  const why = [...new Set(speaksAgainst(got).map(([inTitle]) => inTitle))].join(' and ');
+  if (!why) return [answer, cls];
+  return [`${answer}, ${/^(?:Worse|Better|No clear change|A real )/.test(answer) && !answer.includes(' but ') ? 'but' : 'and'} ${why}`, cls ?? 'state-warn'];
+}
+function theAnswer(got) {
   const { pass_rate: passed, interventions } = got.claims;
   const on = Object.values(got.claims).filter((c) => c !== null);
   if (on.some((c) => c.state === 'worse')) return ['Worse', 'state-bad'];
@@ -256,7 +290,7 @@ export function compareHeadline(got) {
   const real = on.find(within);
   if (real) return [`A real ${real === passed ? 'drop' : 'rise'}, inside the tolerance`, 'state-warn'];
   const unclear = on.some((c) => c.state === 'unclear');
-  const [word, cls] = !unclear && on.some((c) => c.better) ? ['Better', 'state-ok'] : ['No clear change', unclear ? 'state-warn' : null];
+  const [word, cls] = !unclear && on.some((c) => c.better) ? ['Better', null] : ['No clear change', unclear ? 'state-warn' : null];
   const bad = [passed, interventions].find(broke);
   if (!bad) return [word, cls];
   const n = broke(bad);
@@ -367,7 +401,7 @@ export function claimRows(got) {
   // Once, with the first claim that looks worse.
   const asks = Object.values(got.claims).find((c) => c?.no_result && (['worse', 'unclear'].includes(c.state) || c.notes.includes('cases_broken')));
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, c]) => {
-    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : 'state-ok']
+    const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : null]
       : disagree(c) ? [disagree(c) === 'baseline' ? 'The baseline runs disagree with each other.' : 'The runs disagree with each other.', 'state-warn']
         : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside the tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
     return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c, got) : countLines(c, got, key === 'interventions', c === asks) };
@@ -430,13 +464,43 @@ const theyCount = ({ errors }) => (errors === 1 ? 'counts' : 'count');
 const lost = ({ failed, same_plan: one }) => [['baseline', failed.baseline], ['candidate', failed.candidate - (one ? failed.baseline : 0)]].filter(([, n]) => n)
   .map(([side, n]) => `${count(n, 'run')} ${WHEN[side]} failed, so ${n === 1 ? 'it was not compared, and these numbers do not show it' : 'they were not compared, and these numbers do not show them'}.`);
 
-// What stands right under the headline: a side whose eval often got no answer, other test data, too few runs, and failed ones.
-export function compareWarnings(got) {
+// The last runs of a plan can be cut off where that helps one side. Of one plan, the newer file shows what the older one lacks.
+function cutOff({ in_file: { baseline: a, candidate: b }, same_plan: one }) {
+  const short = [['Before', a, !one], ['Now', b, true]].filter(([, [m, n], counts]) => counts && m < n);
+  if (!short.length) return [];
+  const each = short.length === 2 && String(a) === String(b) ? [`Both records have room for ${a[1]} runs, and ${a[0]} ${a[0] === 1 ? 'is' : 'are'} in each file.`]
+    : short.map(([when, [m, n]]) => `${when}: the record has room for ${n} runs, and ${m} ${m === 1 ? 'is' : 'are'} in the file.`);
+  return [`${each.join(' ')} Later runs may have been left out.`];
+}
+
+// One file of a comparison, by what its plan says and by its date: a checked signature or block, when that covers the newest run.
+// {said, title, signed}: the maker's title is free text and stands apart, or it is null.
+export function whichFile(res) {
+  const [signed, block] = checkedTimes(res);
+  const M = res.attempts_in_file;
+  const { head, diff_sha256: diff } = res.plan.plan_fields;
+  const commit = typeof head === 'string' ? `commit ${head.slice(0, 8)}${diff && diff !== NOTHING ? ' with changes that were not committed' : ''}` : null;
+  const date = signed?.seq === M ? `signed ${dayOf(signed.time)}` : block?.seq === M ? `in a Bitcoin block of ${blockDay(block)}` : `no checked time${signed || block ? ' for its newest run' : ''}`;
+  return { said: [commit, date].filter(Boolean).join(', '), title: saidToBe(res).title, signed: signed?.seq === M ? Date.parse(signed.time) : null };
+}
+// Said as a fact: the baseline may well be recorded again, later than the new version.
+export const signedBefore = (a, b) => (a.signed !== null && b.signed !== null && b.signed < a.signed ? 'The file shown as now was signed earlier than the one shown as before.' : null);
+
+// What can make the answer a wrong one, as [its words in the title, its sentence below]: many results without an answer, on either
+// side, and other test data.
+function speaksAgainst(got) {
   const { baseline: a, candidate: b } = got.error_results ?? { baseline: { errors: 0 }, candidate: { errors: 0 } };
-  return [b.errors && many(b) && `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`,
-    a.errors && many(a) && `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`,
-    got.dataset_changed && 'The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.',
-    got.reason === null && !enoughRuns(got) && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`, ...(got.reason === null ? lost(got) : [])].filter(Boolean);
+  const errors = 'many results are errors';
+  return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
+    a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
+    got.dataset_changed && ['the file with the test cases differs', 'The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.']].filter(Boolean);
+}
+
+// What stands under the headline and the names of the files: what speaks against the answer, too few runs, failed ones, and
+// runs that somebody may have left out.
+export function compareWarnings(got) {
+  return [...speaksAgainst(got).map(([, sentence]) => sentence),
+    got.reason === null && !enoughRuns(got) && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`, ...(got.reason === null ? [...lost(got), ...cutOff(got)] : [])].filter(Boolean);
 }
 
 const BREAK = ['always passed broke', 'never needed a human now always needed one'];
@@ -486,7 +550,8 @@ export function compareNotes(got) {
       + `The baseline does not have ${n === 1 ? 'it, so it was' : 'them, so they were'} not compared, and the numbers here are those of the other ${count(got.cases, 'case')}.`
       + (got.data_changed ? ' The test data changed with it. This page cannot see whether the old cases are still the same there.' : ''));
   }
-  if (got.same_plan) out.push('Both files are one plan, so only its later runs count as now.');
+  if (got.same_plan) out.push('Both files are one record, so only its later runs count as now.');
+  if (got.data_known !== 'both') out.push(`${got.data_known === 'one' ? 'Only one side recorded a file with its test cases' : 'No file with the test cases was recorded'}, so this cannot show whether they changed.`);
   for (const c of got.copies.slice(0, COPIES_MAX)) out.push(`Run ${c.seq} of the candidate holds the same results file as run ${c.same_as} of the baseline, byte for byte. tallylock gate blocks that, because a copied file is no new run.`);
   if (got.copies.length > COPIES_MAX) out.push(`And ${count(got.copies.length - COPIES_MAX, 'more run')} like these.`);
   if (!enoughRuns(got)) return out;
@@ -504,4 +569,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_8331d93c = true; // see version.js
+export const P_f80999b3 = true; // see version.js
