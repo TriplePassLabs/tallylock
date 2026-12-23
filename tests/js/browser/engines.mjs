@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID, VERDICTS, NO_RECEIPT } from '../helpers/verdicts.mjs';
 
@@ -57,11 +57,16 @@ async function layout(page, name) {
       return [...r.getClientRects()].some((x) => x.width > 0 && x.right > width + 0.5);
     });
     const past = (e) => e.getBoundingClientRect().right > width + 0.5 && (e.tagName !== 'BDI' || letterPast(e.firstChild));
+    // A button inside a sentence reaches past its box through ::after, so that it is large enough for a finger.
+    const target = (e) => {
+      const [{ width: w, height: h }, more] = [e.getBoundingClientRect(), getComputedStyle(e, '::after')];
+      return { width: w, height: more.position === 'absolute' ? h - parseFloat(more.top) - parseFloat(more.bottom) : h };
+    };
     return {
       hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id || e.tagName),
       scroll: document.documentElement.scrollWidth - width,
       out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && past(e)).map((e) => e.id || e.tagName),
-      small: [...document.querySelectorAll('button, input:not([type=file]), .brand a')].filter(seen).map((e) => [e.id || e.textContent, e.getBoundingClientRect()])
+      small: [...document.querySelectorAll('button, input:not([type=file]), summary, .brand a')].filter(seen).map((e) => [e.id || e.textContent, target(e)])
         .filter(([, r]) => r.width < 44 || r.height < 44).map(([id, r]) => `${id} ${r.width}x${r.height}`),
       broken: [...document.querySelectorAll('h1, h2, h3')].filter(seen).filter((e) => {
         e.style.setProperty('overflow-wrap', 'normal');
@@ -83,6 +88,11 @@ async function layout(page, name) {
 
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const verdict = async (page) => text(page, '#result-title');
+// The same for a part that can stand in the closed fold, and the fold itself.
+const inside = (page, sel) => page.locator(sel).evaluate((e) => e.textContent.replace(/\s+/g, ' ').trim());
+const unfold = (page) => page.evaluate(() => { document.getElementById('every').open = true; });
+// A file is on show. A page that a link opened says no more about it than its answer.
+const onPage = (page, name) => page.waitForFunction((n) => !document.getElementById('result').hidden && document.getElementById('file-name').textContent.includes(n), name, { timeout: 20000 });
 // The buttons and fields that are off, in the order of the page. Before the code runs that is each of them.
 const off = (page) => page.locator('button:disabled, input:disabled').evaluateAll((all) => all.map((e) => e.id).join(' '));
 const ALL = 'pick sample tamper link open pick-base use-base pick-cand use-cand';
@@ -154,26 +164,36 @@ async function run(engine) {
     await layout(page, `${name} start`);
     await page.click('#sample');
     await checked(page);
-    assert.equal(await verdict(page), SAID.good);
+    assert.equal(await verdict(page), SAMPLE_SAYS);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'result-title');
-    assert.deepEqual(await page.locator('#result .rows > .row:not([hidden]) > dt').allInnerTexts(), ['Integrity', 'Completeness', 'Claim', 'Label supplied by the file, not checked', 'Time (RFC 3161)', 'Bitcoin']);
+    // The answer, the number, what it is and what the file does not show: on the first two screens of a phone.
+    const [end, screen] = await page.evaluate(() => [document.getElementById('limits').getBoundingClientRect().bottom - document.getElementById('result-title').getBoundingClientRect().top, innerHeight]);
+    console.log(`${engine} ${name}: the answer ends after ${(end / screen).toFixed(2)} screens`);
+    if (view.isMobile && view.viewport.width >= 390) assert.ok(end < 2 * screen, `${name}: ${end} of ${screen}`);
+    await layout(page, `${name} answer`);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}-answer.png`), fullPage: true });
+    assert.equal(await page.isVisible('#row-integrity'), false, 'every detail is in a closed fold');
+    await unfold(page);
+    assert.deepEqual(await page.locator('#every .rows > .row:not([hidden]) > dt').allInnerTexts(), ['Integrity', 'Completeness', 'Claim', 'Label supplied by the file, not checked', 'Time (RFC 3161)', 'Bitcoin']);
     assert.ok((await page.locator('#row-label').innerText()).includes(VERDICTS.label));
     await layout(page, `${name} sample`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-sample.png`), fullPage: true });
     await page.click('#tamper');
     await checked(page, 'Changed one byte');
-    assert.equal(await verdict(page), 'This receipt is broken.');
+    assert.equal(await verdict(page), `${VERDICTS.broken.edited.opening}.`);
     await layout(page, `${name} tampered`);
+    await page.locator('#result').screenshot({ path: join(OUT, `${engine}-${name}-changed.png`) });
     // A lock is no broken receipt.
     await page.setInputFiles('#file', { name: 'lock.json', mimeType: 'application/json', buffer: Buffer.from(NO_RECEIPT.files[0].text) });
     await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('lock.json'));
     assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [`${NO_RECEIPT.sentence}.`, 'state-warn']);
-    assert.ok((await text(page, '#row-integrity')).endsWith(NO_RECEIPT.writes_one));
+    assert.ok((await inside(page, '#row-integrity')).endsWith(NO_RECEIPT.writes_one));
     await layout(page, `${name} no receipt`);
     await page.locator('#result').screenshot({ path: join(OUT, `${engine}-${name}-no-receipt.png`) });
     // A forged timestamp beside a good one: the heading says it, here and in a comparison, and its row names it first.
     await page.setInputFiles('#file', join(MADE, 'bad-token.json'));
     await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('bad-token'));
+    await unfold(page);
     assert.deepEqual((await page.locator('#row-time p').allInnerTexts()).slice(0, 3), BAD_TOKEN);
     assert.equal(await page.locator('#row-time p').first().getAttribute('class'), 'state-warn');
     assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [SAID.timestamp, 'state-bad']);
@@ -194,20 +214,20 @@ async function run(engine) {
     await page.screenshot({ path: join(OUT, `${engine}-${name}-compare.png`), fullPage: true });
     // Cases that one side did not run: named as that, whichever side it is.
     await page.setInputFiles('#file-cand', join(MADE, 'gone.json'));
-    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result in any candidate run'));
+    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result now'));
     assert.deepEqual(await page.locator('#moved li').allInnerTexts(), GONE);
-    assert.ok((await text(page, '#claims')).includes('3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.'));
+    assert.ok((await text(page, '#claims')).includes('3 cases have no result now. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.'));
     await layout(page, `${name} cases that were not run`);
     await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-not-run.png`) });
     await page.setInputFiles('#file-base', join(MADE, 'gone.json'));
     await page.setInputFiles('#file-cand', join(MADE, 'baseline.json'));
-    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result in any baseline run'));
+    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('without a result before'));
     assert.deepEqual(await page.locator('#moved h3, #moved li').allInnerTexts(), BACK);
     await layout(page, `${name} cases that ran for the first time`);
     // An eval that got no answer: the warning stands between the heading and the numbers.
     await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
     await page.setInputFiles('#file-cand', join(MADE, 'errors.json'));
-    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('an error or no result in every candidate run'));
+    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('only errors or no result now'));
     assert.equal(await text(page, '#comparison-warnings'), ERRORS);
     assert.ok(await page.evaluate(() => { const [title, warning, claims] = ['comparison-title', 'comparison-warnings', 'claims'].map((i) => document.getElementById(i).getBoundingClientRect()); return title.bottom <= warning.top && warning.height > 0 && warning.bottom <= claims.top; }));
     await layout(page, `${name} errors`);
@@ -233,16 +253,29 @@ async function run(engine) {
   const link = (path) => `octo/evals/${COMMIT}/${path}`;
   requests.length = 0;
   page = await open({}, `#gh=${link('r/sample.json')}`);
-  await checked(page);
-  assert.equal(await verdict(page), SAID.good);
-  assert.equal(await text(page, '#file-name'), `File: r/sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
-  assert.equal(await text(page, '#source-note'), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
+  await onPage(page, 'r/sample.json');
+  assert.equal(await verdict(page), SAMPLE_SAYS);
+  // The answer stands first, at the top of the screen, and the form below it.
+  const tops = (...ids) => page.evaluate((all) => all.map((id) => document.getElementById(id).getBoundingClientRect().top + scrollY), ids);
+  const [answer, form, below] = await tops('result', 'drop', 'compare');
+  assert.ok(answer < 200 && answer < form && form < below, `${answer} ${form} ${below}`);
+  assert.deepEqual([await text(page, '#status'), await page.evaluate(() => document.activeElement.id)], ['', 'result-title']);
+  assert.equal(await inside(page, '#file-name'), `File: r/sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
+  assert.equal(await inside(page, '#source-note'), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
   const outside = requests.filter(([u]) => new URL(u).origin !== new URL(server.url()).origin);
   assert.deepEqual(outside.map(([u]) => u), [`${RAW}/${link('r/sample.json')}`]);
   for (const h of ['cookie', 'referer', 'authorization']) assert.equal(outside[0][1][h], undefined, h);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('tampered.json')}`);
-  await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('tampered'));
-  assert.equal(await verdict(page), 'This receipt is broken.');
+  await onPage(page, 'tampered');
+  assert.equal(await verdict(page), `${VERDICTS.broken.edited.opening}.`);
+  // The address of the file on GitHub, from the field.
+  await page.fill('#link', `https://github.com/octo/evals/blob/${COMMIT}/r/sample.json#L1`);
+  await page.click('#open');
+  await onPage(page, 'r/sample.json');
+  assert.deepEqual([await verdict(page), await page.evaluate(() => location.hash)], [SAMPLE_SAYS, `#gh=${link('r/sample.json')}`]);
+  await page.fill('#link', 'https://github.com/octo/evals/blob/main/r/sample.json');
+  await page.click('#open');
+  await checked(page, 'That link has a branch, a tag or a short commit where this page needs the full commit.');
   for (const bad of [`#gh=${link('../x.json')}`, `#gh=${link('a%2fx.json')}`, '#gh=<img src=x onerror=alert(1)>', '#x']) {
     const before = requests.length;
     await page.evaluate((h) => { location.hash = h; }, bad);
@@ -257,20 +290,22 @@ async function run(engine) {
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('same.json')}&base=${link('baseline.json')}`);
   await compared(page);
   assert.equal(await text(page, '#comparison-title'), 'No clear change');
-  assert.ok(!(await text(page, '#comparison-notes')).includes('new in the candidate'));
+  assert.ok(!(await text(page, '#comparison-notes')).includes('new and passed'));
+  const [first, second, third] = await tops('comparison', 'compare', 'drop');
+  assert.ok(first < 200 && first < second && second < third, `${first} ${second} ${third}`);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('grown.json')}&base=${link('baseline.json')}`);
-  await page.waitForFunction(() => document.getElementById('comparison-notes').textContent.includes('new in the candidate'));
+  await page.waitForFunction(() => document.getElementById('comparison-notes').textContent.includes('new and passed'));
   assert.equal(await text(page, '#comparison-title'), 'No clear change');
-  assert.match(await text(page, '#comparison-notes'), /on 24 cases in the locked set\. 2 cases are new in the candidate and passed 0 of 6 times\. The baseline does not have them, so they were not compared, and the numbers here are those of the other 24 cases\./);
-  assert.equal(await text(page, '#moved'), 'No case broke. All 24 cases passed every run on both sides.');
+  assert.match(await text(page, '#comparison-notes'), /with 24 cases each\. 2 cases are new and passed 0 of 6 times now\. The baseline does not have them, so they were not compared, and the numbers here are those of the other 24 cases\./);
+  assert.equal(await text(page, '#moved'), 'No case broke. All 24 cases passed every run, before and now.');
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('slow.json')}`);
   await page.click('#stop');
   await checked(page, 'This page could not check the linked file: you stopped the download.');
   assert.deepEqual([await page.isHidden('#stop'), await page.evaluate(() => document.activeElement.id)], [true, 'pick']);
   // Two servers whose blocks contradict a proof: the good heading goes.
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('wrong-online.json')}`);
-  await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('wrong-online'));
-  assert.equal(await page.getAttribute('#result-title', 'class'), 'state-ok');
+  await onPage(page, 'wrong-online');
+  assert.equal(await page.getAttribute('#result-title', 'class'), '');
   await page.click('#online');
   await checked(page, `Online check done. ${SAID.timestamp}`);
   assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [SAID.timestamp, 'state-bad']);
@@ -291,13 +326,17 @@ async function run(engine) {
   await checked(page);
   const took = Date.now() - start;
   const { longest, bars } = await page.evaluate(() => ({ longest: window.longest, bars: window.bars.size }));
-  assert.equal(await verdict(page), SAID.no_claim);
+  assert.equal(await verdict(page), allOf(100));
   assert.ok(longest < 500, `the page stood still for ${longest} ms`);
   assert.ok(bars > 5, `${bars} progress steps`);
   await page.setInputFiles('#file', join(MADE, 'over.json'));
   await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('over.json'));
   assert.equal(await verdict(page), 'This page cannot check this file.');
   console.log(`${engine}: ${sizes['large.json']} bytes in ${took} ms, longest pause ${Math.round(longest)} ms`);
+  // A .zip from GitHub, unpacked by the browser itself.
+  await page.setInputFiles('#file', join(MADE, 'from-github.zip'));
+  await onPage(page, 'tallylock-release-de3de50a');
+  assert.deepEqual([await verdict(page), await inside(page, '#source-note')], [SAMPLE_SAYS, 'Unpacked from from-github.zip. It holds 1 other file, not opened here.']);
   // A hostile one, with very long lists: the page shows their start and stays quick.
   await page.evaluate(() => { document.getElementById('status').textContent = ''; window.longest = 0; });
   await page.setInputFiles('#file', join(MADE, 'crowd.json'));
@@ -381,7 +420,7 @@ async function run(engine) {
       assert.deepEqual([page.url(), await page.isVisible('#offline')], [copy, true]);
       await page.setInputFiles('#file', SAMPLE_FILE);
       await checked(page);
-      assert.equal(await verdict(page), SAID.good);
+      assert.equal(await verdict(page), SAMPLE_SAYS);
       await page.screenshot({ path: join(OUT, `${engine}-offline.png`) });
       await page.click('#sample');
       await checked(page, 'This page could not check the sample');
@@ -402,7 +441,7 @@ async function run(engine) {
   const works = async (p) => {
     await p.setInputFiles('#file', SAMPLE_FILE);
     await checked(p);
-    assert.equal(await verdict(p), SAID.good);
+    assert.equal(await verdict(p), SAMPLE_SAYS);
   };
   await part('steps that hang', async () => {
     Object.assign(server.edit, hasty({ 'worker.js': `self.postMessage({ ready: '${PAGE}' });` }));

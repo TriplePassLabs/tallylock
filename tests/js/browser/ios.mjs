@@ -8,9 +8,9 @@ import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, ERRORS, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, ERRORS, BAD_TOKEN, SAMPLE_SAYS, allOf } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
-import { SAID } from '../helpers/verdicts.mjs';
+import { SAID, VERDICTS } from '../helpers/verdicts.mjs';
 
 const [OUT, ...UDIDS] = [resolve(process.argv[2]), ...process.argv.slice(3)];
 const QUICK = process.env.QUICK === '1';
@@ -82,8 +82,8 @@ async function device(udid) {
     await simctl('ui', udid, 'content_size', 'large');
     const first = await scene('look');
     console.log(name, first.agent);
-    for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${part}`, first[part]);
-    assert.deepEqual([first.verdict, first.tampered, first.focus], [SAID.good, 'This receipt is broken.', 'result-title']);
+    for (const part of ['start', 'sample', 'every', 'comparison']) fits(`${name} ${part}`, first[part]);
+    assert.deepEqual([first.verdict, first.tampered, first.focus], [SAMPLE_SAYS, `${VERDICTS.broken.edited.opening}.`, 'result-title']);
     assert.equal(first.compared[0], 'Worse');
     assert.deepEqual(first.compared[1], MOVED);
     assert.equal(first.markup, 0);
@@ -94,7 +94,7 @@ async function device(udid) {
     // The page is dark for a light system too. Light with more contrast gives the light one.
     await simctl('ui', udid, 'increase_contrast', 'enabled');
     const light = await scene('look');
-    for (const part of ['start', 'sample', 'comparison']) fits(`${name} light ${part}`, light[part], 'rgb(255, 255, 255)');
+    for (const part of ['start', 'sample', 'every', 'comparison']) fits(`${name} light ${part}`, light[part], 'rgb(255, 255, 255)');
     await shot('compare-light');
     await simctl('ui', udid, 'increase_contrast', 'disabled');
     // Larger text, up to the largest accessibility size, in the dark theme.
@@ -102,7 +102,7 @@ async function device(udid) {
     for (const size of ['extra-extra-extra-large', 'accessibility-extra-extra-extra-large']) {
       await simctl('ui', udid, 'content_size', size);
       const got = await scene('look');
-      for (const part of ['start', 'sample', 'comparison']) fits(`${name} ${size} ${part}`, got[part]);
+      for (const part of ['start', 'sample', 'every', 'comparison']) fits(`${name} ${size} ${part}`, got[part]);
       console.log(name, `layout with text size ${size}, root ${got.start.root}`);
       await shot(`compare-dark-${size}`);
     }
@@ -114,12 +114,12 @@ async function device(udid) {
     assert.deepEqual(all.got, want);
     console.log(name, `${files.length} receipts give Node's verdict`);
     const big = await scene('large');
-    assert.equal(big.verdict, SAID.no_claim);
+    assert.equal(big.verdict, allOf(100));
     assert.equal(big.size, sizes['large.json']);
     assert.ok(big.longest < 500, `${name}: the page stood still for ${big.longest} ms`);
     console.log(name, `${big.size} bytes in ${Math.round(big.took)} ms, longest pause ${Math.round(big.longest)} ms`);
     const crowd = await scene('crowd');
-    assert.deepEqual([crowd.verdict, crowd.size, crowd.rows, crowd.facts < 230], [SAID.no_claim, sizes['crowd.json'], 201, true]);
+    assert.deepEqual([crowd.verdict, crowd.size, crowd.rows, crowd.facts < 230], [allOf(1000), sizes['crowd.json'], 201, true]);
     assert.ok(crowd.longest < 1000, `${name}: the page stood still for ${crowd.longest} ms`);
     console.log(name, `${crowd.size} bytes of long lists in ${Math.round(crowd.took)} ms, longest pause ${Math.round(crowd.longest)} ms`);
     await simctl('ui', udid, 'appearance', 'light');

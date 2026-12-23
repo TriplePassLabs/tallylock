@@ -46,8 +46,9 @@ Added in 0.3:
 
 - `reimport.js`: reads the exports of `cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1` again and compares the result with the committed case results, byte for byte. It is written from the profile document, apart from the Python importers, so the two check each other. For the five profiles of 0.2 the page still says "Not re-derived in this page".
 - `noise.js`: the noise rule, and which two receipts can be compared. Exact BigInt integers and fractions only, written from the spec apart from `src/tallylock/noise.py`.
-- `words.js`: the verdict line of a receipt and the sentences of a comparison.
-- `share.js`: the share link grammar and the one request it allows.
+- `words.js`: the answer about a receipt (its first line and the lines below it), the number, and the sentences of a comparison. The first lines are those of `tallylock verify`, in `tests/vectors/display/verdict.json`.
+- `share.js`: the share link grammar, the other links that the link field takes, and the one request it allows.
+- `zip.js`: finds the one receipt in a `.zip` and unpacks it.
 - `check.js`, `worker.js`, `jobs.js`: a check runs in a web worker, so the page stays usable while it reads a large file. When a worker does not start within 4 seconds, or says nothing for 20 seconds while a job waits, the same code runs in the page.
 - `sw.js`: the service worker that keeps the offline copy. Partly generated.
 - `version.js`: asks every module for the stamp of this page, so that files of two versions never run together. Generated.
@@ -71,9 +72,9 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0. Measured on this branch: 312,466 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 350 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0 and 320 KB until 0.3.4. The 30 KB more are the size of what came in 0.3.5: the sentences about a receipt and a comparison (14 KB), the view (9 KB), the `.zip` (5 KB) and the links (1 KB). Measured on this branch: 342,530 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The largest files are the view (`ui.js`, 29 KB), the noise rule (`noise.js`, 26 KB), the sentences (`words.js`, 23 KB), the checks (`verify.js`, 23 KB) and the readers of three profiles (`reimport.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The largest files are the sentences (`words.js`, 39 KB), the view (`ui.js`, 35 KB), the noise rule (`noise.js`, 27 KB), the checks (`verify.js`, 23 KB) and the readers of three profiles (`reimport.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
@@ -107,9 +108,26 @@ Keep the other headers of that block as they are. The page loads no `data:` addr
 - The page says "Loaded from GitHub, addressed through OWNER/REPO. This does not show that OWNER published it.", because GitHub serves a commit of a fork under the name of the original repository.
 - A file from a link gets the same checks and the same size limit as a dropped file.
 
+The link field also takes the address of a file on GitHub (`/blob/`, `/raw/` or `raw.githubusercontent.com`) with a full commit, and makes a share link of it. For an address with a branch, a tag or a short commit it loads nothing and says how to get the permanent link. The address of a receipt on our Receipts Board is loaded from this site itself.
+
+## What stands where
+
+The first two screens of a phone hold the answer for somebody who never installed anything:
+
+1. The first line, and below it who says the time and what may be missing. The good colour stands only beside a checked time on the newest run of a file that holds all the runs its plan allows. Runs that may have been left out have the warning colour.
+2. The number, "as the eval reported it", with the spread and each run. For a plan with a lock it is the pass rate in percent.
+3. What it is: the title and the submitter as a quote of the maker, because no hash covers them, and the model and the test set from the plan or its setup, which hold since the first run. A field that nobody filled is not shown.
+4. "What this file does not show".
+
+Everything else is in one closed part, "Every detail". When a link opened the page, the result stands first and the form below it. The page moves the parts themselves and not only their look, so a screen reader and the Tab key follow the same order.
+
+## A .zip
+
+GitHub hands out the files of a check as a `.zip`. The page opens one that holds exactly one file whose name ends with `.tallylock.json`, stored or deflated, through the browser's own `DecompressionStream`. With none or with several it says so. It takes names and sizes only from the central directory, refuses a receipt over 16 MB before it unpacks it, stops when more comes out than the directory says, and checks the CRC-32. So a damaged download is called that, and not a changed receipt. The page names the file that it opened and says how many others there are. It opens none of them.
+
 ## Comparing two receipts
 
-The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). The candidate's lock may also have new cases. The page says how many there are and how often they passed, leaves them out, and compares the baseline's cases. When both locks carry a digest of the test data and the two differ, it adds that it cannot see whether the old cases are still the same. It shows better, worse, no clear change or not enough runs. It says how many broken cases it would have noticed, and which drop can look like noise when it is spread over many cases, with these runs and with four times as many. When a tenth of a side's results or more are errors, a warning stands right under the answer, and fewer errors get a line further down. Another warning says when the two plans recorded different dataset files. It names the cases that broke, that were fixed, and that passed less or more often, and says so when none broke. A case that no run of a side has a result for counts as failed there, but nobody ran it. When only the candidate lacks it, the page says so beside its name, and asks once whether such cases were taken out of the eval. The question also says to check first whether anything else got worse, because a new lock would hide it. When only the baseline lacks it, it has a list of its own beside the fixed cases, and so do cases that gave only errors or no result there. A case that neither side ran explains nothing, so the page does not mention it. The rule and its numbers are those of `tallylock compare --claims`, and the cases that moved are those of the pull request comment. The page has no options: the smallest loss to notice is the default, 10% of the cases, rounded up to a whole case.
+The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). The candidate's lock may also have new cases. The page says how many there are and how often they passed, leaves them out, and compares the baseline's cases. When both locks carry a digest of the test data and the two differ, it adds that it cannot see whether the old cases are still the same. It shows better, worse, no clear change or not enough runs. Rates are in percent and their differences in points, chances are times in 100, 1,000 or 10,000, always rounded to the careful side, and what a person typed as a tolerance stands as typed. The two sides are "before" and "now" in the sentences, and baseline and candidate where a file is meant. It says how many broken cases it would have noticed, and which drop can look like noise when it is spread over many cases, with these runs and with four times as many. When a tenth of a side's results or more are errors, a warning stands right under the answer, and fewer errors get a line further down. Another warning says when the two plans recorded different dataset files. It names the cases that broke, that were fixed, and that passed less or more often, and says so when none broke. A case that no run of a side has a result for counts as failed there, but nobody ran it. When only the candidate lacks it, the page says so beside its name, and asks once whether such cases were taken out of the eval. The question also says to check first whether anything else got worse, because a new lock would hide it. When only the baseline lacks it, it has a list of its own beside the fixed cases, and so do cases that gave only errors or no result there. A case that neither side ran explains nothing, so the page does not mention it. The rule and its numbers are those of `tallylock compare --claims`, and the cases that moved are those of the pull request comment. The page has no options: the smallest loss to notice is the default, 10% of the cases, rounded up to a whole case.
 
 What the page leaves out: plain scores without a lock (Part 2.1; the page says so and names the `tallylock gate` command that compares them), the worst single run, the p of a cost, and which rise of a cost would look like noise. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
 

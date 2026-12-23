@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
-import { headline, belowHeadline, opening, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
+import { headline, belowHeadline, opening, theNumber, saidToBe, outputLine, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
-import { toBytes } from './helpers/make_receipt.mjs';
+import { toBytes, makeReceipt } from './helpers/make_receipt.mjs';
 import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
 import { rootsOverride } from './helpers/vector_io.mjs';
 import { fakeNet } from './helpers/fake_net.mjs';
@@ -142,6 +142,89 @@ test('the verdict of one receipt: every sentence, and which one wins', () => {
     fault();
     assert.deepEqual(headline(res), [want, cls]);
   }
+});
+
+// scores: one for each run, [n, d], or null for a finished run without one, or 'failed', or ['failed', n, d].
+async function plainFile(scores, more = {}) {
+  const attempts = scores.map((s) => {
+    const failed = s === 'failed' || s?.[0] === 'failed';
+    const [n, d] = s === null || s === 'failed' ? [] : failed ? s.slice(1) : s;
+    return { outcome: failed ? 'failed' : 'completed', exitCode: failed ? 1 : 0, ...(d ? { score: { numerator: n, denominator: d } } : {}) };
+  });
+  return verifyReceiptBytes(toBytes(await makeReceipt({ attempts, ...more })));
+}
+const lockedFile = async (runs, K, more = {}) => verifyReceiptBytes(toBytes(await makeImportReceipt({ lock: baseLock(K), N: runs.length,
+  attempts: runs.map((passed, i) => (passed === null ? { outcome: 'failed' } : { exportText: `{"run":${i}}`, verdict: Array.from({ length: K }, (_, k) => (k < passed ? 'pass' : 'fail')) })), ...more })));
+
+test('the number: what it is, how far it moved, and each run', async () => {
+  const say = async (scores) => {
+    const got = theNumber(await plainFile(scores));
+    return [got.name, got.value, got.about, got.runs, ...got.notes];
+  };
+  const HOW = 'as the eval reported it';
+  assert.deepEqual(await say([[107, 400]]), ['Score', '0.268', `from 1 run (107 of 400), ${HOW}`, '']);
+  assert.deepEqual(await say([[107, 400], [120, 400]]), ['Score', '0.284', `the average of 2 runs (about 114 of 400 in each), ${HOW}`, 'Each run: 107/400, 120/400', 'Two runs are too few to tell how far the number moves by itself.']);
+  assert.deepEqual(await say([[107, 400], [107, 400]]), ['Score', '0.268', `the same in both runs (107 of 400 in each), ${HOW}`, 'Each run: 107/400, 107/400', 'Two runs are too few to tell how far the number moves by itself.']);
+  assert.deepEqual(await say(Array(5).fill([107, 400])), ['Score', '0.268', `the same in all 5 runs (107 of 400 in each), ${HOW}`, 'Each run: 107/400, 107/400, 107/400, 107/400, 107/400']);
+  const [, , three, , few] = await say([[100, 400], [110, 400], [120, 400]]);
+  assert.match(three, /^± 0\.\d{3}, the average of 3 runs \(about 110 of 400 in each\), as the eval reported it$/);
+  assert.equal(few, 'The range comes from only 3 runs. 5 or more make it useful.');
+  assert.equal((await say([[1, 4], [2, 4], [3, 4], [2, 4], [2, 4]])).length, 4, 'five runs are enough');
+  // Two totals are no share of one number, and a decimal is no count.
+  assert.equal((await say([[107, 400], [60, 200]]))[2], `the average of 2 runs, ${HOW}`);
+  assert.deepEqual((await say([[875, 1000], [5, 10], [9, 10]])).slice(2, 4), [`± 0.557, the average of 3 runs, ${HOW}`, 'Each run: 0.875, 0.5, 0.9']);
+  const many = await say(Array.from({ length: 13 }, (_, i) => [i, 40]));
+  assert.equal(many[3], `Each run: ${Array.from({ length: 10 }, (_, i) => `${i}/40`).join(', ')} and 3 more below`);
+  assert.ok((await say(Array.from({ length: 10 }, (_, i) => [i, 40])))[3].endsWith(', 9/40'), 'ten are shown');
+  // What is not in the number. A failed run can hold a score: the eval printed one and then stopped with an error.
+  assert.deepEqual((await say([[1, 4], ['failed', 3, 4], [2, 4], null, [1, 4], [2, 4], [1, 4]])).slice(-3), ['Each run: 1/4, 2/4, 1/4, 2/4, 1/4', '1 run failed. It is not in the average.', '1 finished run has no score.']);
+  assert.deepEqual((await say(['failed', 'failed', null, null, [1, 4]])).slice(2), [`from 1 run (1 of 4), ${HOW}`, '', '2 runs failed. They are not in the number.', '2 finished runs have no score.']);
+  assert.deepEqual([await say(['failed', 'failed']), await say(['failed', null])], [[null, 'No score', 'No run finished.', ''], [null, 'No score', 'No finished run has a score.', '']]);
+});
+
+test('the number of a plan with a lock is its pass rate, and only all or nothing reads as 100.0% or 0.0%', async () => {
+  const say = async (runs, K) => { const got = theNumber(await lockedFile(runs, K)); return [got.name, got.value, got.about, got.runs, ...got.notes]; };
+  const HOW = 'as the eval reported it';
+  assert.deepEqual(await say([21, 21, 20, 22, 21], 24), ['Pass rate', '87.5%', `± 3.7 points, the average of 5 runs with 24 cases each, ${HOW}`, 'Each run: 21/24, 21/24, 20/24, 22/24, 21/24']);
+  assert.deepEqual(await say([24, 24, 24], 24), ['Pass rate', '100.0%', `the same in all 3 runs, with 24 cases each, ${HOW}`, 'Each run: 24/24, 24/24, 24/24']);
+  assert.deepEqual(await say([1], 1), ['Pass rate', '100.0%', `from 1 run with 1 case, ${HOW}`, '']);
+  assert.deepEqual((await say([0, 0], 24)).slice(0, 3), ['Pass rate', '0.0%', `the same in both runs, with 24 cases each, ${HOW}`]);
+  assert.deepEqual([(await say([3000, 2999], 3000))[1], (await say([1, 0], 3000))[1]], ['99.98%', '0.02%']);
+  assert.deepEqual((await say([21, null, 22], 24)).slice(-2), ['1 run failed. It is not in the average.', 'Two runs are too few to tell how far the number moves by itself.']);
+});
+
+test('no number beside a file that is broken or whose results do not follow from its exports', async () => {
+  const fine = await plainFile([[1, 4]]);
+  assert.equal(theNumber(fine).value, '0.250');
+  for (const change of [{ integrity: 'broken' }, { integrity: 'unsupported' }, { import: { state: 'inconsistent' } }, { reimport: [{ state: 'differs' }] }]) assert.equal(theNumber({ ...fine, ...change }), null, JSON.stringify(change));
+});
+
+test('what the maker says it is: a quote, and beside it only what the plan fixed and somebody filled in', async () => {
+  const say = async (label, edit) => saidToBe(await plainFile([[1, 4]], { ...(label ? { label } : {}), editPlan: edit }));
+  assert.deepEqual(await say(), { title: 'Demo receipt', submitter: 'tester', fixed: [['Model', 'demo-model'], ['Test set', 'demo-data']] });
+  const none = (p) => { p.model.id = 'unspecified'; p.dataset.name = 'unspecified'; };
+  assert.deepEqual((await say(null, none)).fixed, []);
+  // The setup says it where the plan does not, and the plan comes first.
+  const setup = (p) => { p.metadata.tallylock_plan.setup = { format: 'tallylock.setup.v1', dataset: { name: 'gsm8k' }, model: { name: 'qwen' } }; };
+  assert.deepEqual((await say(null, (p) => { none(p); setup(p); })).fixed, [['Model', 'qwen'], ['Test set', 'gsm8k']]);
+  assert.deepEqual((await say(null, setup)).fixed, [['Model', 'demo-model'], ['Test set', 'demo-data']]);
+  // A title and a submitter that TallyLock wrote because nobody gave one say nothing.
+  const file = await plainFile([[1, 4]]);
+  const label = { title: `TallyLock plan ${file.plan.plan_id.slice(0, 8)}`, submitted_by: 'not stated', links: [] };
+  assert.deepEqual([saidToBe({ ...file, label }).title, saidToBe({ ...file, label }).submitter], [null, null]);
+  assert.equal(saidToBe({ ...file, label: { ...label, title: 'TallyLock plan 00000000' } }).title, 'TallyLock plan 00000000');
+  // A lock has a name of its own.
+  const locked = await lockedFile([1, 1], 2, { editPlan: (p) => { none(p); } });
+  assert.deepEqual(saidToBe(locked).fixed, locked.lock.name ? [['Test set', locked.lock.name]] : []);
+});
+
+test('the files that the eval wrote: in this file, left out, or some of them', () => {
+  const say = (n, k) => outputLine({ other_count: n, other_checked: k });
+  assert.equal(say(0, 0), 'The runs name no output files.');
+  assert.deepEqual([say(1, 0), say(20, 0)], ['This file leaves out what the eval wrote: 1 file is named only by its hash.', 'This file leaves out what the eval wrote: 20 files are named only by their hashes.']);
+  assert.deepEqual([say(1, 1), say(3, 3)], ['The file that the eval wrote is in this file and matches its hash.', 'The 3 files that the eval wrote are in this file and match their hashes.']);
+  assert.deepEqual([say(3, 1), say(3, 2)], ['1 of the 3 files that the eval wrote is in this file and matches its hash. The other 2 are named only by their hashes.',
+    '2 of the 3 files that the eval wrote are in this file and match their hashes. The other 1 is named only by its hash.']);
 });
 
 test('a Bitcoin proof that is not finished yet is said right after the words about the date, and never beside bad news', () => {

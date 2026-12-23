@@ -109,6 +109,7 @@ details[open] summary { margin-bottom: 10px; }
 .state-warn { color: var(--warn); }
 .trust, .note, .status, .file-name { color: var(--muted); }
 .rows + .note { margin-top: 10px; }
+#moved > p:first-child { margin-top: 18px; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }

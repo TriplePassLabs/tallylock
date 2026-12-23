@@ -37,12 +37,17 @@ function layout() {
     return [...r.getClientRects()].some((x) => x.width > 0 && x.right > width + 0.5);
   });
   const past = (e) => box(e).right > width + 0.5 && (e.tagName !== 'BDI' || letterPast(e.firstChild));
+  // A button inside a sentence reaches past its box through ::after, so that it is large enough for a finger.
+  const high = (e) => {
+    const more = getComputedStyle(e, '::after');
+    return more.position === 'absolute' ? box(e).height - parseFloat(more.top) - parseFloat(more.bottom) : box(e).height;
+  };
   return {
     width, height: window.innerHeight, scale: window.visualViewport.scale, root: getComputedStyle(document.documentElement).fontSize,
     scroll: document.documentElement.scrollWidth - width,
     hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id),
     out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !e.closest('.table-wrap') && past(e)).map((e) => e.id || e.tagName),
-    small: [...document.querySelectorAll('button, input:not([type=file]), .brand a')].filter((e) => seen(e) && (box(e).width < 44 || box(e).height < 44)).map((e) => e.id || e.textContent),
+    small: [...document.querySelectorAll('button, input:not([type=file]), summary, .brand a')].filter((e) => seen(e) && (box(e).width < 44 || high(e) < 44)).map((e) => e.id || e.textContent),
     broken: [...document.querySelectorAll('h1, h2, h3')].filter(seen).filter((e) => {
       e.style.setProperty('overflow-wrap', 'normal');
       const broken = e.scrollWidth > e.clientWidth + 1;
@@ -81,6 +86,8 @@ const SCENES = {
     $('sample').click();
     await until(() => $('status').textContent.startsWith('Checked the sample'), 'the sample');
     out.sample = layout();
+    $('every').open = true;
+    out.every = layout();
     out.focus = document.activeElement.id;
     out.verdict = $('result-title').textContent;
     $('tamper').click();
@@ -111,6 +118,7 @@ const SCENES = {
     await until(() => !$('comparison').hidden, 'the comparison');
     const compared = [$('comparison-title').textContent, $('state-base').textContent];
     const [verdict, , time] = await check(bytes, 'bad-token.json');
+    $('every').open = true;
     const got = { compared, verdict, time, mark: document.querySelector('#row-time p').className, page: layout() };
     $('row-time').scrollIntoView({ block: 'center' });
     return got;

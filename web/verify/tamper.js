@@ -35,4 +35,4 @@ export function tamperText(t, res) {
   const result = res.foreign ? 'not a receipt file' : res.reason === null ? res.integrity : `${res.integrity} (${res.reason})`;
   return `Changed one byte at position ${t.offset} from '${t.from}' to '${t.to}'. Result: ${result}.`;
 }
-export const P_69e684f8 = true; // see version.js
+export const P_f80e084a = true; // see version.js

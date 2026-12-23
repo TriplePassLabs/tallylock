@@ -105,7 +105,7 @@ export function theNumber(res) {
   const { mean, half_width: half, failed, unscored } = res.claim_recomputed;
   const scored = res.attempts.filter((a) => a.outcome === 'completed' && a.score !== null).map((a) => a.score);
   const [n, lock] = [scored.length, res.lock];
-  const left = [failed && `${count(failed, 'run')} failed. ${failed === 1 ? 'It is' : 'They are'} not in the average.`,
+  const left = [failed && `${count(failed, 'run')} failed. ${failed === 1 ? 'It is' : 'They are'} not in the ${n === 1 ? 'number' : 'average'}.`,
     unscored && `${count(unscored, 'finished run')} ${unscored === 1 ? 'has' : 'have'} no score.`].filter(Boolean);
   if (n === 0) return { name: null, value: 'No score', about: failed === res.attempts_in_file ? 'No run finished.' : 'No finished run has a score.', runs: '', notes: [] };
   const passed = scored.map((s) => BigInt(s.split('/')[0])).reduce((a, b) => a + b);
@@ -502,4 +502,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_69e684f8 = true; // see version.js
+export const P_f80e084a = true; // see version.js

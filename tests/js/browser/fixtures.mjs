@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeImportReceipt, baseLock } from '../helpers/make_import.mjs';
 import { toBytes } from '../helpers/make_receipt.mjs';
+import { zipOf } from '../helpers/make_zip.mjs';
 import { badTokenLines, timeLines } from '../../../web/verify/proofs.js';
 import { headline } from '../../../web/verify/words.js';
 import { ROOT } from './server.mjs';
@@ -19,13 +20,16 @@ export const MOVED = [HOSTILE[1], HOSTILE[3], ...[0, 1, 2, 3].map(id), `${HOSTIL
 // The same for gone.json, where one case failed and three have no result: the broken ones, and those that now always need a
 // human. And with the two files the other way round.
 const NOT_RUN = [HOSTILE[1], id(0), HOSTILE[4]];
-const marked = NOT_RUN.map((name) => `${name}: no result in any candidate run`);
+const marked = NOT_RUN.map((name) => `${name}: no result now`);
 export const GONE = [marked[0], marked[1], id(1), marked[2], ...marked];
-export const BACK = ['Cases that passed no baseline run and every candidate run: 1', id(1), 'Cases that had no result in any baseline run and passed every candidate run: 3', ...NOT_RUN,
-  'Cases that had no result in any baseline run and needed a human in no candidate run: 3', ...NOT_RUN];
+export const BACK = ['Fixed case: 1', id(1), 'Cases without a result before: 3', ...NOT_RUN, 'Cases that need no human now, and had no result before: 3', ...NOT_RUN];
 
 // The warning for errors.json, where nine cases were an error in every run and three in one.
-export const ERRORS = '30 of 72 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.';
+export const ERRORS = '30 of 72 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.';
+
+// The first line for the sample, and for a receipt of so many runs that has all of them and no timestamp.
+export const SAMPLE_SAYS = 'These 5 runs have not changed since 8 November 2026.';
+export const allOf = (n) => `All ${n} runs that this plan allows are here, but with no checked time.`;
 
 // The start of the time row for bad-token.json. Its heading is SAID.timestamp.
 export const BAD_TOKEN = ['A timestamp in this file does not check out: timestamp 1 of attempt 5 was changed after it was signed (digest).',
@@ -75,6 +79,9 @@ export async function makeFixtures() {
     // Two new cases, case-0019 and case-0020. They sort before the last old one and always fail.
     'grown.json': await side('grown', three(`${'P'.repeat(23)}FFP`)),
     'bad-token.json': badToken(),
+    // As GitHub hands out the files of a check: compressed, with the sizes behind the data.
+    'from-github.zip': zipOf([['tallylock-release-gate.json', Buffer.from('{}')], ['tallylock-release-de3de50a.tallylock.json', readFileSync(join(ROOT, 'web', 'verify', 'sample.tallylock.json'))]]
+      .map(([name, data]) => ({ name, data, deflate: true, behind: true }))),
     // About 5 MB: 100 runs of 1,300 cases.
     // A hostile one of about 7 MB: 100,000 fields in the plan, 1,000 attempts and one very long value.
     'crowd.json': await side('crowd', Array(1000).fill(good), { plain: true, plan: (tp) => {
