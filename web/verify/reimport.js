@@ -1,6 +1,6 @@
-// Re-derives an attempt's case results from the export bytes in the file, for the three profiles of
-// 0.3 (V0.3_IMPORT_PROFILES.md; section numbers below are its own). Written from that document and its
-// vectors, apart from the Python importer, so the two check each other.
+// Re-derives an attempt's case results from the export bytes in the file, for the three profiles of 0.3
+// (V0.3_IMPORT_PROFILES.md; section numbers below are its own) and deepeval-test-run-v2. Written from the
+// documents and their vectors, apart from the Python importer, so the two check each other.
 
 import { decodeUtf8Strict, parseStrictText, utf8Encode, JsonError } from './strict-json.js';
 import { canonicalize } from './canonical.js';
@@ -8,7 +8,8 @@ import { decodeCanonicalBase64 } from './base64.js';
 import { sha256Hex, toHex } from './sha256.js';
 import { sha256 } from './ots-hash.js';
 import { utf8Compare } from './protocol.js';
-import { digestOf, isCaseId, nText } from './imports.js';
+import { digestOf, isCaseId, nText, metricOrder, METRICS_MAX, NAME_MAX, LIMIT_MAX, ENTRIES_MAX } from './imports.js';
+import { scalarLength } from './text.js';
 
 const EXPORT = 'import/1-export.json';
 const FILE_MAX = 64 * 1024 * 1024;
@@ -151,6 +152,12 @@ function costOf(values, unknown = false) {
   need(sum < COST_MAX, 'import_bad_cost');
   return spell(`${sum / E18}`, (sum % E18).toString().padStart(18, '0'));
 }
+
+// The metrics of a DeepEval test case, those of the parts of its trace behind its own. DeepEval does not run the metrics of a
+// part that raised, and what the file holds for them is of another case.
+const PARTS = ['baseSpans', 'agentSpans', 'llmSpans', 'retrieverSpans', 'toolSpans'];
+const ran = (c, all) => [c, ...PARTS.flatMap((k) => get(get(c, 'trace') ?? {}, k) ?? []).filter((p) => all || get(p, 'status') !== 'ERRORED')].flatMap((p) => get(p, 'metricsData') ?? []);
+const expected = (c) => (get(c, 'expectationsData') === null ? [] : [c.expectationsData]);
 
 // Each profile: read(bytes) the document; rows(doc) its rows after the shape and version checks; ids(rows)
 // their case IDs; then what a row means.
@@ -311,6 +318,75 @@ const PROFILES = {
     cost: (r) => (at(r, 'response', 'cost') === null ? null : costOf([r.response.cost])),
     interventions: (r, matchers) => (metadataMatch(matchers, get(r, 'metadata')) ? 1 : 0),
   },
+
+  // PROTOCOL.md, "The profile deepeval-test-run-v2".
+  'deepeval-test-run-v2': {
+    read: (bytes) => parseStrictText(decodeUtf8Strict(bytes), PLAIN),
+    known: 'expectationsData name input actualOutput expectedOutput context retrievalContext toolsCalled expectedTools tokenCost inputTokenCount '
+      + 'outputTokenCount completionTime tags flaky imagesMapping success metricsData classifications runDuration evaluationCost order metadata comments trace '
+      + 'turns scenario expectedOutcome userDescription',
+    rows(doc) {
+      need(isObj(doc) && !has(doc, 'testRunData'));
+      const lists = ['testCases', 'conversationalTestCases'].filter((k) => has(doc, k)).map((k) => doc[k]);
+      const cases = lists.filter(Array.isArray).flat();
+      const snake = ['test_cases', 'conversational_test_cases', 'metrics_data', 'metrics_scores', 'test_passed'];
+      need(!snake.some((k) => has(doc, k)) && !cases.some((c) => isObj(c) && has(c, 'metrics_data')), 'import_unknown_version');
+      need(lists.length > 0 && lists.every(Array.isArray));
+      const objects = (o, k) => { optional(get(o, k), (l) => Array.isArray(l) && l.every(isObj)); return get(o, k) ?? []; };
+      for (const c of cases) {
+        need(isObj(c) && isStr(get(c, 'name')));
+        for (const k of ['trace', 'expectationsData']) optional(get(c, k), isObj);
+        const metrics = [c, ...PARTS.flatMap((k) => objects(get(c, 'trace') ?? {}, k))].flatMap((p) => objects(p, 'metricsData'));
+        const named = [...metrics, ...objects(c, 'classifications')];
+        need(named.every((m) => isStr(get(m, 'name'))) && metrics.every((m) => get(m, 'threshold') === null || m.threshold instanceof Num));
+        for (const x of [c, get(c, 'expectationsData') ?? {}, ...named]) {
+          for (const k of ['success', 'flaky']) optional(get(x, k), (v) => typeof v === 'boolean');
+          optional(get(x, 'error'), isStr);
+        }
+      }
+      return cases;
+    },
+    ids: (rows) => rows.map((c) => c.name),
+    items: (rows) => rows.length,
+    strings: (c) => ran(c, true).map((m) => m.name),
+    check: () => {},
+    declared(doc) {
+      const data = [get(doc, 'datasetAlias'), get(doc, 'datasetVersion')];
+      need(data.every((v) => v === null || isStr(v)), 'import_bad_value');
+      return { tool_version: null, run_ref: get(doc, 'identifier'), dataset_ref: data.some(filled) ? data.map((v) => v ?? '').join('@') : null };
+    },
+    taskError: () => false,
+    scores(c, name) {
+      const failed = (m) => filled(get(m, 'error')) || get(m, 'score') === null;
+      if (name !== 'success') return (get(c, 'metricsData') ?? []).filter((m) => m.name === name).map((m) => ({ value: get(m, 'score'), failed: failed(m) }));
+      // DeepEval writes true before any metric runs, so without a result that decides it says nothing.
+      const decides = (m) => get(m, 'flaky') !== true && (get(m, 'threshold') !== null || get(m, 'success') !== null);
+      const [judged, labels] = [[...ran(c), ...expected(c)], get(c, 'classifications') ?? []].map((list) => list.filter(decides));
+      return [{ value: judged.length + labels.length ? get(c, 'success') : null, failed: judged.some(failed) || labels.some((l) => filled(get(l, 'error'))) }];
+    },
+    flag: (c) => get(c, 'success'),
+    cost(c, scope) {
+      const labels = get(c, 'classifications') ?? [];
+      // Only the first label of a classifier has its cost.
+      const judges = scope === 'task' ? [] : [...ran(c), ...labels.filter((l, i) => labels.findIndex((x) => x.name === l.name) === i), ...expected(c)];
+      const costs = [get(c, 'tokenCost'), ...judges.map((m) => get(m, 'evaluationCost'))];
+      return costOf(costs.filter((v) => v !== null), costs.includes(null));
+    },
+    interventions(c, matchers) {
+      const tags = get(c, 'tags');
+      return matchers.some((m) => m.field === 'tag' && Array.isArray(tags) && tags.includes(m.equals)) || metadataMatch(matchers, get(c, 'metadata')) ? 1 : 0;
+    },
+    // What the case results hold of DeepEval itself: its verdict on each case, the different metrics, and which of them each case had.
+    tool(cases) {
+      const own = cases.map((c) => c && ran(c).map((m) => ({ name: m.name, threshold: get(m, 'threshold')?.text ?? null, flaky: get(m, 'flaky') === true })).sort(metricOrder)
+        .filter((m, i, all) => i === 0 || metricOrder(all[i - 1], m) < 0));
+      const metrics = own.flatMap((list) => list ?? []).sort(metricOrder).filter((m, i, all) => i === 0 || metricOrder(all[i - 1], m) < 0);
+      const kept = metrics.length <= METRICS_MAX && own.reduce((n, list) => n + (list ?? []).length, 0) <= ENTRIES_MAX
+        && metrics.every((m) => scalarLength(m.name) <= NAME_MAX && (m.threshold ?? '').length <= LIMIT_MAX);
+      return { success: cases.map((c) => c && get(c, 'success')), metrics: kept ? metrics : null,
+        case_metrics: kept ? own.map((list) => list && list.map((m) => metrics.findIndex((x) => metricOrder(x, m) === 0))) : null };
+    },
+  },
 };
 export const canRederive = (profile) => Object.hasOwn(PROFILES, profile);
 
@@ -390,7 +466,7 @@ export function importCases(lock, bytes) {
       need(nText(declared[k], 256), 'import_bad_value');
     }
     const cases = lock.set.case_ids.map((id) => byId.get(id) ?? null);
-    const cost = lock.cost === null ? null : cases.map((r) => (r === null ? null : P.cost(r)));
+    const cost = lock.cost === null ? null : cases.map((r) => (r === null ? null : P.cost(r, lock.cost.scope)));
     const interventions = lock.interventions === null ? null : cases.map((r) => (r === null ? null : P.interventions(r, lock.interventions.matchers)));
     need(interventions === null || interventions.every((n) => n === null || n <= ITEMS_MAX), 'import_too_large');
     const found = cases.filter((r) => r !== null).length;
@@ -406,6 +482,7 @@ export function importCases(lock, bytes) {
         extra_rows: rows.length - found,
         tool_disagreements: cases.filter((r, i) => r !== null && P.flag(r) !== null && P.flag(r) !== (judged[i].verdict === 'pass')).length,
         aggregate: { numerator: judged.filter((j) => j.verdict === 'pass').length, denominator: cases.length },
+        ...(P.tool ? { tool: P.tool(cases) } : {}),
       },
     };
   } catch (e) {
@@ -443,4 +520,4 @@ export async function rederive(lock, completed) {
 }
 // Does an attempt's export say something else than its case results? list: from rederive, or null.
 export const differs = (list) => list !== null && list.some((r) => r.state === 'differs');
-export const P_88a7660a = true; // see version.js
+export const P_36f26eab = true; // see version.js

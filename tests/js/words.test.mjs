@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
-import { compareReceipts } from '../../web/verify/noise.js';
+import { compareReceipts, otherMetrics } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
 import { headline, belowHeadline, inShort, opening, theNumber, saidToBe, aboutQuotes, notShown, outputLine, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists, NOTHING } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
@@ -686,6 +686,29 @@ test('what speaks against an answer stands in the title, in the words of the war
   const broken = (await say(five(P(3) + F(6) + P(31)), five(F(3) + P(6) + P(31)))).got;
   assert.deepEqual([title(broken, {}), title(broken, data)], [['Better overall, but 3 cases broke', 'state-warn'], ['Better overall, but 3 cases broke, and the file with the test cases differs', 'state-warn']]);
   assert.deepEqual(title({ reason: 'different_lock', dataset_changed: false }, {}), ['Not compared', 'state-warn']);
+});
+
+// tallylock gate and compare --claims say it to the person whose eval it is, and the page to anybody.
+const forAnybody = (text) => text && text.replace('of your DeepEval metrics', 'of the DeepEval metrics').replace('of your cases', 'of the cases');
+const named = (name) => (/^[A-Za-z0-9._/-]+$/.test(name) ? name : `'${name}'`);
+
+test('metrics of DeepEval that are not the same on both sides stand in the title and below it', async () => {
+  const vectors = JSON.parse(readFileSync(join(VECTORS, 'evaltool', 'metrics-changed.json'), 'utf8'));
+  const { got } = await say(three(P(30)), three(P(30)));
+  assert.deepEqual([got.metrics_changed, compareHeadline(got)[0], compareWarnings(got)], [[], 'No clear change', []]);
+  const evidence = ({ case_ids, runs }) => ({ lock: { set: { case_ids } }, runs: runs.map((tool) => ({ cr: { tool } })) });
+  for (const { name, before, now, text } of vectors) {
+    const [a, b] = [before, now].map(evidence);
+    const differ = { ...got, metrics_changed: otherMetrics(a, b, b.runs) };
+    assert.deepEqual(compareWarnings(differ, [], named), text === null ? [] : [forAnybody(text)], name);
+    assert.deepEqual(compareHeadline(differ), text === null ? ['No clear change', null] : ['No clear change, but the DeepEval metrics differ', 'state-warn'], name);
+  }
+  assert.ok(vectors.length >= 19);
+  // The file with the test cases often holds the metrics too, so the general sentence comes first.
+  const [a, b] = [vectors[1].before, vectors[1].now].map(evidence);
+  const both = { ...got, dataset_changed: true, metrics_changed: otherMetrics(a, b, b.runs) };
+  assert.equal(compareHeadline(both)[0], 'No clear change, but the file with the test cases differs and the DeepEval metrics differ');
+  assert.deepEqual(compareWarnings(both).map((text) => text.split(' not the same')[0]), ['The file with the test cases is', 'The thresholds of the DeepEval metrics are']);
 });
 
 test('without a file with the test cases, a comparison cannot show whether they changed, and says so', async () => {

@@ -1,4 +1,4 @@
-// tests/vectors/import/<profile>/<case>/ for the three profiles of 0.3 (V0.3_IMPORT_PROFILES.md, 6):
+// tests/vectors/import/<profile>/<case>/ for the profiles that the page reads again:
 // the page's own importer must give the committed bytes or the same reason code. The replay checks
 // need the plan's earlier attempts, which a page does not have, so those cases are counted and skipped.
 
@@ -27,7 +27,7 @@ function input(dir) {
   return new Uint8Array(Buffer.from(bytes.toString('utf8').replace(marker, () => char.repeat(count))));
 }
 
-for (const profile of ['cases-jsonl-v1', 'inspect-log-v1', 'promptfoo-results-v1']) {
+for (const profile of ['cases-jsonl-v1', 'inspect-log-v1', 'promptfoo-results-v1', 'deepeval-test-run-v2']) {
   const root = join(ROOT, profile);
   counts[profile] = { ran: 0, replay: 0 };
   for (const name of existsSync(root) ? readdirSync(root).sort() : []) {

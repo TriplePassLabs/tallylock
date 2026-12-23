@@ -5,11 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { importCases, caseResults, rederive } from '../../web/verify/reimport.js';
 import { lockError } from '../../web/verify/imports.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
-import { headline } from '../../web/verify/words.js';
+import { headline, compareHeadline } from '../../web/verify/words.js';
 import { canonicalize } from '../../web/verify/canonical.js';
 import { encodeBase64 } from '../../web/verify/base64.js';
 import { makeImportReceipt } from './helpers/make_import.mjs';
@@ -24,6 +25,7 @@ function lockOf(profile, cases, more = {}) {
     'cases-jsonl-v1': { conditions: [{ name: 'pass', source: 'any', test: '==', value: '1' }] },
     'inspect-log-v1': { conditions: [{ name: 'match', source: 'any', test: '==', value: '1' }] },
     'promptfoo-results-v1': { conditions: [{ name: 'success', source: 'any', test: '==', value: '1' }] },
+    'deepeval-test-run-v2': { conditions: [{ name: 'success', source: 'any', test: '==', value: '1' }] },
   };
   const ids = [...cases].sort(utf8);
   const lock = {
@@ -383,15 +385,14 @@ test('1.7: at most 64 ignored keys, the first in byte order', () => {
 });
 
 // On the page: receipts whose exports are in the file.
-async function receiptWith(texts, { drop = [], edit } = {}) {
-  const lock = cases(['a', 'b', 'c']);
+async function receiptWith(texts, { drop = [], edit, lock = cases(['a', 'b', 'c']), editPlan } = {}) {
   const attempts = [];
   for (const t of texts) {
     const { results: want } = await caseResults(lock, enc(t), '0.3.0');
     if (edit) edit(want);
     attempts.push({ verdict: want.verdict, exportText: t, scoreText: canonicalize(want), aggregate: want.aggregate });
   }
-  const outer = await makeImportReceipt({ lock, attempts, N: 9 });
+  const outer = await makeImportReceipt({ lock, attempts, N: 9, editPlan });
   outer.attempts.forEach((a, i) => { if (!drop.includes(i)) a.outputs = { 'import/1-export.json': encodeBase64(enc(texts[i])) }; });
   return verifyReceiptBytes(toBytes(outer));
 }
@@ -430,6 +431,26 @@ test('P-5: the page derives the case results again, and a file that does not fol
   assert.deepEqual(headline(forged), [SAID.export, 'state-bad']);
   assert.deepEqual([compareReceipts(good, forged).reason, compareReceipts(good, forged).side], ['not_valid', 'candidate']);
   assert.equal(good.exit_code, forged.exit_code, 'the exit code is that of verify without --reimport');
+});
+
+test('receipts of a real DeepEval file are read again, and other thresholds are told beside the answer', async () => {
+  const real = JSON.parse(readFileSync(new URL('../fixtures/imports/deepeval/v2/groups.json', import.meta.url), 'utf8'));
+  const run = (n, edit = () => {}) => { const one = structuredClone(real); one.identifier = `run ${n}`; one.testCases.forEach(edit); return JSON.stringify(one); };
+  const lock = lockOf('deepeval-test-run-v2', [...real.testCases, ...(real.conversationalTestCases ?? [])].map((c) => c.name));
+  const easier = (c) => (c.metricsData ?? []).filter((m) => m.name === 'Contains').forEach((m) => { m.threshold = 0.25; });
+  const [was, is] = await Promise.all([receiptWith([1, 2, 3].map((n) => run(n)), { lock }), receiptWith([4, 5, 6].map((n) => run(n, easier)), { lock, editPlan: (p) => { p.nonce = '1'.repeat(32); } })]);
+  for (const res of [was, is]) assert.deepEqual([res.integrity, res.import.state, res.reimport.map((r) => r.state)], ['intact', 'consistent', Array(3).fill('matches')]);
+  const got = compareReceipts(was, is);
+  const before = real.testCases.flatMap((c) => c.metricsData ?? []).filter((m) => m.name === 'Contains' && m.flaky !== true);
+  assert.deepEqual(got.metrics_changed.map(({ name, was: then, is: now }) => [name, then === now, now]), Array(got.metrics_changed.length).fill(['Contains', false, '0.25']));
+  assert.equal(got.metrics_changed.reduce((sum, { cases: many }) => sum + many, 0), before.length);
+  assert.ok(before.length > 5);
+  assert.equal(compareHeadline(got)[0], 'No clear change, but many results are errors and the DeepEval metrics differ');
+  // Verdict, counts and hashes agree. Only what the receipt says of DeepEval's metrics is not in the export.
+  const forged = await receiptWith([1, 2, 3].map((n) => run(n)), { lock, edit: (cr) => { cr.tool.metrics[0].threshold = '0.9'; } });
+  assert.deepEqual([forged.import.state, forged.reimport.map((r) => r.state)], ['consistent', Array(3).fill('differs')]);
+  // With the outputs left out, the page takes the receipt's word, as for every other profile.
+  assert.deepEqual((await receiptWith([run(1)], { lock, drop: [0] })).reimport.map((r) => r.state), ['not_re_derived']);
 });
 
 test('1.2: one run_ref twice is one run twice, except where the writer chooses it', async () => {

@@ -498,18 +498,29 @@ export const signedBefore = (a, b) => (b.signed < a.signed ? 'The file shown as 
 // The name of the file with the test cases, as the plan has it, or null.
 export const caseFile = (res) => readSetup(res.plan?.plan_fields.setup)?.dataset?.name ?? null;
 
+// What is said of the metrics that are not the same. quoted: how the name of one is written.
+const METRICS_SHOWN = 5;
+function theMetrics(changes, quoted) {
+  const change = ({ name, was, is, cases }) => `${quoted(name)} ${was && is ? `${was} before, ${is} now`
+    : was === '' || is === '' ? `marked flaky ${was ? 'now, not before' : 'before, not now'}` : `only ${was ? 'before' : 'now'}`} (${count(cases, 'case')})`;
+  const more = changes.length - METRICS_SHOWN;
+  return `The ${changes.every(({ was, is }) => was && is) ? 'thresholds of the DeepEval metrics' : 'DeepEval metrics of the cases'} are not the same on both sides: `
+    + `${changes.slice(0, METRICS_SHOWN).map(change).join('; ')}${more > 0 ? `; and ${count(more, 'more change')}` : ''}. An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.`;
+}
+
 // What can make the answer a wrong one, as [words in the title, sentence below]. was, is: the quoted name of each file with
 // the test cases, or null.
-function speaksAgainst(got, [was, is] = []) {
+function speaksAgainst(got, [was, is] = [], quoted = String) {
   const { baseline: a, candidate: b } = got.error_results ?? { baseline: { errors: 0 }, candidate: { errors: 0 } };
   const errors = 'many results are errors';
   return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
     a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
-    got.dataset_changed && ['the file with the test cases differs', `The file with the test cases${was && was === is ? `, ${was},` : ''} is not the same on both sides${was && is && was !== is ? `: ${was} before, ${is} now` : ''}. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.`]].filter(Boolean);
+    got.dataset_changed && ['the file with the test cases differs', `The file with the test cases${was && was === is ? `, ${was},` : ''} is not the same on both sides${was && is && was !== is ? `: ${was} before, ${is} now` : ''}. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.`],
+    got.metrics_changed?.length > 0 && ['the DeepEval metrics differ', theMetrics(got.metrics_changed, quoted)]].filter(Boolean);
 }
 
-export function compareWarnings(got, names) {
-  return [...speaksAgainst(got, names).map(([, sentence]) => sentence),
+export function compareWarnings(got, names, quoted) {
+  return [...speaksAgainst(got, names, quoted).map(([, sentence]) => sentence),
     got.reason === null && !enoughRuns(got) && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`, ...(got.reason === null ? [...lost(got), ...cutOff(got)] : [])].filter(Boolean);
 }
 
@@ -584,4 +595,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_88a7660a = true; // see version.js
+export const P_36f26eab = true; // see version.js
