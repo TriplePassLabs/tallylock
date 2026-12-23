@@ -73,7 +73,7 @@ async function device(udid) {
   // An eval that got no answer: the warning stands with the comparison.
   const noAnswer = async (what) => {
     const got = await scene('errors');
-    assert.deepEqual([got.title, got.warning], ['Worse', [ERRORS, CUT]], `${name} ${what}`);
+    assert.deepEqual([got.title, got.warning], ['Worse, but many results are errors', [ERRORS, CUT]], `${name} ${what}`);
     fits(`${name} ${what}`, got.page);
     await shot(what);
   };
