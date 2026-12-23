@@ -5,6 +5,7 @@ import sys
 
 import pytest
 
+from portable import said_why
 from tallylock import cli, ledger
 from test_unseen import repo  # noqa: F401  A git repository with an eval.
 
@@ -16,7 +17,7 @@ def refused(capsys, repo, *argv):
     """The message of a run that is refused with exit code 2, and that left nothing behind."""
     assert cli.main(["run", *argv]) == 2
     captured = capsys.readouterr()
-    assert not (repo/".tallylock").exists() and not captured.err
+    assert not (repo/".tallylock").exists() and captured.err == said_why(captured.out) != ""
     return json.loads(captured.out)["errors"][0]["message"]
 
 

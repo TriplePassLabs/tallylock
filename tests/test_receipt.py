@@ -373,13 +373,14 @@ def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys)
         lines = text.splitlines()
         assert code == (3 if which else 0) and lines[0] == render._VERDICTS["timestamp" if which else "good"]
         end = next(index for index, item in enumerate(lines) if item.startswith("Plan "))
-        return lines[2:end], next(item for item in lines if item.startswith("Time (RFC 3161): "))
+        assert lines[end - 1].startswith("Label supplied by the file, not checked: ")  # What is wrong comes before it.
+        return lines[2:end - 1], next(item for item in lines if item.startswith("Time (RFC 3161): "))
     assert shown() == ([], shown((3, 1))[1])
     assert shown((3, 1))[0] == [line(3, 1), other]
     lines, time = shown((5, 1))
     assert lines == [line(5, 1), other] and time.startswith("Time (RFC 3161): Attempts 1 to 5 signed at") and "DigiCert" in time
     lines, time = shown((5, 1), (5, 2))
-    assert lines == [line(5, 1), line(5, 2), other] and "Attempts 5 to 5 have no proof" in time
+    assert lines == [line(5, 1), line(5, 2), other] and "Attempt 5 has no checked proof in this file" in time
     every = [(seq, number) for seq in range(1, 6) for number in (1, 2)]
     lines, time = shown(*every)
     assert lines == [*(line(*item) for item in every[:5]), "5 more do not check out either."]
