@@ -616,7 +616,7 @@ def test_a_list_that_is_cut_says_where_the_names_are(whole):
     report = whole("worse")
     names = [f"case-{number:03}" for number in range(1, 13)]
     many = {**report, "compare": {**report["compare"], "pass_rate": {
-        **report["compare"]["pass_rate"], "broken": {"count": 12, "cases": names, "left_out": 0, "significant": True}}}}
+        **report["compare"]["pass_rate"], "broken": {"count": 12, "steady": 12, "cases": names, "left_out": 0, "significant": True}}}}
     lines = shown(many, files=("old.json", "new.json"))
     place = lines.index("- and 2 more")
     assert lines[place - 1] == "- case-010"
@@ -1468,7 +1468,7 @@ def test_cases_that_could_not_break_are_not_promised():
     assert seen(interventions=(need, {"steady": 0})) is None
     # A shared example for each: 1 of 14 cases always passed, and none of 10.
     line = next(line for line in (CASES/"one-case-that-always-passed"/"expected-comment.md").read_text().splitlines() if line.startswith(start))
-    assert "it might not notice if the 1 case that always passed broke, and" in line and "usually" not in line
+    assert "always needed one, but it might not notice if the 1 case that always passed broke, and a rise of" in line
     assert start not in (CASES/"nothing-can-get-worse"/"expected-comment.md").read_text()
 
 
