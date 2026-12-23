@@ -323,6 +323,7 @@ def _detail(code: str, values: dict) -> str:
         "cases_broken": "{text}",
         "runs_disagree": "{text}",
         "drop_within_tolerance": "{text}",
+        "errors": "{text}",
         "unscored_runs": "{text}",
         "command_changed": "The candidate ran a different command than the {side}, so the two scores may not measure "
                            "the same thing. If the command names what you compare, such as the model, pass "
@@ -413,10 +414,9 @@ def _after_a_lock_change(options: Options, side: str, event: str | None, old: di
               "(in the action, on-lock-change: accept).")
     if side == "anchor":
         return accept
-    again = ("the new version again with the lock of the baseline: run it" if new is None else
-             f"the old version again with {'this' if old is None else 'the new'} lock: check out its commit, put the lock there "
-             "and run it")
-    return f"To compare, record {again} with --lock and --import. {accept}"
+    again = ("the new version again with the lock of the baseline: run it with --lock and --import" if new is None else
+             gatewords.AGAIN)
+    return f"To compare, record {again}. {accept}"
 
 
 def _cases_added(old: dict, cand: _Side, side: str) -> str:
@@ -636,6 +636,23 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
 def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
     return noisecompare.compare_sides(base, cand, options.score_direction, options.score_tolerance,
                                       options.min_detectable, options.on_command_change == "accept")
+
+
+def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
+    """Errors in a tenth of a side's results or more. A run that is only recorded is the baseline of the next check, so its
+    errors are said too."""
+    def found(compare: dict | None) -> dict:
+        return {} if compare is None else compare.get("error_results", {})
+
+    compare, anchor = report["compare"], (report["anchor"] or {}).get("compare")
+    if compare is None or compare["reason"] is not None:
+        sides = [("candidate", noisecompare.errors(cand.attempts))] if cand.attempts is not None else []
+    else:
+        sides = [(side, found(compare)[side]) for side in ("candidate", "baseline") if found(compare)]
+    sides += [("anchor", found(anchor)["baseline"])] if found(anchor) else []
+    for side, count in sides:
+        if gatewords.many_errors(count):
+            reasons.add("anchor_errors" if side == "anchor" else "errors", "warn", text=gatewords.errors_first(side, count))
 
 
 def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
@@ -866,6 +883,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     checks = None
 
     def finish():
+        if noisy:
+            _error_reasons(report, cand, reasons)
         blocked = reasons.blocked()
         report["verdict"] = "blocked" if blocked else "recorded" if options.record_only else "pass"
         report["code"] = 3 if blocked else 0
@@ -1144,14 +1163,30 @@ def _first_line(report: dict) -> str:
 _SEVERITY = {"block": "Blocked", "warn": "Warning", "note": "Note"}
 
 
+def _twins(report: dict) -> bool:
+    """Whether every compared candidate run gave the same results as a baseline run."""
+    compare = report["compare"]
+    after = compare["baseline"]["runs"] if compare["same_plan"] else 0
+    return sum(item["seq"] > after for item in report["identical_to_baseline"]) == compare["candidate"]["compared"]
+
+
 def _listed(report: dict) -> list[dict]:
-    """The reasons as they are shown: with the noise rule, one line when several claims share a sentence."""
+    """The reasons as they are shown: with the noise rule, one line when several claims share a sentence. The errors stand
+    right under the answer. Equal runs are worth a note only when the answer could come from a run that never happened."""
     if report["format"] == FORMAT:
         return report["reasons"]
+    quiet = {"anchor_identical_to_baseline"}
+    if gatewords.headline(report) != "no clear change" or not _twins(report):
+        quiet.add("identical_to_baseline")
     seen = {}
     for item in report["reasons"]:
-        seen.setdefault((item["code"], item["severity"], item["detail"]), item)
+        if item["code"] not in gatewords.ERRORS and (item["severity"] != "note" or item["code"] not in quiet):
+            seen.setdefault((item["code"], item["severity"], item["detail"]), item)
     return list(seen.values())
+
+
+def _errors(report: dict) -> list[dict]:
+    return [item for item in report["reasons"] if item["code"] in gatewords.ERRORS]
 
 
 def summary(report: dict, figures: dict) -> str:
@@ -1166,15 +1201,18 @@ def summary(report: dict, figures: dict) -> str:
     parts = _lines(report, figures, code if noisy else escape)
     trust = report["trust"]
     split = 3 if report["baseline"] is not None else 2
-    out = [f"## {_first_line(report)}", "", *[f"{escape(line, 10000)}" for line in trust[:split]], ""]
+    out = [f"## {_first_line(report)}", ""]
+    for item in _errors(report):
+        out += [f"{_SEVERITY[item['severity']]}: `{item['code']}`. {escape(item['detail'], 10000)}", ""]
+    out += [*[f"{escape(line, 10000)}" for line in trust[:split]], ""]
     out += ["| Claim | State | Candidate | Baseline | Baseline tolerance |", "|---|---|---|---|---|"]
     for name, state, own, other, tolerance in parts["rows"]:
         cells = [_TITLES[name], state, "" if own is None else f"{own[0]}, worst {own[1]}",
                  "" if other is None else f"{other[0]}, worst {other[1]}", tolerance]
         out.append("| " + " | ".join(escape(cell, 10000) for cell in cells) + " |")
     out.append("")
-    if report["reasons"]:
-        details = [(item, escape(item["detail"], 10000)) for item in _listed(report)]
+    if listed := _listed(report):
+        details = [(item, escape(item["detail"], 10000)) for item in listed]
         out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.unlinked(text) if noisy else text}"
                 for item, text in details]
         out.append("")
@@ -1221,7 +1259,10 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     figures, files = figures or {}, files or ("OLD.json", "NEW.json")
     plain, _ = _writers(report)
     parts = _lines(report, figures, plain)
-    out = [_first_line(report)]
+    def said(items):
+        return [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in items]
+
+    out = [_first_line(report), *said(_errors(report))]
     for name, state, own, other, tolerance in parts["rows"]:
         line = f"{_TITLES[name]}: {state}"
         if own is not None:
@@ -1229,7 +1270,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
         if other is not None:
             line += f"; baseline {other[0]}, worst {other[1]}; tolerance {tolerance}"
         out.append(line + ".")
-    out += [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in _listed(report)]
+    out += said(_listed(report))
     if report["format"] == NOISE_FORMAT:
         out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain), ", use --json.")
         out += gatewords.whole_lists(

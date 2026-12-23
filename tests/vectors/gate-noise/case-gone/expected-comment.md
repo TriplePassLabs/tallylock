@@ -1,6 +1,6 @@
 ### TallyLock (release): not compared, check blocked
 
-- Blocked: The lock changed since the baseline \(1 case is gone\), so nothing was compared. To compare, record the old version again with the new lock: check out its commit, put the lock there and run it with --lock and --import. To let the change pass without a comparison, use --on-lock-change accept \(in the action, on-lock-change: accept\).
+- Blocked: The lock changed since the baseline \(1 case is gone\), so nothing was compared. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing \(the old prompt, model or code\), and run it. To let the change pass without a comparison, use --on-lock-change accept \(in the action, on-lock-change: accept\).
 
 Case that is gone since the baseline (1):
 

@@ -18,13 +18,13 @@
    "code": "too_few_runs",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: for cases like these that should be enough."
+   "detail": "This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 5 runs a side to notice that."
   },
   {
    "code": "too_few_runs",
    "severity": "warn",
    "claim": "interventions",
-   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: for cases like these that should be enough."
+   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side to notice that."
   }
  ],
  "claims": {
@@ -77,6 +77,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.200000",
+    "half_width_4x": "0.050000",
     "would_notice": 2
    },
    "broken": {
@@ -90,6 +92,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []
@@ -163,6 +170,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.300000",
+    "half_width_4x": "0.075000",
     "would_notice": 2
    },
    "broken": {
@@ -176,6 +185,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []

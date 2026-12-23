@@ -16,7 +16,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 No case broke. All 20 cases passed every run on both sides.
 
-What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise.
+What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise. A drop of the pass rate under 0.075 can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 0.019. A rise of the human intervention rate under 0.113 can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 0.029.
 Five runs a side can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 327ca1c313843926d42caf83f72c6f36502f129fbe6e84e9c7c98a00acf9155b; plan 4943309e at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.

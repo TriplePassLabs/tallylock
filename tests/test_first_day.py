@@ -558,7 +558,7 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
                            "comment3.md")
     detail, = [r["detail"] for r in report["reasons"] if r["code"] == "lock_changed"]
     assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are gone), so nothing was compared.")
-    assert "record the old version again with the new lock: check out its commit, put the lock there and run it" in detail
+    assert "record the old version again with the new eval: keep the new test cases and the new lock, put back only what" in detail
     assert "--on-lock-change accept (in the action, on-lock-change: accept)" in detail
     assert detail in (locked/"comment3.md").read_text().replace("\\", "")
 

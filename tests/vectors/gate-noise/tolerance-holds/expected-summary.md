@@ -10,13 +10,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | unclear | 0.001181, worst 0.001304 | 0.001163, worst 0.001250 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_to_baseline`. 2 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001163 to 0.001181 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 36% of the time.
 
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000236 USD would look like noise. A drop of the pass rate under 0.087 can look like noise when it is spread over many cases, and the drop here, 0.013, is under that. With 20 runs a side the limit would be about 0.035. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 d67da60c3eb6a7af27da5716c9344456207cdd3c45fec6c8fce4888bca6e79dc; plan c69f1684 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

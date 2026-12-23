@@ -83,6 +83,8 @@
     "method": "exact",
     "informative_cases": 9,
     "run_guard": "disagrees",
+    "half_width": "0.077420",
+    "half_width_4x": "0.033871",
     "would_notice": 1
    },
    "broken": {
@@ -96,6 +98,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []
@@ -169,6 +176,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.058065",
+    "half_width_4x": "0.014517",
     "would_notice": 1
    },
    "broken": {
@@ -182,6 +191,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []

@@ -20,6 +20,6 @@ Broken cases (3). They passed every baseline run and no candidate run:
 
 2 cases failed every baseline run and passed every candidate run.
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise. A drop of the pass rate under 0.094 can look like noise when it is spread over many cases, and the drop here, 0.033, is under that. With 20 runs a side the limit would be about 0.040. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit b0b0b0b0 · candidate plan dcf5e445 at commit c0c0c0c0

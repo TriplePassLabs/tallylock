@@ -18,7 +18,7 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 7 runs a side: for cases like these that should be enough."
+   "detail": "This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 7 runs a side to notice that."
   },
   {
    "code": "too_few_runs",
@@ -77,6 +77,8 @@
     "method": "exact",
     "informative_cases": 10,
     "run_guard": "disagrees",
+    "half_width": "0.280000",
+    "half_width_4x": "0.120000",
     "would_notice": 2
    },
    "broken": {
@@ -117,6 +119,37 @@
       "case": "case-009",
       "baseline": 3,
       "candidate": 2
+     }
+    ]
+   },
+   "rose": {
+    "count": 5,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "case-002",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "case-004",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "case-006",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "case-008",
+      "baseline": 2,
+      "candidate": 3
+     },
+     {
+      "case": "case-010",
+      "baseline": 2,
+      "candidate": 3
      }
     ]
    },
@@ -189,6 +222,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.180000",
+    "half_width_4x": "0.045000",
     "would_notice": 1
    },
    "broken": {
@@ -202,6 +237,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []

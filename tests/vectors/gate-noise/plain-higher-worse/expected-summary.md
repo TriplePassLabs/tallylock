@@ -11,7 +11,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `claim_worse`. The score fell from 0.900 to 0.700. That is more than run-to-run noise: with nothing changed, a drop this large shows up about 0.01% of the time.
 
-What this check could see: a drop of the score under 0.012 would look like noise.
+What this check could see: a drop of the score under 0.012 would look like noise. With 16 runs a side the limit would be about 0.006.
 Five runs a side can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 77ae8bea950ba1b3b9ce307fc5f14392b073db7d1cde90daa484c39c621c77e8; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.

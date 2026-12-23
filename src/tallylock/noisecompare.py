@@ -88,22 +88,31 @@ def _by_attempt(claim: dict, completed: list[int]) -> dict:
         **found, "runs": [completed[place - 1] for place in found["runs"]]}}
 
 
-def _absent(data) -> list[int]:
-    """The places of the cases that have no result in any of these runs."""
-    return [place for place, seen in enumerate(zip(*data.columns("verdict"))) if set(seen) == {"missing"}]
+def errors(data) -> dict:
+    """How many case results of these runs are errors. A case that is missing has no result."""
+    flat = [verdict for column in data.columns("verdict") for verdict in column]
+    return {"errors": flat.count("error"), "results": len(flat) - flat.count("missing")}
 
 
-def _not_run(claim: dict, before: list, after: list, new: list[int], gone: list[int], names: list[str]) -> dict:
-    """A case without a result in any run of a side counts as failed there and as needing a human, so it looks like one
-    that broke, or like one that was fixed. before and after say in which runs a case was good. new has no result in any
-    baseline run, and gone has one there and none in any candidate run."""
+def _only(data, verdict: str) -> list[int]:
+    """The places of the cases that have this verdict in every one of these runs."""
+    return [place for place, seen in enumerate(zip(*data.columns("verdict"))) if set(seen) == {verdict}]
+
+
+def _explained(claim: dict, before: list, after: list, names: list[str], new: list[int], **causes: list[int]) -> dict:
+    """A case that gives no result or only errors counts as failed, so it looks like one that broke. before and after say
+    in which runs a case was good. new has no result in any baseline run, so what looks fixed there was not run. causes are
+    no_result and errored: the cases with nothing else in the candidate runs that had something else before."""
     if claim["broken"] is None:
         return claim
     out, fixed = dict(claim), [names[place] for place in new if all(run[place] for run in after)]
-    if gone:
-        listed = {*claim["broken"]["cases"], *(row["case"] for row in claim["fell"]["cases"])}
-        out["no_result"] = {"count": len(gone), "broken": sum(all(run[place] for run in before) for place in gone),
-                            "cases": [names[place] for place in gone if names[place] in listed]}
+    listed = {*claim["broken"]["cases"], *claim["fixed"]["cases"],
+              *(row["case"] for key in ("fell", "rose") for row in claim[key]["cases"])}
+    for key, places in causes.items():
+        if places:
+            broken = [place for place in places if all(run[place] for run in before) and not any(run[place] for run in after)]
+            out[key] = {"count": len(places), "broken": len(broken),
+                        "cases": [names[place] for place in places if names[place] in listed]}
     if fixed:
         out["fixed"] = {**claim["fixed"], "no_result": {
             "count": len(fixed), "cases": [name for name in fixed if name in claim["fixed"]["cases"]]}}
@@ -138,18 +147,23 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     def without(data):
         return [[not flag for flag in run] for run in needed(data)]
 
-    names, new = lock["set"]["case_ids"], _absent(left)
-    gone = sorted({*_absent(right)} - {*new})  # What has no result on either side did not go, and it explains nothing.
+    names, new = lock["set"]["case_ids"], _only(left, "missing")
+    # What was the same before explains nothing.
+    causes = {key: sorted({*_only(right, verdict)} - {*_only(left, verdict)})
+              for key, verdict in (("no_result", "missing"), ("errored", "error"))}
+    found = {"baseline": errors(left), "candidate": errors(right)}
+    if any(side["errors"] for side in found.values()):
+        out["error_results"] = found  # Not "errors": in a report of the command line that is why it failed.
     out["min_detectable"] = min_detectable
-    out["pass_rate"] = _not_run(_by_attempt(noise.pass_rate(
+    out["pass_rate"] = _explained(_by_attempt(noise.pass_rate(
         passes(left), passes(right), tolerance["pass_rate"], names, min_detectable), left.completed),
-        passes(left), passes(right), new, gone, names)
+        passes(left), passes(right), names, new, **causes)
     if lock["cost"] is not None:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
-        out["interventions"] = _not_run(_by_attempt(noise.interventions(
+        out["interventions"] = _explained(_by_attempt(noise.interventions(
             needed(left), needed(right), tolerance["intervention_rate"], names, min_detectable), left.completed),
-            without(left), without(right), new, gone, names)
+            without(left), without(right), names, new, **causes)
     return out
 
 

@@ -379,7 +379,7 @@ def rule_vectors() -> dict:
         out["random"].append({
             "claim": claim, "baseline": left, "candidate": right, "tolerance": tolerance, "min_detectable": "0.10",
             "expected": {**{key: found[key] for key in ("state", "better")},
-                         **{key: found["test"][key] for key in ("p", "run_guard", "would_notice")},
+                         **{key: found["test"][key] for key in ("p", "run_guard", "half_width", "half_width_4x", "would_notice")},
                          "broken": found["broken"]["count"], "runs_disagree": found["runs_disagree"]}})
 
     def money(side):
@@ -400,8 +400,9 @@ def rule_vectors() -> dict:
 # Receipt files for compare-noise/ and gate-noise/.
 
 def verdicts(side):
-    """A run of '1' and '0' as the p and f that make_compare_vectors.runs reads. An m is a case without a result."""
-    return ["".join({"1": "p", "m": "m"}.get(char, "f") for char in run) for run in side]
+    """A run of '1' and '0' as the p and f that make_compare_vectors.runs reads. An m is a case without a result, and an e
+    an error."""
+    return ["".join({"1": "p", "m": "m", "e": "e"}.get(char, "f") for char in run) for run in side]
 
 
 class Files(gates.Sides):
@@ -551,6 +552,31 @@ def compare_pairs(files: Files):
                                                       "mm1mm/mmmmm", *["11111/11111"] * 24))
     # Nobody ran the first case before either, so it says nothing about the second one, which broke.
     yield "case-without-a-result-on-either-side", *pair(rows("mmmmm/mmmmm", "11111/00000", *["11111/11111"] * 12))
+    # An error is no answer. It counts as failed, and the report counts the errors too (0.3.4).
+    yield "errors-in-every-result", *pair(rows(*["111/eee"] * 9, "110/eee", "011/eee", "100/eee", "010/eee", "000/eee"))
+    yield "errors-in-half-of-the-baseline", *pair(rows(*["eeeee/11111"] * 5, *["1e1e1/11111"] * 5, "11111/01010", "11111/10110",
+                                                       *["11111/11111"] * 2))
+
+    def helped(count, **needed):
+        """Per run, whether each case needed a human: needed names the cases as c1 and gives one digit for each run."""
+        return [[int(needed.get(f"c{case + 1}", "00000")[run]) for case in range(count)] for run in range(5)]
+    yield "errors-among-others", *pair(
+        rows("11111/eeeee", "10110/eeeee", "11111/e0e00", *["11111/00000"] * 2, "11011/01e01", "eeeee/eeeee", "11111/11111",
+             "11111/mmmmm", *["11111/11111"] * 21),
+        b_counts=helped(30, c10="11011"), c_counts=helped(30, c1="11111", c2="01010", c10="00100"))
+    yield "errors-hidden", *pair(rows("11111/eeeee", "00000/11111", *["11111/11111"] * 18), human=False)
+    yield "errors-in-one-of-ten", *pair(rows(*["e1111/11111"] * 5, *["11111/1111e"] * 4, "11111/11111"))
+    yield "few-errors", *pair(rows("1111e/11111", "11111/e1111", "11111/1e111", "11111/11e11", *["11111/11111"] * 10))
+    # Which cases moved, in both directions (0.3.4).
+    yield "better-with-cases-that-moved", *pair(rows(*["0000000000/11111"] * 4, "0000000000/10101", "1111111111/11011",
+                                                     "1111011111/11111", *["1111111111/11111"] * 13))
+    # A rate that has no room to move so far, and one that has none at all.
+    needs = [[int(case > 0) for case in range(10)] for run in range(5)]
+    yield "little-can-get-worse", *pair(rows("11111/11111", *["00000/00000"] * 9), b_counts=needs, c_counts=needs)
+    yield "nothing-can-get-worse", *pair(rows(*["00000/00000"] * 10), b_counts=[[1] * 10] * 5, c_counts=[[1] * 10] * 5)
+    yield "many-cases-that-moved", *pair(
+        rows(*["11111/11101", "10111/11111"] * 12, *["11111/11111"] * 16),
+        b_counts=helped(40, c30="11010", c31="00111"), c_counts=helped(40, c30="00001", c31="01000", c32="10001"))
     files.builder.forge.serial = serial
 
 
@@ -703,6 +729,15 @@ def gate_cases(files: Files):
         yield name, *case(*found[name], both), "blocked"
     for name in ("case-without-a-result-hidden", "cases-without-a-result-before"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
+    for name, intent in (("errors-in-every-result", "blocked"), ("errors-among-others", "blocked"), ("errors-hidden", "pass"),
+                         ("few-errors", "pass"), ("better-with-cases-that-moved", "pass")):
+        yield name, *case(*found[name], both), intent
+    for name in ("errors-in-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",
+                 "nothing-can-get-worse"):
+        yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
+    # A run of the base branch is only recorded, and it is the baseline of the next pull request.
+    yield "errors-in-a-recorded-run", {CAND: found["errors-in-every-result"][1], "context.json": {**branch, "event": "push"}}, [
+        "./candidate.tallylock.json", "--candidate-commit", c, "--record-only", "--context", "./context.json", *both], "recorded"
 
 
 def expected_gate(report: dict) -> dict:

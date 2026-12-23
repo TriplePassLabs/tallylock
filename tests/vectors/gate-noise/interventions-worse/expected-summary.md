@@ -38,7 +38,7 @@ Other cases that needed a human more often (11). The largest moves come first, a
 - `case-019`: 0 of 3 runs before, 1 of 3 now
 - `case-020`: 0 of 3 runs before, 1 of 3 now
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 0.067 can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 0.017. A rise of the human intervention rate under 0.223 can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 0.092.
 Five runs a side can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 456180bca699c7cf7acfb493d3918f1080edd9e315f1dafe8d996cb3aa33b3f5; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.

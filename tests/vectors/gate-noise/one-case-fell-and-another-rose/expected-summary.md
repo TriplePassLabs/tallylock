@@ -10,12 +10,11 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001042, worst 0.001053 | 0.001042, worst 0.001053 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_to_baseline`. 1 candidate run gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 No case broke. 19 of 20 cases passed every baseline run, and each of them passed at least one candidate run.
 
-What this check could see: it would usually notice if 1 of 20 cases that always passed broke, or if 1 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000050 USD would look like noise.
+What this check could see: it would usually notice if 1 of 20 cases that always passed broke, or if 1 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000050 USD would look like noise. A drop of the pass rate under 0.090 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.033. A rise of the human intervention rate under 0.090 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.023.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 3308238fab211800062216a79bc3a078c0ff599a7be94d32b819b97c89c08867; plan 0ff8992d at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

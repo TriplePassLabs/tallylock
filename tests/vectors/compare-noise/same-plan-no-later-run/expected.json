@@ -38,6 +38,7 @@
   "test": null,
   "broken": null,
   "fell": null,
+  "rose": null,
   "fixed": null,
   "runs_disagree": null
  },
@@ -92,6 +93,7 @@
   "test": null,
   "broken": null,
   "fell": null,
+  "rose": null,
   "fixed": null,
   "runs_disagree": null
  },

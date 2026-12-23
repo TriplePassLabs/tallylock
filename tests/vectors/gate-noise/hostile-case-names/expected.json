@@ -24,7 +24,7 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "interventions",
-   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: for cases like these that should be enough."
+   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side to notice that."
   }
  ],
  "claims": {
@@ -80,6 +80,8 @@
     "method": "exact",
     "informative_cases": 10,
     "run_guard": "agrees",
+    "half_width": "0.325000",
+    "half_width_4x": "0.137500",
     "would_notice": 2
    },
    "broken": {
@@ -104,6 +106,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []
@@ -170,6 +177,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.225000",
+    "half_width_4x": "0.056250",
     "would_notice": 2
    },
    "broken": {
@@ -183,6 +192,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []

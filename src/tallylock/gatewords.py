@@ -15,9 +15,13 @@ from .noise import SHOWN_CASES, fewest_lost, runs_needed
 TITLES = {"pass_rate": "pass rate", "cost": "cost per finished task", "interventions": "human intervention rate",
           "score": "score"}
 COMMENT_CASES = 10
+COMMENT_FELL = ("worse",)  # The states of a claim for which the comment names the cases that got worse.
 COMMENT_REASONS = 5
 LOCK_CASES = 5
 NAMED_RUNS = 10
+# What to do after any change of the eval: the old commit alone would bring the old questions back.
+AGAIN = ("the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing "
+         "(the old prompt, model or code), and run it")
 _URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&-]{0,900}(#[A-Za-z0-9._-]{0,100})?\Z")
 
 
@@ -84,6 +88,8 @@ _FIXED = {"pass_rate": "failed every baseline run and passed every candidate run
 _NEVER_RAN = {"pass_rate": "had no result in any baseline run and passed every candidate run",
               "interventions": "had no result in any baseline run and needed a human in no candidate run"}
 _BREAK = {"pass_rate": "always passed broke", "interventions": "never needed a human now always needed one"}
+_ONLY = {"pass_rate": "This check can only see cases that break outright.",
+         "interventions": "For the human intervention rate, it can only see cases that now always need a human."}
 
 
 def _broken(name: str, evidence: dict, side: str) -> str:
@@ -96,7 +102,7 @@ def _behind(name: str, evidence: dict, side: str) -> str:
     broken, fell = evidence["broken"]["count"], evidence["fell"]["count"]
     if not fell:
         return f" {_broken(name, evidence, side)}." if broken else ""
-    text = f" {broken + fell} of {counted(evidence['cases'], 'case')} {_FELL[name]} than before."
+    text = f" {broken + fell} of {counted(evidence['cases'], 'case')} {_moved(name, 'fell')} than before."
     return text + (f" {broken} of them {_BROKE[name].format(side=side)}." if broken else "")
 
 
@@ -207,8 +213,8 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
     # Any other case that was not the same in every run can be one that counts next time.
     others = min(evidence["test"]["informative_cases"] - broken["count"], cases - most)
     enough = runs_needed(others, most, broken["level"])
-    return (f"{start} {seen}, and the policy asks it to notice {most} of {cases}. Record at least {enough} runs a side: "
-            "for cases like these that should be enough.")
+    return (f"{start} {seen}, and the policy asks it to notice {most} of {cases}. Record at least {enough} runs a side to "
+            "notice that.")
 
 
 def _up(value: str, name: str) -> str:
@@ -225,6 +231,31 @@ def unknown(evidence: dict, side: str) -> str:
         return f"{start}: no {side} run finished a task."
     who = side if evidence["at_least"]["baseline"] else "candidate"
     return f"{start}: the {who}'s cost is only a lower bound, because some tasks have no recorded cost."
+
+
+def many_errors(count: dict) -> bool:
+    """Whether so many results of a side are errors that nobody should read on before looking at them: one in ten."""
+    return 0 < count["errors"] and count["results"] <= 10 * count["errors"]
+
+
+def _errors_are(side: str, count: dict) -> str:
+    return f"{count['errors']} of {count['results']} {side} results {'is an error' if count['errors'] == 1 else 'are errors'}"
+
+
+def errors_first(side: str, count: dict) -> str:
+    """The warning right under the answer. An error is no answer, but it counts as failed, and nothing else says so."""
+    one = count["errors"] == 1
+    if side == "candidate":
+        return (f"{_errors_are(side, count)}: the eval got no answer or no score there. {'It counts' if one else 'They count'} as "
+                "failed. Check the key, the service and its limits before you look at the cases.")
+    again = " Record it again before you trust this answer." if side == "baseline" else ""  # An anchor is an old release.
+    return f"{_errors_are(side, count)} and {'counts' if one else 'count'} as failed, so the {side} may look worse than it was.{again}"
+
+
+def few_errors(compare: dict) -> list[str]:
+    """The same as a quiet line, for a side with fewer."""
+    return [f"{_errors_are(side, count)} and {'counts' if count['errors'] == 1 else 'count'} as failed."
+            for side, count in compare.get("error_results", {}).items() if count["errors"] and not many_errors(count)]
 
 
 def not_run(compare: dict):
@@ -290,9 +321,39 @@ def better(name: str, evidence: dict) -> str:
     return f"The {TITLES[name]} {word} from {left} to {right}{unit}, more than run-to-run noise explains."
 
 
+def _here(name: str, evidence: dict) -> str:
+    """0.3.4: the drop of this comparison beside the smallest one that is no noise, when it is smaller and nobody called it
+    worse. It gets more decimals when it would look like no drop, or like that number."""
+    limit, noun = _up(evidence["test"]["half_width"], name), _move(name, evidence)[1]
+    loss = Fraction(evidence["observed"]["worse_by"])
+    if evidence["state"] != "worse" and 0 < loss < Fraction(evidence["test"]["half_width"]):
+        for places in range(_places(name), 10):
+            shown = _fixed(loss, places)
+            if 0 < Fraction(shown) < Fraction(limit):
+                return f", and the {noun} here, {shown}, is under that"
+    return ""
+
+
+def _more_runs(name: str, evidence: dict) -> str:
+    left, right = evidence["runs"].values()
+    return (f"With {f'{4 * left} runs a side' if left == right else 'four times as many runs'} the limit would be about "
+            f"{_up(evidence['test']['half_width_4x'], name)}.")
+
+
+def _spread_thin(name: str, evidence: dict) -> str | None:
+    """0.3.4: which drop can hide in the noise when it is spread over many cases, or that none can be found that way because
+    the rate cannot move so far."""
+    test, rate = evidence["test"], Fraction(evidence["observed"]["baseline"])
+    room = rate if name == "pass_rate" else 1 - rate
+    if Fraction(test["half_width"]) >= room:
+        return _ONLY[name] if room and test["would_notice"] is not None else None
+    return (f"A {_move(name, evidence)[1]} of the {TITLES[name]} under {_up(test['half_width'], name)} can look like noise when it is "
+            f"spread over many cases{_here(name, evidence)}. {_more_runs(name, evidence)}")
+
+
 def could_see(tested: list[tuple[str, dict]]) -> str | None:
     """N-6a and N-17: what this check could have seen. A claim whose cost is not known has nothing to say here."""
-    cases, spread = [], []
+    cases, spread, more = [], [], []
     for name, evidence in tested:
         test = evidence["test"]
         if test is None or min(evidence["runs"].values()) < 3 or evidence["reason"] == "cost_unknown":
@@ -300,11 +361,15 @@ def could_see(tested: list[tuple[str, dict]]) -> str | None:
         if name in _BROKE:
             if test["would_notice"] is not None:
                 cases.append(f"{test['would_notice']} of {counted(evidence['cases'], 'case')} that {_BREAK[name]}")
+            more.append(_spread_thin(name, evidence))
         elif test["p"] is not None:
-            noun = _move(name, evidence)[1]
-            spread.append(f"a {noun} of the {TITLES[name]} under {_up(test['half_width'], name)} would look like noise")
+            score = name == "score"
+            spread.append(f"a {_move(name, evidence)[1]} of the {TITLES[name]} under {_up(test['half_width'], name)} would look like "
+                          f"noise{_here(name, evidence) if score else ''}")
+            more.append(_more_runs(name, evidence) if score else None)
     parts = [f"it would usually notice if {', or if '.join(cases)}"] if cases else []
-    return f"What this check could see: {', and '.join([*parts, *spread])}." if parts or spread else None
+    first = f"What this check could see: {', and '.join([*parts, *spread])}." if parts or spread else None
+    return " ".join(text for text in (first, *more) if text) or None
 
 
 def _tested(compare: dict | None) -> list[tuple[str, dict]]:
@@ -324,13 +389,37 @@ def advice(compare: dict) -> str | None:
     return "Five runs a side can see smaller changes than three." if fewest in (3, 4) else None
 
 
-_FELL = {"pass_rate": "passed less often", "interventions": "needed a human more often"}
+_DID = {"pass_rate": "passed", "interventions": "needed a human"}
+_WAYS = {"pass_rate": {"fell": "less often", "rose": "more often"}, "interventions": {"fell": "more often", "rose": "less often"}}
 
 
-def _case_lines(title: str, item: dict, limit: int, code, absent=()) -> list[str]:
+def _moved(name: str, key: str) -> str:
+    """'passed less often' for the pass rate that fell, and so on."""
+    return f"{_DID[name]} {_WAYS[name][key]}"
+
+
+def _marks(evidence: dict) -> dict[str, str]:
+    """What a list says beside a case that did not simply fail."""
+    return {name: words for key, words in (("no_result", ": no result in any candidate run"),
+                                           ("errored", ": an error in every candidate run"))
+            for name in evidence.get(key, {}).get("cases", ())}
+
+
+def _case_lines(title: str, item: dict, limit: int, code, marks: dict | None = None) -> list[str]:
     left = item["count"] - min(limit, len(item["cases"]))
-    return [title, *[f"- {code(name)}{': no result in any candidate run' if name in absent else ''}" for name in item["cases"][:limit]],
+    return [title, *[f"- {code(name)}{(marks or {}).get(name, '')}" for name in item["cases"][:limit]],
             *([f"- and {left} more"] if left else [])]
+
+
+def _moved_rows(evidence: dict, key: str, limit: int, code) -> list[str]:
+    """The cases that moved one way, each with its counts."""
+    item, runs = evidence[key], evidence["runs"]
+    absent, erred = (evidence.get(cause, {}).get("cases", ()) for cause in ("no_result", "errored"))
+    left = item["count"] - min(limit, len(item["cases"]))
+    return [*[f"- {code(row['case'])}: {row['baseline']} of {counted(runs['baseline'], 'run')} before, "
+              + ("no result now" if row["case"] in absent else
+                 f"{row['candidate']} of {runs['candidate']} now{' (only errors)' if row['case'] in erred else ''}")
+              for row in item["cases"][:limit]], *([f"- and {left} more"] if left else [])]
 
 
 def whole_lists(blocks: list[list[str]], way: str) -> list[str]:
@@ -387,17 +476,39 @@ def _none_broke(compare: dict, anchored: bool) -> list[list[str]]:
              f"{'every candidate run too' if every else 'at least one candidate run'}."]]
 
 
-def _fell_lines(name: str, evidence: dict, limit: int, code) -> list[str]:
-    """Where to look when an average got worse: the largest moves of single cases, which can be chance too."""
-    item, runs, absent = evidence["fell"], evidence["runs"], evidence.get("no_result", {}).get("cases", ())
-    one, other = item["count"] == 1, "other " if evidence["broken"]["count"] else ""
-    title = f"{other}{'case' if one else 'cases'} that {_FELL[name]} ({item['count']})"
-    left = item["count"] - min(limit, len(item["cases"]))
-    return [f"{title[0].upper()}{title[1:]}. {'One' if one else 'The largest moves come first, and one'} case alone can also move by "
-            "chance:", *[f"- {code(row['case'])}: {row['baseline']} of {counted(runs['baseline'], 'run')} before, "
-                         + ("no result now" if row["case"] in absent else f"{row['candidate']} of {runs['candidate']} now")
-                         for row in item["cases"][:limit]],
-            *([f"- and {left} more"] if left else [])]
+def _moved_lines(name: str, evidence: dict, key: str, limit: int, code) -> list[str]:
+    """Where to look when an average got worse (fell) or better (rose): the largest moves of single cases, which can be
+    chance too."""
+    count, other = evidence[key]["count"], "other " if evidence["broken" if key == "fell" else "fixed"]["count"] else ""
+    title = f"{other}{'case' if count == 1 else 'cases'} that {_moved(name, key)} ({count})"
+    return [f"{title[0].upper()}{title[1:]}. {'One' if count == 1 else 'The largest moves come first, and one'} case alone can also "
+            "move by chance:", *_moved_rows(evidence, key, limit, code)]
+
+
+def _shows_fell(evidence: dict, states: tuple[str, ...], brief: bool) -> bool:
+    """One screen: the comment names the cases that got worse when none broke for sure."""
+    return bool(evidence["fell"]["count"]) and evidence["state"] in states and not (brief and evidence["broken"]["significant"])
+
+
+def fold(compare: dict | None, code) -> list[str]:
+    """0.3.4: the cases that moved and that the comment does not name above, closed. Only fixed words and numbers stand
+    between the tags, and the empty lines let GitHub read the lists as Markdown."""
+    said, out, named = [], [], False
+    for name, evidence in _tested(compare):
+        if name not in _BROKE or evidence["broken"] is None:
+            continue
+        above = _shows_fell(evidence, COMMENT_FELL, True)
+        named = named or above or bool(evidence["broken"]["count"] or evidence["fixed"]["count"])
+        keys = [key for key in ("fell", "rose") if evidence[key]["count"] and not (key == "fell" and above)]
+        if keys:
+            said.append(", ".join(f"{evidence[key]['count']} {_moved(name, key) if key == keys[0] else _WAYS[name][key]}" for key in keys))
+        for key in keys:
+            title = _moved(name, key)
+            out += [f"{title[0].upper()}{title[1:]}:", "", *_moved_rows(evidence, key, COMMENT_CASES, code), ""]
+    if not out:
+        return []
+    return [f"<details><summary>{'Other cases' if named else 'Cases'} that moved ({'; '.join(said)}). One case alone can move by "
+            "chance.</summary>", "", *out, "</details>", ""]
 
 
 def state_word(item: dict) -> str:
@@ -418,29 +529,33 @@ def evidence_lines(compare: dict | None, code, limit: int, *, brief: bool = Fals
             continue
         if evidence["broken"]["count"]:
             blocks.append(_case_lines(broken_title(name, evidence["broken"]), evidence["broken"], limit, code,
-                                      evidence.get("no_result", {}).get("cases", ())))
+                                      _marks(evidence)))
         elif name == "pass_rate" and min(evidence["runs"].values()) >= 3 and not disagree(evidence):
             blocks += _none_broke(compare, anchored)
-        # One screen: the comment names the cases that got worse when none broke for sure.
-        if evidence["fell"]["count"] and evidence["state"] in fell and not (brief and evidence["broken"]["significant"]):
-            blocks.append(_fell_lines(name, evidence, 5 if brief else limit, code))
+        if _shows_fell(evidence, fell, brief):
+            blocks.append(_moved_lines(name, evidence, "fell", 5 if brief else limit, code))
         fixed = evidence["fixed"]
         new = fixed.get("no_result", {"count": 0, "cases": []})
         old = {"count": fixed["count"] - new["count"], "cases": [case for case in fixed["cases"] if case not in new["cases"]]}
         for item, words in ((old, _FIXED[name]), (new, _NEVER_RAN[name])):
             if item["count"]:
                 title = f"{counted(item['count'], 'case')} {words}"
-                blocks.append(_case_lines(f"{title}:", item, limit, code) if not brief else [f"{title}."])
+                blocks.append(_case_lines(f"{title}:", item, limit, code, _marks(evidence)) if not brief else [f"{title}."])
+        if evidence["better"] and evidence["rose"]["count"] and not brief:
+            blocks.append(_moved_lines(name, evidence, "rose", limit, code))
+    if tested and (quiet := few_errors(compare)):
+        blocks.append(quiet)
     seen = [text for text in (could_see(tested), advice(compare) if tested else None) if text]
     return [*blocks, seen] if seen else blocks
 
 
 def _but(tested: list[tuple[str, dict]]) -> str:
-    """The cases that really broke while the average did not (test B is significant), or that were not run at all."""
+    """The cases that really broke while the average did not (test B is significant), or that gave no answer at all."""
     for name, item in tested:
         if name in _BROKE and item["broken"] and item["broken"]["significant"]:
             count = item["broken"]["count"]
             what = (f"{'has' if count == 1 else 'have'} no result" if item.get("no_result", {}).get("broken") == count else
+                    "gave only errors" if item.get("errored", {}).get("broken") == count else
                     "broke" if name == "pass_rate" else f"now always {'needs' if count == 1 else 'need'} a human")
             return f" overall, but {counted(count, 'case')} {what}"
     return ""
@@ -529,6 +644,9 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     tested = _tested(compare)
     done = {"pass": "check passed", "blocked": "check blocked", "recorded": "nothing blocked"}[report["verdict"]]
     out = [f"### TallyLock ({report['policy']['name']}): {headline(report)}, {done}", ""]
+    for item in report["reasons"]:
+        if item["code"] in ERRORS:
+            out += [f"Warning: {item['detail']}", ""]
     main = [item for item in report["reasons"] if item["code"] in _LEAD]
     good = [better(name, item) for name, item in tested if item["better"]]
     lead = list(dict.fromkeys(item["detail"] for item in main)) + good
@@ -553,9 +671,10 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
         added = [f" {item['detail']}" for item in report["reasons"] if item["code"] == "cases_added"]
         out += ["", f"{counted(runs['runs']['baseline'], 'baseline run')} and "
                     f"{counted(runs['runs']['candidate'], 'candidate run')}{cases}.{''.join(added)}", ""]
-    for block in evidence_lines(compare, code, COMMENT_CASES, brief=True, anchored=report["anchor"] is not None, fell=("worse",)):
+    for block in evidence_lines(compare, code, COMMENT_CASES, brief=True, anchored=report["anchor"] is not None, fell=COMMENT_FELL):
         out += [*([" ".join(block)] if not block[-1].startswith("- ") else [block[0], "", *block[1:]]), ""]
-    rest = [item for item in report["reasons"] if item not in main and item["severity"] != "note"]
+    out += fold(compare, code)
+    rest = [item for item in report["reasons"] if item not in main and item["severity"] != "note" and item["code"] not in ERRORS]
     rest.sort(key=lambda item: item["severity"] != "block")
     if rest:
         words = {"block": "Blocked", "warn": "Warning"}
@@ -594,6 +713,7 @@ def own_run(branch: str, head: str | None, show) -> str:
 
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
          "claim_unknown", "cases_broken", "drop_within_tolerance")
+ERRORS = ("errors", "anchor_errors")  # Said right under the answer, so nobody reads the cases first.
 _VERDICTS = {"pass": "passed", "blocked": "**blocked**", "recorded": "recorded, not compared",
              "no_answer": "no answer"}
 
@@ -617,7 +737,8 @@ def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     if report["reason"] is not None:
         why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."
         return [f"Not comparable: {why}", f"Exit code {report['code']}: nothing was compared."]
-    lines, absent = [], not_run(report)
+    lines, absent = [f"Warning: {errors_first(side, count)}" for side, count in report.get("error_results", {}).items()
+                     if many_errors(count)], not_run(report)
     for name, item in _tested(report):
         word = "better" if item["better"] else item["state"].replace("_", " ")
         text = (worse(name, item, "baseline") if item["state"] == "worse" else

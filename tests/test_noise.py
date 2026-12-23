@@ -104,13 +104,30 @@ def reference_broken(base, cand, level):
             "count": len(broken)}, broken, notice
 
 
-def reference_fell(base, cand, names, needed):
-    """Every case that was good in a smaller share of the runs and did not break, the largest fall first."""
+def reference_half(base, cand, level, times=1):
+    """0.3.4: one failed candidate run more in case after case that passed everywhere, until the normal form of test D calls
+    all of them together more than chance. times: with so many times the runs, and the same cases flipping as often."""
+    na, nb, cases = len(base), len(cand), len(base[0])
+    if min(na, nb) < 3:
+        return None
+    n, z = na + nb, {"0.025": 1.959963984540054, "0.005": 2.5758293035489004}[level]
+    totals = [sum(run[index] for run in [*base, *cand]) for index in range(cases)]
+    spread, excess, count = times * sum(na * nb * m * (n - m) / (n * n * (n - 1)) for m in totals), 0, 0
+    na, nb, n = times * na, times * nb, times * n
+    while count < nb * cases and not (excess > .5 and (excess - .5) ** 2 >= z * z * spread - 1e-9):
+        count, excess, spread = count + 1, excess + nb * (n - 1) / n - (nb - 1), spread + na * nb * (n - 1) / (n * n * (n - 1))
+    return f"{math.ceil(Fraction(count * 10**6, nb * cases)) / 10**6:.6f}"
+
+
+def reference_moved(base, cand, names, needed, way=1):
+    """Every case that was good in a smaller share of the runs and did not break, the largest fall first; or with way -1 in a
+    larger share, without the newly fixed ones."""
     rows = []
     for index, name in enumerate(names):
         was, now = ([run[index] for run in side] for side in (base, cand))
-        if sum(was) / len(was) > sum(now) / len(now) + 1e-12 and not (all(was) and not any(now)):
-            rows.append((round(sum(now) / len(now) - sum(was) / len(was), 9), name.encode("utf-8"),
+        move = way * (sum(now) / len(now) - sum(was) / len(was))
+        if move < -1e-12 and not (all(was) and not any(now)) and not (all(now) and not any(was)):
+            rows.append((round(move, 9), name.encode("utf-8"),
                          {"case": name, "baseline": (was if not needed else [1 - v for v in was]).count(1),
                           "candidate": (now if not needed else [1 - v for v in now]).count(1)}))
     return [row[2] for row in sorted(rows, key=lambda row: row[:2])]
@@ -183,11 +200,13 @@ def test_every_field_equals_the_brute_force_reference_on_small_tables(seed):
         return test["significant"] and test["run_guard"] == "agrees"
 
     def check(out, level_d, level_b, needed=False):
-        fell = reference_fell(base, cand, names, needed)
-        assert out["fell"] == {"count": len(fell), "cases": fell, "left_out": 0}
+        for key, way in (("fell", 1), ("rose", -1)):
+            moved = reference_moved(base, cand, names, needed, way)
+            assert out[key] == {"count": len(moved), "cases": moved, "left_out": 0}
         test, (lost, lost_cases, notice) = reference_drop(base, cand, level_d), reference_broken(base, cand, level_b)
         won, won_cases, _ = reference_broken(cand, base, level_b)
-        assert out["test"] == {**test, "would_notice": notice}
+        assert out["test"] == {**test, "half_width": reference_half(base, cand, level_d),
+                               "half_width_4x": reference_half(base, cand, level_d, 4), "would_notice": notice}
         steady = [name for index, name in enumerate(names) if min(run[index] for run in base) == 1]
         assert out["broken"] == {**lost, "steady": len(steady), "cases": [names[index] for index in lost_cases], "left_out": 0}
         assert out["fixed"] == {"count": len(won_cases), "cases": [names[index] for index in won_cases],
@@ -548,6 +567,45 @@ def test_the_check_usually_notices_what_it_says():
             cand = random_runs(rng, cases, runs, [0] * notice + rates[notice:])
             found += noise.pass_rate(base, cand, "0", ids(cases))["state"] == "worse"
         assert found >= 95
+
+
+def half(*rows, claim=rate, key="half_width"):
+    return claim(*rows)["test"][key]
+
+
+def test_the_smallest_drop_that_is_no_noise_when_it_is_spread_over_many_cases():
+    """The answer said how many broken cases it could have seen, and nothing about a drop in many cases."""
+    # Six failed runs among 14 steady cases with 5 runs a side: six are found, and five are not.
+    assert half(*["11111/11111"] * 14) == "0.085715"  # 6 / 70, rounded up
+    for failed, found in ((5, False), (6, True)):
+        assert rate(*["11111/01111"] * failed, *["11111/11111"] * (14 - failed))["test"]["significant"] is found
+    # Cases that flip by themselves hide more. Those that never pass do not.
+    flaky = ["11111/10110", "10110/11111", "01101/10101", "11011/11101"]
+    assert half(*["11111/11111"] * 10, *flaky) == "0.142858" and half(*["11111/11111"] * 10, *["00000/00000"] * 4) == "0.085715"
+    assert half(*["111/111"] * 2) == "1.000000" and half(*["11/11"] * 40) is None and half(*["111/11"] * 40) is None
+    # Another number of runs on each side, and the level of the interventions.
+    assert half(*["1111111111/11111"] * 20) == "0.040000" and half(*["11111/1111111111"] * 20) == "0.055000"
+    assert half(*["00000/00000"] * 14, claim=human_rate) == "0.128572"
+    # With four times the runs: a quarter for steady cases, and less than half for flaky ones.
+    assert half(*["11111/11111"] * 14, key="half_width_4x") == "0.021429"  # 6 / 280
+    assert half(*["11111/11111"] * 10, *flaky, key="half_width_4x") == "0.053572"
+    assert half(*["111/111"] * 2, key="half_width_4x") == "0.250000" and half(*["11/11"] * 40, key="half_width_4x") is None
+
+
+def test_a_plain_score_says_what_four_times_the_runs_could_see():
+    test = noise.score(scores("0.9", "0.91", "0.89", "0.9"), scores("0.89", "0.9", "0.88", "0.9"), "higher", "0")["test"]
+    assert (test["half_width"], test["half_width_4x"]) == ("0.012678", "0.006339")
+    tests = [noise.score(scores("0.9", "0.91", "0.89"), scores("0.89", "0.9", f"0.88{last}"), "higher", "0")["test"] for last in range(10)]
+    assert {(Fraction(test["half_width_4x"]) * 2 - Fraction(test["half_width"])) * 10**6 for test in tests} == {0, 1}  # Rounded up.
+    assert noise.score(scores("0.9"), scores("0.9", "0.9"), "higher", "0")["test"] is None
+    # Costs have the first number only.
+    assert "half_width_4x" not in noise.cost(STEADY, NEAR, "0")["test"]
+
+
+def test_what_the_check_can_see_in_a_large_set_is_found_quickly():
+    side = [[1] * 100_000] * 50
+    began = time.monotonic()
+    assert noise.pass_rate(side, side, "0", ids(100_000))["test"]["half_width"] == "0.000002" and time.monotonic() - began < 20
 
 
 def test_an_improvement_is_better_and_never_changes_the_state():

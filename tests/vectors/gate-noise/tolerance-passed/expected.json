@@ -68,6 +68,8 @@
     "method": "exact",
     "informative_cases": 16,
     "run_guard": "agrees",
+    "half_width": "0.100000",
+    "half_width_4x": "0.045000",
     "would_notice": 1
    },
    "broken": {
@@ -120,6 +122,11 @@
       "candidate": 3
      }
     ]
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
    },
    "fixed": {
     "count": 0,
@@ -190,6 +197,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.060000",
+    "half_width_4x": "0.015000",
     "would_notice": 1
    },
    "broken": {
@@ -203,6 +212,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []

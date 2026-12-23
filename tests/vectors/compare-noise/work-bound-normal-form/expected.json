@@ -42,6 +42,8 @@
    "method": "normal",
    "informative_cases": 430,
    "run_guard": "disagrees",
+   "half_width": "0.026383",
+   "half_width_4x": "0.012766",
    "would_notice": 3
   },
   "broken": {
@@ -310,6 +312,262 @@
     }
    ]
   },
+  "rose": {
+   "count": 149,
+   "left_out": 99,
+   "cases": [
+    {
+     "case": "case-299",
+     "baseline": 0,
+     "candidate": 4
+    },
+    {
+     "case": "case-015",
+     "baseline": 0,
+     "candidate": 3
+    },
+    {
+     "case": "case-066",
+     "baseline": 2,
+     "candidate": 5
+    },
+    {
+     "case": "case-108",
+     "baseline": 1,
+     "candidate": 4
+    },
+    {
+     "case": "case-347",
+     "baseline": 2,
+     "candidate": 5
+    },
+    {
+     "case": "case-385",
+     "baseline": 0,
+     "candidate": 3
+    },
+    {
+     "case": "case-465",
+     "baseline": 1,
+     "candidate": 4
+    },
+    {
+     "case": "case-022",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-027",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-040",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-055",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-068",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-077",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-082",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-090",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-094",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-121",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-131",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-136",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-137",
+     "baseline": 1,
+     "candidate": 3
+    },
+    {
+     "case": "case-146",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-168",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-170",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-188",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-192",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-200",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-207",
+     "baseline": 1,
+     "candidate": 3
+    },
+    {
+     "case": "case-224",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-235",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-243",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-253",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-255",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-260",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-265",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-269",
+     "baseline": 1,
+     "candidate": 3
+    },
+    {
+     "case": "case-290",
+     "baseline": 1,
+     "candidate": 3
+    },
+    {
+     "case": "case-294",
+     "baseline": 1,
+     "candidate": 3
+    },
+    {
+     "case": "case-326",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-338",
+     "baseline": 1,
+     "candidate": 3
+    },
+    {
+     "case": "case-340",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-349",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-357",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-367",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-369",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-377",
+     "baseline": 3,
+     "candidate": 5
+    },
+    {
+     "case": "case-389",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-401",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-410",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-431",
+     "baseline": 2,
+     "candidate": 4
+    },
+    {
+     "case": "case-436",
+     "baseline": 3,
+     "candidate": 5
+    }
+   ]
+  },
   "fixed": {
    "count": 0,
    "cases": [],
@@ -379,6 +637,8 @@
    "method": "exact",
    "informative_cases": 0,
    "run_guard": "disagrees",
+   "half_width": "0.003830",
+   "half_width_4x": "0.000958",
    "would_notice": 1
   },
   "broken": {
@@ -392,6 +652,11 @@
    "left_out": 0
   },
   "fell": {
+   "count": 0,
+   "left_out": 0,
+   "cases": []
+  },
+  "rose": {
    "count": 0,
    "left_out": 0,
    "cases": []

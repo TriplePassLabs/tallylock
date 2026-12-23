@@ -14,6 +14,6 @@ Compared with the anchor: The cost per finished task rose from 0.001103 to 0.001
 
 No case broke against the baseline. 14 of 30 cases passed every baseline run, and each of them passed every candidate run too.
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000264 USD would look like noise.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000264 USD would look like noise. A drop of the pass rate under 0.094 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.042. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 
 [Receipt](https://github.com/example/agent/actions/runs/101/artifacts/7) · [Run](https://github.com/example/agent/actions/runs/101) · baseline `v1.3.0` at commit a0a0a0a0 · candidate plan d291afba at commit c0c0c0c0 · anchor plan e8d26778

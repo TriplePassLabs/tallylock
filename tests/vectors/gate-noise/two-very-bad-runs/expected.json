@@ -67,6 +67,8 @@
     "method": "exact",
     "informative_cases": 92,
     "run_guard": "agrees",
+    "half_width": "0.054000",
+    "half_width_4x": "0.025500",
     "would_notice": 1
    },
    "broken": {
@@ -335,6 +337,11 @@
      }
     ]
    },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
    "fixed": {
     "count": 0,
     "cases": [],
@@ -404,6 +411,8 @@
     "method": "exact",
     "informative_cases": 0,
     "run_guard": "disagrees",
+    "half_width": "0.018000",
+    "half_width_4x": "0.004500",
     "would_notice": 1
    },
    "broken": {
@@ -417,6 +426,11 @@
     "left_out": 0
    },
    "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
     "count": 0,
     "left_out": 0,
     "cases": []

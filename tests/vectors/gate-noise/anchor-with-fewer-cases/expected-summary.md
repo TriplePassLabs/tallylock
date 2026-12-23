@@ -10,14 +10,12 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not worse | 0.001157, worst 0.001240 | 0.001157, worst 0.001240 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_to_baseline`. 4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 - Note: `anchor_cases_added`. 1 case is new in the candidate's lock and passed 5 of 5 times. The anchor does not have it, so it was not compared there.
-- Note: `anchor_identical_to_baseline`. 4 candidate runs gave the same results as an anchor run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
 No case broke against the baseline. 22 of 31 cases passed every baseline run, and each of them passed every candidate run too.
 
-What this check could see: it would usually notice if 1 of 31 cases that always passed broke, or if 1 of 31 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000218 USD would look like noise.
+What this check could see: it would usually notice if 1 of 31 cases that always passed broke, or if 1 of 31 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000218 USD would look like noise. A drop of the pass rate under 0.078 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.034. A rise of the human intervention rate under 0.059 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 8fff578ebefbd70d1c724d83ffd47a5005a4d7ea5bace2bfc8ca4017336002f7; plan 9639a60d at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

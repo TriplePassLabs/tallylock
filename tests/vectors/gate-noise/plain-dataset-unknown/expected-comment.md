@@ -8,7 +8,7 @@ No average got worse.
 
 4 baseline runs and 4 candidate runs.
 
-What this check could see: a drop of the score under 0.012 would look like noise. Five runs a side can see smaller changes than three.
+What this check could see: a drop of the score under 0.012 would look like noise. With 16 runs a side the limit would be about 0.006. Five runs a side can see smaller changes than three.
 
 - Warning: TallyLock was not told which test set was used, so it cannot see if it changed. Record it with tallylock run --dataset FILE.
 

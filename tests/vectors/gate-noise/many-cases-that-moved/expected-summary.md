@@ -1,0 +1,38 @@
+## TallyLock release check: passed, no clear change.
+
+This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
+It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
+The baseline is the receipt attached to release v1.3.0. TallyLock checked that it is intact and that it names that release's commit as its plan head. It cannot know whether that baseline was a fair one.
+
+| Claim | State | Candidate | Baseline | Baseline tolerance |
+|---|---|---|---|---|
+| pass rate | not worse | 0.940, worst 0.700 | 0.940, worst 0.700 | 0 |
+| cost per finished task | not enough runs | 0.001064, worst 0.001429 | 0.001064, worst 0.001429 | 0% |
+| human intervention rate | not worse | 0.020, worst 0.050 | 0.030, worst 0.050 | 0 |
+
+- Warning: `too_few_runs`. This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.000407 USD would look like noise. Record more runs.
+
+No case broke. 28 of 40 cases passed every baseline run, and each of them passed at least one candidate run.
+
+What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000407 USD would look like noise. A drop of the pass rate under 0.065 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.029. A rise of the human intervention rate under 0.065 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.024.
+
+Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 c1c36dec66fb88c30958ea2856d5dea96245d5f9c32473ba85adfb076b72b929; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+
+Candidate: plan 90c1f293 at commit c0c0c0c0, set `golden set`, lock dceb180e; 5 runs, 5 completed, 0 failed; file SHA-256 6da8d554067d9dd396331fd6012257a6af5533eb407473064bfc398dd2aa35c7.
+
+0 earlier plans since the baseline, 0 blocked.
+
+Ledger store (declared): `branch, redacted`.
+
+Run `101`, attempt `1` (declared).
+
+These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
+It did not check that the tool's scores, costs or human-intervention records are true.
+Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
+This file holds all 5 attempts this plan allows. Runs made outside TallyLock can never be ruled out.
+
+Candidate claim set:
+
+```text
+pass rate 0.940 mean ± 0.167 (95% CI), worst 0.700; 188 of 200 case runs passed, 0 errors, 0 missing; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock dceb180e (40 cases); plan 90c1f293 (1 of 1 in repo); ledger 29aefda9; tallylock check | cost per finished task 0.001064 USD as declared, worst 0.001429 USD as declared; total 0.200000 USD as declared, 188 finished of 200 case runs, 0 with unknown cost; scope task; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock dceb180e (40 cases); plan 90c1f293 (1 of 1 in repo); ledger 29aefda9; tallylock check | human intervention rate 0.020 (4 of 200 case runs, 0 of them missing, 4 interventions), worst 0.050; rule f021c164; 5 runs, 5 completed, 0 failed; via deepeval-test-run-v1; lock dceb180e (40 cases); plan 90c1f293 (1 of 1 in repo); ledger 29aefda9; tallylock check
+```

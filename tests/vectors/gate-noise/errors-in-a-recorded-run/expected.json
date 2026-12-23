@@ -1,0 +1,19 @@
+{
+ "verdict": "recorded",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "errors",
+   "severity": "warn",
+   "claim": null,
+   "detail": "42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": null
+}

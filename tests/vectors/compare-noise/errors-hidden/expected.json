@@ -1,0 +1,135 @@
+{
+ "format": "tallylock.claim-compare.v2",
+ "reason": null,
+ "same_plan": false,
+ "added_cases": 0,
+ "baseline": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0
+ },
+ "candidate": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0,
+  "compared": 5
+ },
+ "min_detectable": "0.10",
+ "pass_rate": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "causes": [],
+  "cases": 20,
+  "observed": {
+   "baseline": "19/20",
+   "candidate": "19/20",
+   "worse_by": "0"
+  },
+  "worst": {
+   "baseline": "19/20",
+   "candidate": "19/20"
+  },
+  "test": {
+   "level": "0.025",
+   "p": "0.6674",
+   "significant": false,
+   "method": "exact",
+   "informative_cases": 2,
+   "run_guard": "disagrees",
+   "half_width": "0.090000",
+   "half_width_4x": "0.032500",
+   "would_notice": 1
+  },
+  "broken": {
+   "level": "0.01",
+   "p": "0.0080",
+   "significant": true,
+   "eligible": 2,
+   "count": 1,
+   "steady": 19,
+   "cases": [
+    "case-001"
+   ],
+   "left_out": 0
+  },
+  "fell": {
+   "count": 0,
+   "left_out": 0,
+   "cases": []
+  },
+  "rose": {
+   "count": 0,
+   "left_out": 0,
+   "cases": []
+  },
+  "fixed": {
+   "count": 1,
+   "cases": [
+    "case-002"
+   ],
+   "left_out": 0
+  },
+  "runs_disagree": null,
+  "errored": {
+   "count": 1,
+   "broken": 1,
+   "cases": [
+    "case-001"
+   ]
+  }
+ },
+ "cost": {
+  "state": "not_worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "compared_runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "observed": {
+   "baseline": "1/950",
+   "candidate": "1/950",
+   "worse_by": "0"
+  },
+  "at_least": {
+   "baseline": false,
+   "candidate": false
+  },
+  "worst": {
+   "baseline": "1/950",
+   "candidate": "1/950"
+  },
+  "test": {
+   "level": "0.005",
+   "p": null,
+   "significant": false,
+   "method": "welch",
+   "df": null,
+   "half_width": "0.000000"
+  }
+ },
+ "interventions": null,
+ "score": null,
+ "setup": null,
+ "error_results": {
+  "baseline": {
+   "errors": 0,
+   "results": 100
+  },
+  "candidate": {
+   "errors": 5,
+   "results": 100
+  }
+ }
+}

@@ -60,7 +60,8 @@
     "significant": false,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    },
    "unscored": {
     "baseline": 0,

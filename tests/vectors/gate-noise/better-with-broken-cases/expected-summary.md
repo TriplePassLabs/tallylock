@@ -30,7 +30,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 - `case-012`
 - `case-013`
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 0.107 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 3140bac824d443e5ffc764c8986ae8dab7e540694aca5a15c76a35a4142d4d25; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

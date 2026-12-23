@@ -11,7 +11,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 - Blocked: `too_few_runs`. This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 0.209 would look like noise. Record more runs.
 
-What this check could see: a drop of the score under 0.209 would look like noise.
+What this check could see: a drop of the score under 0.209 would look like noise, and the drop here, 0.040, is under that. With 16 runs a side the limit would be about 0.105.
 Five runs a side can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 21dd44373c8dcfc73fcb1c41f83ff8ad5edbce8fae6174c9dcbe20ca502def54; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.

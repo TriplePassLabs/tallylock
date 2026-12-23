@@ -72,7 +72,8 @@
     "significant": true,
     "method": "welch",
     "df": 4,
-    "half_width": "0.017407"
+    "half_width": "0.017407",
+    "half_width_4x": "0.008704"
    },
    "unscored": {
     "baseline": 0,

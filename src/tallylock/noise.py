@@ -183,6 +183,29 @@ class _Table:
         return "exact", _share(tail, total), tail * _odds(self.level) <= total
 
 
+def _millionths(parts: int) -> str:
+    return f"{parts // 10**6}.{parts % 10**6:06d}"
+
+
+def _half_width(table: _Table, cases: int, times: int = 1) -> str | None:
+    """The smallest drop of the rate that test D calls more than chance, when it is spread as thin as it can be: one failed
+    candidate run more in each of so many cases that passed everywhere. Such a case adds na/n to the excess and na*nb/n^2 to
+    the variance. The same drop in few cases is seen earlier. times: with so many times the runs on both sides. One more
+    failed run never hides it, so halving finds the smallest."""
+    na, nb, n = table.na, table.nb, table.n
+    if min(na, nb) < FEWEST_RUNS:
+        return None
+
+    def seen(count):
+        excess, spread = Fraction(count * na, n) - Fraction(1, 2), times * table.variance + Fraction(count * na * nb, n * n)
+        return excess > 0 and excess * excess >= _Z[table.level]**2 * spread
+    low, high = 1, times * nb * cases
+    while low < high:
+        middle = (low + high) // 2
+        low, high = (low, middle) if seen(middle) else (middle + 1, high)
+    return _millionths(-(-low * 10**6 // (times * nb * cases)))
+
+
 def _sums(totals: list[int]) -> tuple[int, int, int]:
     return len(totals), sum(totals), sum(total * total for total in totals)
 
@@ -224,7 +247,8 @@ def drop_test(base: list, cand: list, level: str) -> dict:
     table = _Table(base, cand, level)
     method, p, significant = table.test()
     return {"level": level, "p": p, "significant": significant, "method": method, "informative_cases": table.cases,
-            "run_guard": run_guard([sum(run) for run in base], [sum(run) for run in cand])}
+            "run_guard": run_guard([sum(run) for run in base], [sum(run) for run in cand]),
+            "half_width": _half_width(table, len(base[0])), "half_width_4x": _half_width(table, len(base[0]), 4)}
 
 
 # Test B of 1.3: cases that were good in every baseline run and in no candidate run.
@@ -277,14 +301,15 @@ def _broken(base: list, cand: list, level: str) -> tuple[dict, list[int]]:
     return broken_test(sum(a + b == na for a, b in pairs), len(found), comb(na + nb, nb), level), found
 
 
-def _fell(base: list, cand: list, names: list[str], shown) -> dict:
-    """The cases that were good in a smaller share of the runs, the largest fall first, without the broken ones. The
-    counts are those of the claim: runs that passed, or runs that needed a human. For one case alone a fall can be
-    chance, so this says where to look and decides nothing."""
+def _moved(base: list, cand: list, names: list[str], shown, way: int) -> dict:
+    """The cases that were good in a smaller share of the runs (way 1) or in a larger one (-1), the largest move first,
+    without the broken and the newly fixed ones. The counts are those of the claim: runs that passed, or runs that needed
+    a human. For one case alone a move can be chance, so this says where to look and decides nothing."""
     na, nb = len(base), len(cand)
     pairs = [(sum(a), sum(b)) for a, b in zip(zip(*base), zip(*cand))]
-    found = sorted((index for index, (was, now) in enumerate(pairs) if was * nb > now * na and (was, now) != (na, 0)),
-                   key=lambda index: (pairs[index][1] * na - pairs[index][0] * nb, names[index].encode("utf-8")))
+    moves = [way * (now * na - was * nb) for was, now in pairs]
+    found = sorted((index for index, pair in enumerate(pairs) if moves[index] < 0 and pair not in ((na, 0), (0, nb))),
+                   key=lambda index: (moves[index], names[index].encode("utf-8")))
     return {"count": len(found), "left_out": max(0, len(found) - SHOWN_CASES),
             "cases": [{"case": names[index], "baseline": int(na * shown(Fraction(pairs[index][0], na))),
                        "candidate": int(nb * shown(Fraction(pairs[index][1], nb)))} for index in found[:SHOWN_CASES]]}
@@ -379,7 +404,7 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
     out = {**_head(base, cand, tolerance), "causes": [], "cases": cases,
            "observed": _pair(shown(_mean(before)), shown(_mean(after)), worse_by=drop),
            "worst": _pair(shown(min(before, default=None)), shown(min(after, default=None))),
-           "test": None, "broken": None, "fell": None, "fixed": None, "runs_disagree": None}
+           "test": None, "broken": None, "fell": None, "rose": None, "fixed": None, "runs_disagree": None}
     if drop is None:
         return out
     test, (broken, lost), (fixed, gained) = (drop_test(base, cand, levels[0]), _broken(base, cand, levels[1]),
@@ -400,7 +425,7 @@ def _good_runs(base: list, cand: list, tolerance: str, names: list[str], min_det
         disagree = {"side": "candidate", "runs": []}
     return {**out, **verdict, "causes": causes, "test": {**test, "would_notice": notice},
             "broken": {**broken, "steady": sum(map(all, zip(*base))), **_named(lost, names)},
-            "fell": _fell(base, cand, names, shown),
+            "fell": _moved(base, cand, names, shown, 1), "rose": _moved(base, cand, names, shown, -1),
             "fixed": {"count": len(gained), **_named(gained, names)},
             "runs_disagree": disagree}
 
@@ -490,7 +515,8 @@ def score(base: list, cand: list, direction: str, tolerance: str, min_detectable
     if min(len(base), len(cand)) < 2:
         return out
     low, high = (cand, base) if higher else (base, cand)
-    (out["test"], square), beyond = welch(low, high, SCORE), fall > Fraction(tolerance)
+    (test, square), beyond = welch(low, high, SCORE), fall > Fraction(tolerance)
+    out["test"] = {**test, "half_width_4x": _millionths(-(-int(Fraction(test["half_width"]) * 10**6) // 2))}
     few = min(len(base), len(cand)) < FEWEST_RUNS
     better = not few and fall < 0 and welch(high, low, SCORE)[0]["significant"]
     weak = square > max(Fraction(tolerance), Fraction(min_detectable) * max(abs(value) for value in base))**2

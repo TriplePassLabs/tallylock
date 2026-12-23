@@ -41,7 +41,8 @@
     "significant": true,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    }
   }
  },
@@ -87,7 +88,8 @@
     "significant": false,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    }
   }
  },
@@ -133,7 +135,8 @@
     "significant": true,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    }
   }
  },
@@ -179,7 +182,8 @@
     "significant": false,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    }
   }
  },
@@ -225,7 +229,8 @@
     "significant": true,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    }
   }
  },
@@ -271,7 +276,8 @@
     "significant": true,
     "method": "welch",
     "df": 6,
-    "half_width": "0.011219"
+    "half_width": "0.011219",
+    "half_width_4x": "0.005610"
    }
   }
  },
@@ -317,7 +323,8 @@
     "significant": false,
     "method": "welch",
     "df": 5,
-    "half_width": "0.012678"
+    "half_width": "0.012678",
+    "half_width_4x": "0.006339"
    }
   }
  },
@@ -363,7 +370,8 @@
     "significant": false,
     "method": "welch",
     "df": 3,
-    "half_width": "0.208730"
+    "half_width": "0.208730",
+    "half_width_4x": "0.104365"
    }
   }
  },
@@ -409,7 +417,8 @@
     "significant": false,
     "method": "welch",
     "df": 3,
-    "half_width": "0.208730"
+    "half_width": "0.208730",
+    "half_width_4x": "0.104365"
    }
   }
  },
@@ -455,7 +464,8 @@
     "significant": false,
     "method": "welch",
     "df": 3,
-    "half_width": "0.208730"
+    "half_width": "0.208730",
+    "half_width_4x": "0.104365"
    }
   }
  },
@@ -497,7 +507,8 @@
     "significant": true,
     "method": "welch",
     "df": 2,
-    "half_width": "0.020648"
+    "half_width": "0.020648",
+    "half_width_4x": "0.010324"
    }
   }
  },
@@ -611,7 +622,8 @@
     "significant": true,
     "method": "welch",
     "df": null,
-    "half_width": "0.000000"
+    "half_width": "0.000000",
+    "half_width_4x": "0.000000"
    }
   }
  },
@@ -655,7 +667,8 @@
     "significant": true,
     "method": "welch",
     "df": 2,
-    "half_width": "0.056778"
+    "half_width": "0.056778",
+    "half_width_4x": "0.028389"
    }
   }
  },
@@ -719,7 +732,8 @@
     "significant": false,
     "method": "welch",
     "df": 20,
-    "half_width": "82.063735"
+    "half_width": "82.063735",
+    "half_width_4x": "41.031868"
    }
   }
  },
@@ -767,7 +781,8 @@
     "significant": false,
     "method": "welch",
     "df": 4,
-    "half_width": "425.985628"
+    "half_width": "425.985628",
+    "half_width_4x": "212.992814"
    }
   }
  },
@@ -811,7 +826,8 @@
     "significant": false,
     "method": "welch",
     "df": 2,
-    "half_width": "0.486665"
+    "half_width": "0.486665",
+    "half_width_4x": "0.243333"
    }
   }
  },
@@ -855,7 +871,8 @@
     "significant": false,
     "method": "welch",
     "df": 2,
-    "half_width": "0.486665"
+    "half_width": "0.486665",
+    "half_width_4x": "0.243333"
    }
   }
  },
@@ -901,7 +918,8 @@
     "significant": false,
     "method": "welch",
     "df": 5,
-    "half_width": "0.012678"
+    "half_width": "0.012678",
+    "half_width_4x": "0.006339"
    }
   }
  },
@@ -949,7 +967,8 @@
     "significant": false,
     "method": "welch",
     "df": 7,
-    "half_width": "0.267425"
+    "half_width": "0.267425",
+    "half_width_4x": "0.133713"
    }
   }
  },
@@ -993,7 +1012,8 @@
     "significant": false,
     "method": "welch",
     "df": null,
-    "half_width": "0.000000"
+    "half_width": "0.000000",
+    "half_width_4x": "0.000000"
    }
   }
  },
@@ -1037,7 +1057,8 @@
     "significant": false,
     "method": "welch",
     "df": 3,
-    "half_width": "0.024807"
+    "half_width": "0.024807",
+    "half_width_4x": "0.012404"
    }
   }
  },
@@ -1274,7 +1295,8 @@
     "significant": false,
     "method": "welch",
     "df": 2,
-    "half_width": "30.141771"
+    "half_width": "30.141771",
+    "half_width_4x": "15.070886"
    }
   }
  },
@@ -1322,7 +1344,8 @@
     "significant": true,
     "method": "welch",
     "df": 6,
-    "half_width": "0.042202"
+    "half_width": "0.042202",
+    "half_width_4x": "0.021101"
    }
   }
  }
