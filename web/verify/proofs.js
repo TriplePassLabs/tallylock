@@ -35,6 +35,9 @@ function otsMismatch(e, seq) {
   return new Mismatch('ots_unreadable', seq, `the OpenTimestamps proof on head ${seq} could not be checked: ${OTS_PHRASE[e.kind] ?? e.kind}`);
 }
 
+// The attempts after head K, the newest one whose proof counts (receipt._later). Theirs can be missing, unfinished or bad.
+const later = (K, M) => `${K + 1 === M ? `Attempt ${M} has` : `Attempts ${K + 1} to ${M} have`} no checked proof in this file.`;
+
 // Part 1, time row.
 async function timeRow(heads, digests, roots, M) {
   if (roots === null) return { state: 'roots_damaged', seq: null, tokens: [], text: "The page's pinned roots are damaged. Reload the page." };
@@ -66,7 +69,7 @@ async function timeRow(heads, digests, roots, M) {
   if (ok.length) {
     const K = Math.max(...ok.map((t) => t.seq));
     const t = first(K);
-    return { state: 'older_head', seq: K, tokens, pick: t, text: `Attempts 1 to ${K} signed at ${t.time}. Attempts ${K + 1} to ${M} have no proof in this file.` };
+    return { state: 'older_head', seq: K, tokens, pick: t, text: `Attempts 1 to ${K} signed at ${t.time}. ${later(K, M)}` };
   }
   if (tokens.length) return { state: 'not_verified', seq: null, tokens, text: 'No timestamp token in this file passed its check.' };
   return { state: 'no_proof', seq: null, tokens, text: 'No RFC 3161 timestamp in this file.' };
@@ -129,7 +132,7 @@ async function bitcoinRow(heads, digests, M, opts) {
   const anchored = items.filter((x) => x.state === 'anchored');
   if (anchored.length) {
     const k = anchored[anchored.length - 1];
-    return { ...row, state: 'older_head', seq: k.seq, height: k.height, text: `Attempts 1 to ${k.seq} are in Bitcoin block ${k.height}. Attempts ${k.seq + 1} to ${M} have no proof in this file.${note}` };
+    return { ...row, state: 'older_head', seq: k.seq, height: k.height, text: `Attempts 1 to ${k.seq} are in Bitcoin block ${k.height}. ${later(k.seq, M)}${note}` };
   }
   // The words of `tallylock verify`: offline, a changed byte in a proof can stay unseen.
   const [proof, it] = items.length === 1 ? ['proof in this file was', 'it'] : ['proofs in this file were', 'them'];
@@ -253,4 +256,4 @@ export function bitcoinLines(proofs, M) {
   }
   return [...(b.checked_against === null && b.text !== line ? [b.text] : []), line, ...tail];
 }
-export const P_fb722786 = true; // see version.js
+export const P_d4e99b5b = true; // see version.js

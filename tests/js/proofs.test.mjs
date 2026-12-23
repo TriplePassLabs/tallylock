@@ -94,6 +94,9 @@ test('time row states with synthetic roots', async () => {
     [3, 'not_verified', null, ['signature'], null, null]);
   assert.deepEqual(await state(async (d) => [{ seq: 1, ots: null, tsr: [await tsr(d[1])] }, { seq: 3, ots: null, tsr: [await tsr(d[2])] }]),
     [2, 'mismatch', null, [], 'tsr_imprint', 3]);
+  // The attempts after the newest good proof: theirs can be missing, not finished yet or bad.
+  const later = async (K) => (await run(await receipt(3, async (d) => [{ seq: K, ots: null, tsr: [await tsr(d[K])] }]))).proofs.time.text.replace(/^Attempts 1 to \d signed at \S+Z\. /, '');
+  assert.deepEqual([await later(2), await later(1)], ['Attempt 3 has no checked proof in this file.', 'Attempts 2 to 3 have no checked proof in this file.']);
   // The earliest time on head M is chosen by parsed time, not by string (r2 resolution 1).
   const r = await run(await receipt(1, async (d) => [{ seq: 1, ots: null, tsr: [await tsr(d[1], { genTime: '20261107213218.5Z' }), await tsr(d[1], { genTime: '20261107213218Z' })] }]));
   assert.equal(r.proofs.time.text, 'Attempts 1 to 1 signed at 2026-11-07T21:32:18Z by Test TSA.');
@@ -174,7 +177,10 @@ test('Bitcoin row online: anchored, older head, fewer confirmations, failure, re
   msgs = {};
   r = await online(await bytes([1, 2]), 6);
   assert.deepEqual([r.proofs.code, r.proofs.bitcoin.state, r.proofs.bitcoin.seq], [3, 'older_head', 2]);
-  assert.equal(bitcoinLines(r.proofs, 3)[0], 'Attempts 1 to 2 are in Bitcoin block 900002. Attempts 3 to 3 have no proof in this file. Two public servers agreed on this block. That is not the same as checking the chain yourself.');
+  assert.equal(bitcoinLines(r.proofs, 3)[0], 'Attempts 1 to 2 are in Bitcoin block 900002. Attempt 3 has no checked proof in this file. Two public servers agreed on this block. That is not the same as checking the chain yourself.');
+  msgs = {};
+  r = await online(await bytes([1]), 6);
+  assert.match(bitcoinLines(r.proofs, 3)[0], /^Attempts 1 to 1 are in Bitcoin block 900001\. Attempts 2 to 3 have no checked proof in this file\. Two public servers /);
   msgs = {};
   r = await online(await bytes([3]), 5);
   assert.deepEqual([r.proofs.code, r.proofs.bitcoin.state], [3, 'insufficient_confirmations']);
@@ -396,8 +402,8 @@ test('page sentences for every row state (7.3, 7.4, 2.10)', () => {
     'Head 5: signed at 2026-11-07T21:32:18Z by www.freetsa.org, root FreeTSA Root CA (a6379e7cecc05faa).');
   assert.deepEqual(timeLines(T({ state: 'not_verified', text: 'No timestamp token in this file passed its check.', tokens: [tok(1, 'expired')] }), 3),
     ['No timestamp token in this file passed its check.', 'Head 1: this timestamp was signed with a certificate that was not valid at that time (expired).']);
-  assert.deepEqual(timeLines(T({ state: 'older_head', text: 'Attempts 1 to 2 signed at T. Attempts 3 to 3 have no proof in this file.', tokens: [] }), 3),
-    ['Attempts 1 to 2 signed at T. Attempts 3 to 3 have no proof in this file.', 'Revocation is not checked.']);
+  assert.deepEqual(timeLines(T({ state: 'older_head', text: 'Attempts 1 to 2 signed at T. Attempt 3 has no checked proof in this file.', tokens: [] }), 3),
+    ['Attempts 1 to 2 signed at T. Attempt 3 has no checked proof in this file.', 'Revocation is not checked.']);
   const B = (b) => ({ time: { state: 'no_proof' }, bitcoin: { checked_against: null, ...b } });
   assert.deepEqual(bitcoinLines(B({ state: 'no_proof', text: 'No OpenTimestamps proof in this file.' }), 3), ['No OpenTimestamps proof in this file.']);
   // Offline a changed byte in a proof can stay unseen, so the first line never sounds like a result.

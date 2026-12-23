@@ -2,7 +2,7 @@
 // It makes no request of its own.
 
 import { JOBS } from './jobs.js';
-import { P_fb722786 as PAGE } from './version.js';
+import { P_d4e99b5b as PAGE } from './version.js';
 
 self.postMessage({ ready: PAGE });
 self.onmessage = async ({ data: { id, job, files } }) => {
