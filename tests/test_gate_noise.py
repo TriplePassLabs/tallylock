@@ -437,14 +437,20 @@ def test_names_from_a_changed_lock_are_no_markdown_and_no_command(tmp_path):
 
 START = "The lock changed since the baseline (1 case is gone), so nothing was compared. "
 AGAIN = "Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock."
-DECIDE = ("That can hide a drop, so a person has to decide. If this pull request is meant to change the lock, set on-lock-change: "
+DECIDE = ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set on-lock-change: "
           "accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new "
           "baseline.")
+RECORDS = "This run records the new baseline."
 
 
-@pytest.mark.parametrize("context, blocked", [({}, AGAIN), ({"baseline_tag": "v1.3.0"}, AGAIN), ({"baseline_branch": "main"}, DECIDE)])
+@pytest.mark.parametrize("context, blocked", [
+    ({}, AGAIN), ({"baseline_tag": "v1.3.0", "event": "push"}, AGAIN), ({"event": "pull_request"}, AGAIN),
+    ({"baseline_branch": "main"}, AGAIN), ({"baseline_branch": "main", "event": "repository_dispatch"}, AGAIN),
+    *(({"baseline_branch": "main", "event": event}, DECIDE) for event in ("pull_request", "pull_request_target", "merge_group")),
+    *(({"baseline_branch": "main", "event": event}, RECORDS) for event in ("push", "schedule", "workflow_dispatch"))])
 def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, blocked):
-    """Nobody can record the base branch's baseline again from a pull request, and with accept there is nothing to set."""
+    """Nobody can record the base branch's baseline again from a pull request, a run of that branch records the next one, and
+    with accept there is nothing to set."""
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"blocked", **context)
     assert (reason["severity"], reason["detail"]) == ("block", START + blocked)
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"accepted", "--on-lock-change", "accept", **context)
@@ -457,12 +463,12 @@ def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
     case = shutil.copytree(GATES.OUT/"anchor-older-lock", tmp_path/"case")
     shutil.copytree(GATES.OUT/"roots", tmp_path/"roots")
     if branch is not None:
-        (case/"context.json").write_text(json.dumps({"baseline_branch": branch}))
+        (case/"context.json").write_text(json.dumps({"baseline_branch": branch, "event": "pull_request"}))
     report, _ = GATES.run(case, tmp_path, "noise")
     [reason] = [item for item in report["reasons"] if item["code"] == "anchor_lock_changed"]
     assert reason["detail"] == (
         "The lock changed since the anchor (1 case is new, 1 case is gone), so nothing was compared. Is that intended? Then set "
-        "on-lock-change to accept for this change, or name a newer release as the anchor.")
+        "on-lock-change to accept for this change.")
     assert [item["count"] for item in reason["cases"].values()] == [1, 1]
     assert "Case that is gone since the anchor (1):" in gate.comment(report, {})
 
@@ -481,19 +487,46 @@ def test_the_comment_says_that_nothing_got_worse(tmp_path):
 
     def said():
         return gate.comment(report, {}).splitlines()[2]
+    counted, moved = [report["compare"][name] for name in ("pass_rate", "interventions")], report["compare"]["cost"]["observed"]
+    for claim in counted:
+        claim.update(fell={"count": 0, "cases": [], "left_out": 0})
     assert said() == "Nothing got worse."
-    moved = report["compare"]["cost"]["observed"]
     moved["worse_by"] = "0.001"
     assert said() == "Nothing got worse by more than its tolerance."
-    # Such a case is named further down, so "nothing" would not be true.
-    for name in ("pass_rate", "interventions"):
-        report["compare"][name]["broken"].update(count=1, cases=["case-001"], significant=False)
-        assert said() == "No average got worse by more than its tolerance."
-        moved["worse_by"] = "0"
-        assert said() == "No average got worse." and "- `case-001`" in gate.comment(report, {})
-        report["compare"][name]["broken"].update(count=0, cases=[])
-        moved["worse_by"] = "0.001"
-        assert said() == "Nothing got worse by more than its tolerance."
+    # A case can break, or pass less often, while another one makes up for it. Then "nothing" is not true.
+    for claim in counted:
+        for list_name in ("broken", "fell"):
+            claim[list_name].update(count=1)
+            assert said() == "No average got worse by more than its tolerance."
+            moved["worse_by"] = "0"
+            assert said() == "No average got worse."
+            claim[list_name].update(count=0)
+            moved["worse_by"] = "0.001"
+            assert said() == "Nothing got worse by more than its tolerance."
+    moved["worse_by"] = "0"
+    for baseline, candidate, words in ((0, 1, "No average"), (1, 1, "Nothing"), (1, 0, "Nothing")):
+        report["compare"]["baseline"]["failed"], report["compare"]["candidate"]["failed"] = baseline, candidate
+        assert said() == f"{words} got worse."
+
+
+def test_a_case_that_fell_beside_one_that_rose_is_not_nothing():
+    text = (CASES/"one-case-fell-and-another-rose"/"expected-comment.md").read_text()
+    assert text.splitlines()[2] == "No average got worse." and "| pass rate | 0.960 | 0.960 | 0.000 | not worse |" in text
+    assert "19 of 20 cases passed every baseline run, and each of them passed at least one candidate run." in text
+
+
+def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
+    text = (CASES/"all-passed-beside-a-failed-run"/"expected-summary.md").read_text()
+    assert "All 8 cases passed every baseline run, and each of them passed at least one candidate run." in text
+    assert "6 runs, 5 completed, 1 failed" in text and "every run on both sides" not in text
+    assert "\nNo average got worse.\n" in (CASES/"all-passed-beside-a-failed-run"/"expected-comment.md").read_text()
+
+
+@pytest.mark.parametrize("name, words", [("case-gone-in-a-pull-request", DECIDE), ("case-gone-in-a-merge-queue", DECIDE),
+                                         ("case-gone-on-the-base-branch", RECORDS)])
+def test_a_changed_lock_says_what_comes_next_for_the_run_it_stands_in(name, words):
+    [reason] = expected(name)["reasons"]
+    assert reason["detail"] == START + words and reason["cases"]["gone"]["cases"] == ["case-001"]
 
 
 def test_a_slow_drift_against_the_anchor_is_named_first():
@@ -646,6 +679,9 @@ def test_cases_that_passed_every_run_are_not_said_to_have_passed_one():
     for found, wanted in ((fell(), "it passed every candidate run too."), (fell(5), "it passed at least one candidate run.")):
         assert said(blocks("not-worse", pass_rate__broken__steady=1, pass_rate__fell=found)) == (
             f"No case broke. 1 of 30 cases passed every baseline run, and {wanted}")
+    # A failed attempt gave no results, so nobody passed it.
+    for side in ("baseline", "candidate"):
+        assert said(blocks("not-worse", **{f"{side}__failed": 1})) == f"No case broke. {one}"
     # The runs of the baseline decide what every run is, not those of the candidate.
     assert said(blocks("not-worse", pass_rate__runs={"baseline": 4, "candidate": 5}, pass_rate__fell=fell(4))) == f"No case broke. {one}"
 

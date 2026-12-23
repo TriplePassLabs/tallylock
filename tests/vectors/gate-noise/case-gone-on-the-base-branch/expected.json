@@ -1,0 +1,61 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "lock_changed",
+   "severity": "block",
+   "claim": null,
+   "detail": "The lock changed since the baseline (1 case is gone), so nothing was compared. This run records the new baseline.",
+   "cases": {
+    "gone": {
+     "count": 1,
+     "cases": [
+      "case-001"
+     ],
+     "left_out": 0
+    },
+    "new": {
+     "count": 0,
+     "cases": [],
+     "left_out": 0
+    }
+   }
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": "different_lock",
+  "same_plan": false,
+  "added_cases": 0,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 0
+  },
+  "min_detectable": null,
+  "pass_rate": {
+   "state": "not_comparable"
+  },
+  "cost": {
+   "state": "not_comparable"
+  },
+  "interventions": {
+   "state": "not_comparable"
+  },
+  "score": null,
+  "setup": null
+ }
+}

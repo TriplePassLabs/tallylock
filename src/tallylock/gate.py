@@ -389,16 +389,24 @@ def _lock_changed(old: dict, new: dict, side: str) -> str:
     return f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so nothing was compared."
 
 
-def _after_a_lock_change(options: Options, side: str, own_run: bool) -> str:
-    """What to do about it. From a pull request nobody can record the base branch's baseline again, nor an old release."""
+_MERGES = ("pull_request", "pull_request_target", "merge_group")
+_RECORDS = ("push", "schedule", "workflow_dispatch")
+
+
+def _after_a_lock_change(options: Options, side: str, event: str | None) -> str:
+    """What to do about it. event: what started this run, when the baseline comes from the base branch's own run. A pull
+    request cannot record that one again, and every other run on a branch records the next one. Nobody records an anchor
+    again, which is an old release."""
     if options.on_lock_change == "accept":
         return "on-lock-change: accept allows that."
-    if own_run:
-        return ("That can hide a drop, so a person has to decide. If this pull request is meant to change the lock, set "
+    if event in _MERGES:
+        return ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set "
                 "on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base "
                 "branch then records the new baseline.")
-    other = "name a newer release as the anchor" if side == "anchor" else "record the baseline again with the new lock"
-    return f"Is that intended? Then set on-lock-change to accept for this change, or {other}."
+    if event in _RECORDS:
+        return "This run records the new baseline."
+    again = "" if side == "anchor" else ", or record the baseline again with the new lock"
+    return f"Is that intended? Then set on-lock-change to accept for this change{again}."
 
 
 def _cases_added(old: dict, cand: _Side, side: str) -> str:
@@ -493,9 +501,9 @@ _NO_BASELINE = {"block": {"not_requested": "warn", "first_adoption": "block", "n
 
 
 def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | None, *, prefix: str = "",
-             commit: str | None = None, mutable: str | None = None, own_run: bool = False) -> dict:
+             commit: str | None = None, mutable: str | None = None, event: str | None = None) -> dict:
     """G-9 to G-16 against one baseline (or, with prefix anchor_, the anchor). reasons None adds nothing (G-18).
-    own_run: the baseline is what the base branch's own run recorded."""
+    event: what started this run, given when the baseline comes from the base branch's own run."""
     def add(code, severity, claim=None, **values):
         if reasons is not None:
             reasons.add(prefix + code if code != "wrong_commit_anchor" else "anchor_wrong_commit", severity, claim,
@@ -553,7 +561,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         if options.rule == "noise" and "only" not in names:
             side = prefix.rstrip("_") or "baseline"
             names = {"cases": _moved_cases(other.lock, cand.lock),
-                     "text": f"{_lock_changed(other.lock, cand.lock, side)} {_after_a_lock_change(options, side, own_run)}"}
+                     "text": f"{_lock_changed(other.lock, cand.lock, side)} {_after_a_lock_change(options, side, event)}"}
         add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
         out["stopped"] = True
         return out
@@ -926,7 +934,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     mutable = ("stated" if declared == "false" else
                "unstated" if options.require_immutable_baseline and declared != "true" else None)
     main = _against(cand, base_side, options, reasons, commit=options.baseline_commit, mutable=mutable,
-                    own_run=branch is not None)
+                    event=None if branch is None else context.get("event"))
     checks = {"valid": main["valid"], "bound": main["bound"]}
     report["baseline"] = {**main["facts"], "source": "branch" if branch is not None else
                           "release" if options.baseline_commit and not options.baseline_ancestor else "file"}

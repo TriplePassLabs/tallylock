@@ -345,8 +345,10 @@ def _none_broke(compare: dict, anchored: bool) -> list[list[str]]:
     if not steady:
         return []
     start = "" if human and human["broken"]["count"] else f"No case broke{' against the baseline' if anchored else ''}. "
-    # A case that passed every baseline run and not every candidate run is on that list, unless the list was cut.
-    every = not fell["left_out"] and all(row["baseline"] < rate["runs"]["baseline"] for row in fell["cases"])
+    # A case that passed every baseline run and not every candidate run is on that list, unless the list was cut. A failed
+    # attempt gave no results, and "every run" would count it as passed.
+    every = (not fell["left_out"] and not compare["baseline"]["failed"] and not compare["candidate"]["failed"]
+             and all(row["baseline"] < rate["runs"]["baseline"] for row in fell["cases"]))
     if every and 1 < steady == cases:
         return [[f"{start}All {cases} cases passed every run on both sides."]]
     many = f"All {cases} cases" if 1 < steady == cases else f"{steady} of {counted(cases, 'case')}"
@@ -496,9 +498,10 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     lead = list(dict.fromkeys(item["detail"] for item in main)) + good
     if not lead and tested and "unknown" not in report["claims"].values():
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
-        # A case that may be broken is named under the table, and "nothing" would deny it.
-        broken = any(item["broken"]["count"] for name, item in tested if name in _BROKE)
-        lead = [f"{'No average' if broken else 'Nothing'} got worse{' by more than its tolerance' if moved else ''}."]
+        # One case can get worse while another gets better, and a run can fail.
+        single = (compare["candidate"]["failed"] > compare["baseline"]["failed"]
+                  or any(item["broken"]["count"] or item["fell"]["count"] for name, item in tested if name in _BROKE))
+        lead = [f"{'No average' if single else 'Nothing'} got worse{' by more than its tolerance' if moved else ''}."]
     for text in lead:
         out += [text, ""]
     if tested:

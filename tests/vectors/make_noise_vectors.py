@@ -678,6 +678,16 @@ def gate_cases(files: Files):
                                       files.imports(sides[1], c, tag="c", names=names), both), "blocked"
     yield "plain-one-huge-score", *plain([(90, 100)] * 3, [*[(80, 100)] * 4, (1000, 1)], [*up, *both]), "blocked"
 
+    # Sentences that would be false without a look at the single cases, the failed attempts or the event (0.3.2).
+    before, after = rows("11111/10000", "10000/11111", *["11111/11111"] * 18)
+    yield "one-case-fell-and-another-rose", *case(files.imports(before, b), files.imports(after, c, tag="c"), both), "pass"
+    before, after = rows(*["11111/11111"] * 8)
+    yield "all-passed-beside-a-failed-run", *case(
+        files.imports(before, b), files.imports(after, c, tag="c", extra=pairs.failed(1)), [*both, "--max-failed-runs", "1"]), "pass"
+    for name, event in (("a-pull-request", "pull_request"), ("a-merge-queue", "merge_group"), ("the-base-branch", "push")):
+        yield f"case-gone-{'on' if event == 'push' else 'in'}-{name}", *case(*found["case-gone"], both, **{
+            "context.json": {**branch, "baseline_branch": "main", "event": event}}), "blocked"
+
 
 def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
