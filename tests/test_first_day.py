@@ -219,7 +219,8 @@ def test_a_tool_that_ends_with_a_code_for_a_failed_test_came_to_its_end(repo, ca
 @pytest.mark.parametrize("profile, fixture, code, said", [
     ("promptfoo-results-v1", "promptfoo/one-run-1.json", 100, "Exit code 100, from your command: promptfoo ends with it when not every test "
      "passed. To end with 0, put PROMPTFOO_FAILED_TEST_EXIT_CODE=0 in front of tallylock."),
-    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 1, "Exit code 1, from your command: deepeval test run ends with it when a test failed."),
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 1, "Exit code 1, from your command: pytest and deepeval test run end with it when a "
+     "test failed."),
     ("promptfoo-results-v1", "promptfoo/one-run-1.json", 1, "Exit code 1, from your command."),
     ("inspect-log-v1", "inspect/run-1.json", 1, "Exit code 1, from your command.")])
 def test_a_finished_run_says_why_its_command_ended_with_a_code(repo, capsys, profile, fixture, code, said):
@@ -238,6 +239,45 @@ def test_the_place_that_was_looked_at_is_named_as_the_user_sees_it(locked, capsy
     assert "started. TallyLock looked for results.jsonl. Give --import the file that your command writes." in out
     _, out, _ = run(capsys, *options, "cases-jsonl-v1:../nofile.jsonl", "--", sys.executable, "cases.py", "results.jsonl", "12")
     assert "started. TallyLock looked for ../nofile.jsonl. Give" in out
+
+
+COMMENT = ("tallylock: warning: your command has a # and more words behind it. If that is a comment, your shell passed it on. zsh does that in a "
+           "terminal. Press Ctrl-C, and give the command again without it.\n")
+
+
+@pytest.mark.parametrize("words, warns", [
+    (["#", "records", "every", "attempt"], True), (["#"], False), (["#1", "x"], False), (["a # b"], False), ([], False)])
+def test_a_comment_behind_the_command_is_named_before_it_runs(repo, capsys, monkeypatch, words, warns):
+    """`tallylock run -- python eval.py   # records every attempt`, pasted on a Mac: the eval gets five more words."""
+    said = []
+    monkeypatch.setattr(cli, "_warn", lambda text: said.append((bool(list(repo.glob(".tallylock/plans/*"))), text)) if text else None)
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--", sys.executable, "evals/mine.py", *words)
+    assert code == 0 and report["score"] is not None
+    assert [(ran, text) for ran, text in said if "comment" in text] == ([(False, COMMENT)] if warns else [])
+
+
+def test_a_comment_in_place_of_a_command_is_no_program(repo, capsys):
+    code, _, err = call(capsys, "run", "--json", "--repeat", "5", "#", "five", "runs")
+    assert code == 5 and err == "tallylock: error: cannot start the command: there is no program named '#'.\n"
+
+
+def test_the_list_of_plans_ends_with_the_comparison_that_names_cases(locked, capsys):
+    """With a lock, compare without --claims says only which average is higher."""
+    options = ["--repeat", "2", "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py", "results.jsonl"]
+    for count in ("12", "11"):
+        assert run(capsys, *options, count)[0] == 0
+    code, out, _ = human(capsys, "score", "--all")
+    said, = [line for line in out.splitlines() if line.startswith("To compare two of them, the older one first: ")]
+    assert code == 0 and re.search(r": tallylock compare [0-9a-f]{8} [0-9a-f]{8} --claims$", said)
+    code, out, _ = human(capsys, *said.partition(": tallylock ")[2].split())
+    assert "Pass rate: " in out
+    # A plan with a score only cannot be compared by its cases, whichever of the two is the older one.
+    assert run(capsys, "--repeat", "2", "--", sys.executable, "evals/mine.py")[0] == 0
+    out = human(capsys, "score", "--all")[1]
+    assert "To compare two of them" in out and "--claims" not in out
+    assert run(capsys, *options, "11")[0] == 0
+    out = human(capsys, "score", "--all")[1]
+    assert "To compare two of them" in out and "--claims" not in out
 
 
 def test_a_failed_command_gets_no_advice_about_scores(repo, capsys):

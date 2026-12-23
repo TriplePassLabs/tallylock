@@ -324,9 +324,10 @@ def _plan_list(report):
     lines = [f"{len(plans)} {'plan' if one else 'plans, the one that ran last first'}:"]
     lines += ['  '.join([*(cell.ljust(width) for cell, width in zip(row, wide)), _one_line(plan['command'])])
               for row, plan in zip(rows, plans)]
-    ready = [plan['plan_id'][:8] for plan in plans if plan['state'] == 'valid' and plan['scored'] > 1]
+    ready = [(plan['plan_id'][:8], plan['lock']) for plan in plans if plan['state'] == 'valid' and plan['scored'] > 1]
     if len(ready) > 1:
-        lines.append(f"To compare two of them, the older one first: tallylock compare {ready[1]} {ready[0]}")
+        (new, lock), (old, other) = ready[:2]
+        lines.append(f"To compare two of them, the older one first: tallylock compare {old} {new}{' --claims' if lock and other else ''}")
     return lines
 
 

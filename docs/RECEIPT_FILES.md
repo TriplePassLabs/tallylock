@@ -3,11 +3,11 @@
 A receipt file is one JSON file named `<plan8>.tallylock.json`. It holds a plan, its ledger, each attempt's result and records, and any timestamp proofs. You can check it on its own, without the repository.
 
 ```sh
-tallylock export PLAN_ID --format receipt                  # writes <plan8>.tallylock.json
-tallylock export PLAN_ID --format receipt --with-outputs   # also puts the bytes of every output file in it
-tallylock verify FILE                                      # checks it
-tallylock verify FILE --online                             # also checks the Bitcoin blocks its proofs name
+tallylock export PLAN_ID --format receipt
+tallylock verify FILE
 ```
+
+`export` writes `<plan8>.tallylock.json`. With `--with-outputs` it also puts the bytes of every output file in it. `verify` checks the file, and with `--online` also the Bitcoin blocks that its proofs name.
 
 A sample is in this repository at [web/verify/sample.tallylock.json](../web/verify/sample.tallylock.json), and you can download the same file from https://triplepasslabs.com/tallylock/verify/sample.tallylock.json. It is a real entry from the Receipts Board. Use the path of your copy in the commands below. On a terminal, `tallylock verify web/verify/sample.tallylock.json` prints the text below. When the output is piped, it prints the same result as one JSON line instead; add `--human` to get this text:
 

@@ -11,28 +11,36 @@ changed, a drop this large shows up at most 0.01% of the time.
 Broken cases (4). They passed every baseline run and no candidate run: ...
 ```
 
-Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.com/tallylock/). Works with any eval that can print a number or write a file. Runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. On Windows, use WSL.
+Free and open source (Apache-2.0), by [TriplePass Labs](https://triplepasslabs.com/tallylock/). It reads the results of promptfoo, Inspect AI and DeepEval, and works with any other eval that can print a number or write a file. Runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. On Windows, use WSL.
+
+Two things to know first. Your eval has to be in a git repository. And one run cannot show the noise, so TallyLock runs your eval several times: 5 runs cost five times the model calls of one.
 
 ## Try it
 
 ```sh
-pipx install tallylock      # or: uv tool install tallylock
-tallylock demo              # the whole flow on a toy eval, offline, in about 10 seconds
+pipx install tallylock
+tallylock demo
 ```
+
+`uv tool install tallylock` works as well. The demo shows the whole flow on a toy eval, offline, in about 10 seconds.
 
 ## Use it on your eval
 
-Choose first what your eval reports. **One score for each run** is the quickest start, and this section shows it. A score has no cases, so TallyLock cannot name the ones that got worse. For names, let the eval write **one result for each case** and begin with [the cases](#see-which-cases-got-worse). The two kinds of record cannot be compared with each other.
+Choose first what your eval reports. The two kinds of record cannot be compared with each other.
+
+- **promptfoo, Inspect AI or DeepEval:** TallyLock reads the results of each case from the file of your tool. The whole way is in the section for [promptfoo](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#inspect-ai-inspect-log-v1) or [DeepEval](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#deepeval-deepeval-test-run-v1).
+- **One result for each case:** TallyLock can then name the cases that got worse. Begin with [the cases](#see-which-cases-got-worse).
+- **One score for each run** is the quickest start, and the rest of this section shows it. A score has no cases, so nothing can be named.
 
 Put `tallylock run` in front of your eval command, inside a git repository. Let your eval print its score on a line of its own. In Python: `print(f"tallylock: score={passed / total}")`.
 
 ```sh
-tallylock run --repeat 5 -- python eval.py --seed {seed}   # records every attempt, failures included
-tallylock score                                            # the real score, its range, and a line to paste
-tallylock check "<that line>"                              # recomputes the line from the record
+tallylock run --repeat 5 -- python eval.py --seed {seed}
+tallylock score
+tallylock check "<that line>"
 ```
 
-TallyLock fills in `{seed}` with the number of the run. Leave it out if your eval takes no seed.
+`run` records every attempt, failures included. `score` shows the real score, its range and a line to paste. `check` recomputes that line from the record. TallyLock fills in `{seed}` with the number of the run. Leave it out if your eval takes no seed. Your command starts in the top folder of the repository, wherever you stand.
 
 All runs of one version form a **plan**. The version is your git commit, your changes since then to files that git tracks, and the command. A change to any other file makes no new version. If your eval reads such a file, add it to git or name it with `--config prompt.yaml`. But never name a file with secrets.
 
@@ -55,24 +63,26 @@ Each command is a version of its own. So run both, and ask if the gap is more th
 ```sh
 tallylock run --repeat 10 -- python eval.py --model small
 tallylock run --repeat 10 -- python eval.py --model large
-tallylock score --all              # every plan with its ID, score, commit and command
-tallylock compare OLD_ID NEW_ID    # says which one is better, or that nobody can tell yet
+tallylock score --all
+tallylock compare OLD_ID NEW_ID
 ```
 
-To see which questions differ, record both with a lock, as below, and add `--claims`.
+`score --all` lists every plan with its ID, score, commit and command. `compare` says which one is better, or that nobody can tell yet. To see which questions differ, record both with a lock, as below, and add `--claims`.
 
 ## See which cases got worse
 
-Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code. To add cases later, write a new lock: the old ones are still compared. To take a case out, write a new lock as well. The gate then compares nothing until you record the old version again with that lock, because leaving a case out can hide a drop. With the old lock, a case that no longer runs counts as failed.
+Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the names of your cases and TallyLock's own rule for a pass, so no case can go missing without a word. Lock the cases once, commit the lock with your code, and record the version you have now:
 
 ```sh
-# Once: name the cases, and record the version you have now.
 python eval.py
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
 tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
-tallylock export PLAN_ID --format receipt --out old.json   # tallylock score shows the ID
+tallylock export PLAN_ID --format receipt --out old.json
+```
 
-# After a change: commit it, record the new version the same way, and compare.
+`tallylock score` shows the plan's ID. After a change, commit it, record the new version the same way, and compare the two files:
+
+```sh
 tallylock run --repeat 5 --lock lock.json --import cases-jsonl-v1:results.jsonl -- python eval.py
 tallylock export PLAN_ID --format receipt --out new.json
 tallylock gate new.json --baseline old.json
@@ -80,15 +90,19 @@ tallylock gate new.json --baseline old.json
 
 The gate names the cases that broke: they passed every run before and none now. When the pass rate fell, it also names those that passed less often.
 
+**Adding and removing cases.** To add cases, write a new lock: the old ones are still compared. To take a case out or rename it, write a new lock as well. The gate then compares nothing, because leaving a case out can hide a drop. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. With the old lock, a case that no longer runs counts as failed.
+
+**What a lock does not see.** How your eval checks an answer is not in the lock. Make a check easier, such as an `assert` in promptfoo or a scorer in Inspect AI, and more cases pass with the same lock. So give the file that holds your test cases or checks to every run: `tallylock run --dataset FILE`. The gate then says when it changed.
+
 The exported file is the **receipt**: every run of one version in one file that others can check. Does your eval have a score and no cases? Then export both versions the same way, and tell the gate which way is better: `tallylock gate new.json --baseline old.json --score-direction higher`.
 
-A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
+A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
 
 ## How sure is it?
 
 If nothing changed, your runs do not affect each other and both versions ran equally often, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2% with cases and 3% to 5% for a score without cases, against 44% to 57% for a rule that blocks on any drop.
 
-A small drop can still hide in the noise. Each answer says how small a drop it could have seen, and more runs or more cases make it sharper. The details are in the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
+A small drop can still hide in the noise. Each answer says how small a drop it could have seen, and more runs or more cases make it sharper. 5 runs a side are made for cases that break outright. A small drop over many cases needs more: [how many runs do I need?](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need) The details are in the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Check every pull request
 
@@ -97,11 +111,11 @@ The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs you
 ## Share a result people can check
 
 ```sh
-git add new.json && git commit -m "Receipt"     # first: the link names this commit
-tallylock share new.json --badge badge.svg     # a link and a badge that open it, already checked
+git add new.json && git commit -m "Receipt"
+tallylock share new.json --badge badge.svg
 ```
 
-The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/). This badge is a real one, so click it to check one of our own results:
+Commit first, because the link names the commit. `share` prints the link and a badge that opens it. The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/). This badge is a real one, so click it to check one of our own results:
 
 [![TallyLock: score 0.246 ± 0.013 · 5 runs. Open the receipt to check it.](https://raw.githubusercontent.com/TriplePassLabs/tallylock/main/docs/images/receipt-badge.svg)](https://triplepasslabs.com/tallylock/verify/#gh=TriplePassLabs/tallylock/5aa511eb28ee13809c588365de2fedf5aeb33369/web/verify/sample.tallylock.json)
 

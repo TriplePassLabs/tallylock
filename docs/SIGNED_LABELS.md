@@ -2,13 +2,13 @@
 
 `tallylock label sign`, `tallylock label verify` and `tallylock verify --signed-label` need the `sign` extra: `pipx install 'tallylock[sign]'`. A signed label is a second file next to a receipt file, named like the receipt with `.json` replaced by `.label.sigstore.json`. It says who signed those exact bytes, and when, under the statement "tested by the builder". It uses Sigstore's keyless signing: a short-lived certificate for your sign-in or CI identity, recorded in Sigstore's public transparency log. The receipt file does not change, and old versions of TallyLock never read the label.
 
-```sh
-pipx install 'tallylock[sign]'                                   # the extra pins sigstore 4.6.0
-tallylock label sign FILE                                        # writes <name>.tallylock.label.sigstore.json
-tallylock label verify FILE LABEL --github OWNER/REPO            # signed by that repository's workflow on a tag push
-tallylock label verify FILE LABEL --identity ID --issuer ISSUER  # signed by exactly this identity
-tallylock verify FILE --signed-label LABEL --github OWNER/REPO   # the normal check plus a signed-label block
-```
+| Command | What it does |
+|---|---|
+| `pipx install 'tallylock[sign]'` | Installs the extra, with sigstore 4.6.0 |
+| `tallylock label sign FILE` | Writes `<name>.tallylock.label.sigstore.json` |
+| `tallylock label verify FILE LABEL --github OWNER/REPO` | Signed by a workflow of that repository on a tag push? |
+| `tallylock label verify FILE LABEL --identity ID --issuer ISSUER` | Signed by exactly this identity? |
+| `tallylock verify FILE --signed-label LABEL --github OWNER/REPO` | The normal check and the signed label |
 
 Signing writes your identity, the time and the receipt file's SHA-256 to Sigstore's public log, where they stay forever. The identity is an email address for a browser sign-in, or, in GitHub Actions, the workflow file, the tag and the repository. Before it asks for a token, `label sign` checks that the statement it built passes the label rules (for example, the receipt file's name) and that the label's folder takes a new file, so a problem on your side exits 2 and leaves nothing in the log. `label sign` prints the identity first and asks; without a terminal, it needs `--public-log-ok`. It takes the identity token from `--identity-token-file PATH`, then the `TALLYLOCK_IDENTITY_TOKEN` variable, then the GitHub Actions token (the job needs `permissions: id-token: write`), then a browser sign-in when it runs in a terminal. It never takes a token as an argument. It signs only a receipt file that passes its integrity check. `--git-tag REF` adds the tag the release was made from, whose commit must be the plan's commit. `--staging` signs with Sigstore's test instance, for trying it out. After signing, it checks the label it wrote and deletes it if that check fails.
 

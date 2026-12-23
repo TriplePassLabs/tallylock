@@ -5,18 +5,22 @@ The [README](../README.md) shows the shortest way. This page has the details: wh
 ## Install
 
 ```sh
-pipx install tallylock      # or: uv tool install tallylock
-tallylock demo              # the whole flow on a toy eval, offline, in about 10 seconds
-tallylock doctor            # checks the Python version, the PATH and the packaged data
+pipx install tallylock
+tallylock demo
+tallylock doctor
 ```
 
-TallyLock runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. Intel Macs are not tested. On Windows, use WSL. Every version on PyPI is published with trusted publishing and signed provenance. `doctor` writes nothing and uses no network.
+`uv tool install tallylock` works as well. `demo` shows the whole flow on a toy eval, offline, in about 10 seconds. `doctor` checks the Python version, the PATH and the packaged data. It writes nothing and uses no network.
+
+TallyLock runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. Intel Macs are not tested. On Windows, use WSL. Every version on PyPI is published with trusted publishing and signed provenance.
 
 [On a Mac](#on-a-mac) lists what is different there. To review the package first, or to install it without a network, see [Install a wheel](#install-a-wheel). To freeze a folder of results without git, see [Seal a folder of results](#seal-a-folder-of-results).
 
 ## Record every run and get the real score
 
 Inside a git repository, put `tallylock run --` in front of your eval command. Print a line like `tallylock: score=0.74` from your eval so TallyLock can read the score. Write `{seed}` where your command takes a seed: TallyLock fills in the attempt number and also sets `TALLYLOCK_SEED`. TallyLock's own options, such as `--repeat`, stand in front of the `--`.
+
+Your command starts in the top folder of the repository, wherever you stand, so write its paths from there: `python evals/eval.py`. If the eval must run in its own folder, let a shell go there first: `tallylock run -- sh -c 'cd evals && python eval.py'`.
 
 ```sh
 tallylock run --repeat 5 --config eval.cfg -- python eval.py --seed {seed}
@@ -93,23 +97,32 @@ with open("results.jsonl", "w") as out:
         out.write(json.dumps({"case": case["id"], "pass": answer == case["expected"]}) + "\n")
 ```
 
-Run it once and lock the case names. The lock is a file that says which cases count and what a pass is. Commit it, then record five runs. Do the same at the next version, and compare the two receipt files:
+Run it once and lock the case names. The lock is a file that says which cases count and which value is a pass. Put `results.jsonl` in `.gitignore`, commit the lock, then record five runs. `score` shows the ID of the plan for `export`. Do the same at the next version, and compare the two receipt files:
 
 ```sh
 python eval.py
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock.json
-git add eval.py lock.json && git commit -m "Lock the cases"          # put results.jsonl in .gitignore
+git add eval.py lock.json && git commit -m "Lock the cases"
 tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 -- python eval.py
-tallylock score                                                      # shows the plan ID
+tallylock score
 tallylock export PLAN --format receipt --with-outputs --out before.tallylock.json
-tallylock gate after.tallylock.json --baseline before.tallylock.json # exit 0: not worse; exit 3: blocked
+tallylock gate after.tallylock.json --baseline before.tallylock.json
 ```
 
-The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run before and none now. When the pass rate fell, it also names those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+Exit code 0 means not worse, and 3 means blocked. The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run before and none now. When the pass rate fell, it also names those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
 
-An eval that has only a score, and no cases, needs no lock. Export both versions, and say which way is better: `tallylock gate after.tallylock.json --baseline before.tallylock.json --score-direction higher`. Give your test set to every run with `--dataset FILE`. Then the gate sees when it changed.
+An eval that has only a score, and no cases, needs no lock. Export both versions, and say which way is better: `tallylock gate after.tallylock.json --baseline before.tallylock.json --score-direction higher`. Give your test set to every run with `--dataset FILE`. Then the gate sees when it changed, and blocks. With a lock it only warns, because the lock says which cases count.
 
-`gate` reads receipt files. `compare OLD_PLAN NEW_PLAN` reads plan IDs from your repository and only informs: its exit code is 0 whatever the scores say. It prints the `gate` command that fits the two plans. With `--claims`, for plans with a lock, it lists the cases that moved.
+What to use when you have two versions:
+
+| You have | Use |
+|---|---|
+| Two plans in this repository, recorded with a lock | `tallylock compare OLD_ID NEW_ID --claims` |
+| Two plans in this repository with a score only | `tallylock compare OLD_ID NEW_ID` |
+| Two receipt files, or a script that must stop when the new version is worse | `tallylock gate NEW.json --baseline OLD.json` |
+| A pull request on GitHub | [the Action](RELEASE_CHECK.md) |
+
+`tallylock score --all` shows the IDs. `compare` without `--claims` only informs: its exit code is 0 whatever the scores say, and it prints the `gate` command that fits the two plans. `gate` also blocks for reasons that `compare` does not look at, such as a failed run, changes that were not committed, or a missing timestamp.
 
 To compare two models, name the model in the command: `python eval.py --model small` and `python eval.py --model large` make two plans. The gate of plain scores blocks when the commands differ, because the two scores may not measure the same thing. If the model is the difference that you want to see, add `--on-command-change accept`.
 
@@ -124,38 +137,52 @@ tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "m
 
 Record the next version with the new lock, and compare it with the receipt you have. The gate compares the old cases, and says how many are new and how often they passed.
 
-A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new lock: check out its commit, put the new lock there, and run it with `--lock` and `--import` as before. Or pass `--on-lock-change accept` once: nothing is compared then. Without a new lock, a case that you took out of the eval counts as failed. `run` and the gate say that it has no result.
+A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. With the prompt and the test cases in two files:
+
+```sh
+git checkout OLD_COMMIT -- prompt.txt
+tallylock run --repeat 5 --lock lock-2.json --import cases-jsonl-v1:results.jsonl -- python eval.py
+git checkout HEAD -- prompt.txt
+```
+
+If both are in one file, such as a promptfoo config, change only the prompt back by hand. Do not check out the whole old commit: it asks the old questions. Or pass `--on-lock-change accept` once: nothing is compared then.
+
+Without a new lock, a case that you took out of the eval counts as failed. `run` and the gate say that it has no result.
 
 ## Import results from your eval tool
 
-Inspect AI, promptfoo, Phoenix, LangSmith, Braintrust, DeepEval and OpenTelemetry exports can be recorded as attempts. Lock the regression set and its rules first, then record each export:
+For [promptfoo](IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](IMPORTS.md#inspect-ai-inspect-log-v1) and [DeepEval](IMPORTS.md#deepeval-deepeval-test-run-v1), the whole way from the first run to the answer is on another page, ready to copy.
+
+Phoenix, LangSmith, Braintrust and OpenTelemetry exports can be recorded as attempts too. Lock the regression set and its rules first, then record each export. With a DeepEval file and all three rules it looks like this:
 
 ```sh
 tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
-tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --check   # try it, record nothing
-tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json           # record one attempt
-tallylock run --lock lock.json --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- sh eval.sh   # run, then record its export
-tallylock score                                                                            # pass rate, cost and intervention claim lines
+tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --check
+tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json
+tallylock run --lock lock.json --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- sh eval.sh
+tallylock score
 tallylock check "PASTE THE CLAIM SET HERE"
-tallylock compare BASELINE.tallylock.json CANDIDATE.tallylock.json --claims             # is any claim worse?
+tallylock compare BASELINE.tallylock.json CANDIDATE.tallylock.json --claims
 ```
+
+With `--check`, `import` tries the file and records nothing. `run --import` runs your eval first and then records its export; use it when you can. `score` prints the claim lines for the pass rate, the cost and the interventions. `compare --claims` says whether any of them got worse.
 
 `lock new` freezes the case IDs, the pass rule, the cost rule and the intervention rule. The lock is part of the plan, so a new lock is a new plan. Every locked case counts: a case missing from an export is not passed, has unknown cost and counts as needing a human. `run` and `import` name such cases in a warning. A broken or replayed export is recorded as a failed attempt. `score` prints the claim set after the classic line. `compare --claims` exits 0 only when every claim is `not_worse`. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Rule files, profiles and real output for every tool: [IMPORTS.md](IMPORTS.md).
 
 ## Check timestamps, compare results and publish a board
 
-```sh
-tallylock verify RECEIPT --online --save-evidence evidence.json   # two public services, work checked locally
-tallylock verify RECEIPT --evidence evidence.json                 # re-check saved evidence offline
-tallylock run --setup setup.json --repeat 5 -- python eval.py --seed {seed}
-tallylock compare OLD_PLAN NEW_PLAN                                # same setup? is the gap just noise? (informs, never blocks)
-tallylock refresh                                                  # finish pending timestamps
-tallylock export PLAN --out bundle/                                # one plan that verifies on its own
-tallylock registry add registry/ bundle/ PLAN --title "My eval" --trust declared --submitted-by me
-tallylock board registry/ --out site/                              # static Receipts Board page
-tallylock adapters import inspect logs/run.eval                    # Inspect AI logs as declared attempts
-tallylock export PLAN --format intoto --out statement.json         # sign with cosign attest-blob
-```
+| Command | What it does |
+|---|---|
+| `tallylock verify RECEIPT --online --save-evidence evidence.json` | Asks two public services for the Bitcoin blocks and checks their work here |
+| `tallylock verify RECEIPT --evidence evidence.json` | Checks the saved evidence again, offline |
+| `tallylock run --setup setup.json --repeat 5 -- python eval.py --seed {seed}` | Records the dataset, harness, model and decoding settings with the runs |
+| `tallylock compare OLD_PLAN NEW_PLAN` | Same setup? Is the gap just noise? It informs and never blocks |
+| `tallylock refresh` | Finishes pending timestamps |
+| `tallylock export PLAN --out bundle/` | One plan in a folder that verifies on its own |
+| `tallylock registry add registry/ bundle/ PLAN --title "My eval" --trust declared --submitted-by me` | Verifies a plan and adds it to a registry folder |
+| `tallylock board registry/ --out site/` | A static Receipts Board page |
+| `tallylock adapters import inspect logs/run.eval` | Inspect AI logs as declared attempts |
+| `tallylock export PLAN --format intoto --out statement.json` | A statement to sign with cosign attest-blob |
 
 Anyone can write an evidence file, so a saved one counts only the block headers it carries and only for blocks from height 840,000 on. Check a receipt someone else sent you with `--online`.
 

@@ -110,6 +110,9 @@ class _TopParser(_Parser):
         return super().parse_args(args, namespace)
 
     def error(self, message):
+        given = list(self.given or ())
+        if '#' in (given[:given.index('--')] if '--' in given else given):  # zsh takes no comments in a terminal.
+            raise _Shown("Your shell passed on the # as a word. If a comment begins there, leave it out.", code=2)
         # argparse reports what no command wanted here, at the top; the options to compare it with are the command's.
         parser, prog = self, self.prog
         for word in self.given if message.startswith("unrecognized arguments: ") else ():
@@ -1082,6 +1085,9 @@ def _tally(command, args, phase):
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
             raise TallyLockError("Give the command to run after --", code=2)
+        if '#' in argv[1:-1]:
+            _warn("tallylock: warning: your command has a # and more words behind it. If that is a comment, your shell passed it on. zsh "
+                  "does that in a terminal. Press Ctrl-C, and give the command again without it.\n")
         configs = []
         for config in args.config:
             try:

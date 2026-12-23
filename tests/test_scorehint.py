@@ -75,6 +75,12 @@ def test_repeats_get_one_warning_with_the_count(repo, capsys):
     assert f"Make your eval print a line like this one:  {scorehint.EXAMPLE}" in err
 
 
+def test_one_finished_run_among_failed_ones_is_not_counted_out(repo, capsys):
+    script = "import sys; print('nothing here'); raise SystemExit(sys.argv[1] != '1')"
+    _, _, err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "2", "--", sys.executable, "-c", script, "{seed}")
+    assert "tallylock: warning: The finished run printed no score that TallyLock can read, so it cannot count" in err
+
+
 @pytest.mark.parametrize("value", ["-0.5", "nan"])
 def test_a_score_line_that_cannot_be_read_gets_the_rule(repo, capsys, value):
     _, _, err = call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, "-c", f"print('tallylock: score={value}')")
@@ -199,7 +205,7 @@ def test_inspect_and_deepeval_are_told_too(tool, capsys):
     _, _, err = call(capsys, "run", "--json", "--no-anchor", *tool("deepeval", 1, "test", "run", "test_x.py"))
     assert told(err) == [
         f"tallylock: warning: This looks like DeepEval. TallyLock reads its results file: add --import deepeval-test-run-v1:{LATEST}",
-        "deepeval test run ends with exit code 1 when a test failed. With --import, a run is finished when its results could be read, "
+        "pytest and deepeval test run end with exit code 1 when a test failed. With --import, a run is finished when its results could be read, "
         "whatever the exit code.",
         f"First lock the cases:  tallylock lock new --profile deepeval-test-run-v1 --cases-from {LATEST} --name \"my cases\" --out lock.json",
         f"Then record the runs:  tallylock run --repeat 5 --lock lock.json --import deepeval-test-run-v1:{LATEST} -- YOUR COMMAND",

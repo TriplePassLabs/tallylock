@@ -124,6 +124,11 @@ def lock_new(name):
      'The value of --repeat is missing or cannot be used. See: tallylock run --help'),
     (('run', '--repeat'), 'The value of --repeat is missing or cannot be used. See: tallylock run --help'),
     (('score', '--json', '--human'), 'Choose one of --json and --human.'),
+    (('demo', '#', 'the', 'whole', 'flow'), 'Your shell passed on the # as a word. If a comment begins there, leave it out.'),
+    (('score', '#', 'shows', '--the', 'ID,', 'secret'), 'Your shell passed on the # as a word. If a comment begins there, leave it out.'),
+    (('compare', 'a', 'b', '#', 'says', 'which'), 'Your shell passed on the # as a word. If a comment begins there, leave it out.'),
+    (('score', '#1', 'b'), 'There is an argument too many. See: tallylock score --help'),
+    (('run', '--repeta', '5', '--', 'python', 'x.py', '#', 'five', 'runs'), 'Unknown option. Did you mean --repeat? See: tallylock run --help'),
 ])
 def test_a_typing_mistake_gets_a_hint_in_our_own_words(args, message):
     value = report(*args, code=2)

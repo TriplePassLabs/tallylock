@@ -313,7 +313,7 @@ def note(repo, capsys, monkeypatch):
         code = cli.main(["import", profile, str(repo/name), "--lock", str(repo/"own.json"), "--no-anchor", "--no-tsa", "--json", *options])
         streams = capsys.readouterr()
         assert code == 0, streams.out
-        return "".join(line for line in streams.err.splitlines(True) if "not in the lock" not in line), json.loads(streams.out)
+        return "".join(line for line in streams.err.splitlines(True) if ": note: " in line), json.loads(streams.out)
     return imports
 
 

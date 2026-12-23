@@ -2,6 +2,8 @@
 show what the tool prints today."""
 from pathlib import Path
 import re
+import shutil
+import subprocess
 
 import pytest
 
@@ -35,6 +37,48 @@ def test_links_between_files_resolve(page):
         if not target.exists() or (anchor and target.suffix == ".md" and anchor not in _anchors(target)):
             broken.append(link)
     assert broken == []
+
+
+def _command_blocks(page):
+    return re.findall(r"^ *```(?:sh|bash|zsh|shell|console)\n(.*?)^ *```", page.read_text("utf-8"), flags=re.S | re.M)
+
+
+@pytest.mark.parametrize("page", CURRENT, ids=lambda path: str(path.relative_to(ROOT)))
+def test_no_command_has_a_comment_behind_it(page):
+    """zsh, the shell of a Mac, takes no comments in a terminal: it hands a # and the words behind it to the command."""
+    lines = [line for block in _command_blocks(page) for line in block.splitlines() if not line.lstrip().startswith("#")]
+    assert [line for line in lines if re.search(r"\s#", line)] == []
+
+
+PROGRAMS = ("cosign", "deepeval", "gh", "git", "inspect", "mkdir", "mv", "node", "npm", "pip", "pipx", "promptfoo", "python", "python3", "rm", "sh",
+            "sudo", "tallylock", "uv", "uvx")
+
+
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="needs zsh")
+def test_a_terminal_of_a_mac_reads_every_command_as_sh_does(tmp_path):
+    """Each line, as pasted: zsh -f -i has the settings of a new Mac. The programs here only write down what they were given."""
+    (tmp_path/"bin").mkdir()
+    for name in PROGRAMS:
+        (tmp_path/"bin"/name).write_text('#!/bin/sh\n{ basename "$0"; printf "  %s\\n" "$@"; } >> "$SAID"\n')
+        (tmp_path/"bin"/name).chmod(0o755)
+    lines = sorted({line.strip() for page in CURRENT for block in _command_blocks(page) for line in block.splitlines()
+                    if line.strip() and not re.match(r"\s*(#|cd |\. |/)", line)})
+    assert len(lines) > 60
+    different, unknown = [], []
+    for number, line in enumerate(lines):
+        said = {}
+        for shell, options in (("sh", {"args": ["/bin/sh", "-c", line]}), ("zsh", {"args": [shutil.which("zsh"), "-f", "-i"], "input": line + "\n"})):
+            folder = tmp_path/f"{shell}-{number}"
+            (folder/"inspect-logs").mkdir(parents=True)
+            (folder/"inspect-logs"/"one.json").write_text("{}")
+            env = {"PATH": f"{tmp_path/'bin'}:/bin:/usr/bin", "SAID": str(folder/"said"), "HOME": str(tmp_path)}
+            subprocess.run(cwd=folder, env=env, capture_output=True, text=True, timeout=30, **options)
+            said[shell] = {str(path.relative_to(folder)): path.read_text() for path in sorted(folder.rglob("*")) if path.is_file()}
+        if said["sh"] != said["zsh"]:
+            different.append(line)
+        if "said" not in said["sh"] and len(said["sh"]) == 1:  # No program ran and no file was written.
+            unknown.append(line)
+    assert different == [] and unknown == []
 
 
 @pytest.mark.parametrize("page", CURRENT, ids=lambda path: str(path.relative_to(ROOT)))

@@ -57,13 +57,13 @@ Added in 0.3:
 
 Do not edit the tables, `version.js` and the icons by hand, or the block between the two "Generated" lines of `sw.js`, or a stamp such as `P_1a2b3c4d`. Regenerate them from the repository root:
 
-```sh
-node tests/js/gen/make_tsa_roots.mjs          # web/verify/tsa-roots.js from src/tallylock/data/tsa/
-node tests/js/gen/make_difficulty.mjs         # web/verify/difficulty.js from src/tallylock/data/difficulty.json
-python tests/vectors/make_casefold_table.py   # web/verify/casefold.js (needs Python 3.12)
-node tests/js/gen/make_icons.mjs              # the three icons
-node tests/js/gen/make_sw.mjs                 # the stamps, version.js, and the version, policy and file digests in sw.js
-```
+| Command | What it writes |
+|---|---|
+| `node tests/js/gen/make_tsa_roots.mjs` | `tsa-roots.js`, from `src/tallylock/data/tsa/` |
+| `node tests/js/gen/make_difficulty.mjs` | `difficulty.js`, from `src/tallylock/data/difficulty.json` |
+| `python tests/vectors/make_casefold_table.py` | `casefold.js` (needs Python 3.12) |
+| `node tests/js/gen/make_icons.mjs` | the three icons |
+| `node tests/js/gen/make_sw.mjs` | the stamps, `version.js`, and the version, policy and file digests in `sw.js` |
 
 **After any change to a file in this folder, run `make_sw.mjs`, last of all.** The Node tests fail until you do, and a stale list would leave readers without an offline copy. It also changes one line in every other module, so two branches that both changed the page always conflict there. Take either side of those lines and run it again.
 
@@ -179,12 +179,12 @@ The page fetches it only when someone presses "Try a sample". It is data, so it 
 
 ## Tests
 
-```sh
-node --test tests/js/*.test.mjs                          # every rule and vector, no browser
-node tests/js/browser/engines.mjs OUT [chromium|firefox|webkit]   # Playwright: verdicts, layouts, links, offline
-node tests/js/browser/ios.mjs OUT UDID...                # Mobile Safari in the iOS Simulator, without a window
-node tests/js/browser/touch.mjs OUT iPhone iPad        # taps and the file field there, through safaridriver
-```
+| Command | What it tests |
+|---|---|
+| `node --test tests/js/*.test.mjs` | Every rule and vector, no browser |
+| `node tests/js/browser/engines.mjs OUT [chromium\|firefox\|webkit]` | Playwright: verdicts, layouts, links, offline |
+| `node tests/js/browser/ios.mjs OUT UDID...` | Mobile Safari in the iOS Simulator, without a window |
+| `node tests/js/browser/touch.mjs OUT iPhone iPad` | Taps and the file field there, through safaridriver |
 
 The browser tests serve the page from 127.0.0.1 with the headers above. Every shared receipt must give the same verdict there as in Node. They write screenshots to OUT. Look at them: a test finds text that is cut off, but not a page that looks wrong.
 

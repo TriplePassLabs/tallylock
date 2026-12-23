@@ -31,11 +31,14 @@ with open("results.jsonl", "w") as out:
 PRINT = re.search(r"In Python: `(print\(.*?\))`", README).group(1)
 
 
-def commands(heading, page=README):
-    """The shell lines under a heading; a comment line stands for itself, the comment after a command is cut."""
+def blocks(heading, page=README):
+    """The command blocks under a heading, each as its lines."""
     section = re.split(r"\n##+ ", re.split(rf"\n##+ {re.escape(heading)}\n", page, maxsplit=1)[1], maxsplit=1)[0]
-    lines = "\n".join(re.findall(r"```sh\n(.*?)```", section, re.S)).splitlines()
-    return [re.sub(r"\s+# .*", "", line) for line in lines if line.strip()]
+    return [block.splitlines() for block in re.findall(r"```sh\n(.*?)```", section, re.S)]
+
+
+def commands(heading, page=README):
+    return [line for block in blocks(heading, page) for line in block]
 
 
 @pytest.fixture
@@ -78,7 +81,7 @@ def test_use_it_on_your_eval(shell):
 def test_an_eval_with_only_a_score_can_be_compared(shell):
     repo, run = shell
     gate = re.search(r"`(tallylock gate [^`]*--score-direction higher)`", README).group(1)
-    record, export = commands("Use it on your eval")[0], commands("See which cases got worse")[4]
+    record, export = commands("Use it on your eval")[0], commands("See which cases got worse")[3]
     assert export == "tallylock export PLAN_ID --format receipt --out old.json"
     for name, broken in (("old.json", "{}"), ("new.json", "{1, 2, 3, 4, 6, 7, 8, 9}")):
         (repo/"eval.py").write_text(EVAL.replace("BROKEN = {}", f"BROKEN = {broken}")
@@ -120,7 +123,7 @@ def test_the_quickstart_gates_any_eval_and_takes_new_cases(shell):
         run(line)
     run(export.replace("PLAN", newest(run)["plan"]["plan_id"][:8]))
     (repo/"eval.py").write_text(EVAL.replace("range(30)", "range(35)"))
-    for line in commands("When your cases change", QUICKSTART):
+    for line in blocks("When your cases change", QUICKSTART)[0]:
         run(line)
     run("git add . && git commit -qm 'Five more cases'")
     run(record.replace("lock.json", "lock-2.json"))
@@ -130,20 +133,57 @@ def test_the_quickstart_gates_any_eval_and_takes_new_cases(shell):
     assert report["verdict"] == "pass" and said.startswith("5 cases are new in the candidate's lock and passed ")
 
 
+ASKS = """
+import json, os, random
+prompt, cases = open("prompt.txt").read().strip(), json.load(open("cases.json"))
+draw = random.Random(os.environ.get("TALLYLOCK_SEED"))
+with open("results.jsonl", "w") as out:
+    for name in cases:
+        passed = draw.random() < 0.7 if name.endswith("0") else prompt != "worse" or not name.startswith("refund")
+        out.write(json.dumps({"case": name, "pass": passed}) + "\\n")
+"""
+
+
+def test_the_quickstart_compares_after_renamed_cases(shell):
+    """One question was reworded and the prompt changed. The old commit asks the old question, so it is no fair baseline: there the
+    reworded case has no result at all."""
+    repo, run = shell
+    old, new = [f"case {n}" for n in range(8, 20)] + ["refund 1", "refund 2"], [f"case {n}" for n in range(8, 20)] + ["refund 1", "refund two"]
+    for name, text in (("eval.py", ASKS), (".gitignore", "results.jsonl\n"), ("prompt.txt", "good"), ("cases.json", json.dumps(old))):
+        (repo/name).write_text(text)
+    run("git add . && git commit -qm 'My eval'")
+    first = run("git rev-parse HEAD").strip()
+    (repo/"cases.json").write_text(json.dumps(new))
+    (repo/"prompt.txt").write_text("worse")
+    lock, (back, record, forward) = blocks("When your cases change", QUICKSTART)
+    export = "tallylock export PLAN --format receipt --out {}.json"
+    for line in lock:
+        run(line)
+    run("git add . && git commit -qm 'New question, new prompt'")
+    run(record)
+    run(export.format("after").replace("PLAN", newest(run)["plan"]["plan_id"][:8]))
+    run(back.replace("OLD_COMMIT", first))
+    assert (repo/"prompt.txt").read_text() == "good" and json.loads((repo/"cases.json").read_text()) == new
+    run(record)
+    run(export.format("before").replace("PLAN", newest(run)["plan"]["plan_id"][:8]))
+    run(forward)
+    assert run("git status --porcelain --untracked-files=no") == "" and (repo/"prompt.txt").read_text() == "worse"
+    text = run("tallylock gate after.json --baseline before.json --human", expect=3)
+    assert "blocked, worse" in text and "- refund 1" in text and "- refund two" in text
+
+
 def test_see_which_cases_broke_and_share(shell):
     repo, run = shell
     (repo/"eval.py").write_text(EVAL)
     run("git add eval.py && git commit -qm 'My eval'")
-    lines = commands("See which cases got worse")
-    assert [line for line in lines if line.startswith("#")][1].startswith("# After a change")
-    gate = lines.pop()
-    for line in lines:
-        if line.startswith("# After a change"):
+    before, (*after, gate) = blocks("See which cases got worse")
+    for block in (before, after):
+        for line in block:
+            run(line.replace("PLAN_ID", newest(run)["plan"]["plan_id"][:8]) if "PLAN_ID" in line else line)
+        if block is before:
             run("git add lock.json && git commit -qm 'Lock the cases'")
             (repo/"eval.py").write_text(EVAL.replace("BROKEN = {}", "BROKEN = {1, 2, 3}"))
             run("git commit -qam 'A change'")
-        elif not line.startswith("#"):
-            run(line.replace("PLAN_ID", newest(run)["plan"]["plan_id"][:8]) if "PLAN_ID" in line else line)
     report = json.loads(run(gate, expect=3))
     assert report["claims"]["pass_rate"] == "worse"
     text = run(gate + " --human", expect=3)

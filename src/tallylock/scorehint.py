@@ -199,7 +199,7 @@ def likely(folder: Path) -> tuple[str, str] | None:
 
 # Tools that end with a code of their own when a test failed: who, with what, and when.
 _FAILED_TEST = {"promptfoo": ("promptfoo ends with", "exit code 100", "when not every test passed."),
-                "DeepEval": ("deepeval test run ends with", "exit code 1", "when a test failed.")}
+                "DeepEval": ("pytest and deepeval test run end with", "exit code 1", "when a test failed.")}
 
 
 def exit_code(profile: str, code: int) -> str:
@@ -220,7 +220,7 @@ def warning(reports: list[dict], repo: Path, score_file: Path | None = None, arg
     if not missing and not ended:
         return None
     done = sum(item["outcome"] == "completed" for item in reports)
-    who = "This run" if len(reports) == 1 else f"{len(missing)} of {done} finished runs"
+    who = "This run" if len(reports) == 1 else "The finished run" if done == 1 else f"{len(missing)} of {done} finished runs"
     what = "printed no score that TallyLock can read" if score_file is None else "left no usable score file"
     lines = [f"{who} {what}, so {'it' if len(missing) == 1 else 'they'} cannot count toward the real score."] if missing else []
     if tool is not None:

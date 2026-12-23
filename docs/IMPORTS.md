@@ -10,11 +10,15 @@ TallyLock checks that each export was committed with its attempt and that the cl
 
 Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human. Runs made in the tool and never imported can never be ruled out.
 
+A lock holds the names of the cases and TallyLock's own rules. It does not hold the checks inside your tool, such as promptfoo's `assert` lines or the scorer of an Inspect AI task. Make one of them easier, and more cases pass with the same lock. So give the file with the checks to every run: `tallylock run --dataset FILE`. The plan then holds a hash of it, and `compare --claims` and `gate` say when it differs between two versions.
+
 ## How the examples below were made
 
 Every command and output on this page was run, in a fresh git repository per tool, against the recorded exports in `tests/fixtures/imports/` (the cases file comes from the script shown). Phoenix, DeepEval and OpenTelemetry exports were recorded from the real tools (Phoenix 23.0.0, DeepEval 4.3.7, OpenTelemetry Collector contrib 0.167.0), and so were the Inspect AI and promptfoo ones (Inspect AI 0.3.298, promptfoo 0.128.0; the home folder, user name and host name of the recording machine were then replaced, so hashes are of the scrubbed files). The LangSmith and Braintrust exports are provisional: built from the published API schema, not yet checked against a real export.
 
-The examples pass `--no-tsa --no-anchor`, so they make no network requests. Leave both off to get the usual RFC 3161 and Bitcoin timestamps. Output is trimmed only where a line says so.
+The sections for promptfoo, Inspect AI and DeepEval begin with the whole way. Those commands were run with the tools themselves, on a small eval of a support assistant: 14 questions, and a table of answers in place of a paid model.
+
+All of them ran with `--no-tsa --no-anchor`, which most examples show, so no timestamp service was asked. Leave both off to get the usual RFC 3161 and Bitcoin timestamps. Output is trimmed only where a line says so.
 
 ## The three steps
 
@@ -182,6 +186,56 @@ For interventions, use `{"matchers": [{"field": "event_name", "equals": "human"}
 What this cannot show: the file holds what your own script wrote. TallyLock checks that it was committed with its attempt and that the math follows from it, not that the script told the truth. A script that copies an old results file does write a file, so it counts as a new run. `verify` and the gate name the runs that have equal results.
 
 ## DeepEval: `deepeval-test-run-v1`
+
+First give every test case a `name`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
+
+A rule says which score is a pass, here a 1 from the metric `Contains`. Run your tests once with `deepeval test run`, lock the cases, and record the version you have now:
+
+```sh
+echo '{"conditions": [{"name": "Contains", "source": "any", "test": ">=", "value": "1"}]}' > rule.json
+deepeval test run test_support.py
+tallylock lock new --profile deepeval-test-run-v1 --cases-from .deepeval/.latest_run_full.json --name "my cases" --pass-rule rule.json --out lock.json
+printf '\n.deepeval/\n.tallylock/\n' >> .gitignore
+git add test_support.py rule.json lock.json .gitignore
+git commit -m "Lock the cases"
+tallylock run --repeat 5 --lock lock.json --dataset test_support.py --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- deepeval test run test_support.py
+```
+
+Change your prompt or your model, commit the change, and record the new version with the same line. `score --all` shows the IDs of the two plans for `compare`:
+
+```sh
+git commit -am "A new prompt"
+tallylock run --repeat 5 --lock lock.json --dataset test_support.py --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- deepeval test run test_support.py
+tallylock score --all
+tallylock compare OLD_ID NEW_ID --claims
+```
+
+Here the new prompt, "Answer in one short sentence", broke one answer for good:
+
+```text
+$ tallylock compare 629247e0 c42a2843 --claims
+Pass rate: worse. The pass rate fell from 0.943 to 0.886. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.4% of the time.
+Broken case (1). It passed every baseline run and no candidate run:
+- refund-after-20-days
+Other cases that passed less often (2). The largest moves come first, and one case alone can also move by chance:
+- return-parcel-cost: 5 of 5 runs before, 3 of 5 now
+- refund-time: 5 of 5 runs before, 4 of 5 now
+What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 0.143 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.058.
+Baseline: 5 runs, 5 completed, 0 failed.
+Candidate: 5 runs, 5 completed, 0 failed.
+Exit code 3: at least one result is worse or unknown.
+```
+
+**What it costs.** 5 runs are five times your model calls, and five times those of the metrics that ask a model.
+
+Good to know:
+
+- **Start the tests with `deepeval test run`.** With `pytest` alone, DeepEval writes no results file for `assert_test`.
+- **Exit code 1.** `deepeval test run` ends with it when a test failed. Such a run counts as finished, because only its results count. `tallylock run` passes the 1 on.
+- **Your checks are not in the lock.** The test cases, the metrics and their thresholds stand in your test file. That is why `run` has `--dataset test_support.py`: when the file differs between two versions, `compare --claims` and `gate` say so.
+- **The record** is the folder `.tallylock/`. It holds everything that the runs printed, answers too, so it stays out of git here. To show a result to others, use `tallylock export PLAN_ID --format receipt`.
+
+### What TallyLock reads
 
 Recorded fixture: `tests/fixtures/imports/deepeval/test_run_llm.json`, a DeepEval 4.3.7 test run. Set `DEEPEVAL_RESULTS_FOLDER` (or `DisplayConfig(results_folder=...)`) and DeepEval writes `test_run_<date>.json`; it also writes `.deepeval/.latest_run_full.json`. Both work. `.deepeval/.latest_test_run.json` is a wrapper and is refused.
 
@@ -401,6 +455,54 @@ A root span with status code 2 is a task error. A trace with no span carrying th
 
 ## Inspect AI: `inspect-log-v1`
 
+First give every sample an `id`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
+
+Inspect gives each log a new name, so put the eval into a script that leaves one log at a fixed path. `eval.sh`, with your task and your model:
+
+```sh
+rm -rf inspect-logs
+inspect eval support.py --model YOUR_MODEL --log-format json --log-dir inspect-logs --no-fail-on-error
+mv inspect-logs/*.json inspect.json
+```
+
+A rule says which score is a pass, here a right answer of the scorer `includes`. Run your eval once, lock its cases, and record the version you have now:
+
+```sh
+echo '{"conditions": [{"name": "includes", "source": "any", "test": ">=", "value": "1"}]}' > rule.json
+sh eval.sh
+tallylock lock new --profile inspect-log-v1 --cases-from inspect.json --name "my cases" --pass-rule rule.json --out lock.json
+printf '\ninspect.json\ninspect-logs/\n.tallylock/\n' >> .gitignore
+git add support.py eval.sh rule.json lock.json .gitignore
+git commit -m "Lock the cases"
+tallylock run --repeat 5 --lock lock.json --dataset support.py --import inspect-log-v1:inspect.json -- sh eval.sh
+```
+
+Change your prompt or your model, commit the change, and record the new version with the same line. `score --all` shows the IDs of the two plans for `compare`:
+
+```sh
+git commit -am "A new prompt"
+tallylock run --repeat 5 --lock lock.json --dataset support.py --import inspect-log-v1:inspect.json -- sh eval.sh
+tallylock score --all
+tallylock compare OLD_ID NEW_ID --claims
+```
+
+The answer looks like the one [above](#deepeval-deepeval-test-run-v1), with the IDs of your samples as the names of the cases.
+
+**What it costs.** 5 runs are five times your model calls. With 14 samples that is 70 calls for each version, and more with a grader model. 5 runs a side are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
+
+Good to know:
+
+- **Your checks are not in the lock.** The samples and the scorer stand in your task file. That is why `run` has `--dataset support.py`: when the file differs between two versions, `compare --claims` and `gate` say so. Keep your prompt in a file of its own, or every new prompt is a change of that file too.
+- **Failed samples.** `--no-fail-on-error` keeps the run going when one sample fails, so the other samples still get their scores.
+- **A task in a subfolder.** The command starts in the top folder of your repository, wherever you stand. So write the paths in `eval.sh` and in the commands from there.
+- **The record** is the folder `.tallylock/`. It holds everything that the runs printed, answers too, so it stays out of git here. To show a result to others, use `tallylock export PLAN_ID --format receipt`.
+- **The model cache.** Turn Inspect's cache off for runs you count. `inspect eval-retry` reuses finished samples of the earlier log, and TallyLock does not see that.
+- A sample without an `id` gets a number from its place in the dataset, and `lock new` warns about it.
+- A score that a person changed with Inspect's score editing counts as human. A sample marked as not valid is an error. Scoring or editing a log again keeps its run ID, so it is refused as a copy of the first import.
+- `tallylock adapters import inspect` is the older reader. It needs no lock and labels its records "declared".
+
+### What TallyLock reads
+
 Recorded fixture: `tests/fixtures/imports/inspect/`, from Inspect AI 0.3.298 with its mock model. The one input file is a JSON log. Inspect writes `.eval` archives unless you say otherwise, so pass `--log-format json`, or convert a log you already have:
 
 ```text
@@ -412,7 +514,9 @@ Exit code 2: the import would fail.
 
 One attempt is one epoch. A log with more is refused with the command to use instead: `inspect eval TASK --epochs 1 --log-format json`, run once for each attempt (`tallylock run --repeat N`).
 
-Rules: `exact` at least 1. Under a score condition Inspect's `C`, `I`, `P` and `N` count as 1, 0, 0.5 and 0, as in Inspect itself. A label condition compares the letter or text as it stands. When a scorer returns several values, name one as `scorer/key`, such as `rubric/tone`. Inspect puts the grader model's calls and the task's calls in one total, so the cost scope must be `task_and_eval`. The intervention rule here counts an `info` event that the task writes with the source `human-handoff`.
+Rules: `exact` at least 1. Under a score condition Inspect's `C`, `I`, `P` and `N` count as 1, 0, 0.5 and 0, as in Inspect itself. A label condition compares the letter or text as it stands. When a scorer returns several values, name one as `scorer/key`, such as `rubric/tone`.
+
+A cost rule and an intervention rule are optional. Inspect puts the grader model's calls and the task's calls in one total, so the cost scope must be `task_and_eval`. The intervention rule here counts an `info` event that the task writes with the source `human-handoff`.
 
 ```json
 {"conditions": [{"name": "exact", "source": "any", "test": ">=", "value": "1"}]}
@@ -439,35 +543,68 @@ pass rate 0.500 mean (no interval), worst 0.500; 4 of 8 case runs passed, 2 erro
 
 The two errors are a solver that raised and a scorer that raised. Inspect records both as the sample's `error`, so both are `task_error`. `arith-6` called a model with no price, so its cost is unknown. Inspect knows a cost only for models it has a price for.
 
-To record the run itself, put the eval in a script that leaves one log at a fixed path. `eval.sh`:
+## promptfoo: `promptfoo-results-v1`
+
+First give each test in `promptfooconfig.yaml` a short `description`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
+
+Then run your eval once, lock its cases, and record the version you have now:
 
 ```sh
-rm -rf inspect-logs
-inspect eval task/arith.py --log-format json --log-dir inspect-logs --no-fail-on-error
-mv inspect-logs/*.json inspect.json
+promptfoo eval --no-cache -o results.json
+tallylock lock new --profile promptfoo-results-v1 --cases-from results.json --name "my cases" --out lock.json
+printf '\nresults.json\n.tallylock/\n' >> .gitignore
+git add promptfooconfig.yaml lock.json .gitignore
+git commit -m "Lock the cases"
+tallylock run --repeat 5 --lock lock.json --dataset promptfooconfig.yaml --import promptfoo-results-v1:results.json -- promptfoo eval --no-cache -o results.json
 ```
+
+Change your prompt or your model, commit the change, and record the new version with the same line. `score --all` shows the IDs of the two plans for `compare`:
+
+```sh
+git commit -am "A new prompt"
+tallylock run --repeat 5 --lock lock.json --dataset promptfooconfig.yaml --import promptfoo-results-v1:results.json -- promptfoo eval --no-cache -o results.json
+tallylock score --all
+tallylock compare OLD_ID NEW_ID --claims
+```
+
+Here the new prompt, "Answer in one short sentence", broke one answer for good:
 
 ```text
-$ tallylock run --lock lock.json --import inspect-log-v1:inspect.json --repeat 2 --no-tsa --no-anchor -- sh eval.sh
-Ran 2 times: 2 finished, 0 failed.
-This plan now has 2 recorded attempts.
-Next: tallylock score
+$ tallylock score --all
+2 plans, the one that ran last first:
+4d3cceae  5 runs  score 0.871 ± 0.075  commit 1f15da95  promptfoo eval --no-cache -o results.json
+350248d3  5 runs  score 0.929 ± 0.063  commit da6d965b  promptfoo eval --no-cache -o results.json
+To compare two of them, the older one first: tallylock compare 350248d3 4d3cceae --claims
+$ tallylock compare 350248d3 4d3cceae --claims
+Pass rate: worse. The pass rate fell from 0.929 to 0.871. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.8% of the time.
+Broken case (1). It passed every baseline run and no candidate run:
+- refund-after-20-days
+Other case that passed less often (1). One case alone can also move by chance:
+- refund-time: 5 of 5 runs before, 3 of 5 now
+What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 0.143 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.058.
+Baseline: 5 runs, 5 completed, 0 failed.
+Candidate: 5 runs, 5 completed, 0 failed.
+Exit code 3: at least one result is worse or unknown.
 ```
 
-(The recorded example also passed `--model mockllm/model --display none` to `inspect`.) `--no-fail-on-error` keeps the run going when one sample fails, so the other samples still get their scores.
+**What it costs.** 5 runs are five times your model calls. With 14 tests that is 70 calls for each version. 5 runs a side are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
 
 Good to know:
 
-- A score that a person changed with Inspect's score editing counts as human. A sample marked as not valid is an error. Scoring or editing a log again keeps its run ID, so it is refused as a copy of the first import.
-- Give every sample an `id`. Without one, Inspect numbers them by their place in the dataset, and `lock new` warns about it.
-- Turn Inspect's model cache off for runs you count. `inspect eval-retry` reuses finished samples of the earlier log, and TallyLock does not see that.
-- `tallylock adapters import inspect` is the older reader. It needs no lock and labels its records "declared".
+- **Exit code 100.** promptfoo ends with it when not every test passed. Such a run counts as finished, because only its results count. `tallylock run` passes the 100 on. With `PROMPTFOO_FAILED_TEST_EXIT_CODE=0` in front of `tallylock` it ends with 0.
+- **Your checks are not in the lock.** The `assert` lines stand in `promptfooconfig.yaml`. That is why `run` has `--dataset promptfooconfig.yaml`: when the file differs between two versions, `compare --claims` and `gate` say so. Keep your prompts in files of their own, such as `file://prompts/support.txt`. Otherwise every new prompt is a change of that file too.
+- **Two providers or two prompts in one config.** Record each alone, with the same lock: put `--filter-providers small` at the end of each command that runs promptfoo, and record a second plan with `--filter-providers large`. `--filter-prompts` does the same for prompts. Without a filter, each test counts once for each provider and prompt, as a case of its own.
+- **A config in a subfolder.** The command starts in the top folder of your repository, wherever you stand. So name the file: `promptfoo eval -c support/promptfooconfig.yaml --no-cache -o results.json`, and `--dataset support/promptfooconfig.yaml`.
+- **No cache, and no `--repeat` of promptfoo.** promptfoo keeps answers on disk for 14 days. A file with such answers is refused, because it holds no new run. One attempt runs each test once; the repeats come from `tallylock run --repeat`.
+- **The record** is the folder `.tallylock/`. It holds everything that the runs printed, answers too, so it stays out of git here. To show a result to others, use `tallylock export PLAN_ID --format receipt`.
 
-## promptfoo: `promptfoo-results-v1`
+### What TallyLock reads
 
 Recorded fixture: `tests/fixtures/imports/promptfoo/`, from promptfoo 0.128.0 with local file providers. The one input file is the JSON that `promptfoo eval -o results.json` writes.
 
-No pass rule is needed: the default is promptfoo's own `success`. To use one named metric instead, write a pass rule with its name. Cost is what the provider reported; promptfoo documents it in USD. The intervention rule here matches metadata that the provider returned.
+No pass rule is needed: the default is promptfoo's own `success`. To use one named metric instead, write a pass rule with its name.
+
+A cost rule and an intervention rule are optional. Cost is what the provider reported; promptfoo documents it in USD. The intervention rule here matches metadata that the provider returned.
 
 ```json
 {"currency": "USD", "basis": "tool_docs", "scope": "task"}
@@ -493,17 +630,7 @@ pass rate 0.625 mean (no interval), worst 0.625; 5 of 8 case runs passed, 2 erro
 
 The two errors are a provider that failed (`task_error`) and a grading model whose answer was not a verdict (`metric_error`). promptfoo itself reports the second as a failed test. A JavaScript or Python assertion that throws is only a failed assertion in promptfoo's file, so it counts as a fail.
 
-Record the run itself with the cache off:
-
-```text
-$ PROMPTFOO_FAILED_TEST_EXIT_CODE=0 tallylock run --lock lock.json --import promptfoo-results-v1:results.json --repeat 2 --no-tsa --no-anchor -- promptfoo eval --no-cache -o results.json
-(promptfoo's own output left out)
-Ran 2 times: 2 finished, 0 failed.
-This plan now has 2 recorded attempts.
-Next: tallylock score
-```
-
-promptfoo keeps answers on disk for 14 days by default. A second run would then repeat the first run's answers and hide the noise, so a file with cached answers is refused:
+A second run with the cache on would repeat the first run's answers and hide the noise, so a file with cached answers is refused:
 
 ```text
 $ tallylock import promptfoo-results-v1 exports/cached.json --lock lock.json --check
@@ -512,15 +639,13 @@ Nothing was recorded. A real import of this export would be committed as a faile
 Exit code 2: the import would fail.
 ```
 
-`promptfoo eval` exits 100 when a test fails, and `tallylock run` passes that code on although the attempt is completed. `PROMPTFOO_FAILED_TEST_EXIT_CODE=0` stops that. Do not use promptfoo's `--repeat`: one attempt runs each test once, and `tallylock run --repeat` gives the repeats.
-
 promptfoo gives a test no ID, so TallyLock builds one from what stays the same when you add or reorder tests:
 
 - One provider and one prompt: the test's `description`, or its variables when it has none, such as `{"question":"2+2"}`.
 - More than one provider or prompt: a list of the test, the provider and the prompt, such as `[{"question":"2+2"},"table-a","polite"]`. A part of which the file holds only one is `null`.
 - Longer than 128 bytes: a short digest that starts with `sha256-`.
 
-So give each test a short `description`, and each provider and prompt a `label`. Going from one prompt to two changes the case IDs, and needs a new lock.
+So give each test a short `description`, and each provider and prompt a `label`. Without a label, promptfoo puts the text of a prompt into its label, and so into the name of the case. Going from one prompt to two in one file changes the names of all cases, and needs a new lock.
 
 A result that a person marked by hand in promptfoo's web viewer counts as human. Exporting the same eval again keeps its ID, so it is refused as a copy of the first import.
 
