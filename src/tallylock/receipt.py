@@ -112,6 +112,21 @@ def output_paths(result: dict) -> list[str]:
     return sorted((path for path in result["inventory"] if path != score), key=lambda path: path.encode("utf-8"))
 
 
+WRITES_ONE = "tallylock export PLAN_ID --format receipt writes one."
+
+
+def recognized(data: bytes) -> bool:
+    """Whether a file that failed its check is a receipt file at all: it names the format, or has the fields under another
+    name. A lock, a results file or a web page is none, and nobody should read there that something was changed."""
+    if FORMAT.encode("ascii") in data:
+        return True
+    try:
+        doc = canonical.loads(data, limit=MAX_FILE_BYTES)
+    except TallyLockError:
+        return False
+    return isinstance(doc, dict) and {"plan", "ledger", "attempts"} <= set(doc)
+
+
 def _integrity(data: bytes) -> dict:
     """Run the ordered predicate table; the first failing stage raises _Broken."""
     _check(len(data) <= MAX_FILE_BYTES, 1, "too_large", f"the file is {len(data)} bytes, over the 16 MiB limit")

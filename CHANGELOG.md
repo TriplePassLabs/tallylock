@@ -9,6 +9,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **The advice after a first, a changed or a dropped lock says what to do.** To compare, record the old version again with the new lock, and the text says how. Or let the change pass without a comparison. The option is spelled as you type it, and as the action takes it.
 - **`verify` says near the top that nobody checked the label.** Title and submitter are free text, no hash covers them, and the line about it came last. Now it stands right after the numbers.
 - **A fresh Bitcoin proof no longer looks like a failed one.** `verify --online` on a new receipt says in its second line that the proof is not finished yet, and that this is normal for some hours. The exit code stays 3.
+- **Errors say where and what.** A broken line in a results file is named: "Line 2 is not valid JSON". A file that is no receipt file is called that, and the text says which command writes one. It used to read as if somebody had changed a receipt. And when a command fails while its report goes to a pipe as JSON, the reason also goes to standard error, as one line of plain text.
+- **`tallylock score PLAN_ID` shows one plan.** The first characters of the ID are enough, as for `compare`. `--plan` still works.
 - No verdict, code or exit code changes.
 
 ## 0.3.2 (2026-12-23)

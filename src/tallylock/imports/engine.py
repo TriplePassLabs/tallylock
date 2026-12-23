@@ -111,23 +111,33 @@ def cost_sum(values) -> Decimal | None:
     return total
 
 
+def not_json(error: TallyLockError, above: int = 0):
+    """What check 4 found. In a file with lines it names the line, and above is how many lines stand before the first one
+    that was read."""
+    if error.line is None:
+        fail("import_malformed_json", f"not strict JSON: {error.message}")
+    what = "valid JSON" if error.message == "invalid JSON" else f"strict JSON: {error.message}"
+    fail("import_malformed_json", f"line {error.line + above} is not {what}")
+
+
 def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[list, bool]:
     """Check 4: one strict JSON value, or for profiles that take JSON Lines, one value per nonempty line.
     Returns the values and whether the input was JSON Lines. With constants (Inspect AI), NaN and the infinities are
     read too."""
     if not data.strip(b" \t\r\n"):
         fail("import_malformed_json", "the file is empty")
-    found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n")) if lines else 1
     try:
-        if found <= 1:
+        if not lines:
             return [_json.loads(data, constants=constants)], False
-        try:
-            return [_json.loads(data)], False
-        except TallyLockError:
-            pass  # read the lines once this error, which holds the whole text, is gone
-        return _json.loads_lines(data), True
+        found = sum(1 for line in io.BytesIO(data) if line.strip(b" \t\r\n"))
+        if found > 1:
+            try:
+                return [_json.loads(data)], False
+            except TallyLockError:
+                pass  # read the lines once this error, which holds the whole text, is gone
+        return _json.loads_lines(data), found > 1
     except TallyLockError as error:
-        fail("import_malformed_json", f"not strict JSON: {error.message}")
+        not_json(error)
 
 
 def rules_03(profile) -> bool:

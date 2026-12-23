@@ -765,6 +765,15 @@ def test_a_case_that_the_baseline_never_ran_did_not_fail_there():
         ["2 cases had no result in any baseline run and passed every candidate run:", "- a", "- and 1 more"]]
 
 
+def test_a_fixed_case_without_a_result_before_passes_every_run_now():
+    claim = {"broken": {"count": 0, "cases": []}, "fell": {"count": 0, "cases": []}, "fixed": {"count": 2, "cases": ["a"], "left_out": 1}}
+    before, after = [[False] * 3] * 2, [[True, True, True], [True, True, False]]
+    out = noisecompare._not_run(claim, before, after, [0, 1, 2], [], ["a", "b", "c"])
+    # b is one of them, but the list has no room for its name.
+    assert out == {**claim, "fixed": {**claim["fixed"], "no_result": {"count": 2, "cases": ["a"]}}}
+    assert noisecompare._not_run(claim, before, after, [2], [], ["a", "b", "c"]) == claim
+
+
 def test_only_a_comparison_with_such_a_case_has_the_new_field():
     """The older reports and vectors stay byte for byte as they were."""
     found = sorted({path.parent.name for folder in ("compare-noise", "gate-noise") for path in (VECTORS/folder).glob("*/expected.json")

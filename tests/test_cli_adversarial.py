@@ -8,14 +8,14 @@ import sys
 
 import pytest
 
-from portable import HANG, full_stdout
+from portable import HANG, full_stdout, said_why
 
 
 def command(cwd, *arguments, code=0):
     result = subprocess.run([sys.executable, "-I", "-m", "tallylock", *map(str, arguments)],
                             cwd=cwd, capture_output=True, text=True, timeout=HANG, check=False)
     assert result.returncode == code, (result.stdout, result.stderr)
-    assert not result.stderr, result.stderr
+    assert result.stderr == said_why(result.stdout), result.stderr
     value = json.loads(result.stdout)
     assert value["code"] == code
     return value

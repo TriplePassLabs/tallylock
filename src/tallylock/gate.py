@@ -151,6 +151,7 @@ class _Side:
         self.data = data
         self.sha256 = hashlib.sha256(data).hexdigest()
         self.report, self.state = receipt.verify_state(data, check_proofs=True, roots=roots)
+        self.foreign = self.report["integrity"] == "broken" and not receipt.recognized(data)
         info = self.state["manifest"]["metadata"]["tallylock_plan"] if self.state else None
         self.info = info
         self.lock = info.get("lock") if info else None
@@ -346,6 +347,9 @@ def _detail(code: str, values: dict) -> str:
         text = "The {side} recorded its {dropped} and the candidate did not, so their scores cannot be compared."
     if base == "setup_changed" and not values.get("fields") and not values.get("dropped"):
         text = "The setup one of the two plans records cannot be read, so their scores were not compared."
+    if base in ("candidate_not_valid", "baseline_not_valid") and values.get("foreign"):
+        who, tail = (side, " with it") if base == "baseline_not_valid" else ("candidate", "")
+        text = f"The {who} is not a receipt file, so nothing was compared{tail}. {receipt.WRITES_ONE}"
     if base == "baseline_not_valid" and values.get("forked"):
         text = ("The {side}'s ledger is not an earlier copy of the candidate's ledger for the same plan, so nothing "
                 "was compared with it.")
@@ -521,8 +525,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     # G-9
     problem = other.problem()
     if problem is not None or other.lock is None and not noisy:
-        add({"unsupported": "baseline_unsupported", "not_valid": "baseline_not_valid"}.get(problem,
-                                                                                         "baseline_no_lock"), "block")
+        add({"unsupported": "baseline_unsupported", "not_valid": "baseline_not_valid"}.get(problem, "baseline_no_lock"),
+            "block", foreign=other.foreign)
         out["stopped"] = True
         return out
     # Build note 1: the same plan on both sides must be an earlier copy of the candidate's ledger.
@@ -809,7 +813,8 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
             else:
                 body = ("TallyLock checked that it is intact and that it names that release's commit as its plan "
                         "head. It cannot know whether that baseline was a fair one.")
-        out.append(f"{lead} {body}")
+        out.append("The baseline is not a receipt file, so this check blocked and compared nothing with it."
+                   if baseline.foreign else f"{lead} {body}")
     if cand.report.get("trust"):
         out.extend(cand.report["trust"])
     return out if options.rule == "exact" else [receipt.one_attempt(line) for line in out]
@@ -871,7 +876,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     # G-1
     problem = cand.problem()
     if problem is not None:
-        reasons.add(f"candidate_{problem}", "block")
+        reasons.add(f"candidate_{problem}", "block", foreign=cand.foreign)
         return finish()
     if cand.lock is not None:
         report["tolerance"]["candidate"] = dict(cand.lock["tolerance"])
@@ -1084,7 +1089,8 @@ def _lines(report: dict, numbers: dict, text) -> dict:
         elif report["format"] == FORMAT:
             lead = "Baseline: a receipt file chosen by the team and committed in the repository"
         else:
-            lead = f"Baseline: {_given(report['policy']['baseline_ancestor'])}"
+            lead = ("Baseline: a file that was given to this check" if base["plan_id"] is None else
+                    f"Baseline: {_given(report['policy']['baseline_ancestor'])}")
         if base["plan_id"] is not None:
             out["base"] = (f"{lead}; file SHA-256 {base['file_sha256']}; plan {base['plan_id'][:8]} at commit "
                            f"{_short(base['head'])}; {runs(base)}, {base['completed']} completed, "

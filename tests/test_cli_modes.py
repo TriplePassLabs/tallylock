@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from portable import HANG, run_on_tty
+from portable import HANG, run_on_tty, said_why
 from tallylock import doctor, render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +29,7 @@ def launch(*args, code=0, tty=False, cwd=None, env=None, patch=None):
         result = subprocess.run(command, capture_output=True, text=True, cwd=cwd, env=env, timeout=HANG)
         stdout, stderr = result.stdout, result.stderr
     assert code is None or result.returncode == code, (result.returncode, stdout, stderr)
-    assert stderr == '', stderr
+    assert stderr == ('' if tty else said_why(stdout)), stderr
     return stdout
 
 

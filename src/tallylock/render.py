@@ -158,7 +158,7 @@ def _asked(report, what):
 
 def _sentence(text):
     """A message as a sentence of its own. A file name in front stays as it is."""
-    return text[:1].upper() + text[1:] if re.match('(the|a|an|this|no|not|two|cannot|unknown) ', text) else text
+    return text[:1].upper() + text[1:] if re.match('(the|a|an|this|no|not|two|line|cannot|unknown) ', text) else text
 
 
 def _failures(rows):
@@ -509,7 +509,9 @@ def _label_line(report):
 
 
 def _receipt_file(report, context):
-    from .receipt import CONSISTENT
+    from .receipt import CONSISTENT, WRITES_ONE
+    if context.get('foreign'):
+        return [f"This is not a receipt file ({_place(report)}). {WRITES_ONE}", f"Detail: {report['message']}"]
     if report['integrity'] != 'intact':
         opening, why = (('This version of TallyLock cannot check this file', _UNSUPPORTED)
                         if report['integrity'] == 'unsupported' else ('This receipt is broken', _BROKEN))
@@ -642,7 +644,8 @@ _NOT_COMPARABLE = {'not_valid': 'a receipt file is broken, or its import rows ar
                    'different_lock': 'the two receipt files were built from different locks'}
 
 
-def _claim_compare(report):
+def _claim_compare(report, context):
+    from .gatewords import no_receipt
     names = (('pass_rate', 'Pass rate', ('mean', 'worst')), ('cost', 'Cost', ('per', 'worst')),
              ('interventions', 'Interventions', ('rate', 'worst')))
     lines = []
@@ -654,7 +657,8 @@ def _claim_compare(report):
                            for test in tests if test in item)
         lines.append(f"{title}: {item['state']}" + (f" ({detail})." if detail else '.'))
     if report['reason'] is not None:
-        lines.append(f"Not comparable: {_NOT_COMPARABLE[report['reason']]}.")
+        foreign = context.get('foreign')
+        lines.append(f"Not comparable: {no_receipt(foreign) if foreign else _NOT_COMPARABLE[report['reason']] + '.'}")
     for side in ('baseline', 'candidate'):
         counts = report.get(side)
         if counts:
@@ -682,9 +686,9 @@ def _adapter(report):
     return [f"proofbundle rejected: {result['reason']}."]
 
 
-def _noise_compare(report):
+def _noise_compare(report, context):
     from . import gate, gatewords
-    return gatewords.compare_lines(report, gate.plain)
+    return gatewords.compare_lines(report, gate.plain, context.get('foreign', []))
 
 
 def _gate(report, context):
@@ -734,8 +738,7 @@ _HUB = {'tallylock.demo.v1': _demo, 'tallylock.export.v1': _export,
         'tallylock.registry-entry.v1': _registry_entry, 'tallylock.registry-verification.v1': _registry_check,
         'tallylock.registry-migration.v1': _registry_migration,
         'tallylock.board.v1': _board, 'tallylock.lock-new.v1': _lock_new,
-        'tallylock.import-check.v1': _import_check, 'tallylock.claim-compare.v1': _claim_compare,
-        'tallylock.claim-compare.v2': _noise_compare, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
+        'tallylock.import-check.v1': _import_check, 'tallylock.compare.v1': _compare, 'tallylock.adapter-import.v1': _adapter,
         'tallylock.label-verify.v1': lambda report: _label(report),
         'tallylock.label-sign.v1': lambda report: _label(report),
         'tallylock.share.v1': _share,
@@ -766,6 +769,10 @@ def human(report, context=None):
         lines = _gate(report, context)
     elif kind == 'tallylock.refresh.v1':
         lines = _refresh(report, context)
+    elif kind == 'tallylock.claim-compare.v1':
+        lines = _claim_compare(report, context)
+    elif kind == 'tallylock.claim-compare.v2':
+        lines = _noise_compare(report, context)
     elif kind in _HUB:
         lines = _HUB[kind](report)
     elif kind == 'prove.command.v1' and report['code'] == 0:

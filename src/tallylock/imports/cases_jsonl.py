@@ -54,14 +54,12 @@ def _header(data: bytes) -> tuple[Header | None, int]:
 
 def _values(data: bytes, found: int) -> tuple[list, bool]:
     """The rest of the file, with found lines that are not blank: one value, or one value a line (steps 3 to 5)."""
-    if found > 1:
-        if len(data) > MAX_LINE_BYTES:
-            return _json.loads_lines(data), True
+    if found > 1 and len(data) <= MAX_LINE_BYTES:
         try:
             return [_json.loads(data)], False
         except TallyLockError:
-            return _json.loads_lines(data), True
-    return [_json.loads(data)], False
+            pass
+    return _json.loads_lines(data), found > 1
 
 
 def read(data: bytes) -> tuple[list, bool]:
@@ -80,7 +78,7 @@ def read(data: bytes) -> tuple[list, bool]:
     try:
         values, lines = _values(data[start:], found - (header is not None))
     except TallyLockError as error:
-        fail("import_malformed_json", f"not strict JSON: {error.message}")
+        engine.not_json(error, data[:start].count(b"\n"))
     return (values, lines) if header is None else ([header, *values], True)
 
 

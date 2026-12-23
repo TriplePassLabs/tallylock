@@ -119,7 +119,7 @@ def test_five_runs_a_side_say_how_often_chance_does_it(tmp_path):
     assert compare.compare(sides["a"], sides["a"])["plain"][-1] == "Both sides are the same plan, so tallylock gate would have no new runs to judge."
 
 
-def test_a_tie_that_the_gate_calls_worse_says_so(tmp_path):
+def test_a_tie_that_the_gate_calls_worse_says_so(tmp_path, monkeypatch):
     """The gate asks one question only, so it needs less evidence. A tester would have shipped the version it blocks."""
     old = make(tmp_path, "old", FIVE, SETUP)
     down, up, same = (make(tmp_path, name, moved(FIVE, by), SETUP) for name, by in (("down", -.0165), ("up", .0165), ("same", .001)))
@@ -138,7 +138,10 @@ def test_a_tie_that_the_gate_calls_worse_says_so(tmp_path):
         result = compare.compare(left, right)
         assert result["verdict"] == "statistically tied" and "tallylock gate says" not in " ".join(result["plain"])
     # Clearly apart, the first sentence says it already.
-    assert "tallylock gate says" not in " ".join(compare.compare(old, make(tmp_path, "far", moved(FIVE, -.2), SETUP))["plain"])
+    far = make(tmp_path, "far", moved(FIVE, -.2), SETUP)
+    assert "tallylock gate says" not in " ".join(compare.compare(old, far)["plain"])
+    monkeypatch.setattr(compare, "_worse_for_the_gate", lambda *sides: ["said"])
+    assert "said" not in compare.compare(old, far)["plain"] and "said" in compare.compare(far, old)["plain"]
 
 
 CASE_BY_CASE = "It compares case by case and asks only for a loss, and that takes less evidence."

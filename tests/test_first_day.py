@@ -12,6 +12,9 @@ from tallylock.errors import Exists
 from test_cli_tally import call
 
 
+VECTORS = Path(__file__).parent/"vectors"
+
+
 CASES = """
 import json, sys
 name, count = sys.argv[1], int(sys.argv[2])
@@ -54,8 +57,14 @@ def locked(repo, capsys):
     return repo
 
 
+def human(capsys, *argv):
+    """A command as a person sees it: exit code, standard output, standard error."""
+    code = cli.main([*argv, "--human"])
+    return code, *capsys.readouterr()
+
+
 def run(capsys, *argv):
-    """A run as a person sees it: exit code, standard output, standard error."""
+    """The same for a run."""
     code = cli.main(["run", "--human", "--no-anchor", "--no-tsa", *argv])
     return code, *capsys.readouterr()
 
@@ -226,6 +235,12 @@ def test_a_lock_is_never_overwritten_and_the_message_says_what_to_do(locked, cap
     (json.dumps({"case": "What is 1+1?\nThink.", "pass": True}), "row 1: the case ID has a line break or another character that does not print"),
     (json.dumps({"case": " a", "pass": True}), "row 1: the case ID starts or ends with a space"),
     (json.dumps({"case": "", "pass": True}), "row 1: the case ID is empty"),
+    # The number that an editor shows: blank lines and the line that names the run count too.
+    ('{"case": "ok", "pass": true}\n{"case": "b", "pass": tru}\n{"case":\n', "line 2 is not valid JSON"),
+    ('{"run": "one"}\n\n{"case": "ok", "pass": true}\n{"case": "b"', "line 4 is not valid JSON"),
+    ('\n{"run": "one"}\n{"case": "b"', "line 3 is not valid JSON"),
+    ('\n\n{"case": "b"', "line 3 is not valid JSON"),
+    ('{"case": "ok", "pass": true}\n{"case": "b", "pass": true, "pass": false}\n', "line 2 is not strict JSON: duplicate JSON key: 'pass'"),
 ])
 def test_a_results_file_that_does_not_fit_says_why(locked, capsys, rows, said):
     (locked/"bad.jsonl").write_text(rows)
@@ -239,6 +254,119 @@ def test_an_eval_that_writes_an_empty_file(locked, capsys):
     code, out, _ = run(capsys, "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py",
                        "results.jsonl", "0")
     assert code == 3 and "Import failed: import_malformed_json. The file is empty: the eval wrote no line" in out
+
+
+def test_an_eval_that_writes_a_broken_line(locked, capsys):
+    """The code is what the runs always recorded; the line stands behind it."""
+    code, out, _ = run(capsys, "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "-c",
+                       "print('{\"case\": 1, \"pass\": true}\\n{\"case\": 2, \"pass\": tru}', file=open('results.jsonl', 'w'))")
+    assert code == 3 and "Import failed: import_malformed_json. Line 2 is not valid JSON\n" in out
+
+
+WRITES_ONE = "tallylock export PLAN_ID --format receipt writes one."
+NO_RECEIPT = {"lock.json": json.dumps({"format": "tallylock.lock.v1", "profile": "cases-jsonl-v1"}),
+              "report.json": json.dumps({"format": "tallylock.release-gate.v2", "plan_id": "0" * 64, "compare": None}),
+              "results.jsonl": '{"case": 1, "pass": true}\n{"case": 2, "pass": true}\n',
+              "page.html": "<!DOCTYPE html><html>Not Found</html>", "list.json": "[]", "number.json": "5", "empty.json": ""}
+
+
+@pytest.mark.parametrize("name", NO_RECEIPT)
+def test_a_file_that_is_no_receipt_file_is_called_that(tmp_path, monkeypatch, capsys, name):
+    """It said that "its integrity, proofs, claim or import row failed the check", as if somebody had changed something."""
+    monkeypatch.chdir(tmp_path)
+    good = str(VECTORS/"compare-noise"/"worse"/"baseline.tallylock.json")
+    (tmp_path/name).write_text(NO_RECEIPT[name])
+    code, out, _ = human(capsys, "verify", name)
+    assert code == 2 and out.splitlines()[0] == f"This is not a receipt file (malformed). {WRITES_ONE}"
+    for rule in ("noise", "exact"):
+        code, report, _ = call(capsys, "gate", good, "--baseline", name, "--rule", rule, "--no-require-timestamp", "--json")
+        [reason] = report["reasons"]
+        assert (code, reason["code"], reason["severity"]) == (3, "baseline_not_valid", "block")
+        assert reason["detail"] == f"The baseline is not a receipt file, so nothing was compared with it. {WRITES_ONE}"
+        code, report, _ = call(capsys, "gate", name, "--baseline", good, "--rule", rule, "--no-require-timestamp", "--json")
+        [reason] = report["reasons"]
+        assert (code, reason["code"], reason["severity"]) == (3, "candidate_not_valid", "block")
+        assert reason["detail"] == f"The candidate is not a receipt file, so nothing was compared. {WRITES_ONE}"
+        for sides, who in (((name, good), "the baseline is not a receipt file"), ((good, name), "the candidate is not a receipt file"),
+                           ((name, name), "the baseline and the candidate are not receipt files")):
+            code, out, _ = human(capsys, "compare", *sides, "--claims", "--rule", rule)
+            assert code == 3 and f"Not comparable: {who}. {WRITES_ONE}\n" in out
+    code, out, _ = human(capsys, "gate", good, "--baseline", name, "--no-require-timestamp")
+    assert "\nBaseline: a file that was given to this check; file SHA-256 " in out and "a receipt file that was given" not in out
+    assert "The baseline is not a receipt file, so this check blocked and compared nothing with it." in out
+
+
+@pytest.mark.parametrize("change", [
+    lambda data: data[:900], lambda data: data.replace(b"tallylock.receipt-file.v1", b"tallylock.receipt-file.v2", 1),
+    lambda data: data.replace(b"tallylock.receipt-file.v1", b"other", 1), lambda data: data.replace(b'"heads":', b'"head":', 1),
+    lambda data: b"\xef\xbb\xbf" + data, lambda data: b"[" + data + b"]"])
+def test_a_damaged_receipt_file_keeps_the_words_about_integrity(tmp_path, monkeypatch, capsys, change):
+    monkeypatch.chdir(tmp_path)
+    good = VECTORS/"compare-noise"/"worse"/"baseline.tallylock.json"
+    (tmp_path/"bad.json").write_bytes(change(good.read_bytes()))
+    code, out, _ = human(capsys, "verify", "bad.json")
+    assert code == 2 and out.startswith("This receipt is broken: it is not in the form of a receipt file (malformed")
+    code, report, _ = call(capsys, "gate", str(good), "--baseline", "bad.json", "--no-require-timestamp", "--json")
+    assert report["reasons"][0]["detail"].startswith("The baseline receipt file is not valid: its integrity, ")
+    code, out, _ = human(capsys, "compare", str(good), "bad.json", "--claims")
+    assert code == 3 and "Not comparable: a receipt file is broken, or its import rows are inconsistent.\n" in out
+
+
+def test_a_file_over_the_size_limit_is_not_judged():
+    good = (VECTORS/"compare-noise"/"worse"/"baseline.tallylock.json").read_bytes()
+    report = gate.evaluate(good, gate.Options(require_timestamp=False), baseline=b" " * (16 * 1024 * 1024 + 1))
+    assert [item["code"] for item in report["reasons"]] == ["baseline_unsupported"]
+    assert not any("is not a receipt file" in line for line in report["trust"])
+    assert gate._detail("anchor_baseline_not_valid", {"foreign": True}) == (
+        f"The anchor is not a receipt file, so nothing was compared with it. {WRITES_ONE}")
+
+
+def test_score_takes_a_plan_the_way_compare_does(repo, capsys):
+    """"There is an argument too many" was the answer to: tallylock score 1a2b3c4d"""
+    old, new = (call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--", sys.executable, "-c", f"print('tallylock: score={score}')")[1]["plan_id"]
+                for score in ("0.25", "0.75"))
+    for given in ([old[:8]], [old], ["--plan", old[:8]]):
+        code, report, _ = call(capsys, "score", *given, "--json")
+        assert (code, report["plan"]["plan_id"]) == (0, old)
+    code, report, _ = call(capsys, "score", "--json")
+    assert (code, report["plan"]["plan_id"]) == (0, new)
+    for given in ("0" * 8, "deadbeef"):
+        code, out, _ = human(capsys, "score", given)
+        assert code == 3 and "No single plan matches that ID. To list the plans: tallylock score --all" in out
+    code, out, _ = human(capsys, "score", old[:8], "--plan", new[:8])
+    assert code == 2 and "Give the plan once, as in: tallylock score PLAN_ID" in out
+    code, out, _ = human(capsys, "score", old[:8], "--all")
+    assert code == 2 and "--all lists every plan, so it goes without a plan ID and without --online" in out
+
+
+def test_a_command_that_failed_says_why_on_standard_error_too(repo, capsys):
+    """In a pipe the report is one line of JSON, and the reason stood deep inside it."""
+    for options in ([], ["--json"]):
+        code, report, err = call(capsys, "score", "deadbeef", *options)
+        assert (code, report["code"]) == (3, 3)
+        assert err == "tallylock: error: No single plan matches that ID. To list the plans: tallylock score --all\n"
+    code, report, err = call(capsys, "verify", "nothing.json")
+    assert code != 0 and err == f"tallylock: error: {report['errors'][0]['message']}\n"
+    # On a terminal it stands in the text already.
+    code, out, err = human(capsys, "score", "deadbeef")
+    assert code == 3 and "No single plan matches that ID" in out and err == ""
+    assert call(capsys, "run", "--no-anchor", "--no-tsa", "--", sys.executable, "-c", "print('tallylock: score=1')")[2] == "tallylock: score=1\n"
+    assert call(capsys, "score")[2] == ""
+    # An answer is no failure, also when it is not the one that people hope for.
+    worse = VECTORS/"compare-noise"/"worse"
+    code, report, err = call(capsys, "gate", str(worse/"candidate.tallylock.json"), "--baseline", str(worse/"baseline.tallylock.json"),
+                             "--no-require-timestamp")
+    assert (code, report["verdict"], err) == (3, "blocked", "")
+
+
+@pytest.mark.parametrize("errors, line", [
+    ([], ""), ([("input", "One")], "tallylock: error: One\n"), ([("input", "One"), ("input", "Two")], "tallylock: error: One (and 1 more)\n"),
+    ([("input", "Two\n::error::lines ##[group]")], "tallylock: error: Two ::error::lines ##\\x5bgroup]\n"),
+    # Whoever stops a command knows why.
+    ([("interrupt", "Command interrupted")], "tallylock: Command interrupted\n")])
+def test_that_line_is_one_line(capsys, errors, line):
+    report = {"code": 2, "errors": [{"stage": stage, "code": 2, "message": message} for stage, message in errors]}
+    assert cli._emit(report) == 2 and capsys.readouterr().err == line
 
 
 def test_a_command_in_quotes_and_a_script_that_may_not_run(repo, capsys):

@@ -141,7 +141,7 @@ def _worse_for_the_gate(left, right, info_a: dict, info_b: dict, tied: bool) -> 
     gate then blocks."""
     from . import gatewords, noise, noisecompare
     locked, new = [info.get("lock") is not None for info in (info_a, info_b)], right[1][:8]
-    if left[1] == right[1] or locked[0] != locked[1]:
+    if locked[0] != locked[1]:
         return []
     sides = [_as_the_gate_reads(side) for side in (left, right)]
     if not locked[0]:

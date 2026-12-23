@@ -591,10 +591,18 @@ _REASONS = {"not_valid": "a receipt file is broken, or its import rows are incon
                              "candidate's"}
 
 
-def compare_lines(report: dict, plain) -> list[str]:
-    """The terminal form of compare --claims with the noise rule."""
+def no_receipt(sides: list[str]) -> str:
+    """Which sides of a comparison are no receipt file at all, and what writes one."""
+    from .receipt import WRITES_ONE
+    who = " and ".join(f"the {side}" for side in sides)
+    return f"{who} {'is not a receipt file' if len(sides) == 1 else 'are not receipt files'}. {WRITES_ONE}"
+
+
+def compare_lines(report: dict, plain, foreign: list[str]) -> list[str]:
+    """The terminal form of compare --claims with the noise rule. foreign: the sides that are no receipt file."""
     if report["reason"] is not None:
-        return [f"Not comparable: {_REASONS[report['reason']]}.", f"Exit code {report['code']}: nothing was compared."]
+        why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."
+        return [f"Not comparable: {why}", f"Exit code {report['code']}: nothing was compared."]
     lines, absent = [], not_run(report)
     for name, item in _tested(report):
         word = "better" if item["better"] else item["state"].replace("_", " ")

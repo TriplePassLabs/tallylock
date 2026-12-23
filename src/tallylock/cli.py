@@ -235,6 +235,7 @@ def _parser():
     importer.add_argument('--tsa', action='append', default=[])
     importer.add_argument('--wait', type=_seconds, metavar='SECONDS')
     score = commands.add_parser('score', help='Show the real score and claim line for a plan')
+    score.add_argument('plan_id', nargs='?')
     score.add_argument('--plan')
     score.add_argument('--all', action='store_true', help='List every plan of this repository with its command and its score')
     score.add_argument('--online', action='store_true', help='Check Bitcoin proofs of ledger heads against two public providers')
@@ -818,6 +819,8 @@ def _verify_receipt_file(args, phase):
                                          minimum_confirmations=args.min_confirmations, reimport_exports=args.reimport)
     if state is not None and args.human_mode:
         getattr(args, 'render_context', {})['figures'] = receipt.figures(state)
+    if report['integrity'] == 'broken' and not receipt.recognized(data):
+        getattr(args, 'render_context', {})['foreign'] = True
     if policy is None:
         # V-7: a label next to the file is named, never checked, and never changes the exit code.
         name = label.label_name(path.name)
@@ -1115,16 +1118,20 @@ def _tally(command, args, phase):
         _not_locked(result['extra_rows'])
         _no_result(repo, [result], lock)
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
+    if command == 'score' and args.plan_id is not None:
+        if args.plan is not None:
+            raise TallyLockError("Give the plan once, as in: tallylock score PLAN_ID", code=2)
+        args.plan = args.plan_id
     if command == 'score' and args.all:
         if args.plan or args.online:
-            raise TallyLockError("--all lists every plan, so it goes without --plan and --online", code=2)
+            raise TallyLockError("--all lists every plan, so it goes without a plan ID and without --online", code=2)
         return _plans(repo)
     if command == 'score':
         plans = ledger.list_plans(repo)
         if args.plan:
             plans = [plan for plan in plans if plan.startswith(args.plan)]
             if len(plans) != 1:
-                raise TallyLockError("No single plan matches that ID", code=3)
+                raise TallyLockError("No single plan matches that ID. To list the plans: tallylock score --all", code=3)
         if not plans:
             raise TallyLockError("No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND", code=3)
         plan_id = max(plans, key=lambda item: _last_run(repo, item))
@@ -1279,6 +1286,8 @@ def _claims_compare(args, phase):
     if repo is not None:
         _note_open_runs(repo)
     phase[0] = 'local'
+    getattr(args, 'render_context', {})['foreign'] = [
+        side for side, data in zip(('baseline', 'candidate'), sides) if not receipt.recognized(data)]
     if args.rule == 'exact':
         if args.min_detectable is not None:
             raise _Shown('--min-detectable needs --rule noise', code=2)
@@ -1613,7 +1622,18 @@ def _human_mode(argv):
         return False
 
 
+def _say_why(report):
+    """Why the command failed, once more in one plain line: the report is JSON, and people pipe it into something else."""
+    errors = report.get('errors') or []
+    if errors:
+        more = f' (and {len(errors) - 1} more)' if len(errors) > 1 else ''
+        kind = '' if errors[0]['stage'] == 'interrupt' else 'error: '
+        _warn(f"tallylock: {kind}{' '.join(errors[0]['message'].split())}{more}\n")
+
+
 def _emit(report, human=False, context=None):
+    if not human:
+        _say_why(report)
     if sys.stdout is None or getattr(sys.stdout, 'closed', False):
         return 5
     try:

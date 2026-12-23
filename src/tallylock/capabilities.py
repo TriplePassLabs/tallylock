@@ -186,7 +186,9 @@ _COMMANDS = [
     _command("score", "Show the real score and claim line for a plan.",
              {"stdout": ["tallylock.score.v1", "tallylock.plan-list.v1"]},
              {"reads": "The git repository's plans.", "network": _HEAD_NETWORK},
-             options=[_opt("--plan", "Plan ID prefix"),
+             arguments=[_arg("plan_id", "The plan: its ID or the first characters of it (default: the plan that ran last)",
+                             required=False)],
+             options=[_opt("--plan", "The same, as an option"),
                       _opt("--all", "List every plan of the repository with its command, commit, runs and score, the one that ran "
                                     "last first", value=False), _HEAD_ONLINE],
              note="With --online, exit code 3 means a completed timestamp proof failed its check."),
@@ -406,6 +408,7 @@ _DATA = {"format": FORMAT, "tool": "tallylock",
                             _opt("--human", "Print a short plain-language summary", value=False)],
          "exit_codes": _EXIT_CODES, "commands": _COMMANDS,
          "notes": ["Give at most one of --json and --human. Without either, output is JSON when piped.",
+                   "With JSON output, a command that fails also writes its reason to stderr, as one line of plain text.",
                    "Every listed command is available in this version."]}
 
 

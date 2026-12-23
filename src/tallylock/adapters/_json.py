@@ -119,13 +119,18 @@ def loads(data: bytes, *, constants: bool = False):
 
 
 def loads_lines(data: bytes) -> list:
-    """JSON Lines: each nonempty line is one strict JSON value; lines holding only whitespace are skipped."""
+    """JSON Lines: each nonempty line is one strict JSON value; lines holding only whitespace are skipped. The error of a
+    line has its number."""
     if data.startswith(_BOM):
         _fail("JSON must not start with a byte order mark")
     values = []
-    for line in io.BytesIO(data):
+    for number, line in enumerate(io.BytesIO(data), 1):
         if line.strip(b" \t\r\n"):
-            values.append(loads(line))
+            try:
+                values.append(loads(line))
+            except TallyLockError as error:
+                error.line = number
+                raise
     return values
 
 

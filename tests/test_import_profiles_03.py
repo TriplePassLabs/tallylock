@@ -309,6 +309,26 @@ def test_the_limit_on_the_number_of_lines_comes_before_any_line_is_read(monkeypa
     assert run(lock, [b"\n \r\n" * 9 + lines(*({"case": name, "pass": True} for name in "abc"))]).reason is None
 
 
+@pytest.mark.parametrize("data, lines, message", [
+    (b'{"a": 1}\n\n{"a": 2\n{', True, "line 3 is not valid JSON"),
+    (b'\r\n{"a": 2', True, "line 2 is not valid JSON"),
+    (b'{"a": 1}\n{"a": NaN}', True, "line 2 is not strict JSON: JSON constant NaN is not permitted"),
+    # Nothing in it is one line.
+    (b'\xef\xbb\xbf{"a": 1}\n{"a": 2}', True, "not strict JSON: JSON must not start with a byte order mark"),
+    (b'{"a": 1,\n"b": tru}', False, "not strict JSON: invalid JSON"),
+    (b'{"a": 1}\n{"a": 2}', False, "not strict JSON: invalid JSON")])
+def test_a_broken_line_is_named_where_a_file_has_lines(data, lines, message):
+    with pytest.raises(engine.ImportFailure) as caught:
+        engine.parse_file(data, lines=lines)
+    assert (caught.value.reason, caught.value.message) == ("import_malformed_json", message)
+
+
+def test_a_file_of_one_line_is_no_file_of_lines():
+    assert engine.parse_file(b'\n{"a": 1}\n', lines=True) == ([{"a": 1}], False)
+    assert engine.parse_file(b'[1,\n2]\n', lines=True) == ([[1, 2]], False)
+    assert engine.parse_file(b'{"a": 1}\n{"a": 2}\n', lines=True) == ([{"a": 1}, {"a": 2}], True)
+
+
 @pytest.mark.parametrize("fresh", [True, False])
 def test_the_gate_needs_a_run_value_that_is_new_at_the_next_commit_too(repo, capsys, monkeypatch, fresh):
     """Equal results at two commits pass the gate when each run names itself, and are a replay when the run value is

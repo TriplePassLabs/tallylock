@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from portable import HANG, full_stdout
+from portable import HANG, full_stdout, said_why
 from tallylock import canonical, fixture, schema, store
 
 
@@ -27,7 +27,7 @@ def run(*args, patch=None, code=0, cwd=None, entry=False):
     result = subprocess.run(cmd + [str(a) for a in args], capture_output=True, text=True,
                             cwd=cwd, timeout=HANG)
     assert result.returncode == code, (result.returncode, result.stdout, result.stderr)
-    assert result.stderr == '', result.stderr
+    assert result.stderr == said_why(result.stdout), result.stderr
     return result.stdout
 
 
@@ -91,7 +91,7 @@ def test_argument_reports_scrub_unknown_values(args, command):
     (('scor',), 'Unknown command. Did you mean tallylock score? See: tallylock --help'),
     (('zzzzzz',), 'Unknown command. See: tallylock --help'),
     (('label', 'sing', 'x'), 'Unknown command. Did you mean tallylock label sign? See: tallylock label --help'),
-    (('score', 'secret'), 'There is an argument too many. See: tallylock score --help'),
+    (('score', 'abc', 'secret'), 'There is an argument too many. See: tallylock score --help'),
     (('score', '--onlin'), 'Unknown option. Did you mean --online? See: tallylock score --help'),
     (('score', '--token=secret'), 'Unknown option. See: tallylock score --help'),
     (('gate', 'x', '--basline=secret'), 'Unknown option. Did you mean --baseline? See: tallylock gate --help'),

@@ -1,5 +1,6 @@
 """Helpers that let one test check the same thing on Linux and on macOS."""
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import pty
@@ -24,6 +25,19 @@ def patiently(attempt, reached):
         if reached():
             return
     pytest.fail("it never got to the point of the test")
+
+
+def said_why(stdout):
+    """What stands on standard error beside this output: one line with the reason, when it is the JSON report of a command
+    that failed, and nothing else."""
+    try:
+        errors = json.loads(stdout).get("errors")
+    except (ValueError, AttributeError):
+        errors = None
+    if not errors:
+        return ""
+    more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
+    return f"tallylock: {'' if errors[0]['stage'] == 'interrupt' else 'error: '}{errors[0]['message']}{more}\n"
 
 
 def open_fds():
