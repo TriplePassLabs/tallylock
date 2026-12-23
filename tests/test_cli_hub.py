@@ -3,6 +3,7 @@ import json
 import shlex
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -96,6 +97,28 @@ def test_refresh_calls_recover_stamp_and_upgrade(repo, capsys, monkeypatch):
     code, report = call(capsys, "refresh", "--json")
     assert code == 0 and [p["plan_id"] for p in report["plans"]] == [plan]
     assert calls == ["recover", "timestamp_head", "upgrade_heads"]
+
+
+def test_the_steps_of_a_plan_share_the_wait_and_the_next_plan_has_its_own(repo, capsys, monkeypatch):
+    recorded(capsys, runs=1)
+    assert call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, "-c", "print('tallylock: score=0.5')")[0] == 0
+    now, given = [1000.0], []
+
+    def step(name, seconds):
+        def done(repo, plan_id, *, wait=None, **_):
+            given.append((name, wait))
+            now[0] += seconds
+            return {"state": "ok"}
+        monkeypatch.setattr(ledger, name, done)
+    monkeypatch.setattr(cli, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    # Reading the plan again is no waiting for timestamps, however long it takes.
+    for name, seconds in (("recover", 500), ("finish_stamps", 60), ("timestamp_head", 35), ("upgrade_heads", 20)):
+        step(name, seconds)
+    assert call(capsys, "refresh", "--json", "--wait", "90")[0] == 0
+    assert given == [("recover", None), ("finish_stamps", 90), ("timestamp_head", 30), ("upgrade_heads", 0)] * 2
+    given.clear()
+    assert call(capsys, "refresh", "--json")[0] == 0
+    assert given == [(name, None) for name in ("recover", "finish_stamps", "timestamp_head", "upgrade_heads")] * 2
 
 
 def test_capabilities_and_agent_guide(capsys):

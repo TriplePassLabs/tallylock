@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 from . import __version__
 from .errors import Exists, TallyLockError
@@ -134,6 +135,13 @@ def _positive(value):
     return number
 
 
+def _seconds(value):
+    number = _positive(value)
+    if number > 600:
+        raise argparse.ArgumentTypeError('Expected a whole number of seconds from 1 to 600')
+    return number
+
+
 def _parser():
     parser = _TopParser(prog='tallylock')
     parser.add_argument('--version', action='version', version=__version__)
@@ -210,6 +218,7 @@ def _parser():
     run.add_argument('--dataset', type=_path)
     run.add_argument('--no-tsa', action='store_true')
     run.add_argument('--tsa', action='append', default=[])
+    run.add_argument('--wait', type=_seconds, metavar='SECONDS')
     run.add_argument('--lock', type=_path)
     run.add_argument('--import', dest='import_spec', metavar='PROFILE:PATH[,PATH2]')
     run.add_argument('--check', action='store_true')
@@ -224,6 +233,7 @@ def _parser():
     importer.add_argument('--no-anchor', action='store_true')
     importer.add_argument('--no-tsa', action='store_true')
     importer.add_argument('--tsa', action='append', default=[])
+    importer.add_argument('--wait', type=_seconds, metavar='SECONDS')
     score = commands.add_parser('score', help='Show the real score and claim line for a plan')
     score.add_argument('--plan')
     score.add_argument('--all', action='store_true', help='List every plan of this repository with its command and its score')
@@ -234,6 +244,7 @@ def _parser():
     refresh = commands.add_parser('refresh', help='Recover, re-stamp and upgrade ledger timestamps')
     refresh.add_argument('--plan')
     refresh.add_argument('--tsa', action='append', default=[])
+    refresh.add_argument('--wait', type=_seconds, metavar='SECONDS')
     export = commands.add_parser('export', help='Copy one plan into a bundle, or write an in-toto statement or receipt file')
     export.add_argument('plan')
     export.add_argument('--out', type=_path)
@@ -890,7 +901,8 @@ def _from_top(repo, argv, results=()):
 
 def _typed(args, ours):
     """Options of ours as a person types them, whether it is one, and their names in a sentence."""
-    example = {'--repeat': '5', '--max-attempts': '100', '--outputs': 'FOLDER', '--import': 'PROFILE:RESULTS', '--tsa': 'URL'}
+    example = {'--repeat': '5', '--max-attempts': '100', '--outputs': 'FOLDER', '--import': 'PROFILE:RESULTS', '--tsa': 'URL',
+               '--wait': '10'}
     first = ' '.join(name if args.options[name].nargs == 0 else f"{name} {example.get(name, 'FILE')}" for name in ours)
     return first, len(ours) == 1, f"{', '.join(ours[:-1])} and {ours[-1]}" if len(ours) > 1 else ours[0]
 
@@ -932,6 +944,12 @@ def _not_locked(rows):
 def _instant(args):
     """Whether to ask the RFC 3161 services. None: as for OpenTimestamps. A service that is named is asked, --no-anchor or not."""
     return False if args.no_tsa else True if args.tsa else None
+
+
+def _left(seconds):
+    """How much of a time limit is left, from now on; None when there is no limit."""
+    end = None if seconds is None else time.monotonic() + seconds
+    return lambda: None if end is None else max(0, end - time.monotonic())
 
 
 def _last_run(repo, plan_id):
@@ -1031,7 +1049,8 @@ def _tally(command, args, phase):
                     "what ran stays on record.\n")
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
-                                      importing=importing, dataset=args.dataset, first=early if args.repeat > 1 else None)
+                                      importing=importing, dataset=args.dataset, first=early if args.repeat > 1 else None,
+                                      wait=args.wait)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
@@ -1063,7 +1082,8 @@ def _tally(command, args, phase):
             return _import_check(repo, argv, lock, paths, args.max_attempts)
         plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
         result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=_instant(args),
-                                    tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'))
+                                    tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'),
+                                    wait=args.wait)
         _note_pending(args, [plan.directory])
         _not_locked(result['extra_rows'])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
@@ -1111,11 +1131,11 @@ def _tally(command, args, phase):
         plans = [_plan_id(repo, args.plan)] if args.plan else ledger.list_plans(repo)
         results = []
         for plan_id in plans:
-            recovered = ledger.recover(repo, plan_id)
-            ledger.finish_stamps(repo, plan_id, tsas=args.tsa or None)
+            recovered, left = ledger.recover(repo, plan_id), _left(args.wait)
+            ledger.finish_stamps(repo, plan_id, tsas=args.tsa or None, wait=left())
             results.append({'plan_id': plan_id, 'recovered': recovered,
-                            'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None),
-                            'upgraded': ledger.upgrade_heads(repo, plan_id)})
+                            'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None, wait=left()),
+                            'upgraded': ledger.upgrade_heads(repo, plan_id, wait=left())})
         _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans])
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
     if command == 'export':

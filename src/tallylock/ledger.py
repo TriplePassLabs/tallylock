@@ -684,8 +684,8 @@ def anchor_head(repo: Path, plan_id: str, *, seq: int | None = None, submit=None
     return {**report, "state": asked["state"]}
 
 
-def upgrade_heads(repo: Path, plan_id: str, *, upgrade=None) -> dict:
-    """Ask calendars to complete pending ledger-head proofs, newest head first, within one bounded budget."""
+def upgrade_heads(repo: Path, plan_id: str, *, upgrade=None, wait: float | None = None) -> dict:
+    """Ask calendars to complete pending ledger-head proofs, newest head first, within wait seconds, 120 by default."""
     upgrade = transport.upgrade if upgrade is None else upgrade
     repo = Path(repo)
     load_plan(repo, plan_id)
@@ -695,7 +695,7 @@ def upgrade_heads(repo: Path, plan_id: str, *, upgrade=None) -> dict:
         stored = sorted(((int(match.group(1)), path) for path in directory.iterdir()
                          if (match := _PROOF.fullmatch(path.name))), reverse=True)
         heads, warnings, count = [], [], 0
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + (120 if wait is None else wait)
         for seq, path in stored:
             if seq > len(lines):
                 raise LedgerError("removed", f"anchored ledger head {seq} is missing from the ledger")
@@ -774,7 +774,13 @@ def _services(tsas) -> list[tuple[str, str]]:
     return found
 
 
-def timestamp_head(repo: Path, plan_id: str, *, seq: int | None = None, tsas=None, post=None) -> dict:
+def _limit(wait: float | None) -> dict:
+    """How long a Stamper waits; without a number its own limit holds."""
+    return {} if wait is None else {"limit": wait}
+
+
+def timestamp_head(repo: Path, plan_id: str, *, seq: int | None = None, tsas=None, post=None,
+                   wait: float | None = None) -> dict:
     """Get an RFC 3161 token for one ledger head from each service; failures are reported, never raised."""
     services = _services(tsas)
     load_plan(repo, plan_id)
@@ -798,7 +804,7 @@ def timestamp_head(repo: Path, plan_id: str, *, seq: int | None = None, tsas=Non
                         signer=checked["tsa"])
         except TallyLockError as error:
             item["reason"] = error.message
-    with stamps.Stamper(directory, post=post) as stamper:
+    with stamps.Stamper(directory, post=post, **_limit(wait)) as stamper:
         stamper.ask(seq, head, services=[(url, host) for url, host in services if host not in results])
     results.update({item["tsa"]: item for item in stamper.heads[seq].tokens})
     results = [results[host] for _, host in services]
@@ -806,7 +812,7 @@ def timestamp_head(repo: Path, plan_id: str, *, seq: int | None = None, tsas=Non
             "state": stamps.overall(results), "tsas": results}
 
 
-def finish_stamps(repo: Path, plan_id: str, *, tsas=None, submit=None, post=None) -> dict:
+def finish_stamps(repo: Path, plan_id: str, *, tsas=None, submit=None, post=None, wait: float | None = None) -> dict:
     """Ask again for every stamp an earlier run did not get; return the ones still missing, by sequence number."""
     known = {host: url for url, host in _services(tsas)}
     load_plan(repo, plan_id)
@@ -814,7 +820,8 @@ def finish_stamps(repo: Path, plan_id: str, *, tsas=None, submit=None, post=None
     with _lock(directory):
         _, lines = _read(repo, plan_id)
         pending = stamps.Pending(directory)
-        with stamps.Stamper(directory, submit=submit, post=post, limit=stamps.REFRESH_WAIT) as stamper:
+        with stamps.Stamper(directory, submit=submit, post=post,
+                            limit=stamps.REFRESH_WAIT if wait is None else wait) as stamper:
             for seq, (calendars, hosts) in sorted(pending.settle(len(lines)).items(), reverse=True):
                 stamper.ask(seq, hashlib.sha256(lines[seq - 1]).hexdigest(),
                             origins=DEFAULT_AGGREGATORS if calendars else (),
@@ -1158,13 +1165,14 @@ def run_attempt(plan: Plan, **options) -> dict:
 def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_file: Path | None = None,
                  stdout=None, stderr=None, cwd: Path | None = None, anchor: bool = True,
                  calendar_submit=None, tsa: bool | None = None, tsas=None, tsa_post=None,
-                 importing: ImportRequest | None = None, dataset=None, first=None) -> list[dict]:
+                 importing: ImportRequest | None = None, dataset=None, first=None,
+                 wait: float | None = None) -> list[dict]:
     """Run the caller's command count times; seal each receipt and append its ledger entry before the next one starts.
     first gets the report of the first attempt before the second one starts.
 
     The dataset file, when given, is hashed again before every attempt and after the last one.
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
-    at most stamps.FINAL_WAIT seconds; what is missing then stays pending for refresh.
+    at most wait seconds, stamps.FINAL_WAIT by default; what is missing then stays pending for refresh.
     With importing, the attempt is an import attempt (0.2 step 2): its outcome is completed exactly when the import
     succeeds (R-8), and in file mode no command runs at all.
 
@@ -1190,7 +1198,7 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                 pending.want(seq, bool(anchor), [host for _, host in services])
 
             try:
-                with stamps.Stamper(plan.directory, submit=calendar_submit, post=tsa_post) as stamper:
+                with stamps.Stamper(plan.directory, submit=calendar_submit, post=tsa_post, **_limit(wait)) as stamper:
                     for _ in range(count):
                         if dataset is not None:
                             _same_dataset(manifest, dataset)

@@ -261,6 +261,26 @@ def test_the_final_wait_is_never_longer_than_its_limit(tmp_path, monkeypatch, li
     assert sum(waited) == limit
 
 
+def test_every_step_waits_as_long_as_it_is_told(tmp_path, monkeypatch):
+    project = Project(tmp_path, [SCORE] * 4)
+    plan, limits = project.plan(), []
+    monkeypatch.setattr(stamps.Stamper, "_wait", lambda self: limits.append(self.limit))
+
+    def down(*_, **__):
+        raise TallyLockError("down", code=5)
+
+    def steps(**wait):
+        limits.clear()
+        quiet = {"stdout": io.BytesIO(), "stderr": io.BytesIO(), "anchor": False, **wait}
+        ledger.run_attempts(plan, 1, **quiet)
+        ledger.run_attempt(plan, **quiet)
+        ledger.finish_stamps(project.repo, plan.plan_id, tsas=["http://one.test"], post=down, **wait)
+        ledger.timestamp_head(project.repo, plan.plan_id, tsas=["http://one.test"], post=down, **wait)
+        return list(limits)
+    assert steps() == [30, 30, 120, 30]
+    assert steps(wait=7) == [7] * 4
+
+
 def test_a_service_that_fails_while_the_run_waits_is_not_asked_for_every_older_head(tmp_path):
     asked = []
 
@@ -545,6 +565,30 @@ def test_stopped_in_the_middle_leaves_a_valid_ledger_that_refresh_completes(prog
     assert [(item["seq"], item["tsa"], item["state"]) for item in checked] == [
         (seq, host, "verified") for seq in (1, 2, 3) for host in ("127.0.0.1", "localhost")]
     assert not (repo/".tallylock/plans"/plan_id/stamps.PENDING_FILE).exists()
+
+
+def test_with_wait_a_silent_service_does_not_hold_up_a_run_or_a_refresh(program, service):
+    """Without --wait the limit is LONG here, so a command that ends did not go by it."""
+    repo, start = program
+    service.behavior.update(one="ok", two="hang")
+
+    def states(name, *argv):
+        out, err = start(name, "--json", *argv).communicate(timeout=HANG)
+        report = json.loads(out)
+        assert report["code"] == 0, (out, err)
+        instant = report["instant"] if name == "run" else report["plans"][0]["instant"]
+        return {item["tsa"]: item["state"] for item in instant["tsas"]}
+    for wait in ("1", "5", "25", "125"):  # A busy machine may need longer for the service that does answer.
+        found = states("run", "--wait", wait, "--", sys.executable, "-c", "print('tallylock: score=0.5')")
+        if found["127.0.0.1"] == "stamped":
+            break
+        service.let_go()
+    assert found == {"127.0.0.1": "stamped", "localhost": "pending"}
+    plan = next(repo.glob(".tallylock/plans/*"))
+    before = json.loads((plan/stamps.PENDING_FILE).read_bytes())["heads"]
+    assert "localhost" in before[str(lines(repo))]["services"]
+    assert states("refresh", "--wait", "1") == {"127.0.0.1": "unchanged", "localhost": "pending"}
+    assert "localhost" in json.loads((plan/stamps.PENDING_FILE).read_bytes())["heads"][str(lines(repo))]["services"]
 
 
 def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, service):

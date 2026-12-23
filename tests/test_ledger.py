@@ -809,6 +809,24 @@ def test_upgrade_heads_reports_waits_failures_and_no_news(tmp_path):
         assert error.value.code == 5
 
 
+def test_upgrade_heads_keeps_to_the_time_it_gets(tmp_path):
+    ledger = api()
+    project, plan, _ = three_runs(tmp_path)
+    pending_heads(project, plan, 3)
+    left = []
+
+    def upgrade(origin, commitment, *, deadline):
+        left.append(deadline - time.monotonic())
+    ledger.upgrade_heads(project.repo, plan.plan_id, upgrade=upgrade)
+    assert len(left) == 4 and all(50 < item <= 120 for item in left)
+    left.clear()
+    ledger.upgrade_heads(project.repo, plan.plan_id, upgrade=upgrade, wait=50)
+    assert len(left) == 4 and all(0 < item <= 50 for item in left)
+    left.clear()
+    report = ledger.upgrade_heads(project.repo, plan.plan_id, upgrade=upgrade, wait=0)
+    assert left == [] and report["heads"][0]["state"] == "retry_wait"
+
+
 TSAS = ("https://tsa.one.test/tsr", "http://tsa.two.test")
 
 

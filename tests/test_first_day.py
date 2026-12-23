@@ -553,6 +553,24 @@ def test_nobody_is_told_to_delete_a_file_of_the_store():
     assert cli._diagnostic(Exists("ledger.jsonl exists already"), "local") == "ledger.jsonl exists already"
 
 
+@pytest.mark.parametrize("options,wait", [([], None), (["--wait", "10"], 10)])
+def test_run_and_import_wait_as_long_as_they_are_told(locked, monkeypatch, capsys, options, wait):
+    seen = []
+
+    class Asked(Exception):
+        pass
+
+    def noted(plan, *count, **given):
+        seen.append(given["wait"])
+        raise Asked
+
+    monkeypatch.setattr(ledger, "run_attempts", noted)
+    for argv in (["run", *options, "--", sys.executable, "evals/mine.py"],
+                 ["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", *options]):
+        cli.main([*argv, "--json"])
+    assert seen == [wait] * 2
+
+
 @pytest.mark.parametrize("options,asked", [
     ([], None), (["--no-anchor"], None), (["--no-tsa"], False), (["--tsa", "https://tsa.example"], True),
     (["--no-anchor", "--tsa", "https://tsa.example"], True), (["--no-tsa", "--tsa", "https://tsa.example"], False)])

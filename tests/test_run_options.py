@@ -32,6 +32,23 @@ def test_several_options_are_named_at_once(repo, capsys):
     assert "tallylock run --no-anchor --repeat 5 --config FILE -- COMMAND. If --no-anchor, --repeat and --config belong to" in message
 
 
+def test_the_example_for_wait_is_a_number_of_seconds(repo, capsys):
+    message = refused(capsys, repo, sys.executable, "eval.py", "--wait", "77")
+    assert "tallylock run --wait 10 -- COMMAND" in message and "77" not in message
+
+
+@pytest.mark.parametrize("argv", [["run", "--wait=VALUE", "--", "true"], ["refresh", "--wait=VALUE"],
+                                  ["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", "--wait=VALUE"]])
+def test_wait_takes_a_whole_number_from_1_to_600(repo, capsys, argv):
+    for value in ("0", "601", "-1", "1.5", "soon", ""):
+        assert cli.main([word.replace("VALUE", value) for word in argv]) == 2
+        assert json.loads(capsys.readouterr().out)["errors"][0]["message"] == (
+            f"The value of --wait is missing or cannot be used. See: tallylock {argv[0]} --help")
+    for value in ("1", "600"):
+        assert cli._parser().parse_args([word.replace("VALUE", value) for word in argv]).wait == int(value)
+    assert cli._parser().parse_args([word for word in argv if "VALUE" not in word]).wait is None
+
+
 def every_option():
     return sorted(name for name in cli._parser().parse_args(["run", "x"]).options if name not in ("-h", "--help"))
 

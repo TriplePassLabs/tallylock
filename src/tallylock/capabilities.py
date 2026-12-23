@@ -148,6 +148,7 @@ _COMMANDS = [
                       _opt("--dataset", "Test set file: its name and SHA-256 are recorded in the plan's setup"),
                       _opt("--no-tsa", "Skip the instant timestamp services, also those given with --tsa", value=False),
                       _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more"),
+                      _opt("--wait", "Longest time to wait for timestamps after the last run, in all: 1 to 600 seconds, default 30"),
                       _opt("--lock", "Lock file of an import plan (tallylock lock new)"),
                       _opt("--import", "Import the export the command writes: PROFILE:PATH[,PATH2]"),
                       _opt("--check", "With --lock and --import: check the export already at PATH against this "
@@ -177,7 +178,8 @@ _COMMANDS = [
                       _opt("--max-attempts", "Plan attempt limit"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
                       _opt("--no-tsa", "Skip the instant timestamp services, also those given with --tsa", value=False),
-                      _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more")],
+                      _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more"),
+                      _opt("--wait", "Longest time to wait for timestamps, in all: 1 to 600 seconds, default 30")],
              note="Imported scores, costs and human-intervention records are declared by the export, never checked. "
                   "Exit 0 when the import succeeded, 3 when it was recorded as a failed attempt; with --check, "
                   "0 when the import would succeed and 2 when it would fail."),
@@ -197,7 +199,8 @@ _COMMANDS = [
              {"reads": "The repository's plans.", "writes": "Timestamp files in .tallylock/plans.",
               "network": "Timestamp services and OpenTimestamps calendars."},
              options=[_opt("--plan", "Plan ID prefix"),
-                      _opt("--tsa", "Timestamp service URL to ask instead of the two standard ones; repeat for more")]),
+                      _opt("--tsa", "Timestamp service URL to ask instead of the two standard ones; repeat for more"),
+                      _opt("--wait", "Longest time to wait for the timestamps of each plan, in all: 1 to 600 seconds")]),
     _command("export", "Copy one plan into a bundle that verifies on its own, or write an in-toto statement or "
                        "a single receipt file.",
              {"stdout": ["tallylock.export.v1"], "files": ["bundle folder with .tallylock/plans/<id>", "in-toto Statement v1 JSON",

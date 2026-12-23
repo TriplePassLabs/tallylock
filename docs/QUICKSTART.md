@@ -44,9 +44,9 @@ In the JSON report of `run` this is `unversioned`. `command` and `changed` hold 
 
 ### Timestamps
 
-Every ledger head gets its own stamps: a token from each of two RFC 3161 services, and one OpenTimestamps proof from four calendars. Each service is asked in the background while the next run works, one request at a time, newest head first. Every token is checked before it is written. After the last run, `run` waits for the stamps still on the way, 30 seconds at most in all. Press Ctrl-C to stop waiting at once: every finished run is already recorded.
+Every ledger head gets its own stamps: a token from each of two RFC 3161 services, and one OpenTimestamps proof from four calendars. Each service is asked in the background while the next run works, one request at a time, newest head first. Every token is checked before it is written. After the last run, `run` waits for the stamps still on the way, 30 seconds at most in all. `--wait SECONDS` sets another limit, from 1 to 600. With `--wait 10`, a service that does not answer costs a CI job 10 seconds and not 30, and every stamp that comes in time is kept. Press Ctrl-C to stop waiting at once: every finished run is already recorded.
 
-A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. Text output says which ones are missing. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record.
+A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. `refresh` waits up to 120 seconds for the missing stamps of a plan. With `--wait SECONDS`, everything it asks for one plan shares that time. Text output says which ones are missing. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record.
 
 With `--no-anchor` alone, nobody is asked. The run stays checkable, but nothing outside your computer shows when it happened. Add `--tsa URL` to ask only a service of your own.
 
@@ -55,6 +55,8 @@ With `--no-anchor` alone, nobody is asked. The run stays checkable, but nothing 
 Press Ctrl-C, or send TallyLock SIGTERM or SIGHUP. Your command and everything it started get the same signal and 5 seconds to finish. Then what is left is killed. A second signal skips the wait if it comes at least one second after the first. The first one is acted on at once, so pressing Ctrl-C twice quickly does no harm.
 
 The attempt is recorded as `aborted`, with what it printed so far. It counts like a failed run. An `--outputs` folder is not stored for it. With `--repeat`, the last line says how many runs were not started and how to do them. The exit code is 128 plus the signal number: 130 for Ctrl-C, 143 for SIGTERM. If the signal comes while a finished run is being recorded, TallyLock records it first and then stops.
+
+After the last run, TallyLock only waits for timestamps. Ctrl-C ends that wait, and every run stays on record as it was. To wait less every time, use [`--wait SECONDS`](#timestamps).
 
 In a terminal, Ctrl-C goes to your command directly, as with any program. TallyLock passes it on only if the command still runs 2 seconds later. If the command changed the settings of the terminal, for example switched the echo off, TallyLock puts them back.
 
