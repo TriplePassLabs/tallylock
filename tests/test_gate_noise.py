@@ -440,17 +440,15 @@ AGAIN = "Is that intended? Then set on-lock-change to accept for this change, or
 DECIDE = ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set on-lock-change: "
           "accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new "
           "baseline.")
-RECORDS = "This run records the new baseline."
 
 
 @pytest.mark.parametrize("context, blocked", [
     ({}, AGAIN), ({"baseline_tag": "v1.3.0", "event": "push"}, AGAIN), ({"event": "pull_request"}, AGAIN),
     ({"baseline_branch": "main"}, AGAIN), ({"baseline_branch": "main", "event": "repository_dispatch"}, AGAIN),
     *(({"baseline_branch": "main", "event": event}, DECIDE) for event in ("pull_request", "pull_request_target", "merge_group")),
-    *(({"baseline_branch": "main", "event": event}, RECORDS) for event in ("push", "schedule", "workflow_dispatch"))])
+    *(({"baseline_branch": "main", "event": event}, AGAIN) for event in ("push", "schedule", "workflow_dispatch"))])
 def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, blocked):
-    """Nobody can record the base branch's baseline again from a pull request, a run of that branch records the next one, and
-    with accept there is nothing to set."""
+    """Nobody can record the base branch's baseline again from a pull request, and with accept there is nothing to set."""
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"blocked", **context)
     assert (reason["severity"], reason["detail"]) == ("block", START + blocked)
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"accepted", "--on-lock-change", "accept", **context)
@@ -504,10 +502,14 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
     assert "All 8 cases passed every baseline run, and each of them passed at least one candidate run." in text
     assert "6 runs, 5 completed, 1 failed" in text and "every run on both sides" not in text
     assert "\nNo average got worse.\n" in (CASES/"all-passed-beside-a-failed-run"/"expected-comment.md").read_text()
+    # With one in the baseline, "every baseline run" would not be true either.
+    text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-summary.md").read_text()
+    assert "All 8 cases passed every completed baseline run, and each of them passed at least one candidate run." in text
+    assert "6 runs, 5 completed, 1 failed" in text
 
 
 @pytest.mark.parametrize("name, words", [("case-gone-in-a-pull-request", DECIDE), ("case-gone-in-a-merge-queue", DECIDE),
-                                         ("case-gone-on-the-base-branch", RECORDS)])
+                                         ("case-gone-on-the-base-branch", AGAIN)])
 def test_a_changed_lock_says_what_comes_next_for_the_run_it_stands_in(name, words):
     [reason] = expected(name)["reasons"]
     assert reason["detail"] == START + words and reason["cases"]["gone"]["cases"] == ["case-001"]
@@ -664,8 +666,8 @@ def test_cases_that_passed_every_run_are_not_said_to_have_passed_one():
         assert said(blocks("not-worse", pass_rate__broken__steady=1, pass_rate__fell=found)) == (
             f"No case broke. 1 of 30 cases passed every baseline run, and {wanted}")
     # A failed attempt gave no results, so nobody passed it.
-    for side in ("baseline", "candidate"):
-        assert said(blocks("not-worse", **{f"{side}__failed": 1})) == f"No case broke. {one}"
+    assert said(blocks("not-worse", candidate__failed=1)) == f"No case broke. {one}"
+    assert said(blocks("not-worse", baseline__failed=1)) == f"No case broke. {one}".replace("every baseline", "every completed baseline")
     # The runs of the baseline decide what every run is, not those of the candidate.
     assert said(blocks("not-worse", pass_rate__runs={"baseline": 4, "candidate": 5}, pass_rate__fell=fell(4))) == f"No case broke. {one}"
 

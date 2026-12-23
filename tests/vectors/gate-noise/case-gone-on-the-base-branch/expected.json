@@ -6,7 +6,7 @@
    "code": "lock_changed",
    "severity": "block",
    "claim": null,
-   "detail": "The lock changed since the baseline (1 case is gone), so nothing was compared. This run records the new baseline.",
+   "detail": "The lock changed since the baseline (1 case is gone), so nothing was compared. Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.",
    "cases": {
     "gone": {
      "count": 1,

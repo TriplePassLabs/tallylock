@@ -352,7 +352,8 @@ def _none_broke(compare: dict, anchored: bool) -> list[list[str]]:
     if every and 1 < steady == cases:
         return [[f"{start}All {cases} cases passed every run on both sides."]]
     many = f"All {cases} cases" if 1 < steady == cases else f"{steady} of {counted(cases, 'case')}"
-    return [[f"{start}{many} passed every baseline run, and {'it' if steady == 1 else 'each of them'} passed "
+    done = "completed " if compare["baseline"]["failed"] else ""
+    return [[f"{start}{many} passed every {done}baseline run, and {'it' if steady == 1 else 'each of them'} passed "
              f"{'every candidate run too' if every else 'at least one candidate run'}."]]
 
 

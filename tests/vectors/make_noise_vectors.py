@@ -687,6 +687,8 @@ def gate_cases(files: Files):
     for name, event in (("a-pull-request", "pull_request"), ("a-merge-queue", "merge_group"), ("the-base-branch", "push")):
         yield f"case-gone-{'on' if event == 'push' else 'in'}-{name}", *case(*found["case-gone"], both, **{
             "context.json": {**branch, "baseline_branch": "main", "event": event}}), "blocked"
+    yield "all-passed-beside-a-failed-baseline-run", *case(
+        files.imports(before, b, extra=pairs.failed(1)), files.imports(after, c, tag="c"), both), "pass"
 
 
 def expected_gate(report: dict) -> dict:

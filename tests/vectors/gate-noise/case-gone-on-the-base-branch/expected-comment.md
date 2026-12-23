@@ -1,6 +1,6 @@
 ### TallyLock (release): not compared, check blocked
 
-- Blocked: The lock changed since the baseline \(1 case is gone\), so nothing was compared. This run records the new baseline.
+- Blocked: The lock changed since the baseline \(1 case is gone\), so nothing was compared. Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.
 
 Case that is gone since the baseline (1):
 

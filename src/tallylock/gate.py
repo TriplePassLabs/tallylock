@@ -390,21 +390,17 @@ def _lock_changed(old: dict, new: dict, side: str) -> str:
 
 
 _MERGES = ("pull_request", "pull_request_target", "merge_group")
-_RECORDS = ("push", "schedule", "workflow_dispatch")
 
 
 def _after_a_lock_change(options: Options, side: str, event: str | None) -> str:
-    """What to do about it. event: what started this run, when the baseline comes from the base branch's own run. A pull
-    request cannot record that one again, and every other run on a branch records the next one. Nobody records an anchor
-    again, which is an old release."""
+    """What to do about it. event: what started this run, when the baseline comes from the base branch's own run, which a
+    pull request cannot record again. Nobody records an anchor again, which is an old release."""
     if options.on_lock_change == "accept":
         return "on-lock-change: accept allows that."
     if event in _MERGES:
         return ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set "
                 "on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base "
                 "branch then records the new baseline.")
-    if event in _RECORDS:
-        return "This run records the new baseline."
     again = "" if side == "anchor" else ", or record the baseline again with the new lock"
     return f"Is that intended? Then set on-lock-change to accept for this change{again}."
 
