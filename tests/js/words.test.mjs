@@ -195,6 +195,12 @@ test('which cases got worse: the broken, the falling and the fixed ones, and a s
   assert.deepEqual(await lists(all, all), ['No case broke. All 30 cases passed every run on both sides.']);
   const some = three(P(28) + F(2));
   assert.deepEqual(await lists(some, some), ['No case broke. 28 of 30 cases passed every baseline run, and each of them passed every candidate run too.']);
+  // A failed attempt on either side gave no results, so nobody passed every run beside it.
+  const { got } = await say(all, all);
+  assert.deepEqual(got.failed, { baseline: 0, candidate: 0 });
+  const beside = (baseline, candidate) => caseLists({ ...got, failed: { baseline, candidate } })[0].note;
+  const completed = none('All 30 cases').replace('every baseline', 'every completed baseline');
+  assert.deepEqual([beside(0, 1), beside(1, 0), beside(2, 1)], [none('All 30 cases'), completed, completed]);
   // 55 cases fell from 4 runs of 5 to 1. The list ends after 50, so nobody can see there whether one of the other 5 is among them.
   const five = (hit, miss) => Array.from({ length: 5 }, (_, run) => `${P(5)}${Array.from({ length: 55 }, (_, i) => (i % 5 === run ? hit : miss)).join('')}`);
   assert.equal((await lists(five('F', 'P'), five('P', 'F')))[0], none('5 of 60 cases'));

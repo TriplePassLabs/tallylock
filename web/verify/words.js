@@ -144,13 +144,13 @@ export function claimRows(got) {
 }
 
 // No case broke, and how the cases that passed every baseline run did. One that then failed a candidate run is among
-// those that passed less often. When that list was cut, the page says only what is always true.
-function held({ cases, claims, runs }, { broken: { steady }, fell }) {
-  const every = !fell.left_out && fell.cases.every((r) => r.baseline < runs.baseline);
+// those that passed less often. When that list was cut, or an attempt gave no results, the page says only what is always true.
+function held({ cases, claims, runs, failed }, { broken: { steady }, fell }) {
+  const every = !fell.left_out && !failed.baseline && !failed.candidate && fell.cases.every((r) => r.baseline < runs.baseline);
   const all = steady > 1 && steady === cases;
   const start = claims.interventions?.broken?.broken ? '' : 'No case broke. ';
   if (every && all) return `${start}All ${cases} cases passed every run on both sides.`;
-  return `${start}${all ? 'All' : `${steady} of`} ${count(cases, 'case')} passed every baseline run, and ${steady === 1 ? 'it' : 'each of them'} passed ${every ? 'every candidate run too' : 'at least one candidate run'}.`;
+  return `${start}${all ? 'All' : `${steady} of`} ${count(cases, 'case')} passed every ${failed.baseline ? 'completed ' : ''}baseline run, and ${steady === 1 ? 'it' : 'each of them'} passed ${every ? 'every candidate run too' : 'at least one candidate run'}.`;
 }
 
 // Which cases moved, for the two counting claims, in the words of `tallylock compare --claims`: {title, note, rows,

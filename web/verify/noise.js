@@ -374,6 +374,9 @@ const copies = (a, b) => {
   return b.filter((r) => first.has(firstFile(r))).map((r) => ({ seq: r.seq, same_as: first.get(firstFile(r)) }));
 };
 
+// The attempts of a whole file that gave no results.
+const lost = ({ line_hashes: all, runs }) => all.length - runs.length;
+
 // r3.6: where the baseline's cases stand in the candidate's lock, or null when the two locks do not fit.
 // The candidate may have more cases. Any other difference but the tolerance keeps them apart.
 function places(a, b) {
@@ -389,7 +392,7 @@ const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_k
 // Compare two results of verifyReceiptBytes. reason: null, or the first thing that keeps the two files from being
 // compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, copies: [], claims: null };
   const stop = (reason, side = null) => ({ ...out, reason, side });
   if (!valid(base)) return stop('not_valid', 'baseline');
   if (!valid(cand)) return stop('not_valid', 'candidate');
@@ -412,6 +415,7 @@ export function compareReceipts(base, cand) {
   const [a, b] = [A.runs.map((r) => r.cr), later.map(({ cr }) => ({ verdict: own(cr.verdict), cost: own(cr.cost), interventions: own(cr.interventions) }))];
   const [nA, nB] = [a.length, b.length];
   out.runs = { baseline: nA, candidate: nB };
+  out.failed = { baseline: lost(A), candidate: lost(B) };
   out.cases = K;
   out.added_cases = B.lock.set.case_count - K;
   out.added_passed = sum(later.map((r) => passes(r.cr))) - sum(b.map(passes));

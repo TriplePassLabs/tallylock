@@ -80,7 +80,7 @@ function results(key, v) {
   };
   const side = (runs, id) => ({
     integrity: 'intact', proofs: { proof_mismatch_kind: null }, import: { state: 'consistent' }, reimport: null,
-    evidence: { plan_id: id, lock, line_hashes: [], runs: runs.map((r, i) => ({ seq: i + 1, cr: { ...crOf(r), source: { files: [{ sha256: `${id}${i}` }] } } })) },
+    evidence: { plan_id: id, lock, line_hashes: runs.map((_, i) => `${id}${i}`), runs: runs.map((r, i) => ({ seq: i + 1, cr: { ...crOf(r), source: { files: [{ sha256: `${id}${i}` }] } } })) },
   });
   return [side(v.baseline, 'a'), side(v.candidate, 'b')];
 }
@@ -194,7 +194,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
 
 // Which cases got worse: the page gives the lines of the gate's summary, in the same order, but at most ten cases a list.
 // Left out are the vectors with a second comparison (an anchor) and those without case lists (plain scores).
-const LISTS = /^(?:(?:No case broke\. )?(?:All \d+|\d+ of \d+) cases? passed every (?:baseline run, and .*|run on both sides\.)|(?:Other c|C)ases? that (?:passed less|needed a human more) often \(\d+\)\. .*:(?:\n- .*)*)$/gm;
+const LISTS = /^(?:(?:No case broke\. )?(?:All \d+|\d+ of \d+) cases? passed every (?:(?:completed )?baseline run, and .*|run on both sides\.)|(?:Other c|C)ases? that (?:passed less|needed a human more) often \(\d+\)\. .*:(?:\n- .*)*)$/gm;
 const asGate = ({ title, note, rows, more }) => [...(title ? [`${title} (${rows.length + more}). ${note.slice(0, -1)}:`] : [note]),
   ...rows.map(([id, what]) => `- \`${id}\`${what}`), ...(more ? [`- and ${more} more`] : [])].join('\n');
 const firstTen = (text) => {
@@ -211,6 +211,8 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
   test(`which cases got worse in ${name}`, async () => {
     const [a, b] = await Promise.all(['baseline', 'candidate'].map((side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))))));
     const got = compareReceipts(a, b);
+    const { compare } = read(family, name, 'expected.json');
+    if (got.failed) assert.deepEqual(got.failed, { baseline: compare.baseline.failed, candidate: compare.candidate.failed });
     // The page shows the falling cases of a claim that held, too, as `tallylock compare --claims` does. The gate does not.
     const held = ({ title }) => title && got.claims[title.includes('human') ? 'interventions' : 'pass_rate'].state === 'not_worse';
     const mine = caseLists(got).filter(({ title }) => !title || title.endsWith(' often'));
