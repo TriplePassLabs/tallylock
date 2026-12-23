@@ -8,7 +8,7 @@ import pytest
 
 from test_ledger import three_runs, edit_line
 from test_share import git, needs_git
-from tallylock import __version__, board, receipt, registry, render, tally
+from tallylock import __version__, board, cli, receipt, registry, render, tally
 from tallylock.errors import TallyLockError
 
 META = {"source": "tallylock", "trust": "anchored", "title": "Demo model", "submitted_by": "alice",
@@ -217,6 +217,16 @@ def test_what_a_benchmark_asks_stands_under_its_title_as_the_words_of_the_owner(
     path.unlink()
     board.build(reg, tmp_path / "site")
     assert 'class="asks"' not in (tmp_path / "site" / "index.html").read_text()
+
+
+def test_a_wrong_file_of_what_the_benchmarks_ask_ends_the_command_with_exit_2(tmp_path, capsys):
+    reg, _ = make_registry(tmp_path)
+    command = ["board", str(reg), "--out", str(tmp_path / "site"), "--json"]
+    assert cli.main(command) == 0
+    for text in ("{", '{"asks": {}}'):
+        (reg / "benchmarks.json").write_text(text)
+        capsys.readouterr()
+        assert cli.main(command) == 2 and "benchmarks.json is not in the right form" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("scores,of", [((107, 120), 400), ((3, 4), 7), ((74, 80), 100), ((1, 1), 1), ((None, 5), 6), ((None, None), None)])
