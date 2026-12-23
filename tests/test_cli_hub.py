@@ -91,6 +91,7 @@ def test_adapters_import_inspect_and_proofbundle(capsys):
 
 def test_refresh_calls_recover_stamp_and_upgrade(repo, capsys, monkeypatch):
     plan = recorded(capsys, runs=1)
+    monkeypatch.setattr(ledger, "wanted_stamps", lambda repo, plan_id: (True, True))
     calls = []
     for name in ("recover", "timestamp_head", "upgrade_heads"):
         monkeypatch.setattr(ledger, name, lambda repo, plan_id, _n=name, **kw: calls.append(_n) or {"state": "ok"})
@@ -102,6 +103,7 @@ def test_refresh_calls_recover_stamp_and_upgrade(repo, capsys, monkeypatch):
 def test_the_steps_of_a_plan_share_the_wait_and_the_next_plan_has_its_own(repo, capsys, monkeypatch):
     recorded(capsys, runs=1)
     assert call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, "-c", "print('tallylock: score=0.5')")[0] == 0
+    monkeypatch.setattr(ledger, "wanted_stamps", lambda repo, plan_id: (True, True))
     now, given = [1000.0], []
 
     def step(name, seconds):

@@ -207,9 +207,11 @@ _COMMANDS = [
     _command("refresh", "Recover, re-stamp and upgrade the timestamps of ledger heads.", {"stdout": ["tallylock.refresh.v1"]},
              {"reads": "The repository's plans.", "writes": "Timestamp files in .tallylock/plans.",
               "network": "Timestamp services and OpenTimestamps calendars."},
-             options=[_opt("--plan", "Plan ID prefix"),
+             options=[_opt("--plan", "Plan ID prefix. Then a timestamp is asked for even when the runs asked for none"),
                       _opt("--tsa", "Timestamp service URL to ask instead of the two standard ones; repeat for more"),
-                      _opt("--wait", "Longest time to wait for the timestamps of each plan, in all: 1 to 600 seconds")]),
+                      _opt("--wait", "Longest time to wait for the timestamps of each plan, in all: 1 to 600 seconds")],
+             note="Without --plan, only what an earlier run asked for is asked for again. asked in the report is false for a plan whose "
+                  "last run asked for no timestamp."),
     _command("export", "Copy one plan into a bundle that verifies on its own, or write an in-toto statement or "
                        "a single receipt file.",
              {"stdout": ["tallylock.export.v1"], "files": ["bundle folder with .tallylock/plans/<id>", "in-toto Statement v1 JSON",

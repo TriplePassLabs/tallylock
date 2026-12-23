@@ -1246,9 +1246,12 @@ def _tally(command, args, phase):
         results = []
         for plan_id in plans:
             recovered, left = ledger.recover(repo, plan_id), _left(args.wait)
+            # Nobody is asked about a record that never wanted a timestamp, unless it is named.
+            asked, instant = (True, True) if args.plan else ledger.wanted_stamps(repo, plan_id)
             ledger.finish_stamps(repo, plan_id, tsas=args.tsa or None, wait=left())
-            results.append({'plan_id': plan_id, 'recovered': recovered,
-                            'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None, wait=left()),
+            results.append({'plan_id': plan_id, 'recovered': recovered, 'asked': asked,
+                            'instant': (ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None, wait=left()) if instant else
+                                        {'state': 'not_requested'}),
                             'upgraded': ledger.upgrade_heads(repo, plan_id, wait=left())})
         _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans], again=True)
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}

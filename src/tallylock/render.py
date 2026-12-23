@@ -423,10 +423,18 @@ def _check(report):
     return lines
 
 
+NAMED = 10  # The most records to name in one line.
+
+
 def _refresh(report, context):
-    lines = [f"Checked {len(report['plans'])} plans."]
-    for plan in report['plans']:
-        lines.append(f"- Plan {plan['plan_id'][:8]}: timestamps refreshed.")
+    count, left = len(report['plans']), [plan['plan_id'][:8] for plan in report['plans'] if not plan['asked']]
+    lines = [f"Checked {count} record{'' if count == 1 else 's'}."]
+    lines += [f"- Record {plan['plan_id'][:8]}: timestamps refreshed." for plan in report['plans'] if plan['asked']]
+    if left:
+        one, more = len(left) == 1, f' and {len(left) - NAMED} more' if len(left) > NAMED else ''
+        lines.append(f"No new timestamp was asked for {'1 record, because its last run' if one else f'{len(left)} records, because their last runs'} "
+                     f"asked for none, as far as this folder knows: {', '.join(left[:NAMED])}{more}. To ask for "
+                     f"{'it' if one else 'one of them'}: tallylock refresh --plan {left[0] if one else 'ID'}")
     return lines + _waiting(context)
 
 
