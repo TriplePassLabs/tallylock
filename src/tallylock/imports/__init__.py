@@ -206,7 +206,8 @@ def default_pass_rule(profile_id: str, model=None) -> dict:
     if default is not None and (names is None or default in names):
         return {"conditions": [{"name": default, "source": "any", "test": "==", "value": "1"}]}
     example = '{"conditions": [{"name": "SCORE", "source": "any", "test": ">=", "value": "1"}]}'
-    why = f'no row has "{default}"' if default is not None else f"{profile_id} has no default pass rule"
+    why = (f"{profile_id} has no default pass rule" if default is None else
+           getattr(profile(profile_id), "NO_VERDICT", f'no row has "{default}"'))
     raise TallyLockError(f"{why}. Say what a pass is: write rule.json with {example} and give --pass-rule rule.json."
                          + (f" Scores in this file: {shown(names)}." if names is not None else "")
                          + (f" {_NO_RULE}" if profile_id == "deepeval-test-run-v1" else ""), code=2)

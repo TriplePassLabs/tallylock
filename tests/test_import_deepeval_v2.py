@@ -78,11 +78,26 @@ def test_a_score_that_some_cases_lack_is_named(lock_new):
 
 def test_deepeval_without_a_verdict_is_told(lock_new):
     code, report, _ = lock_new(V2, FIXTURES/"deepeval"/"v2"/"batch.json")
-    rest = (" Nothing that decides ran there: no metric with a threshold that is not marked flaky, no classifier with an expected label and no expectations. ")
+    rest = (" Nothing that can decide ran there: no metric that has a threshold and is not marked flaky, no classifier with an expected label, "
+            "and no expectations. ")
     assert code == 0 and report["warnings"] == [
         f"DeepEval has no verdict on 2 of 3 cases of the reference file, such as only-flaky-left.{rest}Each counts as an error, and that is no pass."]
     code, report, _ = lock_new(V2, FIXTURES/"deepeval"/"v2"/"trace.json")
     assert report["warnings"] == [f"DeepEval has no verdict on 1 of 3 cases of the reference file: part-crash.{rest}It counts as an error, and that is no pass."]
+
+
+def test_a_reference_file_without_any_verdict_needs_a_rule(lock_new, repo):
+    """DeepEval's file says success: true for each case, so "no row has success" would not help."""
+    run = json.loads((FIXTURES/"deepeval"/"v2"/"batch.json").read_text())
+    run["testCases"] = [case for case in run["testCases"] if case["name"] != "both"]
+    (repo/"run.json").write_text(json.dumps(run))
+    code, report, _ = lock_new(V2, repo/"run.json")
+    message = report["errors"][0]["message"]
+    assert code == 2 and message.startswith(
+        "DeepEval has no verdict on any case of the reference file, because nothing ran that can decide: no metric that has a threshold and is "
+        "not marked flaky, no classifier with an expected label, and no expectations. Say what a pass is: write rule.json with ")
+    assert message.endswith(' Scores in this file: "Concise", "Contains".')
+    assert lock_new(V2, repo/"run.json", at_least("Concise"))[0] == 0
 
 
 def test_automatic_names_are_told_for_both_profiles(lock_new, repo):

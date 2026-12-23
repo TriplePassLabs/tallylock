@@ -1,4 +1,6 @@
-# DeepEval fixture: `deepeval-test-run-v1`
+# DeepEval fixtures: `deepeval-test-run-v1` and `deepeval-test-run-v2`
+
+Both profiles read the files of this folder. The ones in `v2/` were recorded later, for the second profile.
 
 Recorded on 2026-12-17 from DeepEval 4.3.7 (`pip install deepeval==4.3.7`) on Python 3.12.16, with
 `DEEPEVAL_TELEMETRY_OPT_OUT=1` and no API key.
@@ -22,3 +24,22 @@ Fields of spec 2.4 present: `testCases`, `conversationalTestCases` (in separate 
 `[].name`, `[].success`, `[].metricsData` with `name`, `score`, `error` and `evaluationCost`, `[].tokenCost`,
 `[].tags`, `[].metadata`, `identifier`. Absent: `datasetAlias` and `datasetVersion` (set only when evaluating a
 named dataset; the vectors cover them).
+
+## `v2/`
+
+Recorded on 2026-12-23 from DeepEval 4.3.7 on Python 3.12.16, with `DEEPEVAL_TELEMETRY_OPT_OUT=YES` and no API key: every kind
+of case that DeepEval's own verdict depends on. `run.sh VENV` records all files in an empty folder that holds the scripts.
+`metrics.py` has the metrics, none of which asks a model. Then the home folder, the user name and the host name were
+replaced by `~`, `user` and `host`, where a file had them.
+
+1. `groups.json` is `.deepeval/.latest_run_full.json` after `deepeval test run test_groups.py` (`groups.py` here, so that no
+   test runner collects it). It has groups of cases with different metrics, a judge that raises, metrics that are marked flaky,
+   that have no threshold or that miss a field, a metric that is called `success`, two conversations and a case with a picture.
+   Three tests are not in it. DeepEval refuses a list of metrics without one that can decide (`only-flaky`, `no-threshold`),
+   and one test raises before it asks DeepEval.
+2. `groups-i-s.json` is the same with `-i -s`. A metric that raised now has its `error` text. One that misses a field is not
+   in the file, and neither is a case that had no other metric.
+3. `batch.json`, `classes.json`, `expects.json` and `trace.json` come from `run_eval.py`, which calls `deepeval.evaluate`: a
+   list of metrics for all cases of which some are skipped, classifiers with and without an expected label, expectations, and
+   an agent with metrics on its parts, one of which raises. In the files with `-metric`, a metric for the whole case comes on
+   top.
