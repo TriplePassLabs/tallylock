@@ -939,10 +939,10 @@ When `--on-unclear block` stops the check, the comment says `it may be worse`, o
 Below it stand, in this order and only where they apply:
 
 1. The warnings about errors and about [another dataset file](#another-dataset-file).
-2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no case that broke for sure, no drop inside the tolerance, no runs that disagree and no claim that is unknown.
+2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no reason that blocks or warns, except for a claim that is only unclear, no drop inside the tolerance and no run that failed.
 3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, a sentence that says so and how many could have.
 4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result.
-5. Beside a claim that is worse, what the others have to say.
+5. How many runs failed and were not compared. Then, beside a claim that is worse, what the others have to say.
 6. How small a loss can look like noise, unless the answer is worse.
 7. Up to 5 other reasons that block (`Fails the check:`) or warn (`Warning:`), and the names when the lock changed: up to 5 cases that are gone and up to 5 that are new. When nothing was compared, or when the check fails for another reason than the answer, they stand before 2.
 8. A table with the result in the second column, where no phone cuts it off.

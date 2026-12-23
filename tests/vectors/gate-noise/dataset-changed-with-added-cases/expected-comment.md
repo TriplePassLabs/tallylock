@@ -2,7 +2,7 @@
 
 Warning: The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.
 
-Not shown to be worse. No average got worse.
+No average got worse.
 
 No case broke. 21 of 30 cases passed every run before, and each of them passed every run now.
 

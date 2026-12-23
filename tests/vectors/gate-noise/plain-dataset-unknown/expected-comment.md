@@ -1,6 +1,6 @@
 ### TallyLock: no clear change, so the check passes
 
-Not shown to be worse. No average got worse.
+No average got worse.
 
 A drop of less than 0.012 can look like noise. With 16 runs a side the limit would be about 0.006. Five runs a side can see smaller changes than three.
 

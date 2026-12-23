@@ -22,8 +22,6 @@ _VERDICTS = {"pass": "passed", "blocked": "**failed**", "recorded": "recorded, n
 # The reasons that are the answer. All others that block or warn are listed.
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
          "claim_unknown", "cases_broken", "drop_within_tolerance")
-# What speaks against "Not shown to be worse", also when it is only the anchor's.
-_DOUBTS = {"cases_broken", "drop_within_tolerance", "runs_disagree", "too_few_runs", "claim_unknown"}
 _MARKS = {"no_result": ": no result now", "errored": ": only errors or no result now"}
 
 
@@ -159,9 +157,8 @@ def _leads(report: dict, reason: dict) -> bool:
 
 
 def _answer(report: dict, was: str) -> tuple[list[str], list[str]]:
-    """What came out, and beside a worse claim what the others say. "Not shown to be worse" only when nothing at all speaks
-    against it."""
-    tested, codes = _tested(report["compare"]), {item["code"].removeprefix("anchor_") for item in report["reasons"]}
+    """What came out, and beside a worse claim what the others say."""
+    tested = _tested(report["compare"])
     main = gatewords.blocks_first(item for item in report["reasons"] if _leads(report, item))
     gains = [gatewords.better(name, item, "noise") for name, item in tested if item["better"]]
     if worse := [item for item in main if item["code"].endswith("claim_worse")]:
@@ -172,9 +169,17 @@ def _answer(report: dict, was: str) -> tuple[list[str], list[str]]:
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
         # Not "nothing": a case or a run can get worse while the others make up for it.
         out.append(f"{'Compared with the baseline, no' if main else 'No'} average got worse{' by more than its tolerance' if moved else ''}.")
-    if _word(report) == "no clear change" and not codes & _DOUBTS:
+    if _word(report) == "no clear change" and not _speaks_against(report):
         out[0] = f"Not shown to be worse. {out[0]}"
     return out, []
+
+
+def _speaks_against(report: dict) -> bool:
+    """Whether anything at all speaks against "Not shown to be worse": any reason that blocks or warns, but for the one that
+    says "this check cannot tell that from noise"; a drop inside the tolerance; a run that failed."""
+    reasons = [(item["code"].removeprefix("anchor_"), item["severity"]) for item in report["reasons"]]
+    return any(report["compare"][side]["failed"] for side in ("baseline", "candidate")) or any(
+        code != "claim_unclear" and (severity != "note" or code == "drop_within_tolerance") for code, severity in reasons)
 
 
 # What else to know before the cases, and what else stops the check.
@@ -277,7 +282,9 @@ def _next(report: dict) -> list[str]:
     side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(_word(report))
     if side is None or gatewords.many_errors(_compared(report, side).get("error_results", {}).get("candidate", {"errors": 0})):
         return []
-    head = report[side]["head"]
+    head, now = report[side]["head"], report["candidate"]
+    if side == "baseline" and head is not None and head == now["head"] and report[side]["diff_clean"] and now["diff_clean"]:
+        return ["Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."]
     return [f"Next: look for the cause in what changed since {f'commit {head[:8]}' if head else f'the {side}'}, or in something outside the "
             "code, such as the model itself."]
 
@@ -348,6 +355,14 @@ def _notes(report: dict, was: str) -> list[str]:
     return out
 
 
+def _failed(compare: dict, was: str) -> list[str]:
+    """Always in sight: the run that crashed can be the bad one."""
+    before, now = compare["baseline"]["failed"], compare["candidate"]["failed"]
+    counts = ((was, before), ("now", now - before if compare["same_plan"] else now))  # One plan: its file holds the runs before too.
+    return _joined([f"{counted(count, 'run')} {when} failed, so {'it was' if count == 1 else 'they were'} not compared, and these numbers do not show "
+                    f"{'it' if count == 1 else 'them'}." for when, count in counts if count])
+
+
 def _earlier(report: dict) -> list[str]:
     """Always in sight, so that running a red check again hides nothing."""
     lines = [f"- run {item['run_id']}, attempt {item['run_attempt']}: {_VERDICTS[item['verdict']]}" for item in report["earlier_verdicts"]]
@@ -355,14 +370,11 @@ def _earlier(report: dict) -> list[str]:
 
 
 def _counts(compare: dict, was: str) -> str:
-    """How many runs were compared, and how many could not be."""
+    """How many runs were compared."""
     main = compare["pass_rate"] or compare["score"]
     before, now = main["runs"].values()
     each = f", with {counted(main['cases'], 'case')} each" if "cases" in main else ""
-    lost, all_lost = compare["baseline"]["failed"], compare["candidate"]["failed"]
-    failed = ((was, lost), ("now", all_lost - lost if compare["same_plan"] else all_lost))  # One plan: its file holds the runs before too.
-    return f"{counted(before, 'run')} {was} and {now} now{each}." + "".join(
-        f" {counted(count, 'run')} {when} failed, so {'it was' if count == 1 else 'they were'} not compared." for when, count in failed if count)
+    return f"{counted(before, 'run')} {was} and {now} now{each}."
 
 
 def _fixed_cases(name: str, item: dict, runs: _Runs) -> list[str]:
@@ -453,6 +465,8 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     (answer, later), cases = _answer(report, was), _cases(compare, runs, code, worse)
     if worse:
         later += _cases(compare, runs, code, False)
+    if tested:
+        later = [*_failed(compare, was), *later]
     if anchor is not None and "anchor_claim_worse" in _blocks(report):
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True)
     seen = _joined(_open(compare, tested)) if tested and not worse else []

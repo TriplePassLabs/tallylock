@@ -6,6 +6,8 @@ Run 3 of the runs before is far below the others. Without it, this comparison wo
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.002918 USD would look like noise. Record more runs.
 
+1 run before failed, so it was not compared, and these numbers do not show it.
+
 A drop of the pass rate of less than 4.8 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.2 points. A rise of the human intervention rate of less than 1.8 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.5 points.
 
 | | Result | Before | Now |
@@ -16,7 +18,7 @@ A drop of the pass rate of less than 4.8 points can look like noise when it is s
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
-5 runs before and 5 now, with 100 cases each. 1 run before failed, so it was not compared.
+5 runs before and 5 now, with 100 cases each.
 
 Cases that moved. One case alone can move by chance.
 

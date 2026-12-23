@@ -1,4 +1,5 @@
 """0.3.5: the numbers of the gate, and its pull request comment for somebody who typed no command and holds a phone."""
+import copy
 from fractions import Fraction
 import importlib.util
 import json
@@ -172,20 +173,41 @@ def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
     plain = {name for name, text in COMMENTS.items() if text.startswith("### TallyLock: no clear change, ")}
     unknown = {name for name in plain if "unknown" in expected(name)["claims"].values()}
     assert unknown == {"cost-baseline-lower-bound-allowed", "nothing-can-get-worse", "errors-in-one-of-ten", "many-cases-that-moved"}
-    assert plain - said == {*unknown, "errors-in-the-anchor"}  # There the cost is not known beside the anchor.
-    assert said < plain and all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") or
-                                COMMENTS[name].splitlines()[2].startswith("Warning: ") for name in said)
+    warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown"}
+    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run"}
+    assert said < plain and plain - said == unknown | warned | failed
+    assert all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") and "Warning: " not in COMMENTS[name].replace("Warning: The cost", "") for name in said)
 
 
-@pytest.mark.parametrize("code, plain", [
-    ("anchor_claim_unclear", True), ("anchor_dataset_changed", True), ("anchor_errors", True), ("anchor_cases_broken", False),
-    ("anchor_drop_within_tolerance", False), ("anchor_runs_disagree", False), ("anchor_too_few_runs", False), ("anchor_claim_unknown", False)])
-def test_what_speaks_against_it_can_be_the_anchor(code, plain, whole, monkeypatch):
+@pytest.mark.parametrize("code, severity, plain", [
+    ("identical_case_results", "note", True), ("setup_differs", "note", True), ("cases_added", "note", True), ("anchor_dataset_changed", "note", True),
+    # It looks worse, and noise explains that: these are the words for it.
+    ("claim_unclear", "warn", True), ("anchor_claim_unclear", "warn", True),
+    ("dataset_changed", "warn", False), ("dataset_unknown", "warn", False), ("errors", "warn", False), ("anchor_errors", "warn", False),
+    ("tolerance_widened", "warn", False), ("cases_broken", "warn", False), ("anchor_cases_broken", "warn", False), ("runs_disagree", "warn", False),
+    ("anchor_runs_disagree", "warn", False), ("anchor_too_few_runs", "warn", False), ("claim_unknown", "warn", False), ("candidate_dirty", "block", False),
+    ("anchor_too_few_runs", "block", False), ("drop_within_tolerance", "note", False), ("anchor_drop_within_tolerance", "note", False)])
+def test_what_speaks_against_it(code, severity, plain, whole, monkeypatch):
     report = whole("not-worse")
     report["anchor"] = {"compare": report["compare"]}
     monkeypatch.setattr(gatecomment, "_sentence", lambda *_: "Something.")
-    report["reasons"].append({"code": code, "severity": "note", "claim": "pass_rate", "detail": "x"})
+    report["reasons"].append({"code": code, "severity": severity, "claim": "pass_rate", "detail": "x"})
     assert gatecomment._answer(report, "before")[0][0].startswith("Not shown to be worse. ") is plain
+
+
+@pytest.mark.parametrize("side, when", [("baseline", "before"), ("candidate", "now")])
+def test_a_run_that_failed_speaks_against_it_and_is_in_sight(side, when, whole):
+    """The run that crashed can be the bad one, and it stood only in the fold."""
+    line = f"\n1 run {when} failed, so it was not compared, and these numbers do not show it.\n"
+    for name in ("not-worse", "worse"):
+        report = whole(name)
+        assert ("Not shown to be worse. " in gate.comment(report)) == (name == "not-worse")
+        report["compare"][side]["failed"] = 1
+        seen, fold = parts(gate.comment(report))
+        assert "Not shown to be worse. " not in seen and ("No average got worse." in seen) == (name == "not-worse")
+        assert line in seen and " failed, so" not in fold
+        order = [seen.index(words) for words in (["Broken cases (4).", "Next: ", line, "| | Result |"] if name == "worse" else ["No case broke. ", line, "A drop of", "| | Result |"])]
+        assert order == sorted(order)
 
 
 def test_the_anchor_is_explained_where_it_is_named():
@@ -379,17 +401,28 @@ def test_worse_than_the_anchor_names_the_cases_that_broke_since_then():
 # What to do.
 
 NEXT = "Next: look for the cause in what changed since {}, or in something outside the code, such as the model itself."
+SAME = "Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."
 
 
 def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     known = {"errors-in-every-result", "errors-among-others", "case-without-a-result", "cases-without-a-result-among-others", "cases-that-need-a-new-lock"}
     for name, text in COMMENTS.items():
         worse = text.startswith("### TallyLock: worse")
-        # One plan on both sides is one commit, too.
-        since = "a0a0a0a0" if name == "anchor-worse" else "c0c0c0c0" if name.startswith("same-plan") else "b0b0b0b0"
-        assert (NEXT.format(f"commit {since}") in parts(text)[0]) is (worse and name not in known), name
+        words = SAME if name.startswith("same-plan") else NEXT.format(f"commit {'a0a0a0a0' if name == 'anchor-worse' else 'b0b0b0b0'}")
+        assert (words in parts(text)[0]) is (worse and name not in known), name
         assert text.count("Next: ") == (worse and name not in known), name
-    report = whole("worse")
+    # One commit on both sides, such as a run every night: nothing changed since then, unless it is in no commit.
+    first = whole("worse")
+    report = copy.deepcopy(first)
+    report["candidate"]["head"] = report["baseline"]["head"]
+    assert SAME in gate.comment(report)
+    for side in ("baseline", "candidate"):
+        report[side]["diff_clean"] = False
+        assert NEXT.format("commit b0b0b0b0") in gate.comment(report)
+        report[side]["diff_clean"] = True
+    report["candidate"]["head"] = report["baseline"]["head"] = None
+    assert NEXT.format("the baseline") in gate.comment(report)
+    report = first
     report["baseline"]["head"] = None
     assert NEXT.format("the baseline") in gate.comment(report)
     # Errors before do not explain a drop now. Errors now do.
@@ -567,7 +600,7 @@ def test_what_stops_the_check_for_another_reason_comes_before_the_answer(whole):
     report.update(verdict="blocked", reasons=[*report["reasons"], dirty])
     lines = [line for line in gate.comment(report).splitlines() if line]
     assert lines[:3] == ["### TallyLock: no clear change, but the check fails for another reason", f"- Fails the check: {dirty['detail']}",
-                         "Not shown to be worse. No average got worse."]
+                         "No average got worse."]
     # Beside a worse answer it waits until the cases and the next step are said.
     report = whole("worse")
     report["reasons"].append(dirty)
@@ -662,14 +695,16 @@ def test_the_fold_names_what_before_and_now_are():
         assert words in parts(COMMENTS[name])[1], name
 
 
-def test_the_runs_that_failed_are_counted():
+def test_the_runs_are_counted():
     def said(baseline=0, candidate=0, same_plan=False):
-        return gatecomment._counts(claims(baseline__failed=baseline, candidate__failed=candidate, same_plan=same_plan), "before")
-    start = "5 runs before and 5 now, with 30 cases each."
-    assert said() == start and said(1, 2) == f"{start} 1 run before failed, so it was not compared. 2 runs now failed, so they were not compared."
+        return gatecomment._failed(claims(baseline__failed=baseline, candidate__failed=candidate, same_plan=same_plan), "before")
+    assert said() == [] and said(1, 2) == ["1 run before failed, so it was not compared, and these numbers do not show it. 2 runs now failed, so they were "
+                                           "not compared, and these numbers do not show them."]
     # The file of one plan holds the runs before too, with the one that failed there.
-    assert said(1, 1, True) == f"{start} 1 run before failed, so it was not compared."
-    assert "\n4 runs before and 4 now.\n" in COMMENTS["plain-unclear"] and "\n1 run before and 1 now, with 20 cases each.\n" in COMMENTS["one-run-a-side"]
+    assert said(1, 1, True) == ["1 run before failed, so it was not compared, and these numbers do not show it."]
+    for name, words in (("plain-unclear", "4 runs before and 4 now."), ("one-run-a-side", "1 run before and 1 now, with 20 cases each."),
+                        ("all-passed-beside-a-failed-run", "5 runs before and 5 now, with 8 cases each.")):
+        assert f"\n\n{words}\n\n" in parts(COMMENTS[name])[1], name
 
 
 def folded(**moves):

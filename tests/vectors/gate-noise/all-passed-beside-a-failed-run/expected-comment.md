@@ -1,8 +1,10 @@
 ### TallyLock: no clear change, so the check passes
 
-Not shown to be worse. No average got worse.
+No average got worse.
 
 No case broke. All 8 cases passed every run before, and each of them passed at least one run now.
+
+1 run now failed, so it was not compared, and these numbers do not show it.
 
 A drop of the pass rate of less than 15.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.8 points. A rise of the human intervention rate of less than 22.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.7 points.
 
@@ -16,7 +18,7 @@ A drop of the pass rate of less than 15.0 points can look like noise when it is 
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
-5 runs before and 5 now, with 8 cases each. 1 run now failed, so it was not compared.
+5 runs before and 5 now, with 8 cases each.
 
 This check would usually notice if 1 of 8 cases that always passed broke, or if 1 of 8 cases that never needed a human now always needed one.
 

@@ -13,7 +13,7 @@ Broken cases (4). They passed all 5 runs before and none of the 5 runs now:
 
 6 other cases passed less often than before.
 
-Next: look for the cause in what changed since commit c0c0c0c0, or in something outside the code, such as the model itself.
+Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself.
 
 - Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
 
