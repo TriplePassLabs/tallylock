@@ -758,7 +758,8 @@ _NOT_COMPARABLE = {'not_valid': 'a receipt file is broken, or its import rows ar
 
 
 def _claim_compare(report, context):
-    from .gatewords import no_receipt
+    from .gate import plain
+    from .gatewords import new_lock_lines, no_receipt
     names = (('pass_rate', 'Pass rate', ('mean', 'worst')), ('cost', 'Cost', ('per', 'worst')),
              ('interventions', 'Interventions', ('rate', 'worst')))
     lines = _sides(report)
@@ -772,6 +773,7 @@ def _claim_compare(report, context):
     if report['reason'] is not None:
         foreign = context.get('foreign')
         lines.append(f"Not comparable: {no_receipt(foreign) if foreign else _NOT_COMPARABLE[report['reason']] + '.'}")
+        lines += new_lock_lines(report, plain)
     for side in ('baseline', 'candidate'):
         counts = report.get(side)
         if counts:

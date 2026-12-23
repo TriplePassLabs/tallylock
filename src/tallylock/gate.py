@@ -418,11 +418,21 @@ def _after_a_lock_change(options: Options, side: str, event: str | None, old: di
                 "branch then records the new baseline.")
     accept = (f"To let the change pass without {'this' if side == 'anchor' else 'a'} comparison, use --on-lock-change accept "
               "(in the action, on-lock-change: accept).")
-    if side == "anchor":
-        return accept
-    again = ("the new version again with the lock of the baseline: run it with --lock and --import" if new is None else
-             gatewords.AGAIN)
-    return f"To compare, record {again}. {accept}"
+    return accept if side == "anchor" else f"{_to_compare(new)} {accept}"
+
+
+def _to_compare(new: dict | None) -> str:
+    """What to record for a comparison after a lock changed. new: the candidate's lock."""
+    again = "the new version again with the lock of the baseline: run it with --lock and --import" if new is None else gatewords.AGAIN
+    return f"To compare, record {again}."
+
+
+def new_lock(old: dict | None, new: dict | None) -> dict | None:
+    """The same for compare --claims, where nobody has to let anything pass. None when neither side has a lock."""
+    if old is None and new is None:
+        return None
+    return {"detail": f"{_lock_changed(old, new, 'baseline')} {_to_compare(new)}",
+            "cases": None if None in (old, new) else _moved_cases(old, new)}
 
 
 def _cases_added(old: dict, cand: _Side, side: str) -> str:

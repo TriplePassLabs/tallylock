@@ -246,7 +246,8 @@ def _blocking_command(old: str, new: str, info_a: dict, info_b: dict, other_comm
             more.append("--on-command-change accept says that the command may differ, because it names what you compare, such as the "
                         "model.")
     elif locks.added_cases(*held) is None:
-        return ["The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases."]
+        return ["The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases. Which cases "
+                f"changed, and how to compare all the same: tallylock compare {old[:8]} {new[:8]} --claims"]
     else:
         more = [f"To see which cases moved: tallylock compare {old[:8]} {new[:8]} --claims"]
     return ["compare only informs, and its exit code is 0 either way. To block a release on this, write a receipt file of each "

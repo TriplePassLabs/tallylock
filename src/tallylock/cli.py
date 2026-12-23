@@ -1387,7 +1387,7 @@ def _note_pending(args, directories, again=False):
 def _claims_compare(args, phase):
     """Part 4: two receipt files, or two plans of this repository built as receipt files in memory. The noise rule of
     0.3 decides unless --rule exact asks for the 0.2 rule."""
-    from . import claimcompare, compare, noisecompare, receipt
+    from . import claimcompare, compare, gate, noisecompare, receipt
     sides, names, repo = [], [], None
     for value in (args.left, args.right):
         try:
@@ -1410,8 +1410,12 @@ def _claims_compare(args, phase):
     def told(result):
         if result['reason'] == 'not_valid':
             return {'sides': None, 'order': None}
-        return compare.sides(repo or _path(args.right).parent, *map(compare.plan_in, sides),
-                             ('Before (the baseline)', 'Now (the candidate)'), f"tallylock compare {names[1]} {names[0]} --claims")
+        plans = [compare.plan_in(data) for data in sides]
+        found = compare.sides(repo or _path(args.right).parent, *plans, ('Before (the baseline)', 'Now (the candidate)'),
+                              f"tallylock compare {names[1]} {names[0]} --claims")
+        if result['reason'] in ('different_lock', 'no_lock') and (moved := gate.new_lock(*(info.get('lock') for _, info in plans))):
+            found['lock_changed'] = moved
+        return found
     if args.rule == 'exact':
         if args.min_detectable is not None:
             raise _Shown('--min-detectable needs --rule noise', code=2)

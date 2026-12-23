@@ -846,11 +846,18 @@ def no_receipt(sides: list[str]) -> str:
     return f"{who} {'is not a receipt file' if len(sides) == 1 else 'are not receipt files'}. {WRITES_ONE}"
 
 
+def new_lock_lines(report: dict, plain) -> list[str]:
+    """What compare --claims has to say of a lock that changed, on the terminal."""
+    if (moved := report.get("lock_changed")) is None:
+        return []
+    return [moved["detail"], *whole_lists(lock_lines([{"code": "lock_changed", "cases": moved["cases"] or {}}], plain), ", use --json.")]
+
+
 def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     """The terminal form of compare --claims with the noise rule. foreign: the sides that are no receipt file."""
     if report["reason"] is not None:
         why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."
-        return [f"Not comparable: {why}", f"Exit code {report['code']}: nothing was compared."]
+        return [f"Not comparable: {why}", *new_lock_lines(report, plain), f"Exit code {report['code']}: nothing was compared."]
     lines, absent = [f"Warning: {errors_first(side, count, new=as_new('here'))}" for side, count in report.get("error_results", {}).items()
                      if many_errors(count)], not_run(report)
     if report.get("dataset_changed"):

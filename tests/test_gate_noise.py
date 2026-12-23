@@ -54,9 +54,9 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     code = cli.main(["compare", *map(str, files), "--claims", "--json"])
     report = json.loads(capsys.readouterr().out)
     # The command says first which records it compares. This repository does not have their commits.
-    sides, order = report.pop("sides"), report.pop("order")
+    sides, order, moved = report.pop("sides"), report.pop("order"), report.pop("lock_changed", None)
     assert report == {**wanted, "code": code}
-    assert (sides is None) == (wanted["reason"] == "not_valid") and order is None
+    assert (sides is None) == (wanted["reason"] == "not_valid") and order is None and (moved is None) == (wanted["reason"] != "different_lock")
     states = {wanted[name]["state"] for name in noisecompare.CLAIMS if wanted[name] is not None}
     assert code == (3 if states & {"worse", "unknown", "not_comparable"} else 0)
 
@@ -458,6 +458,49 @@ AGAIN = ("To compare, record the old version again with the new eval: keep the n
 DECIDE = ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set on-lock-change: "
           "accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new "
           "baseline.")
+
+
+@pytest.mark.parametrize("folder, why, detail", [
+    ("compare-noise/case-gone", "the two receipt files were built from different locks", f"{START}{AGAIN.removesuffix(' ' + PASS)}"),
+    ("compare-noise/case-renamed", "the two receipt files were built from different locks",
+     f"{START.replace('1 case is gone', '1 case is new, 1 case is gone')}{AGAIN.removesuffix(' ' + PASS)}"),
+    # The first lock is a new lock too. Without one, the new version is what has to be recorded again.
+    ("gate-noise/lock-added", "a receipt file has no lock",
+     f"The candidate has a lock and the baseline has none, so nothing was compared. {AGAIN.removesuffix(' ' + PASS)}"),
+    ("gate-noise/lock-dropped", "a receipt file has no lock",
+     "The baseline has a lock and the candidate has none, so nothing was compared. To compare, record the new version again with the lock of the "
+     "baseline: run it with --lock and --import.")])
+def test_compare_after_a_new_lock_says_what_the_gate_says(folder, why, detail, tmp_path, capsys):
+    """It said "Not comparable" and stopped. The gate names the cases and the way on."""
+    reason, text, *_ = lock_change(capsys, VECTORS/folder, tmp_path/"gate", "--score-direction", "higher")
+    reason.setdefault("cases", None)
+    assert reason["detail"] == f"{detail} {PASS}"
+    names = [line for line in text.splitlines() if re.match("Case that is|- case-", line)]
+    assert len(names) == (0 if reason["cases"] is None else 2 * sum(bool(item["count"]) for item in reason["cases"].values()))
+    for rule, last in (("noise", "nothing was compared."), ("exact", "at least one claim type is worse, unknown or not comparable.")):
+        files = [str(VECTORS/folder/f"{side}.tallylock.json") for side in ("baseline", "candidate")]
+        assert cli.main(["compare", *files, "--claims", "--rule", rule, "--json"]) == 3
+        report = json.loads(capsys.readouterr().out)
+        assert report["lock_changed"] == {"detail": detail, "cases": reason["cases"]}
+        assert cli.main(["compare", *files, "--claims", "--rule", rule, "--human"]) == 3
+        lines = capsys.readouterr().out.splitlines()
+        place = next(place for place, line in enumerate(lines) if line.startswith("Not comparable: "))
+        assert lines[place].startswith(f"Not comparable: {why}") and lines[place + 1:place + 2 + len(names)] == [detail, *names]
+        assert lines[-1] == f"Exit code 3: {last}"
+
+
+def test_compare_says_nothing_of_a_lock_that_did_not_change(tmp_path, capsys):
+    plain, locked = ([str(CASES/name/f"{side}.tallylock.json") for side in ("baseline", "candidate")] for name in ("plain-higher-worse", "added-cases"))
+    (tmp_path/"broken.json").write_text("{}")
+    for files in (plain, locked, [locked[0], str(tmp_path/"broken.json")]):
+        cli.main(["compare", *files, "--claims", "--json"])
+        assert "lock_changed" not in json.loads(capsys.readouterr().out)
+    # Up to five names on the terminal, and the way to the others.
+    many = {"gone": {"count": 60, "cases": [f"case-{number}" for number in range(50)], "left_out": 10}, "new": NO_CASES}
+    report = {**json.loads((VECTORS/"compare-noise/case-gone/expected.json").read_text()), "code": 3, "lock_changed": {"detail": "X.", "cases": many}}
+    assert gatewords.compare_lines(report, str)[1:] == [
+        "X.", "Cases that are gone since the baseline (60):", *[f"- case-{number}" for number in range(5)], "- and 55 more",
+        "To see up to 50 names of each list, use --json.", "Exit code 3: nothing was compared."]
 
 
 @pytest.mark.parametrize("context, blocked", [
