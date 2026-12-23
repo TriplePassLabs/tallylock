@@ -813,7 +813,7 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
           with_outputs: bool = False, claim: bool = True) -> tuple[bytes, dict]:
     """Build the receipt-file bytes for one verified plan; nothing is written.
 
-    plans is the number of plans in the source repository for the claim line, counted in repo when None.
+    plans is the count of plans for the claim line, ledger.numbered(repo) when None.
     with_outputs includes the bytes of every output file of every attempt.
     """
     repo = Path(repo)
@@ -875,7 +875,7 @@ def build(repo, plan_id: str, *, label: dict | None = None, plans: int | None = 
         if proof is not None or tsr:
             heads.append({"seq": seq, "ots": proof, "tsr": tsr})
     info = manifest["metadata"]["tallylock_plan"]
-    count = len(ledger.list_plans(repo)) if plans is None else plans
+    count = ledger.numbered(repo) if plans is None else plans
     if not claim:
         claim = None
     elif "lock" in info:

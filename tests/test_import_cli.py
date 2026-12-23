@@ -274,7 +274,7 @@ def test_an_unknown_format_after_import_names_the_probable_one(repo, capsys, spe
     [error] = report["errors"]
     assert code == 2 and error["message"] == (
         "--import takes PROFILE:PATH[,PATH2] with one of the import profiles: phoenix-experiment-v1, langsmith-runs-v1, braintrust-events-v1, "
-        f"deepeval-test-run-v1, otlp-json-v1, cases-jsonl-v1, inspect-log-v1, promptfoo-results-v1{'.' + near if near else ''}")
+        f"deepeval-test-run-v1, otlp-json-v1, cases-jsonl-v1, inspect-log-v1, promptfoo-results-v1, deepeval-test-run-v2{'.' + near if near else ''}")
 
 
 @pytest.mark.parametrize("values, counts", [
@@ -442,8 +442,10 @@ def test_a_tenth_of_errors_is_said_after_the_summary(broken, with_error, rows, s
 
 def test_errors_of_a_repeat_are_counted_over_all_its_runs(broken, capsys):
     first, summary, last = broken([12, 0, 3], "--repeat", "3", mode="--human")
-    assert first == ("err", "tallylock: warning: 12 of 12 results are errors: the eval got no answer or no score there. They count as failed. "
-                     f"{KEY} results.jsonl has the details.\nThe other 2 runs start now. Ctrl-C stops them; what ran stays on record.\n")
+    assert first == ("err", "tallylock: warning: In run 1, 12 cases of the lock are errors (0, 1, 10 and 9 more). They count as failed.\n"
+                     "tallylock: warning: 12 of 12 results are errors: the eval got no answer or no score there. They count as failed. "
+                     f"{KEY} results.jsonl has the details.\nThe other 2 runs start now. To stop here, press Ctrl-C. The run that is under way then "
+                     "counts as failed, so begin again with --new-record.\n")
     assert summary == ("out", None) and "warning: 15 of 36 results are errors" in last[1] and "Ctrl-C" not in last[1]
 
 

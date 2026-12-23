@@ -255,6 +255,6 @@ def test_a_conflict_after_writing_says_the_merge_was_written(tmp_path, monkeypat
         return code, capsys.readouterr().out
 
     code, out = run("human")
-    assert code == 3 and "The merge was written" in out and "Nothing was written." not in out
+    assert code == 3 and "The merge was written" in out and "Nothing was written." not in out and "Both folders hold" not in out
     code, out = run("json")
     assert code == 3 and json.loads(out)["written"] is True

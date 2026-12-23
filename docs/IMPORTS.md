@@ -173,7 +173,7 @@ This toy gives the same results every time, so all its files are the same. Tally
 
 The line holds the time the command started and a random part, so the hash of the committed export is not the hash of your file. Your file on disk is not changed. The line is not a case and changes no number. If your file names its run already, in a first line like this one or in `run` on its rows, it is committed as it is.
 
-`tallylock import` records a file it did not see being written, so it adds nothing and refuses a copy. Name each run yourself there, with a value that is new every time, such as the start time. The attempt number is not enough: it starts at 1 again at the next commit, and the gate blocks a file with the same bytes as the baseline's.
+`tallylock import` records a file it did not see being written, so it adds nothing and refuses a copy. Name each run yourself there, with a value that is new every time, such as the start time. The attempt number is not enough: it starts at 1 again at the next commit and in a new record, and the gate blocks a file with the same bytes as the baseline's.
 
 ### Scores instead of `pass`
 
@@ -608,9 +608,10 @@ Here the new prompt, "Answer in one short sentence", broke one answer for good:
 
 ```text
 $ tallylock score --all
-2 plans, the one that ran last first:
-4d3cceae  5 runs  score 0.871 ± 0.075  commit 1f15da95  promptfoo eval --no-cache -o results.json
-350248d3  5 runs  score 0.929 ± 0.063  commit da6d965b  promptfoo eval --no-cache -o results.json
+2 records, the one that ran last first:
+4d3cceae  2026-12-22 06:31  5 runs  pass rate 87.1% ± 7.5 points  commit 1f15da95  "A new prompt"
+350248d3  2026-12-22 06:29  5 runs  pass rate 92.9% ± 6.3 points  commit da6d965b  "Lock the cases"
+All of them ran: promptfoo eval --no-cache -o results.json
 To compare two of them, the older one first: tallylock compare 350248d3 4d3cceae --claims
 $ tallylock compare 350248d3 4d3cceae --claims
 Before (the baseline): record 350248d3, commit da6d965b. Now (the candidate): record 4d3cceae, commit 1f15da95.

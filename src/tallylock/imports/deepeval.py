@@ -17,7 +17,7 @@ KNOWN = frozenset(("expectationsData", "name", "input", "actualOutput", "expecte
 _SNAKE = ("test_cases", "conversational_test_cases", "metrics_data", "metrics_scores", "test_passed")
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return f"this export repeats attempt {seq}."
 
 

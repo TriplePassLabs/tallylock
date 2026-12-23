@@ -23,7 +23,7 @@ _KNOWN = ("id", "description", "promptIdx", "testIdx", "testCase", "promptId", "
           "incurredCost", "metadata", "tokenUsage", "evaluationId", "traceId", "repeatIndex", "repeatGroupId")
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return (f"This file has the same promptfoo eval ID as attempt {seq}: it is that eval, exported or graded again. "
             "Run promptfoo eval again for a new attempt.")
 

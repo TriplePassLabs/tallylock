@@ -46,11 +46,30 @@ Left out are files that an eval or TallyLock wrote, files that you gave in an op
 
 In the JSON report of `run` this is `unversioned`. `command` and `changed` hold the names, at most 20 of the changed ones, and `changed_count` is their number. `uncommitted` stands for the last point. `complete` is false when git took more than 5 seconds or there were too many files to look at.
 
+### What comes from the environment
+
+TallyLock records the command and the code, not the variables of your shell. When your eval reads its model from a variable such as `SUPPORT_MODEL`, two versions can stand in one record. So when a record starts, `run` names such variables and says where they are read. Put the value into the command, and every value gets a record of its own:
+
+```sh
+tallylock run --repeat 5 -- env SUPPORT_MODEL=small python eval.py
+```
+
+The command is part of every receipt, so never put a secret there.
+
+When the value changes between two runs of a record, `run` says so before the next run and at the end, and `tallylock score` says it too. For this TallyLock keeps a fingerprint of the value in `.tallylock/local`, never the value itself. Nothing is stopped.
+
+- **What it sees:** variables with `MODEL`, `PROVIDER`, `TEMPERATURE`, `PROMPT` or `VARIANT` in their name, written as `os.environ["X"]`, `os.environ.get("X")`, `os.getenv("X")`, `process.env.X` or, for promptfoo, `{{env.X}}`. It looks into the files that the command names and the code files beside them, at most 200 files of up to 1 MB. A name that looks like a secret, such as one with `KEY` or `TOKEN`, is left out.
+- **What it does not see:** a module in another folder, a settings class, a `.env` file that a library reads, a shell script that uses `$X`, and the `env:` of a workflow.
+
+In the JSON report of `run` this is `environment`, with `name`, `path` and `line`. `changed_after` is the run after which the value was first another one, or null.
+
+A record can also go on after a long time. When its last run is more than a day old, `run` says when that was, because the model behind an API can change while the code stays the same. [`--new-record`](#begin-again-after-a-bad-run) starts a new one.
+
 ### Timestamps
 
 Every ledger head gets its own stamps: a token from each of two RFC 3161 services, and one OpenTimestamps proof from four calendars. Each service is asked in the background while the next run works, one request at a time, newest head first. Every token is checked before it is written. After the last run, `run` waits for the stamps still on the way, 30 seconds at most in all. `--wait SECONDS` sets another limit, from 1 to 600. With `--wait 10`, a service that does not answer costs a CI job 10 seconds and not 30, and every stamp that comes in time is kept. Press Ctrl-C to stop waiting at once: every finished run is already recorded.
 
-A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. `refresh` waits up to 120 seconds for the missing stamps of a plan. With `--wait SECONDS`, everything it asks for one plan shares that time. Text output says which ones are missing. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record. When a service never answers, you can go without its stamp: delete `stamps-pending.json` in the plan's folder, and the reminder stops. No score depends on it, but `tallylock gate` asks for a timestamp unless you pass `--no-require-timestamp`.
+A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. It asks for no timestamp for a record that was made with `--no-anchor`, and names it. `tallylock refresh --plan ID` asks for one for the last run of that record. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. `refresh` waits up to 120 seconds for the missing stamps of a plan. With `--wait SECONDS`, everything it asks for one plan shares that time. Text output says which ones are missing. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record. When a service never answers, you can go without its stamp: delete `stamps-pending.json` in the plan's folder, and the reminder stops. No score depends on it, but `tallylock gate` asks for a timestamp unless you pass `--no-require-timestamp`.
 
 TallyLock asks these services directly. It does not use the variables `HTTP_PROXY` and `HTTPS_PROXY`. Where every request has to go through a proxy, no stamp arrives, but the runs are recorded and compared all the same. `--wait 1` keeps such a run from waiting. Later, `tallylock refresh` gets the stamps, in the same repository and from a network without a proxy. If you do without timestamps, use `--no-anchor` for the runs and `--no-require-timestamp` for `tallylock gate`.
 
@@ -130,7 +149,9 @@ What to use when you have two versions:
 | Two receipt files, or a script that must stop when the new version is worse | `tallylock gate NEW.json --baseline OLD.json` |
 | A pull request on GitHub | [the Action](RELEASE_CHECK.md) |
 
-`tallylock score --all` shows the IDs. `compare` without `--claims` only informs: its exit code is 0 whatever the scores say, and it prints the `gate` command that fits the two plans. `gate` also blocks for reasons that `compare` does not look at, such as a failed run, changes that were not committed, or a missing timestamp.
+`tallylock score --all` shows the IDs, when each record last ran, and the title of its commit. Records with another lock stand in a group of their own, because their scores count other cases. It ends with a ready `compare` command when git shows which of two versions is the older one. A commit works in place of an ID too, as in `tallylock compare 1a2b3c4 5e6f7a8 --claims`, when exactly one record was made from it without changes.
+
+`compare` without `--claims` only informs: its exit code is 0 whatever the scores say, and it prints the `gate` command that fits the two plans. `gate` also blocks for reasons that `compare` does not look at, such as a failed run, changes that were not committed, or a missing timestamp.
 
 To compare two models, name the model in the command: `python eval.py --model small` and `python eval.py --model large` make two plans. The gate of plain scores blocks when the commands differ, because the two scores may not measure the same thing. If the model is the difference that you want to see, add `--on-command-change accept`.
 
@@ -189,9 +210,23 @@ tallylock verify new.json
 
 The answer then opens with "All 5 runs of this record are here". A receipt with fewer runs says that later ones may have been left out.
 
-A failed run takes one of the five places and stays in the record. When fewer places are left than the runs you ask for, `run` makes those that fit and says so. When none is left, it starts nothing. A new commit, another command or another `--max-attempts` starts a new plan.
+A failed run takes one of the five places and stays in the record. When fewer places are left than the runs you ask for, `run` makes those that fit and says so. When none is left, it starts nothing.
 
-Another plan can still hold other runs. The receipt only says which number this one has in the folder that it comes from.
+### Begin again after a bad run
+
+A crash, an outage or a typo stays in the record, and that is the point of a record. But it does not have to spoil the next five runs:
+
+```sh
+tallylock run --new-record --repeat 5 --max-attempts 5 -- python eval.py
+```
+
+`--new-record` starts a new record for the same code and command. The old one stays, with its number and its runs. The next `tallylock run` without the option adds to the new one. The receipt says which number this record has in its folder, and `score`, `export` and `share` say how many records of this code and command the folder holds. For exports that you import, `tallylock import --new-record` does the same. An export that an older record of the same version holds already is refused there too.
+
+A new commit, another command, another lock or another `--max-attempts` starts a new record by itself.
+
+TallyLock deletes nothing. A record is the folder `.tallylock/plans/ID`, with the whole ID that `tallylock score --json` prints. When you delete one, the others keep their numbers, so there is a gap, and that is right. A small file in `.tallylock/local` remembers the number of the deleted one, so that no new record gets it. A line to paste from a folder with a gap still has the right numbers, but `tallylock check` says that the count of records differs.
+
+When `.tallylock` is not in git, a fresh clone starts at number 1 again. TallyLock cannot see the records of another folder, and a receipt does not show them.
 
 [Share a result people can check](../README.md#share-a-result-people-can-check) has the link and the badge.
 

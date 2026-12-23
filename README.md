@@ -67,7 +67,7 @@ tallylock score --all
 tallylock compare OLD_ID NEW_ID
 ```
 
-`score --all` lists every plan with its ID, score, commit and command. `compare` says which one is better, or that nobody can tell yet. To see which questions differ, record both with a lock, as below, and add `--claims`.
+`score --all` lists every record with its ID, the time of its last run, its score, its commit and its command. `compare` says which one is better, or that nobody can tell yet. To see which questions differ, record both with a lock, as below, and add `--claims`.
 
 ## See which cases got worse
 

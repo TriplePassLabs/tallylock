@@ -29,11 +29,18 @@ def profile(profile_id: str):
 
 @dataclass
 class Prior:
-    """One earlier completed attempt of the plan, for the replay checks of R-11."""
+    """One earlier completed attempt of the plan, for the replay checks of R-11. record is set when it is in another record of the
+    same code and command."""
     seq: int
     sha256: str
     normalized_sha256: str | None
     run_ref: str | None
+    record: str | None = None
+
+    @property
+    def place(self) -> str:
+        """What stands behind the word attempt."""
+        return f"{self.seq}" if self.record is None else f"{self.seq} of record {self.record}"
 
 
 @dataclass
@@ -94,15 +101,15 @@ def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
         for item in prior:
             if item.sha256 == first:
                 raise ImportFailure("import_duplicate_export",
-                                    f"this export has the same bytes as attempt {item.seq}. Every attempt needs its own run.")
+                                    f"this export has the same bytes as attempt {item.place}. Every attempt needs its own run.")
         analysis = analyze(module, lock, files)
         for item in prior:
             if item.normalized_sha256 == analysis.normalized_sha256:
                 raise ImportFailure("import_duplicate_export",
-                                    f"this export holds the same data as attempt {item.seq}, written differently. "
+                                    f"this export holds the same data as attempt {item.place}, written differently. "
                                     "Every attempt needs its own run.")
             if analysis.run_ref is not None and item.run_ref == analysis.run_ref:
-                raise ImportFailure("import_duplicate_export", module.replay_message(item.seq))
+                raise ImportFailure("import_duplicate_export", module.replay_message(item.place))
         if analysis.no_rows:
             raise _nothing_locked(lock, analysis.names)
     except ImportFailure as failure:

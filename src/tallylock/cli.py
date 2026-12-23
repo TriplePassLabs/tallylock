@@ -233,6 +233,8 @@ def _parser():
     run.add_argument('--config', type=_path, action='append', default=[])
     run.add_argument('--max-attempts', type=_positive, default=100,
                      help='How many runs the plan allows (100). Give the number of --repeat, and a receipt shows that no run is missing')
+    run.add_argument('--new-record', action='store_true',
+                     help='Start a new record for the same code and command. The old one stays, and later runs go to the new one')
     run.add_argument('--no-anchor', action='store_true')
     run.add_argument('--repeat', type=_positive, default=1)
     run.add_argument('--setup', type=_path)
@@ -251,6 +253,7 @@ def _parser():
     importer.add_argument('--lock', required=True, type=_path)
     importer.add_argument('--check', action='store_true')
     importer.add_argument('--max-attempts', type=_positive, default=100)
+    importer.add_argument('--new-record', action='store_true')
     importer.add_argument('--no-anchor', action='store_true')
     importer.add_argument('--no-tsa', action='store_true')
     importer.add_argument('--tsa', action='append', default=[])
@@ -1016,6 +1019,26 @@ def _run_errors(repo, results, path):
                                                          repo/seen[-1]['receipt']/'artifacts'/'import'/'1-export.json'))
 
 
+def _first_run(repo, result, lock, path):
+    """Name the cases without a result and those with an error after the first of several runs, while the others can be saved."""
+    from . import ledger
+    from .terminal import example
+    if result['outcome'] != 'completed':
+        return None
+    verdicts, parts = ledger.case_results(repo, result)['verdict'], []
+    for word, one, many in (('missing', 'has no result', 'have no result'), ('error', 'is an error', 'are errors')):
+        cases = [case for case, verdict in zip(lock['set']['case_ids'], verdicts) if verdict == word]
+        if cases:
+            names = ', '.join(example([case]) for case in cases[:3]) + (f' and {len(cases) - 3} more' if len(cases) > 3 else '')
+            of = '' if parts else f" case{'' if len(cases) == 1 else 's'} of the lock"
+            parts.append(f"{len(cases)}{of} {one if len(cases) == 1 else many} ({names})")
+    if not parts:
+        return None
+    alone = sum(verdict in ('missing', 'error') for verdict in verdicts) == 1
+    return (f"tallylock: warning: In run {result['seq']}, {' and '.join(parts)}. {'It counts' if alone else 'They count'} as failed.\n"
+            + (_run_errors(repo, [result], path) or ''))
+
+
 def _before_commit(repo, lock, path, data, how='is'):
     """Results that were kept from an older version look like results of this one once they are recorded for its commit."""
     from datetime import datetime, timezone
@@ -1044,50 +1067,13 @@ def _left(seconds):
     return lambda: None if end is None else max(0, end - time.monotonic())
 
 
-def _last_run(repo, plan_id):
-    path = repo/'.tallylock'/'plans'/plan_id/'ledger.jsonl'
-    return path.stat().st_mtime_ns if path.exists() else 0
-
-
-def _plans(repo, context):
-    """Every plan with what tells it from the others, the one that ran last first."""
-    import hashlib
-    from . import canonical, ledger, tally
-    from .imports import lock as locks
-    rows, alike, kept = [], {}, {}
-    for plan in tally.repo_summary(repo)['plans']:
-        info = kept[plan['plan_id']] = ledger.load_plan(repo, plan['plan_id'])['metadata']['tallylock_plan']
-        half = tally._fields(plan, 0)['half'] if plan.get('attempts') else None
-        rows.append({**plan, 'command': info['argv'], 'commit': info['head'],
-                     'uncommitted_changes': info['diff_sha256'] != hashlib.sha256(b'').hexdigest(),
-                     'lock': info['lock']['set']['name'] if 'lock' in info else None, 'half_display': half, 'differs': []})
-        alike.setdefault((info['head'], rows[-1]['uncommitted_changes'], *info['argv']), []).append((rows[-1]['differs'], info))
-    # Plans that look the same in the list: name what differs between them.
-    for group in alike.values():
-        for word, key in (('changes', 'diff_sha256'), ('lock', 'lock'), ('config', 'configs'), ('setup', 'setup')):
-            found = [None if not info.get(key) else canonical.digest(info[key])[:8] for _, info in group]
-            if len(set(found)) > 1:
-                for (differs, _), digest in zip(group, found):
-                    differs.append(f'no {word}' if digest is None else f'{word} {digest}')
-        if len({info['max_attempts'] for _, info in group}) > 1:
-            for differs, info in group:
-                differs.append(f"at most {info['max_attempts']} runs")
-    rows.sort(key=lambda item: _last_run(repo, item['plan_id']), reverse=True)
-    # The two plans that can be compared next, and whether compare can name their cases.
-    ready = context['ready'] = [item['plan_id'] for item in rows if item['state'] == 'valid' and item['scored'] > 1][:2]
-    held = [kept[plan_id].get('lock') for plan_id in reversed(ready)]
-    context['by_case'] = len(ready) == 2 and None not in held and locks.added_cases(*held) is not None
-    return {'format': 'tallylock.plan-list.v1', 'code': 2 if any(item['state'] != 'valid' for item in rows) else 0,
-            'plans': rows}
-
-
 def _tally(command, args, phase):
     from . import ledger, tally
     repo = _repo()
     phase[0] = 'local'
     getattr(args, 'render_context', {})['cases'] = command == 'import' or getattr(args, 'import_spec', None) is not None
     if command == 'run':
-        from . import unseen
+        from . import environment, evaltool, folder, local, unseen
         _behind(args)
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
@@ -1121,12 +1107,12 @@ def _tally(command, args, phase):
                 raise TallyLockError("--check applies to import attempts: give --lock and --import", code=2)
             if any('{seed}' in str(path) for path in importing.paths):
                 raise TallyLockError("--check reads one file, so give its name with the number in place of {seed}", code=2)
-            return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts,
-                                 configs=tuple(configs), setup=args.setup, dataset=args.dataset, run=True)
+            return _import_check(repo, argv, importing.lock, importing.paths, args.max_attempts, configs=tuple(configs),
+                                 setup=args.setup, dataset=args.dataset, run=True, new_record=args.new_record)
         _from_top(repo, argv, [*(importing.paths if importing is not None else ()), *filter(None, (args.score_file, args.outputs))])
         ledger.find_program(repo, argv)
         plan = ledger.start_plan(repo, argv, configs=tuple(configs), max_attempts=args.max_attempts,
-                                 setup=args.setup, dataset=args.dataset,
+                                 setup=args.setup, dataset=args.dataset, new_record=args.new_record,
                                  lock=None if importing is None else importing.lock)
         given = (*args.config, args.lock, args.setup, args.dataset, args.outputs, args.score_file,
                  *(importing.paths if importing is not None else ()))
@@ -1136,11 +1122,15 @@ def _tally(command, args, phase):
             *(f'{located(config)} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
               'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
+        read = environment.look(repo, argv)
+        values, kept = environment.values(plan.plan_id, read), local.runs(repo, plan.plan_id, ledger._read(repo, plan.plan_id)[0])
+        _say('note', environment.at_the_start(read, argv) if plan.created else folder.from_before(repo, plan.plan_id))
+        _say('warning', environment.before(environment.changed(kept, values), argv))
         most, room = args.max_attempts, ledger.room(plan)
         count = min(args.repeat, room) if room > 0 else args.repeat  # With no room at all, the first run is refused.
         if count < args.repeat:
-            _warn(f"tallylock: note: This plan allows {most} run{'' if most == 1 else 's'}{f' and has {most - room}' if room < most else ''}, "
-                  f"so only {count} of these {args.repeat} can run. {ledger.ANOTHER_PLAN}\n")
+            _warn(f"tallylock: note: This record is limited to {most} run{'' if most == 1 else 's'}{f' and has {most - room}' if room < most else ''}, "
+                  f"so only {count} of these {args.repeat} can run.{_all_in_one(args.repeat, most)}\n")
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = _instant(args)
 
@@ -1150,10 +1140,11 @@ def _tally(command, args, phase):
                 from . import scorehint
                 left = count - 1
                 said = (scorehint.warning(reports, repo, args.score_file, argv) if importing is None else
-                        _run_errors(repo, reports, importing.paths[0]))
+                        _first_run(repo, reports[0], importing.lock, importing.paths[0]))
                 if said is not None:
-                    _warn(said + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. Ctrl-C stops "
-                                 f"{'them' if left > 1 else 'it'}; what ran stays on record.\n")
+                    _warn(said + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. " + (
+                        f"Ctrl-C stops {'them' if left > 1 else 'it'}; what ran stays on record.\n" if importing is None else
+                        "To stop here, press Ctrl-C. The run that is under way then counts as failed, so begin again with --new-record.\n"))
             # A run that went well shows that the path, the form and the names are right. A file that is only added to fails from
             # run 2 on, and so do answers from a cache.
             grows = reports[-1]['reason'] in ('import import_duplicate_case', 'import import_bad_value')
@@ -1161,7 +1152,7 @@ def _tally(command, args, phase):
         results = ledger.run_attempts(plan, count, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
                                       importing=importing, dataset=args.dataset, between=between,
-                                      wait=args.wait)
+                                      wait=args.wait, environment=values)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
@@ -1169,6 +1160,7 @@ def _tally(command, args, phase):
         else:
             _not_locked(max(item['extra_rows'] for item in results))
             _no_result(repo, results, importing.lock)
+            _say('note', evaltool.in_record(repo, plan.plan_id))
             getattr(args, 'render_context', {})['after'] = _run_errors(repo, results, importing.paths[0])
         if any(item.get('outputs') == 'missing' for item in results):
             _warn(f"tallylock: warning: there was no folder {named(args.outputs.name)} after the run, so no output files were "
@@ -1183,14 +1175,18 @@ def _tally(command, args, phase):
         if importing is not None and any(item['outcome'] == 'completed' and item['exit_code'] == code for item in results):
             from . import scorehint
             getattr(args, 'render_context', {})['why'] = scorehint.exit_code(importing.lock['profile'], code)
-        report = {**results[-1], 'code': code, 'unversioned': found}
+        changed = environment.changed(local.runs(repo, plan.plan_id, ledger._read(repo, plan.plan_id)[0]))
+        getattr(args, 'render_context', {})['environment'] = environment.after(changed, argv)
+        report = {**results[-1], 'code': code, 'unversioned': found, 'environment': [
+            {**item, 'changed_after': changed.pop(item['name'], None)} for item in read] + [
+                {'name': name, 'path': None, 'line': None, 'changed_after': seq} for name, seq in changed.items()]}
         if args.repeat > 1:
             keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
             report['repeat'] = [{key: item[key] for key in keys} for item in results]
         if len(results) < args.repeat and results[-1]['seq'] >= most:
             report['plan_full'] = {'asked': args.repeat, 'fitted': len(results), 'allows': most, 'note': (
-                f"Only {len(results)} of the {args.repeat} runs that you asked for fit into this plan, which allows {most} in all. "
-                f"{ledger.ANOTHER_PLAN}")}
+                f"Only {len(results)} of the {args.repeat} runs that you asked for fit into this record, which is limited to {most}."
+                f"{_all_in_one(args.repeat, most)}")}
         elif len(results) < args.repeat:
             # With another file the same plan goes on. The lines of a cases file are the eval's own, so with a wrong shape the
             # eval changes.
@@ -1207,16 +1203,17 @@ def _tally(command, args, phase):
                 _warn(f"tallylock: note: {render.stopped(report)}\n")
         return report
     if command == 'import':
+        from . import evaltool
         lock = _read_lock(args.lock)
         profile, paths = args.profile, _paths(args.paths)
         _same_profile(lock, profile)
         _check_count(lock, paths)
         argv = ['tallylock', 'import', profile]
         if args.check:
-            report = _import_check(repo, argv, lock, paths, args.max_attempts)
+            report = _import_check(repo, argv, lock, paths, args.max_attempts, new_record=args.new_record)
             getattr(args, 'render_context', {})['after'] = _errors([report['case_results'] or {'error': (), 'verdict': ()}], located(paths[0]))
             return report
-        plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
+        plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock, new_record=args.new_record)
         result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=_instant(args),
                                     tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'),
                                     wait=args.wait)
@@ -1225,6 +1222,7 @@ def _tally(command, args, phase):
             _before_commit(repo, lock, paths[0], (repo/result['receipt']/'artifacts'/'import'/'1-export.json').read_bytes())
         _not_locked(result['extra_rows'])
         _no_result(repo, [result], lock)
+        _say('note', evaltool.in_record(repo, plan.plan_id))
         getattr(args, 'render_context', {})['after'] = _run_errors(repo, [result], paths[0])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score' and args.plan_id is not None:
@@ -1234,23 +1232,23 @@ def _tally(command, args, phase):
     if command == 'score' and args.all:
         if args.plan or args.online:
             raise TallyLockError("--all lists every plan, so it goes without a plan ID and without --online", code=2)
-        return _plans(repo, getattr(args, 'render_context', {}))
+        from . import folder
+        report, getattr(args, 'render_context', {})['next'] = folder.listed(repo)
+        return report
     if command == 'score':
+        from . import folder
         plans = ledger.list_plans(repo)
-        if args.plan:
-            plans = [plan for plan in plans if plan.startswith(args.plan)]
-            if len(plans) != 1:
-                raise TallyLockError("No single plan matches that ID. To list the plans: tallylock score --all", code=3)
-        if not plans:
+        if not plans and not args.plan:
             raise TallyLockError("No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND", code=3)
-        plan_id = max(plans, key=lambda item: _last_run(repo, item))
+        plan_id = _plan_id(repo, args.plan) if args.plan else folder.newest_first(repo, plans)[0]
         summary = tally.plan_summary(repo, plan_id)
         overview = tally.repo_summary(repo)
         _note_open_runs(repo)
         claim = tally.format_claim(summary, overview) if summary['attempts'] else None
         half = tally._fields(summary, overview['count'])['half'] if summary['attempts'] else None
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
-                  'plans_in_repo': overview['count'], 'claim': claim, 'aborted': ledger.aborted(repo, plan_id)}
+                  'plans_in_repo': overview['count'], 'claim': claim, 'aborted': ledger.aborted(repo, plan_id),
+                  'records_note': tally.other_records(repo, plan_id)}
         manifest = ledger.load_plan(repo, plan_id)
         report['command'] = manifest['metadata']['tallylock_plan']['argv']
         if summary['best'] is None and summary['attempts']:
@@ -1258,7 +1256,7 @@ def _tally(command, args, phase):
             tool = scorehint.known(report['command'], repo)
             getattr(args, 'render_context', {})['tool'] = scorehint.how(tool, repo, summary['attempts']) if tool is not None else None
         if 'lock' in manifest['metadata']['tallylock_plan']:
-            from . import claims, importrow, receipt
+            from . import claims, evaltool, importrow, receipt
             entries = ledger.verify_ledger(repo, plan_id)['ledger']
             _, row, data = claims.repo_attempts(repo, plan_id, entries)
             lock = manifest['metadata']['tallylock_plan']['lock']
@@ -1267,11 +1265,16 @@ def _tally(command, args, phase):
             report['trust'] = importrow.trust(lock, row['state'] == 'consistent') + [
                 receipt.plan_holds(len(entries), manifest['metadata']['tallylock_plan']['max_attempts'])]
             report['identical_case_results'] = row['identical']
-            report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['count'],
+            report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['numbered'],
                                                                     summary['ledger_head']))
                                    if data is not None and entries else None)
+            report['tool_note'] = evaltool.in_record(repo, plan_id) if data is not None else None
             if row['state'] == 'inconsistent':
                 report['code'] = 2
+        from . import environment, local
+        changed = environment.changed(local.runs(repo, plan_id, ledger._read(repo, plan_id)[0]))
+        report['environment'] = [{'name': name, 'changed_after': seq} for name, seq in changed.items()]
+        getattr(args, 'render_context', {})['environment'] = environment.after(changed, report['command'])
         if args.online:
             _online(report, repo, plan_id)
         return report
@@ -1280,9 +1283,12 @@ def _tally(command, args, phase):
         results = []
         for plan_id in plans:
             recovered, left = ledger.recover(repo, plan_id), _left(args.wait)
+            # Nobody is asked about a record that never wanted a timestamp, unless it is named.
+            asked, instant = (True, True) if args.plan else ledger.wanted_stamps(repo, plan_id)
             ledger.finish_stamps(repo, plan_id, tsas=args.tsa or None, wait=left())
-            results.append({'plan_id': plan_id, 'recovered': recovered,
-                            'instant': ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None, wait=left()),
+            results.append({'plan_id': plan_id, 'recovered': recovered, 'asked': asked,
+                            'instant': (ledger.timestamp_head(repo, plan_id, tsas=args.tsa or None, wait=left()) if instant else
+                                        {'state': 'not_requested'}),
                             'upgraded': ledger.upgrade_heads(repo, plan_id, wait=left())})
         _note_pending(args, [repo/'.tallylock'/'plans'/plan_id for plan_id in plans], again=True)
         return {'format': 'tallylock.refresh.v1', 'code': 0, 'plans': results}
@@ -1306,7 +1312,8 @@ def _tally(command, args, phase):
             return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': 'receipt', 'out': str(out),
                     'bytes': info['bytes'], 'attempts_in_file': info['attempts_in_file'],
                     'max_attempts': info['max_attempts'], 'claim': info['claim'],
-                    'note': share.readable(doc), 'missing_runs_note': share.missing_runs(doc)}
+                    'note': share.readable(doc), 'missing_runs_note': share.missing_runs(doc),
+                    'records_note': tally.other_records(repo, plan_id), 'title_note': share.untitled(doc)}
         if labelled:
             raise TallyLockError("Label options apply only to --format receipt", code=2)
         if args.out is None:
@@ -1352,14 +1359,28 @@ def _warn(text):
         pass
 
 
+def _say(kind, text):
+    """One note or warning of its own, or nothing."""
+    _warn(text and f'tallylock: {kind}: {text}\n')
+
+
+def _all_in_one(repeat, most):
+    """How all the runs that were asked for fit into one record that allows most of them."""
+    from . import ledger
+    if repeat > ledger.MAX_ATTEMPTS:
+        return ''
+    return f" For all {repeat} in one record, {'start a new one with --new-record' if repeat <= most else f'use --max-attempts {repeat}'}."
+
+
 def _note_open_runs(repo):
-    """Name every attempt that started and is not in its ledger, and plans whose runs belong together, so that no count
-    looks complete when it is not."""
+    """Name every attempt that started and is not in its ledger, and records of one version that a merge brought together, so that
+    no count looks complete when it is not."""
     from . import ledger, started
     for group in ledger.split_plans(repo):
         names = [plan_id[:8] for plan_id in group]
-        _warn(f"tallylock: note: Plans {', '.join(names[:-1])} and {names[-1]} have the same command and setup, so their runs "
-              f"belong together. Each score covers one plan only. New runs go to {names[0]}.\n")
+        _warn(f"tallylock: note: Records {', '.join(names[:-1])} and {names[-1]} have the same code and command. That can come from a merge "
+              "of two folders. Each score covers one record, and their runs cannot be put into one. For one score over all runs, make "
+              f"them again in a new record, with --new-record. Without it, new runs go to {ledger.newest(repo, group[0])[:8]}.\n")
     for plan_id in ledger.list_plans(repo):
         try:
             notice = started.notice(repo/'.tallylock'/'plans'/plan_id)
@@ -1586,18 +1607,17 @@ def _check_count(lock, paths):
     check_files(lock, len(paths))
 
 
-def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None, dataset=None, run=False):
+def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None, dataset=None, run=False, new_record=False):
     """Parse and print the case results without recording anything; replay checks use the plan the real import
-    would use (`import` or `run --import` with the same command, configs, setup and budget) if it exists."""
+    would use (`import` or `run --import` with the same command, configs, setup and budget) if it exists, and the older
+    records of the same key."""
     from . import canonical, imports, ledger
     _check_count(lock, paths)
     identity = ledger.plan_identity(repo, argv, configs=configs, max_attempts=max_attempts, lock=lock,
                                     setup=ledger.plan_setup(setup, dataset))
-    prior = []
-    for plan_id in ledger.list_plans(repo):
-        if ledger.load_plan(repo, plan_id)['metadata']['tallylock_plan']['key'] == identity['key']:
-            entries, _ = ledger._read(repo, plan_id)
-            prior = ledger.import_priors(repo, plan_id, lock, entries)
+    same = [] if new_record else ledger.with_key(repo, identity['key'])
+    plan_id = same[-1] if same else None
+    prior = ledger.replay_priors(repo, identity['key'], plan_id, lock, [] if plan_id is None else ledger._read(repo, plan_id)[0])
     files = []
     for path in paths:
         data, problem = ledger._read_export(path)
@@ -1629,12 +1649,12 @@ def _online(report, repo, plan_id):
             report['code'] = 3
 
 
-def _plan_id(repo, prefix):
-    from . import ledger
-    matches = [plan for plan in ledger.list_plans(repo) if plan.startswith(prefix)]
-    if len(matches) != 1:
-        raise TallyLockError(f"No single plan matches {prefix!r}", code=3)
-    return matches[0]
+def _plan_id(repo, text):
+    """The record that an ID or a commit names."""
+    from . import folder
+    plan_id, said = folder.find(repo, text)
+    _say('note', said)
+    return plan_id
 
 
 def _hub_command(command, args, phase):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from fractions import Fraction
 import re
 import shlex
 
@@ -211,8 +212,8 @@ def _recorded(score, cases):
 
 def _run(report, context):
     from . import unseen
-    notes = (unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True, top=context.get('top'))
-             if 'unversioned' in report else [])
+    notes = [*(unseen.sentences(report['unversioned'], len(report.get('repeat') or [1]), done=True, top=context.get('top'))
+               if 'unversioned' in report else ()), *filter(None, (context.get('environment'),))]
     how = 'finished' if report['outcome'] == 'completed' else f"failed ({report['reason']})"
     if report['exit_code'] < 0:
         how = f"was stopped by signal {-report['exit_code']}"
@@ -290,13 +291,18 @@ def _runs(plan, aborted):
             f"{plan['failed']} failed{which}.")
 
 
-def _best(plan, half):
+def _best(plan, half, locked=False):
+    """The best run and the mean. With a lock both are shares of the cases, so they stand in percent, as gate and compare have them."""
+    name, best, mean = 'score', plan['best_display'], plan['mean_display']
+    if locked:
+        from .gatewords import rates
+        name, (best, mean) = 'pass rate', rates(*(Fraction(plan[key]['numerator'], plan[key]['denominator']) for key in ('best', 'mean')))
     if plan['scored'] == 2:
         # The 95% range of two runs is often wider than the scale of the score. The claim line has it.
-        spread, few = '', f" Two scored runs are too few to tell how far the score moves; {ENOUGH} or more make a useful range."
+        spread, few = '', f" Two scored runs are too few to tell how far the {name} moves; {ENOUGH} or more make a useful range."
     else:
-        spread, few = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)', _few(plan)
-    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{few}"
+        spread, few = f" ± {_points(half) if locked else half}" if plan['interval'] else ' (one scored run, no range yet)', _few(plan)
+    return f"Best {best}. Real {name} {mean}{spread}.{few}"
 
 
 def _few(plan):
@@ -311,53 +317,86 @@ def _one_line(command, limit=100):
     return text if len(text) <= limit else text[:limit - 3] + '...'
 
 
+def _rate(share):
+    """A recorded share in percent, as gate and compare write it."""
+    from .gatewords import rates
+    return rates(Fraction(share['numerator'], share['denominator']))[0]
+
+
+def _cases(count):
+    return f"{count} case{'' if count == 1 else 's'}"
+
+
+def _points(text):
+    """A difference between two shares, such as a range, in points: 0.075 is 7.5."""
+    return f'{Decimal(text) * 100:.1f} point{"" if Decimal(text) == Decimal("0.01") else "s"}'
+
+
+def _listed(plan):
+    """What the list says of one record: its ID, when its last run started, its runs, its score, and its commit with the title."""
+    from .local import when
+    last, title = when({'started_at': plan['last_run_at']}), plan['commit_title']
+    if plan['state'] != 'valid':
+        time, runs, score = '', 'its record fails its check', plan['error']
+    else:
+        time = '' if not plan['attempts'] else 'time not kept' if last is None else f'{last.astimezone():%Y-%m-%d %H:%M}'
+        runs = f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}" + (f", {plan['failed']} failed" if plan['failed'] else '')
+        half = plan['half_display'] if plan['scored'] > 2 else None
+        score = ('no score' if plan['mean'] is None else
+                 f"score {plan['mean_display']}{'' if half is None else f' ± {half}'}" if plan['lock8'] is None else
+                 f"pass rate {_rate(plan['mean'])}{'' if half is None else f' ± {_points(half)}'}")
+    return (plan['plan_id'][:8], time, runs, score, f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"
+            + ''.join(f', {item}' for item in plan['differs'] if not item.startswith(('lock ', 'no lock'))),
+            '' if title is None else f'"{title if len(title) <= 50 else title[:47] + "..."}"')
+
+
 def _plan_list(report, context):
-    """One line for each plan: its ID, its runs, its score and what was run."""
+    """One line for each record. Those under another lock stand in a group of their own, because their scores count other cases."""
     plans = report['plans']
     if not plans:
         return ['No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND']
-    rows = []
-    for plan in plans:
-        if plan['state'] != 'valid':
-            runs, score = 'its record fails its check', plan['error']
-        else:
-            runs = f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}" + (f", {plan['failed']} failed" if plan['failed'] else '')
-            half = f" ± {plan['half_display']}" if plan['half_display'] is not None and plan['scored'] > 2 else ''
-            score = 'no score' if plan['mean'] is None else f"score {plan['mean_display']}{half}"
-        rows.append((plan['plan_id'][:8], runs, score,
-                     f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"
-                     + ''.join(f', {item}' for item in plan['differs'])))
-    wide = [max(len(row[place]) for row in rows) for place in range(4)]
-    one = len(plans) == 1
-    lines = [f"{len(plans)} {'plan' if one else 'plans, the one that ran last first'}:"]
-    lines += ['  '.join([*(cell.ljust(width) for cell, width in zip(row, wide)), _one_line(plan['command'])])
-              for row, plan in zip(rows, plans)]
-    if len(context.get('ready', ())) == 2:
-        new, old = (plan_id[:8] for plan_id in context['ready'])
-        lines.append(f"To compare two of them, the older one first: tallylock compare {old} {new}{' --claims' if context['by_case'] else ''}")
-    return lines
+    rows, groups, one = list(map(_listed, plans)), {}, len(plans) == 1
+    wide = [max(map(len, column)) for column in zip(*rows)]
+    same = not one and len({tuple(plan['command']) for plan in plans}) == 1
+    for plan, row in zip(plans, rows):
+        cells = [cell.ljust(width) for cell, width in zip(row, wide) if width]
+        groups.setdefault(plan['lock8'], []).append('  '.join([*cells, *([] if same else [_one_line(plan['command'])])]).rstrip())
+    if len(groups) == 1:
+        lines = [f"{len(plans)} {'record' if one else 'records, the one that ran last first'}:", *next(iter(groups.values()))]
+    else:
+        lines = [f'{len(plans)} records, grouped by their lock. In each group, the one that ran last comes first:']
+        for lock, group in groups.items():
+            plan = next(plan for plan in plans if plan['lock8'] == lock)
+            lines.append('Without a lock:' if lock is None else f"Lock {lock} \"{plan['lock']}\", {_cases(plan['case_count'])}:")
+            lines += [f'  {line}' for line in group]
+    if same:
+        lines.append(f"All of them ran: {_one_line(plans[0]['command'])}")
+    if any(row[1] == 'time not kept' for row in rows):
+        lines.append('Time not kept: the last run was made before TallyLock 0.3.6, or the file with its time is not here. '
+                     + ('' if one else 'Records without a time stand last, by the time of their files.'))
+    return lines + ([context['next']] if context.get('next') else [])
 
 
 def _score(report, context):
     plan = report['plan']
     lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
-        lines.append(_best(plan, report['half_display']))
+        lines.append(_best(plan, report['half_display'], locked='import' in report))
+    lines += filter(None, (report.get('tool_note'), report['records_note'], context.get('environment')))
     if report['plans_in_repo'] > 1:
         lines += [f"Command: {_one_line(report['command'], 1000)}",
-                  f"This repository has {report['plans_in_repo']} plans. Each change of the code, the command or the config "
+                  f"This folder has {report['plans_in_repo']} records. Each change of the code, the command or the config "
                   'starts a new one. To list them: tallylock score --all']
     if plan['best'] is None and not report.get('import'):
         from .scorehint import EXAMPLE
         lines += ['No finished run of this plan has a score, so there is no claim line to paste yet.', *(
             context.get('tool') or [f'Make your eval print a line like this one, then run it again:  {EXAMPLE}'])]
-    elif report['claim']:
+    elif report['claim'] and not report.get('claim_set'):
         lines += ['Claim line to paste:', report['claim']]
     if report.get('trust'):
         lines += report['trust']
     if report.get('claim_set'):
-        lines += ['Import claims to paste (values recorded in the export format, not checked as true):',
-                  report['claim_set']]
+        lines += ['Claim line to paste (values recorded in the export format, not checked as true):', report['claim_set']]
     elif report.get('import', {}).get('state') == 'inconsistent':
         lines.append(f"Import row: inconsistent: {report['import']['reason']}.")
     return lines + _timestamps(report)
@@ -382,13 +421,24 @@ def _check(report):
     lines = ['Claim does not match the recorded runs:']
     lines += [f"- {'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']}: "
               f"claimed {item['claimed']}, recorded {item['actual']}" for item in report['reasons']]
+    if all(item['field'] == 'plans' for item in report['reasons']):
+        lines.append('Everything else in this line matches. The count of records can differ because one was deleted or is in another '
+                     'folder, or after a merge of two folders.')
     return lines
 
 
+NAMED = 10  # The most records to name in one line.
+
+
 def _refresh(report, context):
-    lines = [f"Checked {len(report['plans'])} plans."]
-    for plan in report['plans']:
-        lines.append(f"- Plan {plan['plan_id'][:8]}: timestamps refreshed.")
+    count, left = len(report['plans']), [plan['plan_id'][:8] for plan in report['plans'] if not plan['asked']]
+    lines = [f"Checked {count} record{'' if count == 1 else 's'}."]
+    lines += [f"- Record {plan['plan_id'][:8]}: timestamps refreshed." for plan in report['plans'] if plan['asked']]
+    if left:
+        one, more = len(left) == 1, f' and {len(left) - NAMED} more' if len(left) > NAMED else ''
+        lines.append(f"No new timestamp was asked for {'1 record, because its last run' if one else f'{len(left)} records, because their last runs'} "
+                     f"asked for none, as far as this folder knows: {', '.join(left[:NAMED])}{more}. To ask for "
+                     f"{'it' if one else 'one of them'}: tallylock refresh --plan {left[0] if one else 'ID'}")
     return lines + _waiting(context)
 
 
@@ -399,7 +449,7 @@ def _export(report):
         held, most = report['attempts_in_file'], report['max_attempts']
         lines.append(f"It holds {'the 1 run' if held == 1 else f'all {held} runs'} recorded so far"
                      f"{f' (this plan allows {most})' if held < most else ''}. Check it with: tallylock verify {located(report['out'])}")
-    lines += [report[name] for name in ('note', 'missing_runs_note') if report.get(name)]
+    lines += [report[name] for name in ('note', 'title_note', 'missing_runs_note', 'records_note') if report.get(name)]
     return lines
 
 
@@ -824,6 +874,9 @@ def _merge_ledger(report):
                 ('The later store is not an append-only extension of the earlier one.' if report['check'] else
                  'The merge was written, then the merged plan failed its ledger check. Restore the folder from its '
                  'copy.' if report.get('written') else 'Nothing was written.'),
+                *(['Both folders hold this record, with different runs, and no command puts them together. Other records can be taken over one at '
+                   'a time: tallylock export RECORD_ID --out one, in the folder that they come from. Then: tallylock merge-ledger --from one '
+                   '--into FOLDER'] if report['kind'] == 'ledger_not_prefix' and not report['check'] else ()),
                 'Exit code 3.']
     lines = []
     for item in report['plans']:

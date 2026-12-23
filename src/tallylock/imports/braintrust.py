@@ -18,7 +18,7 @@ _KNOWN = ("id", "_xact_id", "created", "_pagination_key", "project_id", "experim
           "span_attributes", "is_root", "origin", "comments", "audit_data", "facets", "classifications")
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return (f"This export has the same Braintrust experiment ID as attempt {seq}. Braintrust adds runs made with "
             "update=True to the same experiment. Start a new experiment for each attempt (leave update off or give "
             "a new experiment name), then import again.")

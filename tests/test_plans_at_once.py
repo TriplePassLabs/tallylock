@@ -68,11 +68,11 @@ def test_score_and_check_name_plans_that_were_split(program):
     (repo/"aside").rename(plans/first)
     twins = ledger.list_plans(repo)
     assert len(twins) == 2 and ledger.split_plans(repo) == [twins]
-    text = f"Plans {twins[0][:8]} and {twins[1][:8]} have the same command and setup"
+    text = f"Records {twins[0][:8]} and {twins[1][:8]} have the same code and command."
     code, report, err = ended([start("score", "--json")])[0]
-    assert code == 0 and text in err and f"New runs go to {twins[0][:8]}" in err
+    assert code == 0 and text in err and f"new runs go to {twins[1][:8]}" in err
     assert text in ended([start("check", "--json", report["claim"])])[0][2]
-    assert ended([start(*run)])[0][1]["plan_id"] == twins[0]
+    assert ended([start(*run)])[0][1]["plan_id"] == twins[1]
     ended([start("run", "--json", "--no-anchor", "--", "true")])
     assert ledger.split_plans(repo) == [twins]
 

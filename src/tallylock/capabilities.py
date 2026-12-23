@@ -141,6 +141,8 @@ _COMMANDS = [
              arguments=[_arg("argv", "The command to run, after --", required=False)],
              options=[_opt("--outputs", "Folder of output files to record"), _opt("--score-file", "File holding the score"),
                       _opt("--config", "Config file to include in the plan; repeat for more"),
+                      _opt("--new-record", "Start a new record for the same code and command. The old one stays, and later runs go "
+                           "to the new one", value=False),
                       _opt("--max-attempts", "How many runs the plan allows, 100 by default. With the number of --repeat, a receipt "
                                              "shows that no run is missing"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
@@ -178,6 +180,8 @@ _COMMANDS = [
              arguments=[_arg("profile", "Import profile"), _arg("paths", "Export file, or two files separated by a comma")],
              options=[_opt("--lock", "Lock file (tallylock lock new)", required=True),
                       _opt("--check", "Parse and print the case results, record nothing", value=False),
+                      _opt("--new-record", "Start a new record for the same lock and the same code. The old one stays, and later "
+                           "imports go to the new one", value=False),
                       _opt("--max-attempts", "Plan attempt limit"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
                       _opt("--no-tsa", "Skip the instant timestamp services, also those given with --tsa", value=False),
@@ -189,7 +193,7 @@ _COMMANDS = [
     _command("score", "Show the real score and claim line for a plan.",
              {"stdout": ["tallylock.score.v1", "tallylock.plan-list.v1"]},
              {"reads": "The git repository's plans.", "network": _HEAD_NETWORK},
-             arguments=[_arg("plan_id", "The plan: its ID or the first characters of it (default: the plan that ran last)",
+             arguments=[_arg("plan_id", "The plan: its ID or the first characters of it, or the commit of a plan (default: the plan that ran last)",
                              required=False)],
              options=[_opt("--plan", "The same, as an option"),
                       _opt("--all", "List every plan of the repository with its command, commit, runs and score, the one that ran "
@@ -203,9 +207,11 @@ _COMMANDS = [
     _command("refresh", "Recover, re-stamp and upgrade the timestamps of ledger heads.", {"stdout": ["tallylock.refresh.v1"]},
              {"reads": "The repository's plans.", "writes": "Timestamp files in .tallylock/plans.",
               "network": "Timestamp services and OpenTimestamps calendars."},
-             options=[_opt("--plan", "Plan ID prefix"),
+             options=[_opt("--plan", "Plan ID prefix. Then a timestamp is asked for even when the runs asked for none"),
                       _opt("--tsa", "Timestamp service URL to ask instead of the two standard ones; repeat for more"),
-                      _opt("--wait", "Longest time to wait for the timestamps of each plan, in all: 1 to 600 seconds")]),
+                      _opt("--wait", "Longest time to wait for the timestamps of each plan, in all: 1 to 600 seconds")],
+             note="Without --plan, only what an earlier run asked for is asked for again. asked in the report is false for a plan whose "
+                  "last run asked for no timestamp."),
     _command("export", "Copy one plan into a bundle that verifies on its own, or write an in-toto statement or "
                        "a single receipt file.",
              {"stdout": ["tallylock.export.v1"], "files": ["bundle folder with .tallylock/plans/<id>", "in-toto Statement v1 JSON",

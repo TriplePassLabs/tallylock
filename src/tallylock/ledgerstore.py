@@ -9,7 +9,7 @@ import secrets
 import shutil
 import stat
 
-from . import canonical, ledger, started
+from . import canonical, ledger, local, started
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE
 from .stamps import PENDING_FILE
@@ -330,6 +330,8 @@ def merge(source: Path, into: Path, *, check: bool = False, redact: bool = False
                 except Conflict as error:
                     error.written = True
                     raise
+            if not redact:
+                local.merge(source, into, change["plan_id"])
     return {"format": FORMAT, "code": 0, "check": check, "reason": None, "redact": redact,
             "plans": [{"plan_id": change["plan_id"], "state": change["state"],
                        "attempts_added": change["attempts_added"],

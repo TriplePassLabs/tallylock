@@ -18,7 +18,7 @@ _AUTOMATED = ("LLM", "CODE", "DECISION", "AGENT")
 _ANY = ("string_value", "bool_value", "int_value", "double_value", "array_value", "kvlist_value", "bytes_value")
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return f"this export repeats attempt {seq}."
 
 

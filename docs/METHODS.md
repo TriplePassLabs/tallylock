@@ -4,7 +4,7 @@ This page explains what `tallylock run` records and what the claim line means. I
 
 ## Plans and attempts
 
-A plan is one fixed setup. It is the git commit, the exact uncommitted changes to tracked files, the command and its arguments, the contents of any config files you declared, and the most attempts you allow (100 by default). TallyLock hashes all of these into a plan key. If any part changes, the next run starts a new plan. Old plans stay where they are, and every plan in the repository is counted.
+A plan is one fixed setup. It is the git commit, the exact uncommitted changes to tracked files, the command and its arguments, the contents of any config files you declared, and the most attempts you allow (100 by default). TallyLock hashes all of these into a plan key. If any part changes, the next run starts a new plan. `tallylock run --new-record` starts one too, for the same setup. Old plans stay where they are, and every plan gets a number of its own.
 
 An attempt is one run of that setup. Each attempt gets its own sealed receipt with the command's output, its exit code and its score, if it printed one. Attempts are numbered run-1, run-2 and so on, and every one is written to the plan's ledger in order. Each ledger line carries the digest of the line before it. Editing a line, changing the order or taking out a line in the middle breaks the chain or no longer matches a receipt, and the check says which of those happened.
 
@@ -28,9 +28,9 @@ Failed attempts, meaning a nonzero exit code, are counted and shown but are not 
 
     0.742 best of 14 runs; adjusted 0.712 ± 0.011 (95% CI, 12 completed, 2 failed); plan 3f2a9c1d (1 of 3 in repo); ledger 9b1e04aa; tallylock check
 
-This says 14 attempts ran under plan 3f2a9c1d. Twelve completed and two failed. The best completed score was 0.742 and the mean of the twelve was 0.712, give or take 0.011. The repository holds three plans, and this was the first one created. The ledger short ID names the exact ledger line the numbers were computed from, so a claim made after run 14 still checks after more runs are added.
+This says 14 attempts ran under plan 3f2a9c1d. Twelve completed and two failed. The best completed score was 0.742 and the mean of the twelve was 0.712, give or take 0.011. This plan was number 1 in its folder, and the highest number that the folder had given was 3. The ledger short ID names the exact ledger line the numbers were computed from, so a claim made after run 14 still checks after more runs are added.
 
-`tallylock check` finds the plan and ledger line, rechecks the ledger and every attempt receipt, recomputes each number and reports match, mismatch with the fields that differ, or not found. If more plans have been created since the claim, the plan count no longer matches and the check says so.
+`tallylock check` finds the plan and ledger line, rechecks the ledger and every attempt receipt, recomputes each number and reports match, mismatch with the fields that differ, or not found. Plans made after the claim change nothing. When an older plan was deleted, the count no longer matches, and the check says so.
 
 ## When is a new result worse?
 

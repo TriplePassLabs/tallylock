@@ -22,7 +22,7 @@ _HUMAN = ("app",)
 _AUTOMATED = ("api", "model", "auto_eval")
 
 
-def replay_message(seq: int) -> str:
+def replay_message(seq: str) -> str:
     return (f"this export has the same LangSmith experiment (session_id) as attempt {seq}. "
             "Run a new experiment for each attempt, then import again.")
 
