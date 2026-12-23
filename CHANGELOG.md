@@ -2,6 +2,13 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.2 (not released)
+
+- **`--wait SECONDS` for `run`, `import` and `refresh`.** It sets the longest time they wait for timestamps, from 1 to 600 seconds. Until now, one timestamp service that did not answer held up every CI run for 30 seconds. Without the option nothing changes.
+- **A changed lock names its cases.** "1 case is gone" did not say which one. Now `gate` names up to five cases that are gone and five that are new, in the terminal, the summary and the pull request comment. The JSON report holds up to 50 of each.
+- **The advice after a changed lock can be followed.** It told people to record the baseline again, which nobody can do in a pull request that is compared with the base branch's own run. There it now names the two ways that exist: `on-lock-change: accept` for this pull request, or somebody who may bypass the check. For an old release that serves as the anchor, it says to name a newer one.
+- **Clearer sentences in the answers of the gate.** "Nothing got worse." and not "No claim got worse.", because no comment explains what a claim is. "All 40 cases passed every run on both sides." where that is so, and not "at least one candidate run". "The policy asks it to notice 1 of 40", without a percentage that looked wrong. No verdict, code or exit code changes.
+
 ## 0.3.1 (2026-12-23)
 
 - **A timestamp service that you name is asked.** `tallylock run --no-anchor --tsa URL` and `tallylock import` with these options asked nobody, and did not say so. Now they ask that service, and nothing goes to OpenTimestamps. When a stamp of your own service is missing, the text says which one, because a plain `tallylock refresh` does not ask it.

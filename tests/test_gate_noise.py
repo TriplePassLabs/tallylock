@@ -375,6 +375,101 @@ def test_the_first_line_of_the_comment_is_the_verdict(name, line):
     assert (CASES/name/"expected-comment.md").read_text().splitlines()[0] == f"### TallyLock (release): {line}"
 
 
+def lock_change(capsys, folder, out, *options, **context):
+    """What the gate says when the lock changed: that reason, the terminal, the summary and the comment."""
+    out.mkdir()
+    (out/"context.json").write_text(json.dumps(context))
+    args = ["gate", str(folder/"candidate.tallylock.json"), "--baseline", str(folder/"baseline.tallylock.json"),
+            "--no-require-timestamp", "--context", str(out/"context.json"), *options]
+    code = cli.main([*args, "--json", "--summary-md", str(out/"summary.md"), "--comment-md", str(out/"comment.md")])
+    report = json.loads(capsys.readouterr().out)
+    assert cli.main([*args, "--human"]) == code == report["code"]
+    [reason] = [item for item in report["reasons"] if item["code"] == "lock_changed"]
+    return reason, capsys.readouterr().out, (out/"summary.md").read_text(), (out/"comment.md").read_text()
+
+
+NO_CASES = {"count": 0, "cases": [], "left_out": 0}
+
+
+def test_a_changed_lock_names_the_cases(tmp_path, capsys):
+    """Whoever has to decide needs to know which ones, and "1 case is gone" does not say it."""
+    reason, text, summary, comment = lock_change(capsys, CASES/"case-gone", tmp_path/"gone")
+    assert reason["cases"] == {"gone": {"count": 1, "cases": ["case-001"], "left_out": 0}, "new": NO_CASES}
+    assert "case-001" not in reason["detail"] and "(1 case is gone)" in reason["detail"]
+    assert "\nCase that is gone since the baseline (1):\n- case-001\n" in text
+    assert "\n\nCase that is gone since the baseline (1):\n- `case-001`\n\n" in summary
+    assert "\n\nCase that is gone since the baseline (1):\n\n- `case-001`\n\n" in comment
+    assert not [said for said in (text, summary, comment) if "new since" in said]
+    # A renamed case is one that is gone and one that is new.
+    reason, text, summary, comment = lock_change(capsys, VECTORS/"compare-noise"/"case-renamed", tmp_path/"renamed")
+    assert "(1 case is new, 1 case is gone)" in reason["detail"]
+    assert {word: item["cases"] for word, item in reason["cases"].items()} == {"gone": ["case-001"], "new": ["case-000"]}
+    assert "Case that is gone since the baseline (1):\n- case-001\nCase that is new since the baseline (1):\n- case-000\n" in text
+    assert ("Case that is gone since the baseline (1):\n\n- `case-001`\n\nCase that is new since the baseline (1):\n\n- `case-000`"
+            in comment)
+
+
+def test_a_changed_lock_names_five_cases_and_the_report_fifty():
+    def lock(names):
+        return {"set": {"case_ids": names}}
+    many = [f"case-{index:02d}" for index in range(60)]
+    cases = gate._moved_cases(lock([*many, "same"]), lock([*[f"a{index}" for index in range(5)], "same"]))
+    assert cases == {"gone": {"count": 60, "cases": many[:50], "left_out": 10},
+                     "new": {"count": 5, "cases": ["a0", "a1", "a2", "a3", "a4"], "left_out": 0}}
+    reasons = [{"code": "too_few_runs"}, {"code": "anchor_lock_changed", "cases": cases}, {"code": "lock_changed", "cases": cases}]
+    five = [f"- <{name}>" for name in many[:5]]
+    left, right = (["Cases that are gone since the anchor (60):", *five, "- and 55 more"],
+                   ["Cases that are new since the anchor (5):", *[f"- <a{index}>" for index in range(5)]])
+    assert gatewords.lock_lines(reasons, "<{}>".format) == [
+        left, right, *[[block[0].replace("anchor", "baseline"), *block[1:]] for block in (left, right)]]
+
+
+def test_names_from_a_changed_lock_are_no_markdown_and_no_command(tmp_path):
+    report, _ = GATES.run(CASES/"case-gone", tmp_path, "noise")
+    [reason] = report["reasons"]
+    reason["cases"]["gone"]["cases"] = ["@org/team https://example.com/x `x`\u202e"]
+    for text in (gate.comment(report, {}), gate.summary(report, {})):
+        assert "- ``@org/team https://example.com/x `x`\\u{202E}``\n" in text
+        bare = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", text)
+        assert "@" not in bare and "example.com/x" not in bare and "\u202e" not in text
+    assert "- @org/team https://example.com/x `x`\\u{202E}" in gate.human_lines(report)
+
+
+START = "The lock changed since the baseline (1 case is gone), so nothing was compared. "
+AGAIN = "Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock."
+DECIDE = ("That can hide a drop, so a person has to decide. If this pull request is meant to change the lock, set on-lock-change: "
+          "accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new "
+          "baseline.")
+
+
+@pytest.mark.parametrize("context, blocked", [({}, AGAIN), ({"baseline_tag": "v1.3.0"}, AGAIN), ({"baseline_branch": "main"}, DECIDE)])
+def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, blocked):
+    """Nobody can record the base branch's baseline again from a pull request, and with accept there is nothing to set."""
+    reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"blocked", **context)
+    assert (reason["severity"], reason["detail"]) == ("block", START + blocked)
+    reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"accepted", "--on-lock-change", "accept", **context)
+    assert (reason["severity"], reason["detail"]) == ("warn", START + "on-lock-change: accept allows that.")
+
+
+def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path):
+    """An anchor is an old release, so its baseline is as it is."""
+    report, _ = GATES.run(GATES.OUT/"anchor-older-lock", tmp_path, "noise")
+    [reason] = [item for item in report["reasons"] if item["code"] == "anchor_lock_changed"]
+    assert reason["detail"] == (
+        "The lock changed since the anchor (1 case is new, 1 case is gone), so nothing was compared. Is that intended? Then set "
+        "on-lock-change to accept for this change, or name a newer release as the anchor.")
+    assert [item["count"] for item in reason["cases"].values()] == [1, 1]
+    assert "Case that is gone since the anchor (1):" in gate.comment(report, {})
+
+
+def test_only_a_changed_lock_of_the_noise_rule_holds_case_names(tmp_path):
+    exact, _ = GATES.run(GATES.OUT/"lock-changed-blocks", tmp_path)
+    for reason in [*exact["reasons"], *expected("lock-added")["reasons"], *expected("worse")["reasons"]]:
+        assert list(reason) == ["code", "severity", "claim", "detail"]
+    [reason] = exact["reasons"]
+    assert reason["code"] == "lock_changed" and reason["detail"].endswith("so no claim was compared.")
+
+
 def test_the_comment_says_that_nothing_got_worse(tmp_path):
     """The word claim is explained nowhere in a comment. An average is, by the table under this line."""
     report, _ = GATES.run(CASES/"not-worse", tmp_path, "noise")

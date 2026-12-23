@@ -837,7 +837,7 @@ New reasons:
 | `candidate_damaged_timestamp` | block, or warn with `--no-require-timestamp` or `--record-only`: an RFC 3161 token in the candidate fails its check, also when another one is good. `tallylock verify` gives such a file exit code 3 |
 | `baseline_damaged_timestamp` | warn: the same in the baseline, or, with the prefix `anchor_`, in the anchor. The recorded runs do not depend on it |
 
-`lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it.
+`lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it. The reason then has one more key, `cases`, with the names of the cases that only one of the two locks has: `gone` and `new`, each with `count`, `cases` (at most 50 IDs in UTF-8 byte order) and `left_out`. The texts show at most five of each. `detail` never holds a name.
 
 #### A lock that only adds cases
 

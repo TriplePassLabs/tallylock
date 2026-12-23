@@ -16,6 +16,7 @@ TITLES = {"pass_rate": "pass rate", "cost": "cost per finished task", "intervent
           "score": "score"}
 COMMENT_CASES = 10
 COMMENT_REASONS = 5
+LOCK_CASES = 5
 NAMED_RUNS = 10
 _URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&-]{0,900}(#[A-Za-z0-9._-]{0,100})?\Z")
 
@@ -314,6 +315,18 @@ def _case_lines(title: str, item: dict, limit: int, code) -> list[str]:
             *([f"- and {left} more"] if left else [])]
 
 
+def lock_lines(reasons: list[dict], code) -> list[list[str]]:
+    """lock_changed: the names of the cases that only one of the two locks has, a block for each kind."""
+    blocks = []
+    for item in reasons:
+        side = "anchor" if item["code"].startswith("anchor_") else "baseline"
+        for word, found in item.get("cases", {}).items():
+            if found["count"]:
+                title = f"{'Case that is' if found['count'] == 1 else 'Cases that are'} {word} since the {side} ({found['count']}):"
+                blocks.append(_case_lines(title, found, LOCK_CASES, code))
+    return blocks
+
+
 def broken_title(name: str, broken: dict) -> str:
     one, real = broken["count"] == 1, broken["significant"]
     cases, end = "case" if one else "cases", ":" if real else ", which chance can do with this many runs:"
@@ -514,6 +527,8 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
         if len(rest) > COMMENT_REASONS:
             out.append(f"- and {len(rest) - COMMENT_REASONS} more in the job summary")
         out.append("")
+    for block in lock_lines(report["reasons"], code):
+        out += [block[0], "", *block[1:], ""]
     links = (_link("Receipt", context.get("receipt_url")), _link("Run", context.get("run_url")))
     facts = [link for link in links if link]
     for side in ("baseline", "candidate"):

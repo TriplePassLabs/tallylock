@@ -681,7 +681,8 @@ def gate_cases(files: Files):
 
 def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
-    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail")} for item in report["reasons"]]
+    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases") if key in item}
+                      for item in report["reasons"]]
     return out
 
 

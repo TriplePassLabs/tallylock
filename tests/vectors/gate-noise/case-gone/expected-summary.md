@@ -12,6 +12,9 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Blocked: `lock_changed`. The lock changed since the baseline \(1 case is gone\), so nothing was compared. Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.
 
+Case that is gone since the baseline (1):
+- `case-001`
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 a2dfcf61816abe0271a78b565340ad1f9af99c62f91774b6b210c47e9f17be96; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
 Candidate: plan 5f0e1bc4 at commit c0c0c0c0, set `golden set`, lock 050dfc70; 5 runs, 5 completed, 0 failed; file SHA-256 e48198f0dd01542780b1bae7a985c7a8ff7aa7bc5b0bbc844c66db6306448f97.

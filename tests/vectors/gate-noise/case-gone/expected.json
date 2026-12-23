@@ -6,7 +6,21 @@
    "code": "lock_changed",
    "severity": "block",
    "claim": null,
-   "detail": "The lock changed since the baseline (1 case is gone), so nothing was compared. Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock."
+   "detail": "The lock changed since the baseline (1 case is gone), so nothing was compared. Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.",
+   "cases": {
+    "gone": {
+     "count": 1,
+     "cases": [
+      "case-001"
+     ],
+     "left_out": 0
+    },
+    "new": {
+     "count": 0,
+     "cases": [],
+     "left_out": 0
+    }
+   }
   }
  ],
  "claims": {

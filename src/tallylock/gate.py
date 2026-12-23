@@ -365,19 +365,40 @@ def _detail(code: str, values: dict) -> str:
                                                   if key not in ("claim", "forked", "stated", "accepted")})
 
 
+def _moved_cases(old: dict, new: dict) -> dict:
+    """The cases that only one of two locks has. Whoever decides about a changed lock has to know which ones."""
+    before, after, out = old["set"]["case_ids"], new["set"]["case_ids"], {}
+    for word, own, other in (("gone", before, set(after)), ("new", after, set(before))):
+        cases = [case for case in own if case not in other]
+        out[word] = {"count": len(cases), "cases": cases[:noise.SHOWN_CASES],
+                     "left_out": max(0, len(cases) - noise.SHOWN_CASES)}
+    return out
+
+
 def _lock_changed(old: dict, new: dict, side: str) -> str:
-    """What differs between two locks, and what to do about it: most of the time somebody added cases."""
-    before, after = set(old["set"]["case_ids"]), set(new["set"]["case_ids"])
-    parts = [f"{gatewords.counted(len(cases), 'case')} {'is' if len(cases) == 1 else 'are'} {word}"
-             for cases, word in ((after - before, "new"), (before - after, "gone")) if cases]
+    """What differs between two locks: most of the time somebody added cases."""
+    moved = {word: item["count"] for word, item in _moved_cases(old, new).items()}
+    parts = [f"{gatewords.counted(moved[word], 'case')} {'is' if moved[word] == 1 else 'are'} {word}"
+             for word in ("new", "gone") if moved[word]]
     parts += [f"{name} changed" for name, key in (("the pass rule", "pass_rule"), ("the tolerance", "tolerance"),
                                                   ("the cost rule", "cost"), ("the rule for human help", "interventions"),
                                                   ("the import profile", "profile"), ("the import options", "options"))
               if old[key] != new[key]]
     if not parts and old["set"]["content_sha256"] != new["set"]["content_sha256"]:
         parts = ["the test data changed"]
-    return (f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so nothing was compared. Is that "
-            "intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.")
+    return f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so nothing was compared."
+
+
+def _after_a_lock_change(options: Options, side: str, own_run: bool) -> str:
+    """What to do about it. From a pull request nobody can record the base branch's baseline again, nor an old release."""
+    if options.on_lock_change == "accept":
+        return "on-lock-change: accept allows that."
+    if own_run:
+        return ("That can hide a drop, so a person has to decide. If this pull request is meant to change the lock, set "
+                "on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base "
+                "branch then records the new baseline.")
+    other = "name a newer release as the anchor" if side == "anchor" else "record the baseline again with the new lock"
+    return f"Is that intended? Then set on-lock-change to accept for this change, or {other}."
 
 
 def _cases_added(old: dict, cand: _Side, side: str) -> str:
@@ -401,9 +422,10 @@ class _Reasons:
     def __init__(self) -> None:
         self.items: list[dict] = []
 
-    def add(self, code: str, severity: str, claim: str | None = None, **values) -> None:
+    def add(self, code: str, severity: str, claim: str | None = None, *, cases: dict | None = None, **values) -> None:
         self.items.append({"code": code, "severity": severity, "claim": claim,
-                           "detail": _detail(code, {"claim": claim, **values})})
+                           "detail": _detail(code, {"claim": claim, **values}),
+                           **({} if cases is None else {"cases": cases})})
 
     def blocked(self) -> bool:
         return any(item["severity"] == "block" for item in self.items)
@@ -471,8 +493,9 @@ _NO_BASELINE = {"block": {"not_requested": "warn", "first_adoption": "block", "n
 
 
 def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | None, *, prefix: str = "",
-             commit: str | None = None, mutable: str | None = None) -> dict:
-    """G-9 to G-16 against one baseline (or, with prefix anchor_, the anchor). reasons None adds nothing (G-18)."""
+             commit: str | None = None, mutable: str | None = None, own_run: bool = False) -> dict:
+    """G-9 to G-16 against one baseline (or, with prefix anchor_, the anchor). reasons None adds nothing (G-18).
+    own_run: the baseline is what the base branch's own run recorded."""
     def add(code, severity, claim=None, **values):
         if reasons is not None:
             reasons.add(prefix + code if code != "wrong_commit_anchor" else "anchor_wrong_commit", severity, claim,
@@ -528,7 +551,9 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
                  {"only": "candidate", "other": prefix.rstrip("_") or "baseline"} if other.lock is None else
                  {"only": prefix.rstrip("_") or "baseline", "other": "candidate"})
         if options.rule == "noise" and "only" not in names:
-            names["text"] = _lock_changed(other.lock, cand.lock, prefix.rstrip("_") or "baseline")
+            side = prefix.rstrip("_") or "baseline"
+            names = {"cases": _moved_cases(other.lock, cand.lock),
+                     "text": f"{_lock_changed(other.lock, cand.lock, side)} {_after_a_lock_change(options, side, own_run)}"}
         add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
         out["stopped"] = True
         return out
@@ -900,7 +925,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     declared, branch = (context or {}).get("baseline_immutable"), _branch(context)
     mutable = ("stated" if declared == "false" else
                "unstated" if options.require_immutable_baseline and declared != "true" else None)
-    main = _against(cand, base_side, options, reasons, commit=options.baseline_commit, mutable=mutable)
+    main = _against(cand, base_side, options, reasons, commit=options.baseline_commit, mutable=mutable,
+                    own_run=branch is not None)
     checks = {"valid": main["valid"], "bound": main["bound"]}
     report["baseline"] = {**main["facts"], "source": "branch" if branch is not None else
                           "release" if options.baseline_commit and not options.baseline_ancestor else "file"}
@@ -1134,7 +1160,8 @@ def summary(report: dict, figures: dict) -> str:
                 for item, text in details]
         out.append("")
     if noisy:
-        for block in gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None):
+        for block in [*gatewords.lock_lines(report["reasons"], code),
+                      *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
             out += [*block, ""]
     for key in ("base", "cand", "earlier"):
         if parts[key]:
@@ -1178,6 +1205,7 @@ def human_lines(report: dict, figures: dict | None = None) -> list[str]:
         out.append(line + ".")
     out += [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in _listed(report)]
     if report["format"] == NOISE_FORMAT:
+        out += [line for block in gatewords.lock_lines(report["reasons"], plain) for line in block]
         out += [line for block in gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES,
                                                            anchored=report["anchor"] is not None) for line in block]
     for key in ("base", "cand", "earlier"):
