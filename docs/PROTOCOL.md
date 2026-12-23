@@ -511,7 +511,7 @@ Time row (spec 7.3). The row carries `tokens`, every item in order.
 | State, chosen in this order | When | CLI text |
 |---|---|---|
 | `checked`, seq M | a verified token on head M | `Attempts 1 to M signed at T by CN.` |
-| `older_head`, seq K | a verified token on an older head only; K is the largest | `Attempts 1 to K signed at T. Attempts K+1 to M have no proof in this file.` |
+| `older_head`, seq K | a verified token on an older head only; K is the largest | `Attempts 1 to K signed at T. Attempts K+1 to M have no checked proof in this file.`, or `Attempt M has` when it is one |
 | `not_verified` | tokens, none verified | `No timestamp token in this file passed its check.` |
 | `no_proof` | no tokens | `No RFC 3161 timestamp in this file.` |
 | `unsupported`, reason `signature_budget` | the budget ran out | `Not checked: this file needs more than 4,000 signature checks, more than any real receipt. Tokens checked before the limit are listed.` |
@@ -606,7 +606,7 @@ The row has `state`, `checked_against` (`online`, `chain_cache` or null), `provi
 | `unsupported`, reason `ots_budget` | the evaluation budget ran out | `Not checked: proof too large to evaluate. The OpenTimestamps proofs in this file need more than 1,000,000 operations or 64 MiB of hashing.` |
 | `failed` | the online check failed | `The online check failed: <message>` |
 | `anchored`, seq M | head M is anchored | `Attempts 1 to M are in Bitcoin block H.` plus the sentence above when online |
-| `older_head`, seq K | an older head K is anchored only; K is the largest | `Attempts 1 to K are in Bitcoin block H. Attempts K+1 to M have no proof in this file.` plus the sentence when online |
+| `older_head`, seq K | an older head K is anchored only; K is the largest | `Attempts 1 to K are in Bitcoin block H. Attempts K+1 to M have no checked proof in this file.`, or `Attempt M has`, plus the sentence when online |
 | head M's state | not checked against anything | `The OpenTimestamps proof in this file was not checked, and a change in it would not show here.` and then what checks it. The rules above find a proof that belongs to another ledger head or cannot be read. Any other changed byte needs the Bitcoin blocks, or the calendars while the proof is `pending` |
 | `pending`, head M's state | checked, head M has a proof that no block holds yet | `The proof on head M is not in a Bitcoin block yet (pending). This is normal for some hours after a run. Later, run tallylock refresh in the repository of the runs and export the file again.` |
 | head M's other states | checked, head M has a proof | `The proof on head M is not anchored yet (<state>).` |

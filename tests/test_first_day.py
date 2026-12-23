@@ -244,10 +244,12 @@ def test_a_lock_is_never_overwritten_and_the_message_says_what_to_do(locked, cap
 ])
 def test_a_results_file_that_does_not_fit_says_why(locked, capsys, rows, said):
     (locked/"bad.jsonl").write_text(rows)
-    for argv in (["lock", "new", "--human", "--profile", "cases-jsonl-v1", "--cases-from", "bad.jsonl", "--name", "n", "--out", "l2.json"],
-                 ["import", "--human", "cases-jsonl-v1", "bad.jsonl", "--lock", "lock.json", "--check"]):
+    for argv, words in ((["lock", "new", "--human", "--profile", "cases-jsonl-v1", "--cases-from", "bad.jsonl", "--name", "n", "--out",
+                          "l2.json"], said),
+                        (["import", "--human", "cases-jsonl-v1", "bad.jsonl", "--lock", "lock.json", "--check"],
+                         said if said.startswith("row") else f"{said[0].upper()}{said[1:]}")):
         assert cli.main(argv) == 2
-        assert said in capsys.readouterr().out
+        assert words in capsys.readouterr().out
 
 
 def test_an_eval_that_writes_an_empty_file(locked, capsys):

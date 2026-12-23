@@ -628,7 +628,7 @@ def _lock_new(report):
 
 def _import_check(report):
     if report['reason'] is not None:
-        return [f"Check failed: {report['reason']}. {report['message']}",
+        return [f"Check failed: {report['reason']}. {_sentence(report['message'])}",
                 'Nothing was recorded. A real import of this export would be committed as a failed attempt.',
                 'Exit code 2: the import would fail.']
     results = report['case_results']

@@ -275,7 +275,7 @@ def test_a_proof_on_an_older_head_only_never_reads_as_current(stamped):
     report = receipt.verify_file(out, check_proofs=True, chain_cache=cache)
     assert report["integrity"] == "intact" and report["code"] == 3
     assert report["time"]["state"] == "older_head" and report["bitcoin"]["state"] == "older_head"
-    assert "Attempts 3 to 3 have no proof in this file." in report["time"]["text"]
+    assert report["time"]["text"].endswith(". Attempt 3 has no checked proof in this file.")
     assert report["consistency"] == receipt.CONSISTENT
 
 
@@ -611,13 +611,19 @@ def walked(name, **options):
                   "proof covers every run."),
     ("304-headers", f"Attempts 1 to 5 are in Bitcoin block 975020. {YOURSELF} 3 older proofs were not checked, {LIMITED} The "
                     "newest proof covers every run."),
-    ("newest-pending", "Attempts 1 to 4 are in Bitcoin block 975020. Attempts 5 to 5 have no proof in this file. "
+    # Attempt 5 has a proof, and it is not finished yet.
+    ("newest-pending", "Attempts 1 to 4 are in Bitcoin block 975020. Attempt 5 has no checked proof in this file. "
                        f"{YOURSELF} 1 older proof was not checked, {LIMITED}"),
     ("newest-alone-17-blocks", "The online check failed: too many separate blocks to check at once"),
     ("newest-alone-309-headers", f"The online check failed: {receipt.TOO_MANY_HEADERS}"),
     ("newest-pending-next-alone-17-blocks", "The online check failed: too many separate blocks to check at once")])
 def test_a_check_that_leaves_older_proofs_out_says_so(name, text):
     assert walked(name)["text"] == text
+
+
+def test_the_attempts_after_an_older_proof():
+    assert receipt._later(4, 5) == "Attempt 5 has no checked proof in this file."
+    assert receipt._later(2, 5) == "Attempts 3 to 5 have no checked proof in this file."
 
 
 def test_the_newest_proof_covers_nothing_before_it_counts():

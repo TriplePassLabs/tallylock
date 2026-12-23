@@ -538,7 +538,7 @@ def _time_row(heads: list[dict], m: int, roots, budget: rfc3161.SignatureBudget 
         k = max(item["seq"] for item in good)
         first = min((item for item in good if item["seq"] == k), key=_moment)
         return {**row, "state": "older_head", "seq": k,
-                "text": f"Attempts 1 to {k} signed at {first['time']}. Attempts {k + 1} to {m} have no proof in this file."}
+                "text": f"Attempts 1 to {k} signed at {first['time']}. {_later(k, m)}"}
     if stamps:
         return {**row, "state": "not_verified", "text": "No timestamp token in this file passed its check."}
     return row
@@ -588,6 +588,11 @@ def observe_online(heights, **options):
     kind, message = _too_much(heights, options.get("blocks_on_top", headers.BLOCKS_ON_TOP)) or (None, None)
     _require(kind is None, message, code=3, kind=kind)
     return headers.check(headers.observe(sorted(set(heights)), **options))
+
+
+def _later(k: int, m: int) -> str:
+    """The attempts after head k, the newest one whose proof counts. Theirs can be missing, unfinished or bad."""
+    return f"{f'Attempt {m} has' if k + 1 == m else f'Attempts {k + 1} to {m} have'} no checked proof in this file."
 
 
 def _unchecked(count: int, m: int, state: str) -> str:
@@ -656,8 +661,7 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     if anchored:
         k = max(anchored)
         return {**row, "state": "older_head", "seq": k,
-                "text": f"Attempts 1 to {k} are in Bitcoin block {results[k]['height']}. "
-                        f"Attempts {k + 1} to {m} have no proof in this file.{online_note}{left_out}"}
+                "text": f"Attempts 1 to {k} are in Bitcoin block {results[k]['height']}. {_later(k, m)}{online_note}{left_out}"}
     latest = results.get(m)
     state = latest["state"] if latest is not None else "not_anchored"
     if checked_against is None:

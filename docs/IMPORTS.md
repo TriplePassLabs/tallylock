@@ -405,7 +405,7 @@ Recorded fixture: `tests/fixtures/imports/inspect/`, from Inspect AI 0.3.298 wit
 
 ```text
 $ tallylock import inspect-log-v1 exports/log.eval --lock lock.json --check
-Check failed: import_malformed_json. not strict JSON: invalid JSON. This is a .eval file. Convert it: inspect log convert --to json --output-dir converted LOG.eval (or run the eval with --log-format json).
+Check failed: import_malformed_json. Not strict JSON: invalid JSON. This is a .eval file. Convert it: inspect log convert --to json --output-dir converted LOG.eval (or run the eval with --log-format json).
 Nothing was recorded. A real import of this export would be committed as a failed attempt.
 Exit code 2: the import would fail.
 ```
