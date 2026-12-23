@@ -5,6 +5,9 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 ## 0.3.1 (not released yet)
 
 - **A timestamp service that you name is asked.** `tallylock run --no-anchor --tsa URL` asked nobody, and did not say so. Now it asks that service, and nothing goes to OpenTimestamps.
+- **The receipt check page and the Receipts Board look like the rest of the site.** Both are dark for everyone now. They are light on paper, and for a reader whose system asks for light with more contrast. The checks, their words and the file formats did not change.
+- The check page has two links back to the site at the top. The installed app does not show them, because it has no Back button.
+- On the Receipts Board, the entries next to an open one stay readable, "Copy" and the two receipt links are large enough for a finger, and the charts keep their marks when the system shows its own high-contrast colours.
 
 ## 0.3.0 (2026-12-23)
 
