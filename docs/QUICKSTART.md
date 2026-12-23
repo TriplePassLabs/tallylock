@@ -197,14 +197,14 @@ Another plan can still hold other runs. The receipt only says which number this 
 
 ## In a team
 
-Keep the eval, its test cases and `lock.json` in git, and leave the folder `.tallylock` out of it. The folder holds everything that your runs printed. And a commit with new runs in it is a new commit, so TallyLock would take your next run for a new version. What you give to others is a receipt file, with all runs of one version in it:
+Keep the eval, its test cases and `lock.json` in git, and leave the folder `.tallylock` out of it. The folder holds everything that your runs printed. And a commit with new runs in it is a new commit, so TallyLock would take your next run for a new version. What you give to others is a receipt file. It holds one record, which is a version with its runs:
 
 ```sh
 tallylock score --all
 tallylock export RECORD_ID --format receipt --label-title "Support assistant, shorter prompt, recorded by Ana" --out ana.tallylock.json
 ```
 
-A record is one version with its runs. `score --all` shows the IDs of yours. TallyLock records no names of people, so the title is the place to say who made the runs. It is free text, and no check covers it.
+`score --all` shows the IDs of your records. TallyLock records no names of people, so the title is the place to say who made the runs. It is free text, and no check covers it.
 
 Somebody else compares that file with a record of their own, the version from before first:
 
