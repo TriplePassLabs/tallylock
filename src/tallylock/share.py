@@ -2,6 +2,7 @@
 there (0.3, Part 5)."""
 from __future__ import annotations
 
+from base64 import b64decode
 from dataclasses import dataclass
 import hashlib
 import json
@@ -128,6 +129,12 @@ def badge(text: str, alt: str) -> str:
             "</g></svg>\n")
 
 
+def _names_metrics(doc: dict, lock: dict | None) -> bool:
+    """Whether the results name the metrics of the eval tool. Only those of deepeval-test-run-v2 can."""
+    return lock is not None and lock["profile"] == "deepeval-test-run-v2" and any(
+        json.loads(b64decode(item["score_artifact"]))["tool"]["metrics"] for item in doc["attempts"] if item["score_artifact"])
+
+
 def readable(doc: dict, who: str = "Whoever has this file") -> str:
     """What stands in an intact receipt file for everyone to read, beside hashes, sizes and times. Case names are often the
     questions themselves."""
@@ -138,7 +145,8 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
         names = lock["set"]["case_ids"]
         found.append(f"the lock with the name of its case ({example(names)})" if len(names) == 1 else
                      f"the lock with the names of its {len(names)} cases (such as {example(names)})")
-    found += ["every result", "the command", "the commit", "the duration and exit code of each run"]
+    found += ["every result", *(["the names and thresholds of your DeepEval metrics"] if _names_metrics(doc, lock) else []),
+              "the command", "the commit", "the duration and exit code of each run"]
     whole = any(item["outputs"] for item in doc["attempts"])
     files = info.get("configs") or not whole and any(
         result["metadata"]["tallylock_attempt"].get("import_names") or any(item["role"] == "output" for item in result["inventory"].values())
