@@ -556,6 +556,16 @@ def test_a_new_version_that_may_never_have_run_is_in_sight(whole):
     assert "same results as" not in COMMENTS["better"] and "5 runs now gave the same results as a run in the baseline" in COMMENTS["errors-in-the-anchor"]
 
 
+def test_in_one_plan_only_the_later_runs_are_the_ones_now(whole):
+    """The file of the candidate holds the runs before too, and they can be equal to each other."""
+    report = whole("eight-cases-and-five-runs")
+    report["compare"].update(same_plan=True)
+    report["compare"]["baseline"].update(runs=5)
+    report["compare"]["candidate"].update(runs=8, completed=8, compared=3)
+    report["identical_to_baseline"] = [{"seq": seq, "same_as": {"side": "baseline", "seq": 1 if seq > 1 else 2}} for seq in range(1, 9)]
+    assert "\n3 runs now gave the same results as a run before, case by case." in gate.comment(report)
+
+
 def test_earlier_checks_of_the_commit_stay_in_sight():
     assert parts(COMMENTS["earlier-verdicts"])[0].endswith("\n\nEarlier checks of this commit:\n\n- run 99, attempt 1: **failed**\n"
                                                            "- run 99, attempt 2: passed\n- run 100, attempt 1: no answer\n\n")

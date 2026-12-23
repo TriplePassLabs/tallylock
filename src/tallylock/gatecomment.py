@@ -337,7 +337,7 @@ def _notes(report: dict, was: str) -> list[str]:
     out = [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
     if any((item["code"], item["severity"]) == ("identical_to_baseline", "note") for item in report["reasons"]) and (
             gatewords.headline(report) == "no clear change" and gatewords.twins(report)):
-        out.append(gatewords.equal_runs(f"{counted(len(report['identical_to_baseline']), 'run')} now", f"a run {was}"))
+        out.append(gatewords.equal_runs(f"{counted(report['compare']['candidate']['compared'], 'run')} now", f"a run {was}"))
     return out
 
 
