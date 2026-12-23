@@ -1019,6 +1019,26 @@ def _run_errors(repo, results, path):
                                                          repo/seen[-1]['receipt']/'artifacts'/'import'/'1-export.json'))
 
 
+def _first_run(repo, result, lock, path):
+    """Name the cases without a result and those with an error after the first of several runs, while the others can be saved."""
+    from . import ledger
+    from .terminal import example
+    if result['outcome'] != 'completed':
+        return None
+    verdicts, parts = ledger.case_results(repo, result)['verdict'], []
+    for word, one, many in (('missing', 'has no result', 'have no result'), ('error', 'is an error', 'are errors')):
+        cases = [case for case, verdict in zip(lock['set']['case_ids'], verdicts) if verdict == word]
+        if cases:
+            names = ', '.join(example([case]) for case in cases[:3]) + (f' and {len(cases) - 3} more' if len(cases) > 3 else '')
+            of = '' if parts else f" case{'' if len(cases) == 1 else 's'} of the lock"
+            parts.append(f"{len(cases)}{of} {one if len(cases) == 1 else many} ({names})")
+    if not parts:
+        return None
+    alone = sum(verdict in ('missing', 'error') for verdict in verdicts) == 1
+    return (f"tallylock: warning: In run {result['seq']}, {' and '.join(parts)}. {'It counts' if alone else 'They count'} as failed.\n"
+            + (_run_errors(repo, [result], path) or ''))
+
+
 def _before_commit(repo, lock, path, data, how='is'):
     """Results that were kept from an older version look like results of this one once they are recorded for its commit."""
     from datetime import datetime, timezone
@@ -1053,7 +1073,7 @@ def _tally(command, args, phase):
     phase[0] = 'local'
     getattr(args, 'render_context', {})['cases'] = command == 'import' or getattr(args, 'import_spec', None) is not None
     if command == 'run':
-        from . import environment, folder, local, unseen
+        from . import environment, evaltool, folder, local, unseen
         _behind(args)
         argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         if not argv:
@@ -1120,10 +1140,11 @@ def _tally(command, args, phase):
                 from . import scorehint
                 left = count - 1
                 said = (scorehint.warning(reports, repo, args.score_file, argv) if importing is None else
-                        _run_errors(repo, reports, importing.paths[0]))
+                        _first_run(repo, reports[0], importing.lock, importing.paths[0]))
                 if said is not None:
-                    _warn(said + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. Ctrl-C stops "
-                                 f"{'them' if left > 1 else 'it'}; what ran stays on record.\n")
+                    _warn(said + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. " + (
+                        f"Ctrl-C stops {'them' if left > 1 else 'it'}; what ran stays on record.\n" if importing is None else
+                        "To stop here, press Ctrl-C. The run that is under way then counts as failed, so begin again with --new-record.\n"))
             # A run that went well shows that the path, the form and the names are right. A file that is only added to fails from
             # run 2 on, and so do answers from a cache.
             grows = reports[-1]['reason'] in ('import import_duplicate_case', 'import import_bad_value')
@@ -1139,6 +1160,7 @@ def _tally(command, args, phase):
         else:
             _not_locked(max(item['extra_rows'] for item in results))
             _no_result(repo, results, importing.lock)
+            _say('note', evaltool.in_record(repo, plan.plan_id))
             getattr(args, 'render_context', {})['after'] = _run_errors(repo, results, importing.paths[0])
         if any(item.get('outputs') == 'missing' for item in results):
             _warn(f"tallylock: warning: there was no folder {named(args.outputs.name)} after the run, so no output files were "
@@ -1181,6 +1203,7 @@ def _tally(command, args, phase):
                 _warn(f"tallylock: note: {render.stopped(report)}\n")
         return report
     if command == 'import':
+        from . import evaltool
         lock = _read_lock(args.lock)
         profile, paths = args.profile, _paths(args.paths)
         _same_profile(lock, profile)
@@ -1199,6 +1222,7 @@ def _tally(command, args, phase):
             _before_commit(repo, lock, paths[0], (repo/result['receipt']/'artifacts'/'import'/'1-export.json').read_bytes())
         _not_locked(result['extra_rows'])
         _no_result(repo, [result], lock)
+        _say('note', evaltool.in_record(repo, plan.plan_id))
         getattr(args, 'render_context', {})['after'] = _run_errors(repo, [result], paths[0])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score' and args.plan_id is not None:
@@ -1232,7 +1256,7 @@ def _tally(command, args, phase):
             tool = scorehint.known(report['command'], repo)
             getattr(args, 'render_context', {})['tool'] = scorehint.how(tool, repo, summary['attempts']) if tool is not None else None
         if 'lock' in manifest['metadata']['tallylock_plan']:
-            from . import claims, importrow, receipt
+            from . import claims, evaltool, importrow, receipt
             entries = ledger.verify_ledger(repo, plan_id)['ledger']
             _, row, data = claims.repo_attempts(repo, plan_id, entries)
             lock = manifest['metadata']['tallylock_plan']['lock']
@@ -1244,6 +1268,7 @@ def _tally(command, args, phase):
             report['claim_set'] = (claims.claim_set(data, data.tail(plan_id, summary['plan_number'], overview['numbered'],
                                                                     summary['ledger_head']))
                                    if data is not None and entries else None)
+            report['tool_note'] = evaltool.in_record(repo, plan_id) if data is not None else None
             if row['state'] == 'inconsistent':
                 report['code'] = 2
         from . import environment, local
@@ -1288,7 +1313,7 @@ def _tally(command, args, phase):
                     'bytes': info['bytes'], 'attempts_in_file': info['attempts_in_file'],
                     'max_attempts': info['max_attempts'], 'claim': info['claim'],
                     'note': share.readable(doc), 'missing_runs_note': share.missing_runs(doc),
-                    'records_note': tally.other_records(repo, plan_id)}
+                    'records_note': tally.other_records(repo, plan_id), 'title_note': share.untitled(doc)}
         if labelled:
             raise TallyLockError("Label options apply only to --format receipt", code=2)
         if args.out is None:

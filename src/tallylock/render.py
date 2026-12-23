@@ -291,13 +291,18 @@ def _runs(plan, aborted):
             f"{plan['failed']} failed{which}.")
 
 
-def _best(plan, half):
+def _best(plan, half, locked=False):
+    """The best run and the mean. With a lock both are shares of the cases, so they stand in percent, as gate and compare have them."""
+    name, best, mean = 'score', plan['best_display'], plan['mean_display']
+    if locked:
+        from .gatewords import rates
+        name, (best, mean) = 'pass rate', rates(*(Fraction(plan[key]['numerator'], plan[key]['denominator']) for key in ('best', 'mean')))
     if plan['scored'] == 2:
         # The 95% range of two runs is often wider than the scale of the score. The claim line has it.
-        spread, few = '', f" Two scored runs are too few to tell how far the score moves; {ENOUGH} or more make a useful range."
+        spread, few = '', f" Two scored runs are too few to tell how far the {name} moves; {ENOUGH} or more make a useful range."
     else:
-        spread, few = f" ± {half}" if plan['interval'] else ' (one scored run, no range yet)', _few(plan)
-    return f"Best {plan['best_display']}. Real score {plan['mean_display']}{spread}.{few}"
+        spread, few = f" ± {_points(half) if locked else half}" if plan['interval'] else ' (one scored run, no range yet)', _few(plan)
+    return f"Best {best}. Real {name} {mean}{spread}.{few}"
 
 
 def _few(plan):
@@ -376,8 +381,8 @@ def _score(report, context):
     plan = report['plan']
     lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
-        lines.append(_best(plan, report['half_display']))
-    lines += filter(None, (report['records_note'], context.get('environment')))
+        lines.append(_best(plan, report['half_display'], locked='import' in report))
+    lines += filter(None, (report.get('tool_note'), report['records_note'], context.get('environment')))
     if report['plans_in_repo'] > 1:
         lines += [f"Command: {_one_line(report['command'], 1000)}",
                   f"This folder has {report['plans_in_repo']} records. Each change of the code, the command or the config "
@@ -386,13 +391,12 @@ def _score(report, context):
         from .scorehint import EXAMPLE
         lines += ['No finished run of this plan has a score, so there is no claim line to paste yet.', *(
             context.get('tool') or [f'Make your eval print a line like this one, then run it again:  {EXAMPLE}'])]
-    elif report['claim']:
+    elif report['claim'] and not report.get('claim_set'):
         lines += ['Claim line to paste:', report['claim']]
     if report.get('trust'):
         lines += report['trust']
     if report.get('claim_set'):
-        lines += ['Import claims to paste (values recorded in the export format, not checked as true):',
-                  report['claim_set']]
+        lines += ['Claim line to paste (values recorded in the export format, not checked as true):', report['claim_set']]
     elif report.get('import', {}).get('state') == 'inconsistent':
         lines.append(f"Import row: inconsistent: {report['import']['reason']}.")
     return lines + _timestamps(report)
@@ -445,7 +449,7 @@ def _export(report):
         held, most = report['attempts_in_file'], report['max_attempts']
         lines.append(f"It holds {'the 1 run' if held == 1 else f'all {held} runs'} recorded so far"
                      f"{f' (this plan allows {most})' if held < most else ''}. Check it with: tallylock verify {located(report['out'])}")
-    lines += [report[name] for name in ('note', 'missing_runs_note', 'records_note') if report.get(name)]
+    lines += [report[name] for name in ('note', 'title_note', 'missing_runs_note', 'records_note') if report.get(name)]
     return lines
 
 

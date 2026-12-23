@@ -270,7 +270,7 @@ def test_export_says_what_a_file_with_room_for_more_runs_cannot_show(repo, capsy
     assert (code, exported["missing_runs_note"]) == (0, said)
     assert cli.main([*argv, "again.json", "--human"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[2:] == [exported["note"], *([said] if said else [])]
+    assert lines[2:] == [exported["note"], exported["title_note"], *([said] if said else [])]
     # The advice does what it says: such a file shows that nothing is missing.
     if said is None:
         assert cli.main(["verify", "plan.json", "--human"]) == 0
@@ -334,7 +334,7 @@ def test_a_link_for_two_versions_opens_their_comparison(pair, capsys):
     assert alone["old"]["text"] != alone["new"]["text"] and alone["new"]["baseline"] is None
     assert report["markdown"] == (f"[TallyLock: {alone['old']['text']} before, {alone['new']['text']} now. Open the link to compare them.]"
                                   f"({report['link']})")
-    parts = ("text", "plan_id", "file_sha256", "readable", "missing_runs_note", "records_note")
+    parts = ("text", "plan_id", "file_sha256", "readable", "missing_runs_note", "records_note", "title_note")
     assert {name: report[name] for name in (*parts, "badge")} == {name: alone["new"][name] for name in (*parts, "badge")}
     assert report["baseline"] == {name: alone["old"][name] for name in parts}
     # One repository for both, where it is not the origin of this one.
