@@ -447,4 +447,4 @@ export function pinnedRoots(table = TSA_ROOTS) {
   if (pinned === null) pinned = load();
   return pinned;
 }
-export const P_fcde484d = true; // see version.js
+export const P_9d5efd0c = true; // see version.js

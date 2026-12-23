@@ -452,7 +452,7 @@ _BROKEN = {
     'removed': (_CHANGED, 'a recorded run is missing'),
     'reordered': (_CHANGED, 'its recorded runs are out of order'),
     'edited': (_CHANGED, 'a recorded result or entry was changed or is missing'),
-    'too_many': (_CHANGED, 'it holds more runs than its plan allows'),
+    'too_many': (_CHANGED, 'it holds more runs than its record has room for'),
     'receipt_invalid': (_CHANGED, 'the record of a run was changed or is not valid'),
     'artifact_mismatch': (_CHANGED, 'a score file or an output file was changed or is missing'),
     'head_invalid': (_DAMAGED, 'a timestamp entry is not in the right form, or it belongs to a run that is not in the file'),

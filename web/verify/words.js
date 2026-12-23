@@ -16,7 +16,7 @@ const BROKEN = {
   removed: [CHANGED, 'a recorded run is missing'],
   reordered: [CHANGED, 'its recorded runs are out of order'],
   edited: [CHANGED, 'a recorded result or entry was changed or is missing'],
-  too_many: [CHANGED, 'it holds more runs than its plan allows'],
+  too_many: [CHANGED, 'it holds more runs than its record has room for'],
   receipt_invalid: [CHANGED, 'the record of a run was changed or is not valid'],
   artifact_mismatch: [CHANGED, 'a score file or an output file was changed or is missing'],
   head_invalid: [DAMAGED, 'a timestamp entry is not in the right form, or it belongs to a run that is not in the file'],
@@ -111,7 +111,7 @@ const RUNS_SHOWN = 10;
 const ENOUGH = 5;
 // With fewer cases, one of them is more than 3 points.
 const FEW_CASES = 30;
-// The number of an intact file, or null: {name, value, about, runs, notes}. The best run is not here, because it does not measure the version.
+// The number of an intact file, or null: {name, value, about, runs, notes}. The best run does not measure the version.
 export function theNumber(res) {
   if (res.integrity !== 'intact' || res.import.state === 'inconsistent' || differs(res.reimport)) return null;
   const { mean, half_width: half, failed, unscored } = res.claim_recomputed;
@@ -125,7 +125,10 @@ export function theNumber(res) {
   // A plain score that was recorded as counts, such as 107/400, and over the same number in every run.
   const [, of] = scored[0].split('/');
   const counts = !lock && !/^10*$/.test(of) && scored.every((s) => s.endsWith(`/${of}`));
-  const counted = counts ? ` (${n === 1 || same ? '' : 'about '}${decimals([passed, BigInt(n)], 0)} of ${of}${n === 1 ? '' : ' in each'})` : '';
+  // An average that only rounds to all or to none is neither.
+  const near = decimals([passed, BigInt(n)], 0);
+  const every = n === 1 || same;
+  const counted = counts && (every || (near !== of && near !== '0')) ? ` (${every ? '' : 'about '}${near} of ${of}${n === 1 ? '' : ' in each'})` : '';
   const share = counts && scored.every((s) => BigInt(s.split('/')[0]) <= BigInt(of)) ? `. That is ${percentOf([passed, BigInt(n) * BigInt(of)])}.` : '';
   const K = lock?.case_count;
   const spread = n > 2 && !same && half !== null ? `± ${lock ? `${decimals([BigInt(half.replace('.', '')), 10n], 1)} points` : half}, ` : '';
@@ -188,8 +191,7 @@ export const placeOf = (res) => `This record is number ${res.plan.plan_number} i
 
 export const WRITES_ONE = 'tallylock export PLAN_ID --format receipt writes one.';
 
-// From here on, the comparison of two receipts. Its numbers and words are those of tallylock gate. The runs of the baseline are
-// the ones "before", those of the candidate the ones "now".
+// From here on, the comparison of two receipts, with the numbers of tallylock gate. The baseline is "before", the candidate "now".
 
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };
 
@@ -258,7 +260,7 @@ const REASONS = {
     'On a computer, TallyLock compares such scores. Put the two files in the place of NEW and OLD, and write lower when less is better: `tallylock gate NEW --baseline OLD --score-direction higher --no-require-timestamp --human`']
     : [`The ${side} has no lock, the fixed list of test cases, and the other receipt has one, so they do not measure the same thing. ${again(side)}`]),
   different_lock: () => [`The two receipts use different locks: the case list or the rules differ. Their numbers do not measure the same thing. ${again(null)}`],
-  forked: () => ["Both files are the same plan, but the baseline's ledger is not an earlier copy of the candidate's. Nothing was compared."],
+  forked: () => ["Both files are one record, but the baseline's ledger is not an earlier copy of the candidate's. Nothing was compared."],
 };
 
 const tooFew = (c) => c.reason === 'too_few_runs';
@@ -297,7 +299,7 @@ function theAnswer(got) {
   return [`${word} overall, but ${count(n, 'case')} ${what}`, 'state-warn'];
 }
 
-// How the runs of a side are counted. A failed run gave no results, and beside one the words say which runs they mean.
+// How the runs of a side are counted. Beside a failed run, the words say which runs they mean.
 const WHEN = { baseline: 'before', candidate: 'now' };
 const kind = (got, side) => (got.failed[side] ? 'compared run' : 'run');
 function every(got, side) {
@@ -310,7 +312,7 @@ const FELL = ['passed less often', 'needed a human more often'];
 const ROSE = ['passed more often', 'needed a human less often'];
 // What a broken case did, for each of the two counting claims.
 const never = (n, cases, up) => `${n} of ${count(cases, 'case')} ${up ? `never needed a human before and always ${n === 1 ? 'needs' : 'need'} one now` : `always passed before and never ${n === 1 ? 'passes' : 'pass'} now`}`;
-// How often chance alone gives this result. The normal form gives no p, only its level.
+// How often chance alone gives this. The normal form has only its level.
 const often = (test, real, level) => (test.p === null ? `${real ? 'less' : 'more'} than ${chance(level)}` : `${real ? 'at most' : 'as often as'} ${chance(test.p)}`);
 
 const NAMED_MAX = 10;
@@ -453,12 +455,12 @@ export function caseLists(got) {
   });
 }
 
-// Errors are no answers. From this share of a side's results on, that is the first thing to look at.
+// From this share of a side's results on, errors are the first thing to look at.
 const many = ({ errors, results }) => errors * 10 >= results;
 const areErrors = (side, { errors, results }) => `${errors} of ${results} results ${WHEN[side]} ${errors === 1 ? 'is an error' : 'are errors'}`;
 const theyCount = ({ errors }) => (errors === 1 ? 'counts' : 'count');
 
-// A failed run is in none of the numbers, so the words about it stand in sight. The file of one plan holds the runs before too.
+// A failed run is in none of the numbers. The file of one plan holds the runs before too.
 const lost = ({ failed, same_plan: one }) => [['baseline', failed.baseline], ['candidate', failed.candidate - (one ? failed.baseline : 0)]].filter(([, n]) => n)
   .map(([side, n]) => `${count(n, 'run')} ${WHEN[side]} failed, so ${n === 1 ? 'it was not compared, and these numbers do not show it' : 'they were not compared, and these numbers do not show them'}.`);
 
@@ -472,14 +474,20 @@ function cutOff({ in_file: { baseline: a, candidate: b }, same_plan: one }) {
 }
 
 // One file of a comparison, {said, title, signed}: its commit and its date, when that covers the newest run. The maker's title is
-// free text and stands apart, or it is null.
-export function whichFile(res) {
+// free text and stands apart, or it is null. clock: with the time of day.
+function whichFile(res, clock) {
   const [signed, block] = checkedTimes(res);
   const M = res.attempts_in_file;
   const { head, diff_sha256: diff } = res.plan.plan_fields;
-  const commit = typeof head === 'string' ? `commit ${head.slice(0, 8)}${diff && diff !== NOTHING ? ' with changes that were not committed' : ''}` : null;
-  const date = signed?.seq === M ? `signed ${dayOf(signed.time)}` : block?.seq === M ? `in a Bitcoin block of ${blockDay(block)}` : `no checked time${signed || block ? ' for its newest run' : ''}`;
-  return { said: [commit, date].filter(Boolean).join(', '), title: saidToBe(res).title, signed: signed?.seq === M ? Date.parse(signed.time) : null };
+  // The plan may hold any text there. Only a commit is shown.
+  const commit = typeof head === 'string' && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(head) ? `commit ${head.slice(0, 8)}${diff && diff !== NOTHING ? ' with changes that were not committed' : ''}` : null;
+  const date = signed?.seq === M ? `signed ${dayOf(signed.time)}${clock ? ` at ${signed.time.slice(11, 19)} UTC` : ''}` : block?.seq === M ? `in a Bitcoin block of ${blockDay(block)}` : `no checked time${signed || block ? ' for its newest run' : ''}`;
+  return { said: [commit, date].filter(Boolean).join(', '), title: saidToBe(res).title, signed: signed?.seq === M ? signed.time.slice(0, 19) : null };
+}
+// Both of them, with the time of day when they were signed on one day.
+export function whichFiles(...both) {
+  const [a, b] = both.map((res) => whichFile(res).signed?.slice(0, 10));
+  return both.map((res) => whichFile(res, a === b));
 }
 // Said as a fact: the baseline may well be recorded again, later than the new version.
 export const signedBefore = (a, b) => (a.signed !== null && b.signed !== null && b.signed < a.signed ? 'The file shown as now was signed earlier than the one shown as before.' : null);
@@ -564,4 +572,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_fcde484d = true; // see version.js
+export const P_9d5efd0c = true; // see version.js

@@ -37,7 +37,7 @@
   },
   "too_many": {
    "opening": "This file was changed after it was made",
-   "why": "it holds more runs than its plan allows"
+   "why": "it holds more runs than its record has room for"
   },
   "receipt_invalid": {
    "opening": "This file was changed after it was made",

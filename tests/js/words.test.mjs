@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
-import { headline, belowHeadline, inShort, opening, theNumber, saidToBe, aboutQuotes, outputLine, whichFile, signedBefore, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists, NOTHING } from '../../web/verify/words.js';
+import { headline, belowHeadline, inShort, opening, theNumber, saidToBe, aboutQuotes, outputLine, whichFiles, signedBefore, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists, NOTHING } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes, makeReceipt } from './helpers/make_receipt.mjs';
 import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
@@ -195,6 +195,10 @@ test('the number: what it is, how far it moved, and each run', async () => {
   // Of one number that a run went over, the counts are no share.
   assert.equal((await say([[5, 4], [1, 4], [2, 4]]))[2], `± 1.293, the average of 3 runs (about 3 of 4 in each), ${HOW}`);
   assert.equal((await say([[4, 4], [4, 4], [4, 4]]))[2], `the same in all 3 runs (4 of 4 in each), ${HOW}. That is 100.0%.`);
+  // Nearly all is not all, and nearly none is not none.
+  assert.equal((await say([[400, 400], [400, 400], [399, 400]]))[2], `± 0.004, the average of 3 runs, ${HOW}. That is 99.9%.`);
+  assert.equal((await say([[0, 400], [0, 400], [1, 400]]))[2], `± 0.004, the average of 3 runs, ${HOW}. That is 0.1%.`);
+  assert.equal((await say([[0, 400], [0, 400], [0, 400]]))[2], `the same in all 3 runs (0 of 400 in each), ${HOW}. That is 0.0%.`);
   // Two totals are no share of one number, and a decimal is no count, also when every run has the same number of digits.
   assert.equal((await say([[249, 1000]]))[2], `from 1 run, ${HOW}`);
   assert.equal((await say([[107, 400], [60, 200]]))[2], `the average of 2 runs, ${HOW}`);
@@ -679,19 +683,29 @@ test('without a file with the test cases, a comparison cannot show whether they 
 test('which two files a comparison shows: commit and date first, the words of the maker apart, and the order only as a fact', async () => {
   const at = (seq, time, more = {}) => ({ attempts_in_file: 2, plan: { plan_id: 'ab'.repeat(32), plan_fields: { head: '3c363838'.padEnd(40, 'a'), diff_sha256: NOTHING }, model: {}, dataset: {} }, lock: null, label: { title: 'Release 2.4', submitted_by: 'x' },
     proofs: { time: { pick: seq && { seq, time, signer: 'a.example' } }, bitcoin: { seq: null } }, ...more });
-  const a = whichFile(at(2, '2026-12-20T23:59:59Z'));
+  const none = at(0);
+  const one = (res) => whichFiles(res, none)[0];
+  const late = at(2, '2026-12-20T23:59:59Z');
+  const a = one(late);
   assert.deepEqual([a.said, a.title], ['commit 3c363838, signed 20 December 2026', 'Release 2.4']);
-  assert.equal(whichFile(at(1, '2026-12-20T00:00:00Z')).said, 'commit 3c363838, no checked time for its newest run');
-  const none = whichFile(at(0));
-  assert.deepEqual([none.said, none.signed], ['commit 3c363838, no checked time', null]);
-  assert.equal(whichFile(at(0, null, { proofs: { time: {}, bitcoin: { seq: 2, items: [{ seq: 2, time: 1798000000, height: 1 }] } } })).said, 'commit 3c363838, in a Bitcoin block of 23 December 2026');
+  assert.equal(one(at(1, '2026-12-20T00:00:00Z')).said, 'commit 3c363838, no checked time for its newest run');
+  assert.deepEqual([one(none).said, one(none).signed], ['commit 3c363838, no checked time', null]);
+  assert.equal(one(at(0, null, { proofs: { time: {}, bitcoin: { seq: 2, items: [{ seq: 2, time: 1798000000, height: 1 }] } } })).said, 'commit 3c363838, in a Bitcoin block of 23 December 2026');
   const plan = (fields) => ({ plan: { ...at(0).plan, plan_fields: fields } });
-  assert.equal(whichFile(at(0, null, plan({ head: 'f'.repeat(40), diff_sha256: 'a'.repeat(64) }))).said, 'commit ffffffff with changes that were not committed, no checked time');
-  assert.equal(whichFile(at(0, null, plan({}))).said, 'no checked time');
-  assert.equal(whichFile(at(0, null, { label: { title: 'TallyLock plan abababab', submitted_by: 'x' } })).title, null);
+  assert.equal(one(at(0, null, plan({ head: 'f'.repeat(40), diff_sha256: 'a'.repeat(64) }))).said, 'commit ffffffff with changes that were not committed, no checked time');
+  assert.equal(one(at(0, null, plan({}))).said, 'no checked time');
+  assert.equal(one(at(0, null, { label: { title: 'TallyLock plan abababab', submitted_by: 'x' } })).title, null);
+  // The plan may hold any text as its commit, so only a commit is shown.
+  const hostile = ['</p><img src=x onerror=alert(1)>', '\u202e3c363838', '3c363838', `${'a'.repeat(40)} `, 'A'.repeat(40), 'a'.repeat(41), ['a'.repeat(40)], 7, null];
+  for (const head of hostile) assert.equal(one(at(0, null, plan({ head, diff_sha256: 'a'.repeat(64) }))).said, 'no checked time', String(head));
+  assert.equal(one(at(0, null, plan({ head: 'b'.repeat(64) }))).said, 'commit bbbbbbbb, no checked time');
   // The baseline may well be recorded again, later than the new version. So this is no guess that they were swapped.
-  const b = whichFile(at(2, '2026-12-20T23:59:58Z'));
-  assert.deepEqual([signedBefore(a, b), signedBefore(b, a), signedBefore(a, a), signedBefore(a, none), signedBefore(none, b)], ['The file shown as now was signed earlier than the one shown as before.', null, null, null, null]);
+  const swapped = (...both) => signedBefore(...whichFiles(...both));
+  const early = at(2, '2026-12-20T23:59:58.5Z');
+  assert.deepEqual([swapped(late, early), swapped(early, late), swapped(late, late), swapped(late, none), swapped(none, early)], ['The file shown as now was signed earlier than the one shown as before.', null, null, null, null]);
+  // On one day, the time of day shows which one came first.
+  assert.deepEqual(whichFiles(late, early).map((file) => file.said), ['commit 3c363838, signed 20 December 2026 at 23:59:59 UTC', 'commit 3c363838, signed 20 December 2026 at 23:59:58 UTC']);
+  assert.deepEqual(whichFiles(late, at(2, '2026-12-21T00:00:01Z')).map((file) => file.said), ['commit 3c363838, signed 20 December 2026', 'commit 3c363838, signed 21 December 2026']);
 });
 
 test('the quotes of the maker: free text, and not where the numbers come from', () => {

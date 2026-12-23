@@ -10,9 +10,9 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFile, signedBefore, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
+import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_fcde484d as PAGE } from './version.js';
+import { P_9d5efd0c as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -24,8 +24,7 @@ const TITLE_MAX = 80;
 const NET = {
   fetch: (url, opts) => fetch(url, opts),
 };
-// The page's own requests go to its own site: the sample next to the page when "Try a sample" is pressed, and a receipt of the
-// Receipts Board when a reader pastes its address.
+// The page's own requests go to its own site: the sample, and a receipt of the Receipts Board.
 const SAMPLE_URL = 'sample.tallylock.json';
 // The last file checked, sample or chosen, as {file, res, hash}; "Tamper with it" always starts from it.
 let original = null;
@@ -58,8 +57,7 @@ function cut(value, max) {
   return `${escapeForDisplay(head)} … (${left} more characters)`;
 }
 
-// A file decides how long its lists are, and a browser stands still over very many rows: the first ones
-// are shown, with the number of the rest.
+// A browser stands still over very many rows: the first ones are shown, with the number of the rest.
 const ROWS_MAX = 200;
 const some = (list, max = 50) => list.slice(0, max).join(', ') + (list.length > max ? ` and ${list.length - max} more` : '');
 
@@ -330,7 +328,6 @@ function contradicted(bytes, res) {
 
 // The parts of a plan that TallyLock writes itself, in words.
 const PLAN_WORDS = { configs: 'Files named with --config', diff_sha256: 'Changes that were not committed', head: 'Commit', key: 'Key of command, commit and files' };
-// Its text, as one line. The SHA-256 of nothing means that there were no changes.
 function planField(name, value) {
   if (name === 'diff_sha256') return value === NOTHING ? 'none, everything was committed' : shown(`SHA-256 ${value}`);
   if (name === 'configs' && isEmpty(value)) return 'none';
@@ -405,13 +402,12 @@ function usable(on) {
   for (const id of ['use-base', 'use-cand']) $(id).disabled = !on;
 }
 
-// The verdict comes first and takes the focus, so a screen reader starts there.
 function show(res, { bytes, line, note = '', from = note, shared = false }, done) {
   if (running) running.abort();
   shownNow = { bytes, res, offline: res, shared };
   put($('file-name'), line);
   put($('source-note'), note);
-  // Where it came from stands with what it is too: nobody has to open a fold to see that a .zip held other files.
+  // Where it came from stands with what it is too, outside of the fold.
   put($('from'), from);
   $('source-note').hidden = $('from').hidden = note === '';
   verdict(res);
@@ -441,7 +437,7 @@ function answerFirst(two) {
 }
 
 // The page's address names the file on show: a share link while its file is, else nothing.
-// Browsers refuse to change the address again after 100 or 200 times in a few seconds, so an equal one is left alone.
+// Browsers refuse many changes in a few seconds, so an equal one is left alone.
 function address(hash) {
   if (location.hash !== hash) history.replaceState(null, '', hash === '' ? location.pathname : hash);
 }
@@ -617,7 +613,7 @@ async function fill(side, load) {
 function theFiles() {
   const both = [slots.base.res, slots.cand.res];
   if (both.some((res) => res.integrity !== 'intact')) return [];
-  const [a, b] = both.map(whichFile);
+  const [a, b] = whichFiles(...both);
   const swapped = signedBefore(a, b);
   return [...[['Before', a], ['Now', b]].map(([when, { said, title }]) => el('p', `${when}: ${said}.${title ? ` The maker calls it ${quote(title, TITLE_MAX)}.` : ''}`)), ...(swapped ? [el('p', swapped, 'state-warn')] : [])];
 }

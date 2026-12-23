@@ -231,7 +231,8 @@ async function run(engine) {
     await page.setInputFiles('#file-cand', join(MADE, 'errors.json'));
     await page.waitForFunction(() => document.getElementById('moved').textContent.includes('only errors or no result now'));
     assert.deepEqual([await text(page, '#comparison-title'), await page.getAttribute('#comparison-title', 'class')], ['Worse, but many results are errors', 'state-bad']);
-    assert.deepEqual((await page.locator('#comparison-files p').allTextContents()).map((line) => line.replace(/commit [0-9a-f]{8}/, 'commit X').split('. ')[0].replace(/\.$/, '')), ['Before: commit X, no checked time', 'Now: commit X, no checked time']);
+    // These plans name no commit.
+    assert.deepEqual((await page.locator('#comparison-files p').allTextContents()).map((line) => line.split('.')[0]), ['Before: no checked time', 'Now: no checked time']);
     assert.deepEqual(await page.locator('#comparison-warnings p').allTextContents(), [ERRORS, CUT]);
     assert.ok(await page.evaluate(() => { const [title, warning, claims] = ['comparison-title', 'comparison-warnings', 'claims'].map((i) => document.getElementById(i).getBoundingClientRect()); return title.bottom <= warning.top && warning.height > 0 && warning.bottom <= claims.top; }));
     await layout(page, `${name} errors`);
