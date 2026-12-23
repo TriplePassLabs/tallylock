@@ -234,8 +234,9 @@ def _run(report, context):
                     _not_started(report['stopped']), has, *_waiting(context), *passed, *notes,
                     'Next: change that, then start the runs again.' + _stays(report['stopped'])]
         few = f' {ENOUGH} or more give a useful range.' if report['seq'] < ENOUGH else ''
-        return [f"Ran {ran} times: {ended}", *_failures(report['repeat']), has + few, *_waiting(context), *passed, *notes,
-                'Next: tallylock score']
+        full = [report['plan_full']['note']] if 'plan_full' in report else []
+        return [f"Ran {ran} time{'' if ran == 1 else 's'}: {ended}", *_failures(report['repeat']), has + few, *full, *_waiting(context),
+                *passed, *notes, 'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
         code = report['reason'][len('import '):]
         lines = [f"Import failed: {code}. {_sentence(report.get('import_message') or 'No further detail.')}",
@@ -398,7 +399,7 @@ def _export(report):
         held, most = report['attempts_in_file'], report['max_attempts']
         lines.append(f"It holds {'the 1 run' if held == 1 else f'all {held} runs'} recorded so far"
                      f"{f' (this plan allows {most})' if held < most else ''}. Check it with: tallylock verify {located(report['out'])}")
-    lines += [report[name] for name in ('note', 'left_out') if report.get(name)]
+    lines += [report[name] for name in ('note', 'missing_runs_note') if report.get(name)]
     return lines
 
 

@@ -1136,10 +1136,11 @@ def _tally(command, args, phase):
             *(f'{located(config)} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
               'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
-        if 0 < (left := ledger.room(plan)) < args.repeat:
-            most = args.max_attempts
-            _warn(f"tallylock: note: This plan allows {most} run{'' if most == 1 else 's'}{f' and has {most - left}' if left < most else ''}, "
-                  f"so only {left} of these {args.repeat} can run. {ledger.ANOTHER_PLAN}\n")
+        most, room = args.max_attempts, ledger.room(plan)
+        count = min(args.repeat, room) if room > 0 else args.repeat  # With no room at all, the first run is refused.
+        if count < args.repeat:
+            _warn(f"tallylock: note: This plan allows {most} run{'' if most == 1 else 's'}{f' and has {most - room}' if room < most else ''}, "
+                  f"so only {count} of these {args.repeat} can run. {ledger.ANOTHER_PLAN}\n")
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = _instant(args)
 
@@ -1147,7 +1148,7 @@ def _tally(command, args, phase):
             """After the first run without a score, say so before the others cost time and money. Stop where they can only fail."""
             if len(reports) == 1 and not lasting:
                 from . import scorehint
-                left = args.repeat - 1
+                left = count - 1
                 said = (scorehint.warning(reports, repo, args.score_file, argv) if importing is None else
                         _run_errors(repo, reports, importing.paths[0]))
                 if said is not None:
@@ -1157,7 +1158,7 @@ def _tally(command, args, phase):
             # run 2 on, and so do answers from a cache.
             grows = reports[-1]['reason'] in ('import import_duplicate_case', 'import import_bad_value')
             return lasting and (grows or not any(item['outcome'] == 'completed' for item in reports))
-        results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
+        results = ledger.run_attempts(plan, count, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
                                       importing=importing, dataset=args.dataset, between=between,
                                       wait=args.wait)
@@ -1186,7 +1187,11 @@ def _tally(command, args, phase):
         if args.repeat > 1:
             keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
             report['repeat'] = [{key: item[key] for key in keys} for item in results]
-        if len(results) < args.repeat:
+        if len(results) < args.repeat and results[-1]['seq'] >= most:
+            report['plan_full'] = {'asked': args.repeat, 'fitted': len(results), 'allows': most, 'note': (
+                f"Only {len(results)} of the {args.repeat} runs that you asked for fit into this plan, which allows {most} in all. "
+                f"{ledger.ANOTHER_PLAN}")}
+        elif len(results) < args.repeat:
             # With another file the same plan goes on. The lines of a cases file are the eval's own, so with a wrong shape the
             # eval changes.
             why = results[-1]['reason']
@@ -1196,7 +1201,7 @@ def _tally(command, args, phase):
                 from . import scorehint
                 way, same = scorehint.place(argv, repo, importing.lock['profile'], importing.paths)
             failed = sum(item['outcome'] != 'completed' for item in ledger.verify_ledger(repo, plan.plan_id)['ledger']) if same else None
-            report['stopped'] = {'after': len(results), 'of': args.repeat, 'next': way, 'failed_runs': failed}
+            report['stopped'] = {'after': len(results), 'of': count, 'next': way, 'failed_runs': failed}
             if not args.human_mode:
                 from . import render
                 _warn(f"tallylock: note: {render.stopped(report)}\n")
@@ -1301,7 +1306,7 @@ def _tally(command, args, phase):
             return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': 'receipt', 'out': str(out),
                     'bytes': info['bytes'], 'attempts_in_file': info['attempts_in_file'],
                     'max_attempts': info['max_attempts'], 'claim': info['claim'],
-                    'note': share.readable(doc), 'left_out': share.left_out(doc)}
+                    'note': share.readable(doc), 'missing_runs_note': share.missing_runs(doc)}
         if labelled:
             raise TallyLockError("Label options apply only to --format receipt", code=2)
         if args.out is None:

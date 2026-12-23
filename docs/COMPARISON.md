@@ -57,7 +57,7 @@ What TallyLock adds: the attempt ledger. That is the missing piece proofbundle s
 
 What it does well: it hashes the pass bar (metric, comparator, threshold, dataset hash, seed) before a test, gets an RFC 3161 timestamp and a public log entry, and checks the receipt offline. It has Inspect and MLflow integrations. Its README says what it does not show: "that the run happened after that time, or that any reported result is true." Link: https://github.com/falsify-dev/falsify (MIT, 8 stars, version 0.5.3 on PyPI).
 
-What TallyLock adds: every attempt of a run, not one claim. A pre-registered bar with ten tries behind it looks the same as one with a single try. The ledger makes the number of tries visible. The last ones can be cut off before a receipt is given away, so a plan for a published result should allow no more runs than were made. Its receipt then shows that none is missing.
+What TallyLock adds: every attempt of a run, not one claim. A pre-registered bar with ten tries behind it looks the same as one with a single try. The ledger makes the number of tries visible. The last ones can be cut off before a receipt is given away, so a plan for a published result should allow no more runs than were made. Its receipt then shows that none is missing. Another plan can still hold other runs.
 
 ## NoCherry
 

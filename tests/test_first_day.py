@@ -969,31 +969,96 @@ def test_export_says_how_many_runs_the_file_holds(repo, capsys):
     assert "It holds the 1 run recorded so far. Check" in capsys.readouterr().out
 
 
-def test_a_plan_that_will_be_full_says_so_before_the_runs_are_paid_for(repo, capsys):
-    """A plan for five runs had one that failed. The next five were started, and only after four came the word that it is full."""
-    def tried(repeat, most="3"):
-        code, out, err = run(capsys, "--repeat", str(repeat), "--max-attempts", most, "--", sys.executable, "evals/mine.py")
-        return code, out, [line for line in err.splitlines() if line.startswith("tallylock: note: This plan allows ")]
-    more = "A new commit, another command or another --max-attempts starts a new plan."
-    assert tried(1)[::2] == (0, [])
-    code, out, notes = tried(3)
-    assert (code, notes) == (2, [f"tallylock: note: This plan allows 3 runs and has 1, so only 2 of these 3 can run. {more}"])
-    full = f"Failed (exit 2). The input was invalid.\nDetail: this plan has used all 3 attempts that it allows. {more}\n"
-    assert out == "tallylock: score=0.5\n" * 2 + full
-    # Nothing is left to announce, and nothing is said when all of them fit.
-    assert tried(3) == (2, full, []) and tried(2, "5")[::2] == (0, []) and tried(3, "5")[::2] == (0, [])
-    # A plan that is new.
-    assert tried(5, "4")[2] == [f"tallylock: note: This plan allows 4 runs, so only 4 of these 5 can run. {more}"]
-    code, out, notes = tried(2, "1")
-    assert notes == [f"tallylock: note: This plan allows 1 run, so only 1 of these 2 can run. {more}"]
-    assert f"Detail: this plan has used the 1 attempt that it allows. {more}" in out
-    # A run that was killed before it could be recorded takes a place too: the next run records it first.
-    assert tried(1, "6")[0] == 0
-    [directory] = [path for path in (repo/".tallylock/plans").iterdir() if len(ledger.load_plan(repo, path.name)["attempts"]) == 6]
-    started.mark(directory, 2)
-    code, out, notes = tried(5, "6")
-    assert notes == [f"tallylock: note: This plan allows 6 runs and has 2, so only 4 of these 5 can run. {more}"]
-    assert [entry["outcome"] for entry in ledger.verify_ledger(repo, directory.name)["ledger"]] == ["completed", "aborted"] + ["completed"] * 4
+MORE = "A new commit, another command or another --max-attempts starts a new plan."
+
+
+def tried(capsys, repeat, most, *command):
+    """Runs of one command in a plan that allows most: exit code, text, and the notes about its room."""
+    code, out, err = run(capsys, "--repeat", str(repeat), "--max-attempts", str(most), "--", sys.executable, *(command or ["evals/mine.py"]))
+    return code, out, [line for line in err.splitlines() if line.startswith("tallylock: note: This plan allows ")]
+
+
+def test_a_plan_with_too_little_room_makes_the_runs_that_fit(repo, capsys):
+    """A plan for five runs had one that failed. Of the next five, four were made, paid for and recorded, and all that came was that the
+    input was invalid."""
+    assert tried(capsys, 1, 3)[::2] == (0, [])
+    code, out, notes = tried(capsys, 3, 3)
+    assert (code, notes) == (0, [f"tallylock: note: This plan allows 3 runs and has 1, so only 2 of these 3 can run. {MORE}"])
+    assert out == "tallylock: score=0.5\n" * 2 + (
+        "Ran 2 times: 2 finished, 0 failed.\nThis plan now has 3 recorded attempts. 5 or more give a useful range.\n"
+        f"Only 2 of the 3 runs that you asked for fit into this plan, which allows 3 in all. {MORE}\nNext: tallylock score\n")
+    # Nothing fits, so nothing runs.
+    full = f"Failed (exit 2). The input was invalid.\nDetail: this plan has used all 3 attempts that it allows. {MORE}\n"
+    assert tried(capsys, 3, 3) == tried(capsys, 1, 3) == (2, full, [])
+    # All of them fit, also exactly.
+    for repeat in (2, 3):
+        code, out, notes = tried(capsys, repeat, 5)
+        assert (code, notes) == (0, []) and "fit into" not in out
+    # A plan that is new, and one with a single place.
+    code, out, notes = tried(capsys, 5, 4)
+    assert notes == [f"tallylock: note: This plan allows 4 runs, so only 4 of these 5 can run. {MORE}"] and "\nOnly 4 of the 5 runs " in out
+    code, out, notes = tried(capsys, 2, 1)
+    assert notes == [f"tallylock: note: This plan allows 1 run, so only 1 of these 2 can run. {MORE}"]
+    assert code == 0 and "\nRan 1 time: 1 finished, 0 failed.\n" in out and "\nOnly 1 of the 2 runs that you asked for fit into " in out
+    assert f"Detail: this plan has used the 1 attempt that it allows. {MORE}" in tried(capsys, 2, 1)[1]
+
+
+def test_the_report_says_how_many_runs_fitted_and_why(repo, capsys):
+    def report(repeat, most, *command):
+        code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--repeat", str(repeat), "--max-attempts", str(most), "--",
+                               sys.executable, *(command or ["evals/mine.py"]))
+        assert code == report["code"]
+        return report
+    assert "plan_full" not in report(2, 5)
+    said = report(5, 5)
+    assert (said["code"], said["seq"], [item["seq"] for item in said["repeat"]], "stopped" in said) == (0, 5, [3, 4, 5], False)
+    assert said["plan_full"] == {"asked": 5, "fitted": 3, "allows": 5, "note": (
+        f"Only 3 of the 5 runs that you asked for fit into this plan, which allows 5 in all. {MORE}")}
+    # The exit code is that of the runs.
+    assert report(3, 2, "-c", "raise SystemExit(4)")["code"] == 4
+    assert report(3, 2, "-c", "raise SystemExit(4)")["errors"][0]["message"].startswith("this plan has used all 2 attempts that it allows. ")
+
+
+def test_a_plan_that_another_process_fills_ends_the_row(repo, capsys, monkeypatch):
+    """The room is looked up before the first run. Runs of another process can take it meanwhile."""
+    monkeypatch.setattr(ledger, "room", lambda plan: 100)
+    code, out, notes = tried(capsys, 5, 2)
+    assert (code, notes) == (0, []) and "\nRan 2 times: 2 finished, 0 failed.\n" in out
+    assert "\nOnly 2 of the 5 runs that you asked for fit into this plan, which allows 2 in all. " in out
+    [plan] = ledger.list_plans(repo)
+    assert len(ledger.verify_ledger(repo, plan)["ledger"]) == 2
+    assert tried(capsys, 5, 2)[0] == 2
+
+
+def test_a_stop_counts_only_the_runs_that_fit(locked, capsys):
+    """Five asked for and two fit: the first shows that no run can work, so one was not started. And a full plan does not go on."""
+    argv = ["--lock", "lock.json", "--import", "cases-jsonl-v1:nofile.jsonl", "--max-attempts", "3", "--", sys.executable, "-c", "pass"]
+    assert run(capsys, *argv)[0] == 3
+    code, out, _ = run(capsys, "--repeat", "5", *argv)
+    assert code == 3 and out.startswith("Stopped after 1 of 2 runs: 0 finished, 1 failed.\n") and "fit into" not in out
+    assert "\nThe other run would most likely end the same way, so it was not started. " in out
+    code, out, _ = run(capsys, "--repeat", "5", *argv)
+    assert code == 3 and out.startswith("Ran 1 time: 0 finished, 1 failed.\nRun 3: import_unreadable. ")
+    assert "\nOnly 1 of the 5 runs that you asked for fit into this plan" in out and "go on in this plan" not in out
+
+
+def test_what_is_said_between_the_runs_counts_those_that_fit(repo, capsys):
+    script = ["--", sys.executable, "-c", "print('87 of 100')"]
+    err = run(capsys, "--repeat", "5", "--max-attempts", "3", *script)[2]
+    assert "The other 2 runs start now. " in err and "The other 4 runs" not in err
+    # After the only one that fits, none starts.
+    err = run(capsys, "--repeat", "5", "--max-attempts", "1", *script)[2]
+    assert "It must be on standard output, alone on its line." in err and "The other run" not in err
+
+
+def test_a_killed_run_takes_a_place(repo, capsys):
+    """It is recorded before the next one, so it counts already."""
+    assert tried(capsys, 1, 6)[0] == 0
+    [plan] = ledger.list_plans(repo)
+    started.mark(repo/".tallylock/plans"/plan, 2)
+    code, out, notes = tried(capsys, 5, 6)
+    assert (code, notes) == (0, [f"tallylock: note: This plan allows 6 runs and has 2, so only 4 of these 5 can run. {MORE}"])
+    assert [entry["outcome"] for entry in ledger.verify_ledger(repo, plan)["ledger"]] == ["completed", "aborted"] + ["completed"] * 4
 
 
 @pytest.mark.parametrize("change, said", [

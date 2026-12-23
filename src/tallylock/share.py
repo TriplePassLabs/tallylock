@@ -166,7 +166,7 @@ def comes_before(folder: Path, first, second) -> bool:
     return True
 
 
-def left_out(doc: dict) -> str | None:
+def missing_runs(doc: dict) -> str | None:
     """What an intact receipt file with fewer runs than its plan allows cannot show, and what to do about it."""
     held, most = len(doc["ledger"]), json.loads(doc["plan"])["metadata"]["tallylock_plan"]["max_attempts"]
     if held == most:
@@ -189,7 +189,7 @@ def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, d
     _require(github.count("/") == 1, "--github must be OWNER/REPO, as GitHub writes it")
     return data, alt, {"link": link(*github.split("/"), commit, path), "text": text, "plan_id": report["plan_id"],
                        "file_sha256": hashlib.sha256(data).hexdigest(), "readable": readable(state["doc"], "Whoever has the link"),
-                       "left_out": left_out(state["doc"])}
+                       "missing_runs_note": missing_runs(state["doc"])}
 
 
 def share(file: Path, source: Source, *, badge_path: str | None = None, baseline: Path | None = None) -> tuple[dict, bytes | None]:
@@ -226,11 +226,11 @@ def human_lines(report: dict) -> list[str]:
     lines = [*([report["order"]] if report["order"] else []), "Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
-    old, room = report["baseline"], report["left_out"]
+    old, room = report["baseline"], report["missing_runs_note"]
     if old is None:
         lines += ["The link works once that commit is on GitHub in a public repository.", report["readable"]]
     else:
         lines += ["The link works once both files are on GitHub in a public repository.", report["readable"],
                   "The same is true of the baseline." if old["readable"] == report["readable"] else f"In the baseline: {old['readable']}"]
-        room = room or (old["left_out"] and f"In the baseline: {old['left_out']}")
+        room = room or (old["missing_runs_note"] and f"In the baseline: {old['missing_runs_note']}")
     return lines + ([room] if room else []) + [report["note"]]

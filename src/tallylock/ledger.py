@@ -69,6 +69,10 @@ class LedgerError(TallyLockError):
         self.kind = kind
 
 
+class PlanFull(TallyLockError):
+    """The plan has used every attempt that it allows."""
+
+
 @dataclass(frozen=True)
 class Plan:
     repo: Path
@@ -1184,7 +1188,8 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                  wait: float | None = None) -> list[dict]:
     """Run the caller's command count times; seal each receipt and append its ledger entry before the next one starts.
     Before each next attempt, between gets the reports so far and whether that attempt would most likely fail as the last one
-    did. It stops the rest by returning True.
+    did. It stops the rest by returning True. A plan that is full ends the row too, and what ran is the result. With no attempt
+    left for the first one it is an error.
 
     The dataset file, when given, is hashed again before every attempt and after the last one.
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
@@ -1219,8 +1224,13 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                         if dataset is not None:
                             _same_dataset(manifest, dataset)
                         with signals.hold():
-                            report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd,
-                                              importing, signals)
+                            try:
+                                report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd,
+                                                  importing, signals)
+                            except PlanFull:
+                                if not reports:
+                                    raise
+                                break
                             lasting = report.pop("lasting")
                             reports.append(report)
                             if anchor or services:
@@ -1451,8 +1461,8 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     recovered = _recover(plan.plan_id, manifest, directory, entries, lines)
     seq = len(entries) + 1
     most = len(manifest["attempts"])
-    _require(seq <= most, f"this plan has used {f'all {most} attempts' if most > 1 else 'the 1 attempt'} that it allows. "
-                          f"{ANOTHER_PLAN}")
+    if seq > most:
+        raise PlanFull(f"this plan has used {f'all {most} attempts' if most > 1 else 'the 1 attempt'} that it allows. {ANOTHER_PLAN}")
     outputs, score_file = _numbered(outputs, seq), _numbered(score_file, seq)
     if importing is not None and importing.mode == "run":
         importing = replace(importing, paths=tuple(_numbered(path, seq) for path in importing.paths))

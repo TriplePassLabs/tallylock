@@ -398,6 +398,12 @@ Proof rows. The command reuses the protocol v1 checks on the embedded bytes: `rf
 
 `tallylock export PLAN --format receipt` exits 4 with `too_large` or `unsupported` and writes nothing.
 
+### What `export` and `share` say about a file
+
+The JSON reports of `tallylock export --format receipt` and `tallylock share` have a sentence in `missing_runs_note` when M < N, for the person who gives the file away: nobody can tell from it whether later runs were left out, and a plan that allows exactly the runs that are made closes that. It is null when the file holds all the runs that its plan allows. In a report of `share` for two files, `baseline` has one too.
+
+`share` with `--baseline` has a sentence in `order` when the commit of the new receipt's plan is an ancestor of the commit of the baseline's plan, because then the two files may be the wrong way round. It is null when that is not so, when the repository of the file does not have both commits, and for one file. The link is the same with and without it: an old version can also be recorded again later.
+
 ### Resolved in the 1A implementation
 
 These points were open in spec r5 and are fixed here as built:
