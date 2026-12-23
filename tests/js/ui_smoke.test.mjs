@@ -759,6 +759,21 @@ test('the warning about the file with the test cases names it, and the name is t
   assert.deepEqual(warning.children.filter((n) => n.tag === 'bdi').map((n) => n.textContent), ['promptfooconfig.yaml']);
 });
 
+test('the warning about other metrics of DeepEval shows their names as text of a file', async () => {
+  const name = '<b>Tone</b>\u202e';
+  const file = async (tag, threshold) => toBytes(await makeImportReceipt({ N: 9, editPlan: (p) => { p.description = tag; },
+    lock: baseLock(2, (l) => { Object.assign(l, { profile: 'deepeval-test-run-v2', cost: null, interventions: null, pass_rule: { conditions: [{ name: 'success', source: 'any', test: '==', value: '1' }] } }); }),
+    attempts: [0, 1, 2].map((i) => ({ verdict: ['pass', 'pass'], exportText: `{"${tag}":${i}}`, editCr: (cr) => { cr.tool = { success: [true, true], metrics: [{ name, threshold, flaky: false }], case_metrics: [[0], [0]] }; } })) }));
+  await pickFile('file-base', await file('strict', '0.7'), 'strict.json');
+  await pickFile('file-cand', await file('easy', '0.5'), 'easy.json');
+  await until(() => !nodes.comparison.hidden && nodes['comparison-title'].textContent.includes('the DeepEval metrics differ'));
+  const [warning] = nodes['comparison-warnings'].children;
+  assert.match(warning.textContent, /^The thresholds of the DeepEval metrics are not the same on both sides: “<b>Tone<\/b>.+” 0\.7 before, 0\.5 now \(2 cases\)\. An easier metric can look like a better version, /);
+  assert.ok(!warning.textContent.includes('\u202e'));
+  assert.deepEqual(warning.children.filter((n) => n.tag === 'bdi').map((n) => n.textContent.slice(0, 11)), ['<b>Tone</b>']);
+  assert.ok(!warning.all().some((n) => n.tag === 'b'));
+});
+
 test('I-4: a comparison link names the candidate first', async () => {
   put('base.json', await side('PPPPP', 'base'));
   put('cand.json', await side('PPPPP', 'cand'));

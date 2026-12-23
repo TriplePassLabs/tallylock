@@ -18,6 +18,8 @@ export const PROFILES = {
   'cases-jsonl-v1': ['cases JSONL', 'any', 0, 'event_name tag metadata', 'tool_docs lock_declared', 'task task_and_eval'],
   'inspect-log-v1': ['Inspect AI', 'any human automated', 1, 'event_name attribute metadata', 'tool_docs lock_declared', 'task_and_eval'],
   'promptfoo-results-v1': ['promptfoo', 'any human automated', 0, 'metadata', 'tool_docs lock_declared', 'task'],
+  // 0.3.6 (PROTOCOL.md, "The profile deepeval-test-run-v2")
+  'deepeval-test-run-v2': ['DeepEval', 'any automated', 0, 'tag metadata', 'lock_declared', 'task task_and_eval'],
 };
 // I8: the tools that give each run its own ID, so one run_ref twice is one run twice.
 const RUN_IDS = ['langsmith-runs-v1', 'braintrust-events-v1', 'inspect-log-v1', 'promptfoo-results-v1'];
@@ -89,11 +91,32 @@ const CR_KEYS = 'format lock_sha256 profile importer source verdict error human 
 const CODES = 'task_error score_missing score_ambiguous metric_error score_not_numeric label_missing';
 const count = (v) => isInt(v) && v >= 0;
 
+// The most that the case results hold of DeepEval's metrics: different ones, characters of a name and of a threshold, and
+// entries over all cases. Then the order of the metrics.
+export const [METRICS_MAX, NAME_MAX, LIMIT_MAX, ENTRIES_MAX] = [64, 200, 40, 20000];
+export const metricOrder = (a, b) => utf8Compare(a.name, b.name) || utf8Compare(a.threshold ?? '', b.threshold ?? '') || a.flaky - b.flaky;
+
+// The part that only deepeval-test-run-v2 has: DeepEval's own verdict on each case, and its metrics.
+function toolError({ tool: t, verdict, tool_disagreements: disagree }) {
+  const K = verdict.length;
+  if (!keys(t, 'success metrics case_metrics')) return 'tool';
+  if (!between(t.success, K, K, (x, i) => x === null || (typeof x === 'boolean' && verdict[i] !== 'missing'))) return 'tool.success';
+  if (disagree !== t.success.filter((x, i) => x !== null && x !== (verdict[i] === 'pass')).length) return 'tool_disagreements';
+  if (t.metrics === null && t.case_metrics === null) return null;
+  if (!between(t.metrics, 0, METRICS_MAX, (m, i, a) => keys(m, 'name threshold flaky') && isStr(m.name) && scalarLength(m.name) <= NAME_MAX
+    && (m.threshold === null || (isStr(m.threshold) && m.threshold.length <= LIMIT_MAX && /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/.test(m.threshold)))
+    && typeof m.flaky === 'boolean' && (i === 0 || metricOrder(a[i - 1], m) < 0))) return 'tool.metrics';
+  if (!between(t.case_metrics, K, K, (own, k) => (verdict[k] === 'missing' ? own === null
+    : between(own, 0, METRICS_MAX, (x, i) => count(x) && x < t.metrics.length && (i === 0 || own[i - 1] < x))))) return 'tool.case_metrics';
+  return null;
+}
+
 // I3: the closed case-results shape for lock L. Returns the failing field or null.
 function shapeError(cr, L) {
   const K = L.set.case_count;
   const col = (a, ok) => between(a, K, K, ok);
-  if (!keys(cr, CR_KEYS)) return 'case_results';
+  const own = L.profile === 'deepeval-test-run-v2';
+  if (!keys(cr, own ? `${CR_KEYS} tool` : CR_KEYS)) return 'case_results';
   if (cr.format !== 'tallylock.case-results.v1') return 'format';
   if (!isStr(cr.lock_sha256) || !DIGEST.test(cr.lock_sha256)) return 'lock_sha256';
   if (!isProfile(cr.profile)) return 'profile';
@@ -113,7 +136,7 @@ function shapeError(cr, L) {
   if (!count(cr.extra_rows)) return 'extra_rows';
   if (!count(cr.tool_disagreements)) return 'tool_disagreements';
   if (!keys(cr.aggregate, 'numerator denominator') || !count(cr.aggregate.numerator) || !count(cr.aggregate.denominator)) return 'aggregate';
-  return null;
+  return own ? toolError(cr) : null;
 }
 
 export const digestOf = async (v) => sha256Hex(utf8Encode(canonicalize(v)));
@@ -180,4 +203,4 @@ export async function importRow(st) {
   }
   return row;
 }
-export const P_88a7660a = true; // see version.js
+export const P_36f26eab = true; // see version.js

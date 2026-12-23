@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_88a7660a as PAGE } from './version.js';
+import { P_36f26eab as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -649,7 +649,7 @@ async function compare() {
   heading('comparison', compareHeadline(got));
   $('comparison-files').replaceChildren(...theFiles());
   const names = [slots.base.res, slots.cand.res].map((res) => { const name = caseFile(res); return name && quote(name, TITLE_MAX); });
-  $('comparison-warnings').replaceChildren(...compareWarnings(got, names).map((text) => el('p', text, 'state-warn')));
+  $('comparison-warnings').replaceChildren(...compareWarnings(got, names, (name) => quote(name, TITLE_MAX)).map((text) => el('p', text, 'state-warn')));
   $('claims').replaceChildren();
   for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);
   $('moved').replaceChildren(...caseLists(got).flatMap(caseList));

@@ -3,6 +3,7 @@
 
 import { atto, tRowFor } from './claim.js';
 import { canonicalize } from './canonical.js';
+import { utf8Compare } from './protocol.js';
 import { differs } from './reimport.js';
 
 const ATTO = 10n ** 18n;
@@ -418,11 +419,44 @@ function places(a, b) {
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
   && !differs(res.reimport);
 
+// How each DeepEval metric decided about each case in the runs of a side: { case: { name: its thresholds in words } }, with '' for
+// a metric that was always marked flaky and so never decides. null: the metrics are not on record.
+function yardsticks(lock, runs) {
+  const found = new Map();
+  for (const { cr: { tool } } of runs) {
+    if (!tool?.metrics) return null;
+    tool.case_metrics.forEach((own, k) => (own ?? []).forEach((i) => {
+      const { name, threshold, flaky } = tool.metrics[i];
+      const id = lock.set.case_ids[k];
+      if (!found.has(id)) found.set(id, new Map());
+      if (!found.get(id).has(name)) found.get(id).set(name, new Set());
+      if (!flaky) found.get(id).get(name).add(threshold);
+    }));
+  }
+  const inWords = (limits) => [...limits].sort((a, b) => (a === null) - (b === null) || a - b || utf8Compare(a, b)).map((limit) => limit ?? 'no threshold').join(' and ');
+  return new Map([...found].map(([id, own]) => [id, new Map([...own].map(([name, limits]) => [name, inWords(limits)]))]));
+}
+
+// Where the metrics that decide are not the same on both sides, most cases first: the name, how it decided before and now (null:
+// it is not there), and for how many of the cases that both sides have.
+export function otherMetrics(A, B, later) {
+  const [before, now] = [yardsticks(A.lock, A.runs), yardsticks(B.lock, later)];
+  const moved = new Map();
+  for (const id of before && now ? A.lock.set.case_ids.filter((x) => before.has(x) && now.has(x)) : []) {
+    for (const name of [...new Set([...before.get(id).keys(), ...now.get(id).keys()])].sort(utf8Compare)) {
+      const [was, is] = [before, now].map((side) => side.get(id).get(name) ?? null);
+      const key = JSON.stringify([name, was, is]);
+      if ((was || '') !== (is || '')) moved.set(key, { name, was, is, cases: (moved.get(key)?.cases ?? 0) + 1 });
+    }
+  }
+  return [...moved.values()].sort((a, b) => b.cases - a.cases);
+}
+
 // Compare two results of verifyReceiptBytes. reason: null, or the first thing that keeps the two files from being
 // compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ. dataset_changed:
-// the same for the dataset files that the plans recorded.
+// the same for the dataset files that the plans recorded. metrics_changed: see otherMetrics.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, in_file: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, data_known: 'none', copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, in_file: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, metrics_changed: [], data_known: 'none', copies: [], claims: null };
   // foreign: that side is no receipt file at all.
   const stop = (reason, side = null, foreign = false) => ({ ...out, reason, side, foreign });
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
@@ -460,6 +494,7 @@ export function compareReceipts(base, cand) {
   const changed = (was, is) => Boolean(was && is) && was !== is;
   out.data_changed = changed(L.set.content_sha256, B.lock.set.content_sha256);
   out.dataset_changed = changed(A.dataset, B.dataset);
+  out.metrics_changed = otherMetrics(A, B, later);
   // Did both sides, one or none record what the cases ask: the digest of a dataset file, or the one in the lock.
   const pairs = [[A.dataset, B.dataset], [L.set.content_sha256, B.lock.set.content_sha256]];
   out.data_known = pairs.some(([x, y]) => x && y) ? 'both' : pairs.flat().some(Boolean) ? 'one' : 'none';
@@ -524,4 +559,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_88a7660a = true; // see version.js
+export const P_36f26eab = true; // see version.js

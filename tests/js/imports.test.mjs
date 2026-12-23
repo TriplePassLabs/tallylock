@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { makeImportReceipt, baseLock, tailOf, ruleOf, check, checkFull, verdicts } from './helpers/make_import.mjs';
 import { lockError } from '../../web/verify/imports.js';
 import { parseClaimSet, scaled, atto, formatMillionths, CLAIM_TYPES } from '../../web/verify/claim.js';
@@ -121,6 +122,34 @@ test('lock table and Supports lines (I1)', () => {
   assert.equal(bad((l) => { l.tolerance.pass_rate = '1'; l.tolerance.cost_per_finished_task = '1000'; }), null);
   assert.equal(bad((l) => { l.tolerance.pass_rate = '1.5'; }), 'tolerance.pass_rate');
   assert.equal(bad((l) => { l.tolerance.cost_per_finished_task = '1000.1'; }), 'tolerance.cost_per_finished_task');
+});
+
+test('the lock table and the closed form of deepeval-test-run-v2', async () => {
+  const V2 = 'deepeval-test-run-v2';
+  const own = (edit = () => {}) => (l) => { l.profile = V2; l.pass_rule.conditions = [{ name: 'success', source: 'any', test: '==', value: '1' }]; l.cost = null; l.interventions = null; edit(l); };
+  const bad = (edit) => lockError(baseLock(4, own(edit)));
+  assert.equal(bad(), null);
+  for (const scope of ['task', 'task_and_eval']) assert.equal(bad((l) => { l.cost = { currency: 'USD', basis: 'lock_declared', scope }; }), null);
+  assert.equal(bad((l) => { l.cost = { currency: 'USD', basis: 'tool_docs', scope: 'task' }; }), 'cost.basis');
+  for (const field of ['tag', 'metadata']) assert.equal(bad((l) => { l.interventions = { matchers: [{ field, ...(field === 'tag' ? {} : { key: 'k' }), equals: 'v' }] }; }), null);
+  assert.equal(bad((l) => { l.interventions = { matchers: [{ field: 'event_name', equals: 'v' }] }; }), 'interventions.matchers');
+  assert.equal(bad((l) => { l.pass_rule.conditions[0].source = 'automated'; }), null);
+  assert.equal(bad((l) => { l.pass_rule.conditions[0].source = 'human'; }), 'pass_rule.conditions');
+  assert.equal(bad((l) => { l.pass_rule.conditions = [{ name: 'x', source: 'any', label_in: ['a'] }]; }), 'pass_rule.conditions');
+  assert.equal(bad((l) => { l.options = { a: 1 }; }), 'options');
+  // The same list pins the Python verifier.
+  const parts = JSON.parse(readFileSync(new URL('../vectors/evaltool/tool-part.json', import.meta.url), 'utf8'));
+  for (const { name, verdict, tool_disagreements, tool, field } of parts) {
+    const outer = await makeImportReceipt({ lock: baseLock(3, own()), attempts: [{ verdict, editCr: (cr) => Object.assign(cr, { tool_disagreements, tool }) }] });
+    const { state, reason, field: at } = (await checkFull(outer)).import;
+    assert.deepEqual([state, reason ?? null, at ?? null], field === null ? ['consistent', null, null] : ['inconsistent', 'case_results_malformed', field], name);
+  }
+  assert.ok(parts.length >= 51);
+  // The part belongs to this profile alone, and it has to be there.
+  const one = async (edit, editCr) => (await checkFull(await makeImportReceipt({ lock: baseLock(3, edit), attempts: [{ verdict: V(3), editCr }] }))).import.field ?? null;
+  const tool = { success: [true, true, true], metrics: null, case_metrics: null };
+  assert.deepEqual([await one(own(), (cr) => { cr.tool = tool; }), await one(own()), await one(own(), (cr) => { cr.tool = tool; cr.more = 1; }), await one((l) => { l.cost = null; l.interventions = null; }, (cr) => { cr.tool = tool; })],
+    [null, 'case_results', 'case_results', 'case_results']);
 });
 
 test('import row field: a lock that is not the closed table is named lock (build note 17)', async () => {

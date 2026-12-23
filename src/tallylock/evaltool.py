@@ -130,7 +130,7 @@ def _yardsticks(lock: dict, results: dict) -> dict | None:
                 limits = found.setdefault(case, {}).setdefault(metric["name"], set())
                 if not metric["flaky"]:
                     limits.add(metric["threshold"])
-    return {case: {name: tuple(sorted(limits, key=lambda limit: (limit is None, float(limit or 0)))) for name, limits in own.items()}
+    return {case: {name: tuple(sorted(limits, key=lambda limit: (limit is None, float(limit or 0), limit))) for name, limits in own.items()}
             for case, own in found.items()}
 
 

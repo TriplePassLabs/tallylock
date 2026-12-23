@@ -119,7 +119,7 @@ def test_the_other_tools_with_a_verdict_of_their_own():
     assert "your lock says fail and promptfoo says pass: " in said and said.endswith("A new lock without --pass-rule takes promptfoo's own verdict.")
 
 
-VECTORS = json.loads((HERE/"vectors"/"evaltool"/"metrics-changed.json").read_text())
+VECTORS, TOOL_PARTS = (json.loads((HERE/"vectors"/"evaltool"/name).read_text()) for name in ("metrics-changed.json", "tool-part.json"))
 
 
 def _side(side):
@@ -162,32 +162,17 @@ def test_too_many_metrics_are_left_out_of_the_record():
     assert held(401, 50)["metrics"] is None and held(401, 50)["case_metrics"] is None and held(401, 50)["success"] == [True] * 401
 
 
-@pytest.mark.parametrize("change,field", [
-    (lambda value: value.pop("tool"), "case_results"), (lambda value: value.update(more=1), "case_results"), (lambda value: value.update(tool=None), "tool"),
-    (lambda value: value["tool"].update(more=1), "tool"), (lambda value: value["tool"].pop("metrics"), "tool"),
-    (lambda value: value["tool"].update(success=[True]), "tool.success"), (lambda value: value["tool"]["success"].__setitem__(0, 1), "tool.success"),
-    (lambda value: value["tool"].update(success=None), "tool.success"), (lambda value: value["tool"]["success"].__setitem__(2, True), "tool.success"),
-    (lambda value: value["tool"]["success"].__setitem__(0, False), "tool_disagreements"), (lambda value: value.update(tool_disagreements=1), "tool_disagreements"),
-    (lambda value: value["tool"].update(metrics=None), "tool.metrics"), (lambda value: value["tool"].update(metrics={}), "tool.metrics"),
-    (lambda value: value["tool"]["metrics"].append(5), "tool.metrics"), (lambda value: value["tool"]["metrics"][0].update(more=1), "tool.metrics"),
-    (lambda value: value["tool"]["metrics"][0].update(name=5), "tool.metrics"), (lambda value: value["tool"]["metrics"][1].update(name="x" * 201), "tool.metrics"),
-    (lambda value: value["tool"]["metrics"][0].update(flaky=None), "tool.metrics"), (lambda value: value["tool"]["metrics"][0].update(threshold=0.5), "tool.metrics"),
-    (lambda value: value["tool"]["metrics"][0].update(threshold="0.50"), "tool.metrics"), (lambda value: value["tool"]["metrics"][0].update(threshold="0." + "1" * 39), "tool.metrics"),
-    (lambda value: value["tool"]["metrics"].reverse(), "tool.metrics"), (lambda value: value["tool"]["metrics"].insert(0, value["tool"]["metrics"][0]), "tool.metrics"),
-    (lambda value: value["tool"].update(metrics=[{"name": f"{place:03}", "threshold": None, "flaky": False} for place in range(65)]), "tool.metrics"),
-    (lambda value: value["tool"].update(case_metrics=None), "tool.case_metrics"), (lambda value: value["tool"]["case_metrics"].append([]), "tool.case_metrics"),
-    (lambda value: value["tool"]["case_metrics"].__setitem__(0, None), "tool.case_metrics"), (lambda value: value["tool"]["case_metrics"].__setitem__(2, []), "tool.case_metrics"),
-    (lambda value: value["tool"]["case_metrics"].__setitem__(0, [2]), "tool.case_metrics"), (lambda value: value["tool"]["case_metrics"].__setitem__(0, [-1]), "tool.case_metrics"),
-    (lambda value: value["tool"]["case_metrics"].__setitem__(0, [1, 0]), "tool.case_metrics"), (lambda value: value["tool"]["case_metrics"].__setitem__(0, [0, 0]), "tool.case_metrics"),
-    (lambda value: value["tool"]["case_metrics"].__setitem__(0, [True]), "tool.case_metrics"), (lambda value: value["tool"]["case_metrics"].__setitem__(0, 0), "tool.case_metrics")])
-def test_the_part_of_the_tool_has_one_closed_form(change, field):
-    lock, results, _ = runs_of(V2, OWN, export({"a": [metric("Fits", 1.0), metric("Style", 1.0)], "b": BAD}), names=["a", "b", "c"])
-    value = results[1]
-    value["tool"]["metrics"] = value["tool"]["metrics"][:2]
-    value["tool"]["case_metrics"] = [[0, 1], [0], None]
-    assert importrow.shape_problem(value, lock) is None
-    change(value)
-    assert importrow.shape_problem(value, lock) == field
+@pytest.mark.parametrize("vector", TOOL_PARTS, ids=lambda vector: vector["name"])
+def test_the_part_of_the_tool_has_one_closed_form(vector):
+    lock, results, _ = runs_of(V2, OWN, export({"a": GOOD, "b": BAD}), names=["a", "b", "c"])
+    value = {**results[1], **{key: vector[key] for key in ("verdict", "tool_disagreements", "tool")}}
+    assert importrow.shape_problem(value, lock) == vector["field"]
+
+
+def test_no_key_can_be_added_or_left_out_beside_the_part_of_the_tool():
+    lock, results, _ = runs_of(V2, OWN, export({"a": GOOD}))
+    assert importrow.shape_problem({**results[1], "more": 1}, lock) == "case_results"
+    assert importrow.shape_problem({key: value for key, value in results[1].items() if key != "tool"}, lock) == "case_results"
 
 
 def test_the_metrics_can_be_left_out_and_the_other_profiles_keep_their_form():
