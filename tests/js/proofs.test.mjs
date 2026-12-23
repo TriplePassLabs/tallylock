@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -214,6 +215,79 @@ test('online limits: 17 heights and headers too far apart send nothing', async (
   const net = fakeNet({});
   const r = await run(await many([1, 200, 400]), { online: net.deps });
   assert.equal(r.proofs.bitcoin.kind, 'still_failing');
+});
+
+// Receipts whose proofs name blocks[seq - 1], or none yet, checked online against headers that hold the messages of `roots`,
+// or the digest of the run that named the block last. entries(d, seq) replaces the attestations of one run.
+async function taken(blocks, { roots = () => ({}), entries = () => null, confirmations = 6, ...opts } = {}) {
+  let msgs;
+  const bytes = await receipt(blocks.length, async (d) => {
+    msgs = { ...Object.fromEntries(blocks.flatMap((hs, i) => hs.map((h) => [h, d[i + 1]]))), ...roots(d) };
+    return blocks.map((hs, i) => ({ seq: i + 1, ots: b64(proof(d[i + 1], entries(d, i + 1) ?? (hs.length ? hs.map((h) => bitcoin(h)) : [pending('https://a')]))), tsr: [] }));
+  });
+  let asked = null;
+  const observe = (heights) => { asked = heights; return fakeObserve(msgs, confirmations)(heights); };
+  const { proofs } = await run(bytes, { online: {}, observe, ...opts });
+  const offline = (await run(bytes)).proofs;
+  const states = (p) => p.bitcoin.heads?.map((h) => h.state);
+  return { proofs, asked, states: states(proofs), offline: states(offline), lines: bitcoinLines(proofs, blocks.length), plan: onlinePlan(offline) };
+}
+const from = (first, n) => Array.from({ length: n }, (_, i) => first + i);
+const LEFT = (n) => `${n} older ${n === 1 ? 'proof was' : 'proofs were'} not checked, because one check can ask only for a limited number of blocks.`;
+
+test('one online check takes the newest proofs that fit, and says how many it left out', async () => {
+  // One block each: 16 of 18 fit, and the button asks for the same ones.
+  let r = await taken(from(900001, 18).map((h) => [h]));
+  assert.deepEqual([r.proofs.code, r.proofs.bitcoin.state, r.proofs.bitcoin.seq, r.asked], [0, 'anchored', 18, from(900003, 16)]);
+  assert.deepEqual(r.states, ['skipped', 'skipped', ...Array(16).fill('anchored')]);
+  assert.deepEqual(proofsExpected(r).bitcoin.heads[0], { seq: 1, state: 'skipped', height: null, confirmations: null, time: null });
+  assert.deepEqual(r.lines.slice(0, 2), ['Attempts 1 to 18 are in Bitcoin block 900018. Two public servers agreed on this block. That is not the same as checking the chain yourself.',
+    `${LEFT(2)} The newest proof covers every run.`]);
+  assert.deepEqual([r.plan.heights, r.plan.requests], [from(900003, 16), 124]);
+  // Before the button nothing is left out.
+  assert.deepEqual(r.offline, Array(18).fill('insufficient_chain'));
+  // All 16 fit: nothing is left out and nothing is said.
+  r = await taken(from(900001, 16).map((h) => [h]));
+  assert.deepEqual([r.asked.length, r.states.includes('skipped'), r.lines[1].startsWith('Observed at')], [16, false, true]);
+  // Blocks too far apart: the newest three need 303 headers, and one block more would make it 304.
+  r = await taken([[1000], [1001], [1200], [1400]]);
+  assert.deepEqual([r.asked, r.states], [[1001, 1200, 1400], ['skipped', 'anchored', 'anchored', 'anchored']]);
+});
+
+test('after a proof that does not fit, an older one that shares a block is still taken', async () => {
+  const root = (d) => createHash('sha256').update(Buffer.concat([d[1], d[3]])).digest();
+  const sha = [op(0x08, null, [bitcoin(900016)])];
+  const r = await taken([[900016], [900100], from(900001, 16)], {
+    roots: (d) => ({ 900016: new Uint8Array(root(d)) }),
+    entries: (d, seq) => ({ 1: [op(0xf0, d[3], sha)], 3: [...from(900001, 15).map((h) => bitcoin(h)), op(0xf1, d[1], sha)] })[seq],
+  });
+  assert.deepEqual([r.proofs.code, r.asked, r.states], [0, from(900001, 16), ['anchored', 'skipped', 'anchored']]);
+  assert.equal(r.lines[1], `${LEFT(1)} The newest proof covers every run.`);
+});
+
+test('a proof that was left out is not compared with the headers, but it must be readable', async () => {
+  // Block 900016 was fetched for run 2. It contradicts the proof of run 1, which this check did not take.
+  let r = await taken([[900016, 900200], from(900001, 16)]);
+  assert.deepEqual([r.proofs.code, r.states], [0, ['skipped', 'anchored']]);
+  // A proof on another digest is a mismatch, as before.
+  r = await taken([[900200], from(900001, 16)], { entries: (d, seq) => (seq === 1 ? [['att', TAG.litecoin, varuint(5)]] : null) });
+  assert.deepEqual([r.proofs.code, r.proofs.proof_mismatch_kind, r.proofs.proof_mismatch_seq, r.asked], [2, 'ots_unreadable', 1, null]);
+});
+
+test('a proof without a block takes no room, and the newest that names one must fit alone', async () => {
+  // Run 3 waits for its block, so no proof covers every run.
+  let r = await taken([[900100], from(900001, 16), []]);
+  assert.deepEqual([r.proofs.code, r.proofs.bitcoin.state, r.states], [3, 'older_head', ['skipped', 'anchored', 'pending']]);
+  assert.equal(r.lines[1], LEFT(1));
+  // The last run's proof is in a block that is still too new, so it does not cover anything yet.
+  r = await taken([[900100], from(900001, 16)], { confirmations: 5 });
+  assert.deepEqual([r.proofs.bitcoin.state, r.states, r.lines[1]], ['insufficient_confirmations', ['skipped', 'insufficient_confirmations'], LEFT(1)]);
+  for (const [big, kind] of [[from(900001, 17), 'too_many_heights'], [[1, 200, 400, 600], 'too_many_headers']]) {
+    const net = fakeNet({});
+    r = await taken([[900100], big, []], { online: net.deps, observe: undefined });
+    assert.deepEqual([r.proofs.code, r.proofs.bitcoin.state, r.proofs.bitcoin.kind, net.requests.length], [3, 'failed', kind, 0]);
+    assert.equal(r.lines[0].startsWith('The online check failed: '), true);
+  }
 });
 
 // 2.8a at receipt level: 17 heads, tokens that cost 32 counted checks each.

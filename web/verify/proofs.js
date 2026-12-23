@@ -5,7 +5,7 @@
 import { ProofError } from './der.js';
 import { verifyToken, newBudget, BudgetStop, pinnedRoots } from './rfc3161.js';
 import { framePass, evaluate, verifyEvidence, newOtsBudget, noWitness } from './ots.js';
-import { observeOnline, requestPlan, OnlineError } from './headers.js';
+import { observeOnline, requestPlan, takeHeads, OnlineError } from './headers.js';
 import { DIFFICULTY } from './difficulty.js';
 import { decodeCanonicalBase64 } from './base64.js';
 
@@ -72,10 +72,13 @@ async function timeRow(heads, digests, roots, M) {
   return { state: 'no_proof', seq: null, tokens, text: 'No RFC 3161 timestamp in this file.' };
 }
 
+const SKIPPED = { state: 'skipped', height: null, confirmations: null, time: null };
+
 // Part 1, Bitcoin row, with the 3.3a budget and the online check of part 4. As in Python
 // (receipt.py _bitcoin_row), every proof is framed, budgeted and evaluated in seq order first,
 // in every mode, and a proof with no Bitcoin or pending witness fails there (r2 resolution 18);
-// then, online, the heights are observed; then each proof is verified.
+// then, online, the heights of the proofs that one check takes are observed; then each of those is verified. A proof
+// that was left out is not compared with the headers, also when one of its blocks was fetched for another.
 async function bitcoinRow(heads, digests, M, opts) {
   const online = opts.online ?? null;
   const base = { checked_against: online ? 'online' : null, providers: null, summary: null };
@@ -98,7 +101,7 @@ async function bitcoinRow(heads, digests, M, opts) {
     }
     evaluated.push([p, ev]);
   }
-  const heights = [...new Set(evaluated.flatMap(([, ev]) => ev.heights))].sort((a, b) => a - b);
+  const { heights, skipped } = takeHeads(evaluated.map(([p, ev]) => ({ seq: p.seq, heights: ev.heights })), opts.blocksOnTop);
   let view = null;
   let summary = null;
   if (online && heights.length) {
@@ -113,7 +116,7 @@ async function bitcoinRow(heads, digests, M, opts) {
   for (const [p, ev] of evaluated) {
     let v;
     try {
-      v = verifyEvidence(ev, view);
+      v = online && skipped.has(p.seq) ? SKIPPED : verifyEvidence(ev, view);
     } catch (e) {
       throw otsMismatch(e, p.seq);
     }
@@ -223,12 +226,16 @@ export function timeLines(proofs, M) {
   }
 }
 
+// How many proofs the online check left out (receipt.py _bitcoin_row). When the last run's own proof is in a block, that is no loss.
+const leftOut = (n, covered) => `${n} older ${n === 1 ? 'proof was' : 'proofs were'} not checked, because one check can ask only for a limited number of blocks.${covered ? ' The newest proof covers every run.' : ''}`;
+
 // 7.4: the Bitcoin row on the page.
 export function bitcoinLines(proofs, M) {
   if (!proofs) return ['Not checked, because the integrity check did not pass.'];
   const b = proofs.bitcoin;
   const online = b.checked_against === 'online';
-  const tail = [];
+  const skipped = (b.items ?? []).filter((x) => x.state === 'skipped').length;
+  const tail = skipped ? [leftOut(skipped, b.state === 'anchored')] : [];
   if (online) {
     if (b.summary) tail.push(`Observed at ${b.summary.observed_at}. Tip heights: ${b.summary.tip_heights.join(' and ')}.`);
     tail.push(DIFFICULTY_LINE);

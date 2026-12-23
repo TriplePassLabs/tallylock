@@ -255,13 +255,33 @@ export function check(evidence, { table = DIFFICULTY.bits, powLimit = POW_LIMIT 
   };
 }
 
-// The online check of a receipt file (receipt.py observe_online): the 16-height limit, the
-// 303-header request limit of 4.1 (ranges with no tip), then observe. Nothing is sent past a limit.
+const separate = (heights) => [...new Set(heights)].sort((a, b) => a - b);
+
+// The limit of one check that these separate heights pass, as its kind and words, or null: 16 heights, and
+// the 303 headers of 4.1 (ranges with no tip).
+const pastLimit = (heights, blocksOnTop) => (heights.length > ONLINE.maxHeights ? ['too_many_heights', 'too many separate blocks to check at once']
+  : requestPlan(heights, blocksOnTop).headers > ONLINE.maxHeaders ? ['too_many_headers', TOO_MANY_HEADERS] : null);
+
+// The proofs that one check takes (receipt.py _bitcoin_row): from the newest to the oldest, each whose blocks fit beside
+// those already taken. The first that names a block is always taken; if it does not fit alone, observeOnline fails.
+// heads: [{seq, heights}] in seq order. Returns the heights to ask for and the seqs left out.
+export function takeHeads(heads, blocksOnTop = ONLINE.blocksOnTop) {
+  let heights = [];
+  const skipped = new Set();
+  for (const h of heads.slice().reverse()) {
+    const both = separate([...heights, ...h.heights]);
+    if (heights.length && pastLimit(both, blocksOnTop)) skipped.add(h.seq);
+    else heights = both;
+  }
+  return { heights, skipped };
+}
+
+// The online check of a receipt file (receipt.py observe_online): the limits, then observe. Nothing is sent past a limit.
 export async function observeOnline(heights, deps, opts = {}) {
-  const sorted = [...new Set(heights)].sort((a, b) => a - b);
+  const sorted = separate(heights);
   const blocksOnTop = opts.blocksOnTop ?? ONLINE.blocksOnTop;
-  if (sorted.length > ONLINE.maxHeights) fail('too_many_heights', 3, 'too many separate blocks to check at once');
-  if (requestPlan(sorted, blocksOnTop).headers > ONLINE.maxHeaders) fail('too_many_headers', 3, TOO_MANY_HEADERS);
+  const past = pastLimit(sorted, blocksOnTop);
+  if (past) fail(past[0], 3, past[1]);
   return observe(sorted, deps, { ...opts, blocksOnTop });
 }
 

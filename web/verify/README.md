@@ -70,7 +70,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 288,882 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 290,639 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -143,7 +143,7 @@ Dropping a file and checking it makes no request. "Try a sample" makes one reque
 
 The button appears when the file passed its checks and its proofs name Bitcoin blocks. Before anything is sent, the page lists the block heights and the most requests it will make. It then asks `https://blockstream.info/api` and `https://mempool.space/api`, one request at a time, for their tip heights and hashes, block hashes at those heights, and block headers. A request path holds only a block height from the proofs, or a block hash the same server returned. No part of your file is sent: no digest, plan ID, file name or file byte. The servers do see your IP address and the heights, and the heights show roughly when the proof was made.
 
-The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. When a block contradicts a proof, the heading at the top changes too, and the file leaves the comparison below. The check fails at once, sending nothing, when the proofs name more than 16 blocks or need more than 303 headers. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. When a block contradicts a proof, the heading at the top changes too, and the file leaves the comparison below. One check asks for at most 16 blocks and 303 headers. It takes the newest proofs that fit, and says how many older ones it left out. When the newest proof that names a block does not fit alone, the check fails at once and sends nothing. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
 
 ## The sample
 
