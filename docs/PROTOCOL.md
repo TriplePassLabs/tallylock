@@ -940,7 +940,7 @@ Below it stand, in this order and only where they apply:
 
 1. The warnings about errors and about [another dataset file](#another-dataset-file).
 2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no case that broke for sure, no drop inside the tolerance, no runs that disagree and no claim that is unknown.
-3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, that, and how many could have.
+3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, a sentence that says so and how many could have.
 4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result.
 5. Beside a claim that is worse, what the others have to say.
 6. How small a loss can look like noise, unless the answer is worse.
