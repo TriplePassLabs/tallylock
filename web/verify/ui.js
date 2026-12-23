@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, theNumber, saidToBe, outputLine, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_f80e084a as PAGE } from './version.js';
+import { P_8331d93c as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -400,12 +400,14 @@ function usable(on) {
 }
 
 // The verdict comes first and takes the focus, so a screen reader starts there.
-function show(res, { bytes, line, note = '', shared = false }, done) {
+function show(res, { bytes, line, note = '', from = note, shared = false }, done) {
   if (running) running.abort();
   shownNow = { bytes, res, offline: res };
   put($('file-name'), line);
   put($('source-note'), note);
-  $('source-note').hidden = note === '';
+  // Where it came from stands with what it is too: nobody has to open a fold to see that a .zip held other files.
+  put($('from'), from);
+  $('source-note').hidden = $('from').hidden = note === '';
   $('who').textContent = `Who made it${shared ? ' (its address on GitHub does not show that either)' : ''}, and what really ran.`;
   verdict(res);
   renderDetails(res);
@@ -491,8 +493,8 @@ async function readFile(file) {
   if (!isZip(bytes)) return { bytes, name: shown(file.name), line: sized(shown(file.name), file.size) };
   if (file.size > LIMITS.file) throw new Error(`the .zip is larger than ${LIMITS.file / 1048576} MB. Unpack it, and choose the receipt.`);
   const one = await receiptInZip(bytes, LIMITS.file);
-  const beside = one.others ? ` It holds ${one.others === 1 ? '1 other file' : `${one.others} other files`}, not opened here.` : '';
-  return { bytes: one.bytes, name: shown(one.name), line: sized(shown(one.name), one.bytes.length), note: `Unpacked from ${shown(file.name)}.${beside}` };
+  const beside = one.others ? `, which holds ${one.others === 1 ? '1 other file that was' : `${one.others} other files that were`} not opened` : '';
+  return { bytes: one.bytes, name: shown(one.name), line: sized(shown(one.name), one.bytes.length), note: `Unpacked from ${shown(file.name)}${beside}.` };
 }
 
 const check = (file) => checkOriginal(() => readFile(file), 'the file');
@@ -504,7 +506,7 @@ async function readShared(ref, run) {
   $('stop').hidden = false;
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
-    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), shared: true };
+    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), from: `Opened from the address ${ref.owner}/${ref.repo} on GitHub.`, shared: true };
   } catch (e) {
     throw run.stopped ? new Error('you stopped the download.') : e;
   } finally {

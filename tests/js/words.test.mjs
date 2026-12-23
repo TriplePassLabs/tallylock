@@ -91,6 +91,24 @@ test('a file that is no receipt file is called that, and only a damaged one is c
   assert.deepEqual(headline(await verifyReceiptBytes(new Uint8Array(16 * 1024 * 1024 + 1))), ['This page cannot check this file.', 'state-warn']);
 });
 
+test('a real receipt with every run of its plan and a checked time gets the good colour, and loses it with the last run', async () => {
+  const text = readFileSync(join(VECTORS, 'display', 'full-plan.tallylock.json'), 'utf8');
+  const says = async (edit) => {
+    const file = JSON.parse(text);
+    edit(file);
+    const res = await verifyReceiptBytes(new TextEncoder().encode(JSON.stringify(file)));
+    return [...headline(res), ...belowHeadline(res)];
+  };
+  assert.deepEqual(await says(() => {}), ['All 5 runs that this plan allows are here, and they have not changed since 23 December 2026.', 'state-ok',
+    ["Signed at 2026-12-23 17:04 UTC by DigiCert SHA256 RSA4096 Timestamp Responder 2026 1. The date is that service's word.", null]]);
+  const cut = (file) => { for (const part of ['ledger', 'attempts', 'heads']) file[part].pop(); file.claim = null; };
+  const [first, cls, , left] = await says(cut);
+  assert.deepEqual([first, cls], ['These 4 runs have not changed since 23 December 2026.', null]);
+  assert.deepEqual(left, ['The plan allows 5 runs, and 4 are in this file. Later runs may have been left out.', 'state-warn']);
+  // Without the timestamps a file that somebody rewrote would look the same.
+  assert.deepEqual((await says((file) => { file.heads = []; })).slice(0, 2), ['All 5 runs that this plan allows are here, but with no checked time.', null]);
+});
+
 test('a broken file is called changed or damaged, with what does not fit and what to do', async () => {
   const seen = new Set();
   const AGAIN = 'Do not use its numbers. Get the file again from where you found it, and check that one.';
@@ -411,6 +429,17 @@ const listed = (got) => caseLists(got).map(({ title, note, rows, more }) => [tit
 // What each list says about its cases, but not the note about chance.
 const notesOf = (got) => caseLists(got).filter(({ title, note }) => title && !/by chance\.$/.test(note)).map(({ note }) => note);
 
+test('failed runs are in none of the numbers, and that stands right under the answer', async () => {
+  const { got } = await say(three(P(30)), three(P(30)));
+  const told = (baseline, candidate, same_plan = false) => compareWarnings({ ...got, failed: { baseline, candidate }, same_plan });
+  const now = '1 run now failed, so it was not compared, and these numbers do not show it.';
+  assert.deepEqual([told(0, 0), told(0, 1)], [[], [now]]);
+  assert.deepEqual(told(2, 1), ['2 runs before failed, so they were not compared, and these numbers do not show them.', now]);
+  // The file of one plan holds the runs before too.
+  assert.deepEqual([told(1, 1, true), told(1, 2, true).at(-1)], [['1 run before failed, so it was not compared, and these numbers do not show it.'], now]);
+  assert.deepEqual(compareWarnings({ ...got, reason: 'different_lock', failed: null, runs: null }), []);
+});
+
 test('a case that no candidate run has a result for: the list says so, and the reason asks once whether it was taken out', async () => {
   const id = (i) => `case-${String(i).padStart(4, '0')}`;
   const mark = ': no result now';
@@ -444,7 +473,7 @@ test('the headline does not call a case broken that was not run', async () => {
   const head = async (a, b, ...edits) => (await say(five(a), five(b), ...edits)).head;
   const one = await say(five(P(1) + F(1) + P(28)), five(M(1) + P(29)));
   assert.deepEqual([one.head, one.rows[0].lines], [['No clear change overall, but 1 case has no result', 'state-warn'], ['It stayed at 96.7%.',
-    '1 of 30 cases always passed before and never passes now, more than chance explains. The pass rate did not fall, because other cases improved. Look at these cases.', NOT_RUN(1)]]);
+    '1 of 30 cases always passed before and never passes now, more than chance explains. The pass rate did not fall, because other cases improved. Look at this case.', NOT_RUN(1)]]);
   assert.deepEqual(await head(P(2) + F(2) + P(26), M(2) + P(28)), ['No clear change overall, but 2 cases have no result', 'state-warn']);
   assert.deepEqual(await head(P(2) + F(5) + P(33), M(2) + P(38)), ['Better overall, but 2 cases have no result', 'state-warn']);
   // One of the two did run, and failed.

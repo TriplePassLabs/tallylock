@@ -258,7 +258,7 @@ const asMoved = ({ title, note, rows, more }) => {
 // Beside a failed run the page says which runs it means.
 const plain = (text) => text.replaceAll('compared run', 'run');
 const NAMES = { pass_rate: 'Pass rate', cost: 'Cost per finished task', interventions: 'Human intervention rate' };
-for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few']) ran[key] = 0;
+for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'lost']) ran[key] = 0;
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');
   if (['--anchor', '--score-direction'].some((a) => args.includes(a))) continue;
@@ -288,7 +288,10 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     // Errors, right under the answer or as a quiet line, and too few runs. What the check could have seen, but the page says
     // nothing about the spread of a cost.
     const few = /^Too few runs to judge: /;
-    assert.deepEqual(compareWarnings(got).filter((w) => !few.test(w)), ['errors', 'dataset_changed'].flatMap((code) => reasons.filter((r) => r.code === code)).map((r) => asPage(r.detail)));
+    const lost = compareWarnings(got).filter((w) => / failed, so (?:it was|they were) not /.test(w));
+    assert.equal(lost.reduce((n, w) => n + Number.parseInt(w, 10), 0), got.failed ? compare.baseline.failed + compare.candidate.failed - (compare.same_plan ? compare.baseline.failed : 0) : 0);
+    ran.lost += lost.length;
+    assert.deepEqual(compareWarnings(got).filter((w) => !few.test(w) && !lost.includes(w)), ['errors', 'dataset_changed'].flatMap((code) => reasons.filter((r) => r.code === code)).map((r) => asPage(r.detail)));
     const numbers = (text) => (text ?? '').match(/\d+/g);
     const short = reasons.find((r) => /^Too few runs to judge: the baseline has \d+ completed/.test(r.detail));
     assert.deepEqual(numbers(compareWarnings(got).find((w) => few.test(w))), numbers(short?.detail));
@@ -326,7 +329,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     }
   });
 }
-test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
+test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.lost >= 3 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');

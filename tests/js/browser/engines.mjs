@@ -262,6 +262,7 @@ async function run(engine) {
   assert.deepEqual([await text(page, '#status'), await page.evaluate(() => document.activeElement.id)], ['', 'result-title']);
   assert.equal(await inside(page, '#file-name'), `File: r/sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
   assert.equal(await inside(page, '#source-note'), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
+  assert.equal(await text(page, '#from'), 'Opened from the address octo/evals on GitHub.');
   const outside = requests.filter(([u]) => new URL(u).origin !== new URL(server.url()).origin);
   assert.deepEqual(outside.map(([u]) => u), [`${RAW}/${link('r/sample.json')}`]);
   for (const h of ['cookie', 'referer', 'authorization']) assert.equal(outside[0][1][h], undefined, h);
@@ -336,7 +337,8 @@ async function run(engine) {
   // A .zip from GitHub, unpacked by the browser itself.
   await page.setInputFiles('#file', join(MADE, 'from-github.zip'));
   await onPage(page, 'tallylock-release-de3de50a');
-  assert.deepEqual([await verdict(page), await inside(page, '#source-note')], [SAMPLE_SAYS, 'Unpacked from from-github.zip. It holds 1 other file, not opened here.']);
+  assert.deepEqual([await verdict(page), await inside(page, '#source-note')], [SAMPLE_SAYS, 'Unpacked from from-github.zip, which holds 1 other file that was not opened.']);
+  assert.equal(await text(page, '#from'), await inside(page, '#source-note'));
   // A hostile one, with very long lists: the page shows their start and stays quick.
   await page.evaluate(() => { document.getElementById('status').textContent = ''; window.longest = 0; });
   await page.setInputFiles('#file', join(MADE, 'crowd.json'));

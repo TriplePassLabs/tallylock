@@ -306,6 +306,7 @@ test('S-3: a share link loads one file, checks it and says where it came from', 
   assert.equal(nodes['file-name'].textContent, `File: sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
   assert.equal(nodes['source-note'].hidden, false);
   assert.equal(nodes['source-note'].textContent, 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
+  assert.deepEqual([nodes.from.hidden, nodes.from.textContent], [false, 'Opened from the address octo/evals on GitHub.']);
   assert.equal(asked.length, 1);
   assert.equal(asked[0][0], `https://raw.githubusercontent.com/${at('sample.json')}`);
   assert.equal(location.hash, `#gh=${at('sample.json')}`);
@@ -318,7 +319,7 @@ test('P2: a .zip from GitHub is opened in the form and on both sides of the comp
   await checked();
   assert.equal(nodes['result-title'].textContent, SAMPLE_SAYS);
   assert.equal(nodes['file-name'].textContent, `File: tallylock-release-de3de50a.tallylock.json (${SAMPLE.length} bytes)`);
-  assert.deepEqual([nodes['source-note'].hidden, nodes['source-note'].textContent], [false, 'Unpacked from tallylock-release.zip. It holds 1 other file, not opened here.']);
+  for (const id of ['source-note', 'from']) assert.deepEqual([nodes[id].hidden, nodes[id].textContent], [false, 'Unpacked from tallylock-release.zip, which holds 1 other file that was not opened.'], id);
   for (const [name, tag] of [['base', 'PPPPP'], ['cand', 'FFFFP']]) await pickFile(`file-${name}`, zipOf([{ name: `${name}.tallylock.json`, data: await side(tag, name) }]), `${name}.zip`);
   await until(() => !nodes.comparison.hidden);
   assert.equal(nodes['comparison-title'].textContent, 'Worse');
@@ -327,7 +328,7 @@ test('P2: a .zip from GitHub is opened in the form and on both sides of the comp
   await pickFile('file', zip('a\u202eb<img>.tallylock.json', SAMPLE), 'x\u202e.zip');
   await checked();
   assert.equal(nodes['file-name'].textContent, `File: a\\u{202E}b<img>.tallylock.json (${SAMPLE.length} bytes)`);
-  assert.match(nodes['source-note'].textContent, /^Unpacked from x\\u\{202E\}\.zip\. /);
+  assert.match(nodes['source-note'].textContent, /^Unpacked from x\\u\{202E\}\.zip, which holds \d+ other files? that w/);
   for (const [bytes, words] of [[zipOf([gate]), 'This .zip holds no receipt. The name of a receipt file ends with .tallylock.json.'],
     [zip('a.tallylock.json', SAMPLE).slice(0, -30), 'This .zip is damaged or not complete. Download it again.']]) {
     await pickFile('file', bytes, 'other.zip');
@@ -386,7 +387,7 @@ test('S-3: a slow link never replaces the file a reader chose after it', async (
   assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], [`${NO_RECEIPT.sentence}.`, 'state-warn']);
   assert.deepEqual([nodes['row-integrity'].textContent, nodes['row-integrity'].children[0].className], [`not a receipt file: malformed at file top-level fields ${NO_RECEIPT.writes_one}`, 'state-warn']);
   assert.equal(nodes['file-name'].textContent, 'File: mine.json (2 bytes)');
-  assert.equal(nodes['source-note'].hidden, true);
+  assert.deepEqual([nodes['source-note'].hidden, nodes.from.hidden], [true, true]);
   assert.equal(location.hash, '');
 });
 
