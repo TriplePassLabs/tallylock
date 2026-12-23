@@ -149,6 +149,9 @@ def test_each_entry_gets_a_receipt_file_that_verifies(tmp_path):
     assert f'<a href="receipts/{name}" download>Receipt file</a>' in page
     assert '<a href="../verify/">Check it in your browser</a>' in page
     assert "Each entry has a receipt file you can check yourself, in your browser at " in page
+    # In an opened entry a tap comes before the command.
+    places = [page.index(part) for part in ("Check it in your browser</a>", "Receipt file</a>", "Each run", "Re-check it yourself")]
+    assert places == sorted(places) and page.count("Check it in your browser</a>") == 1
     assert "_receipt" not in json.loads((out / "entries.json").read_text())["rows"][0]
     doc = json.loads((out / "receipts" / name).read_bytes())
     entry = json.loads((out / "entries.json").read_text())["rows"][0]
@@ -376,12 +379,39 @@ def test_a_missing_checked_time_stands_beside_the_score_or_once_at_the_top(tmp_p
         monkeypatch.setattr(board, "_untimed", lambda item: lacks.get(item["title"], board.NO_TIME))
         board.build(reg, tmp_path / "site")
         return (tmp_path / "site" / "index.html").read_text()
+
+    def explained(text):
+        # The words beside a score, in "How to read this board" and only when an entry has them.
+        how = text.split('<details class="how">')[1].split("</details>")[0]
+        return [said for said in ("“No checked time”: a record that somebody rewrote from start to end would look the same.",
+                                  "“Newest run without a checked time”: if somebody rewrote what came after the last run with one, it would look the same.") if said in how]
     text = page()
-    assert text.count(everyone) == 1 and 'class="untimed"' not in text and text.index(everyone) < text.index('<dl class="stats">')
+    assert explained(text) == [] and text.count(everyone) == 1 and 'class="untimed"' not in text and text.index(everyone) < text.index('<dl class="stats">')
     text = page(Alpha="", Beta="newest run without a checked time")
     assert everyone not in text
     assert {title: re.findall(r'class="untimed">(.*?)<', text.split(f'id="{title}"')[1].split("</summary>")[0]) for title in ("alpha", "beta", "gamma")} == {
         "alpha": [], "beta": ["newest run without a checked time"], "gamma": ["no checked time"]}
+    assert [said[:9] for said in explained(text)] == ["“No check", "“Newest r"]
+    assert [said[:9] for said in explained(page(Alpha="", Beta=""))] == ["“No check"]
+    assert [said[:9] for said in explained(page(Alpha="", Beta="", Gamma=board.OLDER_TIME))] == ["“Newest r"]
+
+
+@pytest.mark.parametrize("times, said", [((0, 0), "failed. "), ((400, 599), "failed. "), ((400, 600), "failed, 1 s in all. "), ((60_000, 5_000), "failed, 1 min 5 s in all. ")])
+def test_a_total_under_one_second_says_nothing(times, said):
+    entry = {"head": None, "argv": ["true"], "attempts": [{"duration_ms": time} for time in times], "runs": 2, "completed": 2, "failed": 0,
+             "_allows": 2, "instant_timestamps": [], "bitcoin": []}
+    assert f"2 completed, 0 {said}These are all the runs of the record." in board._timeline(entry)
+
+
+def test_the_settings_of_a_benchmark_are_closed_above_its_first_entry(tmp_path):
+    assert board._setup_chips(None).startswith('<p class="note">') and board._setup_chips({}) == ""
+    reg, _ = three_entries(tmp_path)
+    board.build(reg, tmp_path / "site")
+    page = (tmp_path / "site" / "index.html").read_text()
+    for part in page.split('<section class="bench">')[1:]:
+        before = part[:part.index('<details class="entry"')]
+        assert before.count('<details class="how">\n<summary>Settings of this benchmark</summary>') == before.count("<details") == 1
+        assert before.index("<summary>Settings") < before.index('<div class="setup">') < before.index("</details>")
 
 
 def test_what_explains_the_marks_is_closed_and_the_top_says_what_was_done(tmp_path):

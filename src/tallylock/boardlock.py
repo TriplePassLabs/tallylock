@@ -212,7 +212,8 @@ def section(index: int, rows: list[dict], used: set, remark: str) -> str:
     common = [fact for fact in facts[0] if all(fact in other for other in facts)]
     parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n{remark}'
              f'<p class="rule">{passes_when(lock)}</p>\n<div class="setup">'
-             + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}"), *common]) + '</div>\n' + _as_percent(rows)
+             + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}")]) + '</div>\n'
+             + board._closed_settings(_chips(common)) + _as_percent(rows)
              + (COMPARED if any(len(group) > 1 for group in groups) else "")]
     for group, own in zip(groups, facts):
         if len(groups) > 1:
@@ -356,7 +357,7 @@ def _card(row: dict, group: list[dict], axis, names: dict, slug: str) -> str:
     failed = "".join(f', <span class="bad">✕ {ends[name]:,} {word}</span>' for name, word in _OUTCOMES.items() if ends[name])
     lacks = f', <span class="untimed">{row["_lacks"]}</span>' if row["_lacks"] else ""
     count = f'{_counted(row["runs"], "run")} of {_counted(lock["case_count"], "case")}{failed}{lacks}'
-    panel = [f'<p class="fulltitle">{board._cell(row["title"])}</p>' if shown != row["title"] else "", _every_run(row), _facts(row),
+    panel = [f'<p class="fulltitle">{board._cell(row["title"])}</p>' if shown != row["title"] else "", board._in_browser(row), _every_run(row), _facts(row),
              f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:DIGITS]}</span>, format {lock["profile"]}. '
              f'{passes_when(lock)}</p><p class="note">{" ".join(importrow.trust(lock, True)[:2])}</p></div>',
              f'<div><h3>Record</h3>{_record(row)}</div>', _versus(row, group, names), *board._to_check(row, "Claim set")]

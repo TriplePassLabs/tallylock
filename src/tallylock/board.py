@@ -20,7 +20,7 @@ from .errors import TallyLockError
 
 
 BOARD_FORMAT = "tallylock.board.v1"
-NO_TIME = "no checked time"
+NO_TIME, OLDER_TIME = "no checked time", "newest run without a checked time"
 _BEST_FIRST = '<p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p>'
 
 _STYLE = """
@@ -426,7 +426,7 @@ def _untimed(row) -> str:
     """What an entry lacks when no timestamp that was verified here covers its newest run. Without one, a record that somebody
     rewrote from start to end would look the same."""
     covered = {stamp["seq"] for stamp in row["instant_timestamps"] if stamp["state"] == "verified"}
-    return "" if row["runs"] in covered else "newest run without a checked time" if covered else NO_TIME
+    return "" if row["runs"] in covered else OLDER_TIME if covered else NO_TIME
 
 
 def _timeline(row):
@@ -436,8 +436,10 @@ def _timeline(row):
     steps.append(("done", "Fixed before the first run", f'Commit <span class="mono">{_cell(head) or "unknown"}</span>, command '
                   f'<span class="mono">{_cell(command)}</span>. Changing either starts a new record.'))
     total = sum(a["duration_ms"] for a in row["attempts"])
+    # An eval that only read results from another run takes no time to speak of.
+    spent = f', {_duration(total)} in all' if total >= 1000 else ""
     steps.append(("done", f'{row["runs"]} run{"s" if row["runs"] != 1 else ""} recorded',
-                  f'{row["completed"]} completed, {row["failed"]} failed, {_duration(total)} in all. {_room(row)}'))
+                  f'{row["completed"]} completed, {row["failed"]} failed{spent}. {_room(row)}'))
     stamps = row["instant_timestamps"]
     good = [s for s in stamps if s["state"] == "verified" and s["time"]]
     if stamps:
@@ -475,23 +477,25 @@ def _origin(row):
             ("Source", f'{_cell(row["source"])}, by {_cell(row["submitted_by"])}')]
 
 
+def _in_browser(row) -> str:
+    """The first line of an opened card. A plan that is unsupported or too large for one file has no receipt file."""
+    return (f'<p><a href="{_cell(row["_check"])}">Check it in your browser</a> · '
+            f'<a href="receipts/{row["_receipt"]}" download>Receipt file</a></p>' if row["_receipt"] else "")
+
+
 def _to_check(row, name):
-    """The end of every card: the claim to copy, the command that checks it, and the receipt file."""
+    """The end of every card: the claim to copy, and the command that checks it."""
     short = row["plan_id"][:12]
     links = " ".join(f'<a href="{_cell(link)}" rel="noopener nofollow">{_cell(link)}</a>' for link in row["links"])
     # The locked plan number proves earlier plans exist; a larger claimed count alone is not checked.
     warning = (f'<p class="warn">This record is number {row["_number"]} in the folder that it comes from. '
                'The earlier ones are not part of this entry.</p>' if row["_number"] > 1 else "")
-    parts = [f'<div class="block"><div class="bar"><h3>{name}</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
-             f'{_BEST_FIRST if re.match(r"[0-9.]+ best of ", row["claim"]) else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
-             f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
-             f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
-             f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
-             f'{" Links: " + links if links else ""}</p></div>']
-    if row["_receipt"]:
-        parts.append(f'<p class="note"><a href="receipts/{row["_receipt"]}" download>Receipt file</a> · '
-                     f'<a href="{_cell(row["_check"])}">Check it in your browser</a></p>')
-    return parts
+    return [f'<div class="block"><div class="bar"><h3>{name}</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
+            f'{_BEST_FIRST if re.match(r"[0-9.]+ best of ", row["claim"]) else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
+            f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
+            f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
+            f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
+            f'{" Links: " + links if links else ""}</p></div>']
 
 
 def _entry(row, rank, axis, peers, slug, names):
@@ -514,7 +518,7 @@ def _entry(row, rank, axis, peers, slug, names):
     versus = "".join(f'<span class="chip {css}">{text}</span>' for css, text in (_verdict(row, other, names) for other in peers))
     facts = [("Score", _cell(_score(row))), ("Best run", f'{_cell(row["best"])} <span class="by">(not the score)</span>'),
              ("Runs", f'{row["runs"]} recorded, {row["failed"]} failed'), ("Model", _cell(model or "not recorded")), *_origin(row)]
-    panel = [f'<p class="fulltitle">{_cell(row["title"])}</p>' if shown != row["title"] else "",
+    panel = [f'<p class="fulltitle">{_cell(row["title"])}</p>' if shown != row["title"] else "", _in_browser(row),
              f'<div class="runs"><h3>Each run</h3>{_track(row, axis, runs=True)}{fails}</div>',
              '<dl class="facts">' + "".join(f'<div><dt>{name}</dt><dd>{value}</dd></div>' for name, value in facts) + '</dl>',
              f'<div><h3>Record</h3>{_timeline(row)}</div>']
@@ -559,7 +563,12 @@ def _setup_chips(setup):
         chips.append(("Dataset", dataset["sha256"][:12]))
     for name, value in sorted((setup.get("decoding") or {}).items()):
         chips.append((name, value))
-    return '<div class="setup">' + "".join(f'<span class="chip">{_cell(k)} <b>{_cell(v)}</b></span>' for k, v in chips) + '</div>'
+    return _closed_settings("".join(f'<span class="chip">{_cell(k)} <b>{_cell(v)}</b></span>' for k, v in chips))
+
+
+def _closed_settings(chips: str) -> str:
+    """The settings that all entries of a benchmark share. Closed, so that the first entry comes soon."""
+    return f'<details class="how">\n<summary>Settings of this benchmark</summary>\n<div class="setup">{chips}</div>\n</details>' if chips else ""
 
 
 def _dataset_digest(setup):
@@ -590,6 +599,8 @@ def _counted_of(scores) -> int | None:
     return number if number is not None and not re.fullmatch("10*", str(number)) else None
 
 
+_LACKS = {NO_TIME: "“No checked time”: a record that somebody rewrote from start to end would look the same.",
+          OLDER_TIME: "“Newest run without a checked time”: if somebody rewrote what came after the last run with one, it would look the same."}
 _ALL_UNTIMED = ('<p class="warn">No entry here has a checked time. A record that somebody rewrote from start to end would look the same.</p>\n')
 
 
@@ -635,6 +646,7 @@ def _html(rows, excluded, groups, asks) -> str:
              '<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span>'
              + ('<span><i class="key k-tick"></i>best single run</span>' if plain else "")
              + ('<span><i class="key k-run"></i>one run</span>' if locked else "") + '</p>\n'
+             + "".join(f'<p>{text}</p>\n' for lack, text in _LACKS.items() if any(row["_lacks"] == lack for row in rows))
              + (boardlock.note(plain) if locked else "") + (boardlock.ORDER if locked and len(sections) > 1 else "") +
              '<p class="note">Each entry has a receipt file you can check yourself, in your browser at '
              '<a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>\n</details>\n</header>\n']

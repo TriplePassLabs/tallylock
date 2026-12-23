@@ -289,11 +289,12 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     assert (result["rows"], result["excluded"], result["receipts"]) == (1, 0, 1)
     card, = cards(page).values()
     lock8 = doc["claim"].split("lock ")[1][:8]
-    parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', "Each run", "Cost per finished task",
+    parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', '<a href="../verify/">Check it in your browser</a>',
+             "Receipt file</a>", "Each run", "Cost per finished task",
              "0.002927 USD as declared", "Human intervention rate", "0.067", "The lock", lock8, "deepeval-test-run-v1",
              "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "<h3>Record</h3>",
              "Fixed before the first run", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",
-             f"tallylock verify REGISTRY/entries/{doc['plan_id']}/receipt.tallylock.json", "Receipt file</a>", '<a href="../verify/">']
+             f"tallylock verify REGISTRY/entries/{doc['plan_id']}/receipt.tallylock.json"]
     places = [card.index(part) for part in parts]
     assert places == sorted(places)
     # 41 of 60 case runs passed, at 0.002 USD each; 4 of 60 needed a human. Counted here, not by the board.
@@ -491,7 +492,7 @@ def test_settings_that_all_plans_of_a_lock_share_stand_once_above_them(tmp_path)
     found, = sections(built(reg, tmp_path/"site")[1])
     head, *_ = found.split('<p class="setting">')
     assert text_of(head) == ("Benchmark 1 golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:16]
-                             + " Cases 20 Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100"
+                             + " Cases 20 Settings of this benchmark Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100"
                              + " A pass rate of 0.650 means 65.0%.")
     assert sorted(settings(found)) == ["Settings: temperature 0", "Settings: temperature 0.7"]
     put(tmp_path/"one", plan(lock, runs(12, 14)))
