@@ -4,7 +4,7 @@ The check compares the runs of a new version with the runs of an earlier one, th
 
 On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
 
-The current release of the action is [v2.1.0](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.0), an immutable release that installs TallyLock 0.3.2. Its README has the two workflow files, ready to copy, and every option.
+The current release of the action is [v2.1.1](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.1), an immutable release that installs TallyLock 0.3.3. Its README has the two workflow files, ready to copy, and every option.
 
 ## Check every pull request
 
@@ -19,7 +19,7 @@ This is the part about your eval:
 
 ```yaml
       - run: python -m pip install -r evals/requirements.txt
-      - uses: TriplePassLabs/tallylock-action@ccce10c7df1451a6a77dea8fd262ed7f8a6034b8 # v2.1.0
+      - uses: TriplePassLabs/tallylock-action@3a830c1c219ad610a83b7a57fca693a4c7952082 # v2.1.1
         with:
           lock: evals/lock.json
           command: '["python", "evals/run_eval.py"]'
