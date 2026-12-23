@@ -101,6 +101,7 @@ def lock_new(name):
     (lock_new('inspect_ai'), f'The value of --profile must be one of {FORMATS}. Did you mean inspect-log-v1? See: tallylock lock new --help'),
     (lock_new('jsonl'), f'The value of --profile must be one of {FORMATS}. Did you mean cases-jsonl-v1? See: tallylock lock new --help'),
     (lock_new('phoenix-experiment-v2'), f'The value of --profile must be one of {FORMATS}. Did you mean phoenix-experiment-v1? See: tallylock lock new --help'),
+    (lock_new('phoenix-spans'), f'The value of --profile must be one of {FORMATS}. Did you mean phoenix-experiment-v1? See: tallylock lock new --help'),
     (lock_new('json'), f'The value of --profile must be one of {FORMATS}. See: tallylock lock new --help'),
     (lock_new("promptfoo's"), f'The value of --profile must be one of {FORMATS}. Did you mean promptfoo-results-v1? See: tallylock lock new --help'),
     (lock_new('secret'), f'The value of --profile must be one of {FORMATS}. See: tallylock lock new --help'),
