@@ -103,6 +103,13 @@ async function run(engine) {
     tab.on('dialog', (d) => { problems.push(`dialog ${d.message()}`); d.dismiss(); });
     return tab;
   };
+  // Playwright's Firefox can lose a visit, or the end of its loading, when it starts right after its tab was made. Then goto()
+  // waits for ever, although the page is there. With a pause it lost none of 160.
+  const tab = async (context) => {
+    const page = watch(await context.newPage());
+    if (engine === 'firefox') await page.waitForTimeout(300);
+    return page;
+  };
   const open = async (view = {}, hash = '') => {
     const context = await (view.colorScheme === 'dark' ? dark : browser).newContext(view);
     // The stand-in for GitHub: made files, the sample, and nothing else. Only where a test uses a link:
@@ -116,7 +123,7 @@ async function run(engine) {
       const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
       return file === null ? route.fulfill({ status: 404, headers, body: '<b>no</b>' }) : route.fulfill({ status: 200, headers, body: Buffer.from(file) });
     });
-    const page = watch(await context.newPage());
+    const page = await tab(context);
     await page.goto(server.url() + hash);
     return page;
   };
@@ -286,7 +293,7 @@ async function run(engine) {
   // no question about them any more, while the page itself runs on. In a new tab it does not, so every visit gets one.
   const visit = async (address) => {
     const last = page;
-    page = watch(await last.context().newPage());
+    page = await tab(last.context());
     await last.close();
     await page.goto(address);
   };
@@ -443,10 +450,8 @@ async function run(engine) {
     await works(page);
     serve();
     server.requests.length = 0;
-    const later = await page.context().newPage();
-    // Playwright's Firefox misses the load event of some pages that load at once, here from its cache. So this waits for the page's own words.
-    await later.goto(server.url(), { waitUntil: 'commit' });
-    await later.waitForFunction((two) => ['', two].includes(document.getElementById('status')?.textContent), TWO);
+    const later = await tab(page.context());
+    await later.goto(server.url());
     returning = server.requests.includes(`GET ${HOME}ui.js`) ? 'a visitor who comes back got every script anew' : 'a visitor who comes back with old scripts is told to reload';
     if (returning.endsWith('reload')) await checked(later, TWO);
     else await works(later);
@@ -487,15 +492,13 @@ async function run(engine) {
   // Without JavaScript the page says what it needs. The two lines about a page that does not start stay away.
   await part('no JavaScript', async () => {
     serve();
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
-    page = watch(await context.newPage());
-    await page.goto(server.url(), { waitUntil: 'commit' });
-    await page.waitForTimeout(6000);
+    page = await open({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
+    await page.waitForTimeout(5500);
     assert.equal(await text(page, '#no-js'), 'This page needs JavaScript, because the check runs in your browser. Turn JavaScript on and reload the page, or run tallylock verify FILE in a terminal.');
     assert.deepEqual([await page.isVisible('#late'), await page.isVisible('#status'), await off(page)], [false, false, ALL]);
     await layout(page, `${engine} without JavaScript`);
     await page.screenshot({ path: join(OUT, `${engine}-no-javascript.png`), fullPage: true });
-    await context.close();
+    await page.context().close();
   });
   console.log(`${engine}: a damaged table, a reload, no JavaScript`);
 
@@ -504,7 +507,7 @@ async function run(engine) {
     serve();
     server.hold((name) => name === 'claim.js');
     const context = await browser.newContext();
-    page = watch(await context.newPage());
+    page = await tab(context);
     await page.goto(server.url(), { waitUntil: 'commit' });
     await page.locator('#late').waitFor({ state: 'visible', timeout: 10000 });
     server.release();
