@@ -100,7 +100,7 @@ Taking a case out or renaming one is different, because that can hide a drop. Th
 
 ### When the baseline is old
 
-A model behind an API can change while your code stays as it is. When the baseline's last run is more than a week older than yours, the comment says by how many days, because such a change is in the comparison too. Beside a loss it says so in the line "Next:". Otherwise it is one of the lines that "More" opens. `tallylock gate` has it on the terminal too. That takes a checked timestamp in both receipt files, and without one nothing is said.
+A model behind an API can change while your code stays as it is. When the baseline's last run is more than a week older than yours, the comment says by how many days, because such a change can be in the comparison too. Beside a loss it says so in the line "Next:". Otherwise it is one of the lines that "More" opens. `tallylock gate` has it on the terminal too. That takes a checked timestamp in both receipt files, and without one nothing is said.
 
 ## Check a release
 

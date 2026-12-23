@@ -741,7 +741,7 @@ def _against_scores(compare: dict, options: Options, add, side: str, where: str 
         # A new commit does nothing for the runs of an old version.
         stays = gatewords.stays("Such a run stays", where) if unscored["candidate"] or where == "here" else ""
         add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"], stays=stays)
-    _noise_reasons(compare, options, add, side, where)
+    _noise_reasons(compare, options, add, side)
 
 
 def _policy_changed(store: Path, options: Options) -> dict | None:
@@ -920,6 +920,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
               "trust": []}
     if noisy:
         report["earlier_verdicts"] = earlier_verdicts or []
+        report["candidate"]["plan_number"] = cand.info["plan_number"] if cand.info else None
     base_side = None
     compared = False
     checks = None
@@ -1174,7 +1175,8 @@ def _lines(report: dict, numbers: dict, text) -> dict:
             out["base"] = f"{lead}; file SHA-256 {base['file_sha256']}."
     if cand["plan_id"] is not None:
         lock = f", set {text(cand['set_name'])}, lock {cand['lock8']}" if cand["lock8"] else ", no lock"
-        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {commit(cand)}{lock}; "
+        number = gatewords.number(cand)
+        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]}{number}{',' if number else ''} at commit {commit(cand)}{lock}; "
                        f"{runs(cand)}, {cand['completed']} completed, {cand['failed']} failed; file SHA-256 "
                        f"{cand['file_sha256']}.")
     else:

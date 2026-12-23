@@ -65,7 +65,7 @@ def test_the_two_sides_in_words(tmp_path, monkeypatch):
     assert said({}, dirty) == (f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}", None)
     assert said(dirty, {}) == (f"bbbbbbbb, commit 1a1a1a1a.{cannot}", None)
     assert said(dirty, dirty) == (f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}", None)
-    assert said(dirty, {"diff_sha256": "y"})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes, changes {compare.canonical.digest('y')[:8]}.{cannot}"
+    assert said(dirty, {"diff_sha256": "y"})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes ({compare.canonical.digest('y')[:8]}).{cannot}"
     # Two commits tell them apart already, and so do changes on one side. Nothing else needs a word.
     assert said(dirty, {**late, "diff_sha256": "y"})[0] == "bbbbbbbb, commit 5e5e5e5e and changes."
     assert said({"lock": {"x": 1}}, {"lock": {"x": 2}, **dirty})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}"
@@ -73,6 +73,10 @@ def test_the_two_sides_in_words(tmp_path, monkeypatch):
     # Another command is always worth a word.
     assert said({}, other)[0] == "bbbbbbbb, commit 1a1a1a1a, command python b.py." and said(late, {**other, **dirty})[0] == (
         "bbbbbbbb, commit 1a1a1a1a and changes, command python b.py.")
+    # A command that is not long stands there whole, wherever it differs from the other one.
+    long = {"argv": ["python", "evals/run_the_support_cases.py", "--model", "small", "--seed", "1"]}
+    assert said(long, {"argv": [*long["argv"][:-1], "2"]})[0] == (
+        "bbbbbbbb, commit 1a1a1a1a, command python evals/run_the_support_cases.py --model small --seed 2.")
     # One record twice, or its first runs and all of them.
     assert said(dirty, dirty, two="a" * 64)[0] == "aaaaaaaa, commit 1a1a1a1a and changes."
 

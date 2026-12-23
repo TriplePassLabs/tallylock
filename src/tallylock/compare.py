@@ -138,9 +138,13 @@ def sides(folder: Path, before: tuple[str, dict], now: tuple[str, dict], names: 
     one_commit = heads[0] is not None and heads[0] == heads[1]
     words = (_commands(infos) if infos[0]["argv"] != infos[1]["argv"] else
              apart(infos) if one_commit and changed(infos[0]) == changed(infos[1]) else [[], []])
-    text = " ".join(f"{name}: record {plan_id[:8]}" + ("" if head is None else f", commit {head[:8]}{' and changes' if changed(info) else ''}")
-                    + "".join(f", {word}" for word in more) + "."
-                    for name, (plan_id, info), head, more in zip(names, (before, now), heads, words))
+
+    def side(name, plan, head, more):
+        own = next((word for word in more if word.startswith("changes ")), None)  # Two sets of changes at one commit.
+        which = "" if own is None else f" ({own.removeprefix('changes ')})"
+        commit = "" if head is None else f", commit {head[:8]}{f' and changes{which}' if changed(plan[1]) else ''}"
+        return f"{name}: record {plan[0][:8]}{commit}{''.join(f', {word}' for word in more if word != own)}."
+    text = " ".join(map(side, names, (before, now), heads, words))
     if one_commit and before[0] != now[0] and any(map(changed, infos)):
         text += " Git cannot say which of the two came first."
     order = None
@@ -166,10 +170,8 @@ def results_in(data: bytes) -> dict[int, dict]:
 def _metrics_changed(sides: tuple, infos: tuple) -> dict | None:
     """What tallylock gate warns of too, for two plans of this repository."""
     from . import gate
-    if any(info.get("lock") is None for info in infos):
-        return None
     rows = [_as_the_gate_reads(side)["import"] for side in sides]
-    if any(row["state"] != "consistent" for row in rows):
+    if any(row["state"] != "consistent" for row in rows):  # A plan without a lock has no import at all.
         return None
     return gate.metrics_changed(infos[0]["lock"], rows[0]["case_results"], infos[1]["lock"], rows[1]["case_results"])
 

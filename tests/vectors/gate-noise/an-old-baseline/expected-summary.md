@@ -20,7 +20,7 @@ Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b
 
 Candidate: plan d291afba at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 c3dec5bf5d7219a17da50eee0d88632a7242002b48e1e8fadb2e89e30bde7e6b.
 
-By their timestamps, the baseline's runs are 45 days older. A change outside the code since then, such as the model behind an API, is in this comparison too. To leave that out, record the baseline again now.
+The baseline's runs were timestamped 45 days before the new ones. A change outside the code since then, such as the model behind an API, can be in this comparison too. To leave that out, record the baseline again now.
 
 0 earlier plans since the baseline, 0 blocked.
 

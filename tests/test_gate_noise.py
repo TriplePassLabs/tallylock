@@ -1147,9 +1147,19 @@ def test_the_comment_says_whose_metrics_and_of_which_side(tmp_path):
 def test_the_same_metrics_and_the_older_rule_say_nothing(tmp_path):
     report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",))
     assert {item["code"] for item in report["reasons"]} == {"identical_to_baseline", "identical_case_results"}
-    with_own_verdicts(tmp_path, ("0.7",), ("0.5", (0,)))
+    report = with_own_verdicts(tmp_path, ("0.7",), ("0.5", (0,)), side=GENERATOR.rows("00000/00000", *["11111/11111"] * 19))
+    assert coded(report, "metrics_changed") and coded(report, "tool_disagrees")
     exact = gate.evaluate((tmp_path/"new.json").read_bytes(), gate.Options(require_timestamp=False, rule="exact"), baseline=(tmp_path/"old.json").read_bytes())
     assert not any(code in item["code"] for item in exact["reasons"] for code in ("metrics", "tool"))
+
+
+def test_a_dot_in_a_name_is_no_link_and_the_older_rule_keeps_its_text(tmp_path):
+    with_own_verdicts(tmp_path, ("0.5",), ("0.5",))
+    data = [(tmp_path/name).read_bytes() for name in ("new.json", "old.json")]
+    for rule, said in (("noise", "release v1\\.beta"), ("exact", "release v1.beta")):
+        report = gate.evaluate(data[0], gate.Options(require_timestamp=False, rule=rule), baseline=data[1])
+        report["reasons"].append({"code": "no_baseline", "severity": "warn", "claim": None, "detail": "Expected release v1.beta."})
+        assert f"`no_baseline`. Expected {said}" in gate.summary(report, {})
 
 
 def test_only_the_later_runs_of_one_plan_are_the_new_ones(tmp_path):
@@ -1797,7 +1807,13 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     assert said("baseline-run-far-below", "runs_disagree").endswith(f" got worse. Check that run, or record the baseline again{as_new}.")
     assert said("errors-in-half-of-the-baseline", "errors").endswith(f" worse than it was. Record it again{f'{as_new},' if as_new else ''} before you trust this "
                                                                      "answer.")
-    # An old release cannot be recorded again, and the comment is for pull requests.
+    # Compared with an anchor, the candidate's runs are the same ones.
+    data = {side: (VECTORS/"compare-noise"/"run-guard-disagrees"/f"{side}.tallylock.json").read_bytes() for side in ("baseline", "candidate")}
+    report = gate.evaluate(data["candidate"], gate.Options(require_timestamp=False, anchor_commit=GATES.BASE_HEAD, anchor_ancestor=True),
+                           baseline=data["baseline"], anchor=data["baseline"], context=context)
+    assert coded(report, "anchor_runs_disagree")[0]["detail"].startswith("Compared with the anchor: ") and coded(
+        report, "anchor_runs_disagree")[0]["detail"].endswith(f"Something such as an outage may have hit some of them. {again}")
+    # The comment is for pull requests, where every run begins a new record.
     report = judged("run-guard-disagrees", context)
     assert "may have hit some of them. Run it again.\n" in gate.comment(report) and "--new-record" not in gate.comment(report)
     for name in ("baseline-run-far-below", "errors-in-half-of-the-baseline"):

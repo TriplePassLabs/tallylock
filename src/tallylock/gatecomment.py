@@ -408,9 +408,10 @@ def _origins(report: dict, code) -> list[str]:
     for side, name in names.items():
         info, tag, branch = report[side], context.get(f"{side}_tag"), context.get("baseline_branch") if side == "baseline" else None
         if info is not None and info["plan_id"] is not None:
-            where = f" at commit {info['head'][:8]}{gatewords.changes(info)}" if info["head"] is not None else ""
+            number = gatewords.number(info)
+            where = f"{',' if number else ''} at commit {info['head'][:8]}{gatewords.changes(info)}" if info["head"] is not None else ""
             found = (gatewords.own_run(branch, info, code) if branch else
-                     f"{f'release {code(tag)}' if tag else 'plan ' + info['plan_id'][:8]}{where}")
+                     f"{f'release {code(tag)}' if tag else 'plan ' + info['plan_id'][:8]}{number}{where}")
             out.append(f"{name}: {found}.")
     return [" ".join(out)] if out else []
 

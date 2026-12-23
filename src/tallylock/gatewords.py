@@ -801,15 +801,15 @@ def next_step(report: dict, code, again: str = "") -> str | None:
         if changes(was):
             since = f"the {side} ({since} and uncommitted changes)"
         text = f"Next: look for the cause in what changed since {since}, or in something outside the code, such as the model itself."
-    old = _older(report, ", so any such change since then is in this comparison too.", again) if side == "baseline" else None
+    old = _older(report, ", so any such change since then can be in this comparison too.", again) if side == "baseline" else None
     return f"{text} {old}" if old else text
 
 
 def _older(report: dict, means: str, again: str) -> str | None:
-    """By timestamps: a run can be signed later than it was made, but not before."""
+    """No more than the timestamps say: a run can be signed later than it was made, but not before."""
     if (days := report.get("baseline_days_older")) is None:
         return None
-    text = f"By their timestamps, the baseline's runs are {days} days older{means}"
+    text = f"The baseline's runs were timestamped {days} days before the new ones{means}"
     # With one plan on both sides, the baseline is its first runs, and nobody can make those again.
     return text if report["compare"]["same_plan"] else f"{text} To leave that out, record the baseline again now{again}."
 
@@ -819,7 +819,7 @@ def old_baseline(report: dict, again: str = "") -> str | None:
     the baseline so that its old runs are not in the new record (see as_new)."""
     if headline(report) == "worse" and next_step(report, str) is not None:
         return None
-    return _older(report, ". A change outside the code since then, such as the model behind an API, is in this comparison too.", again)
+    return _older(report, ". A change outside the code since then, such as the model behind an API, can be in this comparison too.", again)
 
 
 # The code points a reader cannot see, or that show text in another order: tests/vectors/display/invisible.json and
@@ -857,9 +857,14 @@ def own_run(branch: str, side: dict, show) -> str:
     return f"the receipt recorded by this repository's own run on {show(branch)}{where}"
 
 
+def number(side: dict) -> str:
+    """What to say behind the ID of a record when others were made in its folder before it, such as one of the same version."""
+    return f", number {side['plan_number']} in its folder" if (side.get("plan_number") or 1) > 1 else ""
+
+
 def changes(side: dict) -> str:
     """What to say behind the commit of a side when it was recorded with changes that were in no commit."""
-    return " and changes" if side["head"] is not None and side["diff_clean"] is False else ""
+    return " and changes" if side["head"] is not None and not side["diff_clean"] else ""
 
 
 # Said right under the answer, in this order, so nobody reads the cases first.
