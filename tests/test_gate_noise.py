@@ -591,6 +591,12 @@ SAME = ("That is normal when most cases give the same answer every time. If it s
         "and wrote a new results file.")
 
 
+def test_the_exact_rule_keeps_its_words_for_equal_runs(tmp_path):
+    exact, _ = GATES.run(GATES.OUT/"identical-to-baseline-warn", tmp_path)
+    [detail] = [item["detail"] for item in exact["reasons"] if item["code"] == "identical_to_baseline"]
+    assert re.fullmatch(r"\d+ candidate attempts? ha(s|ve) the same verdict, cost and intervention columns as a baseline attempt\.", detail)
+
+
 def test_equal_runs_are_said_in_plain_words():
     """"5 candidate attempts have the same verdict, cost and intervention columns" meant nothing to a tester."""
     for name, count in (("not-worse", 4), ("anchor-worse", 5), ("one-case-fell-and-another-rose", 1)):
