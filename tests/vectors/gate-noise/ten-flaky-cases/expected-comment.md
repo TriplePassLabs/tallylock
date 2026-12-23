@@ -1,6 +1,6 @@
 ### TallyLock (release): not enough runs, check blocked
 
-This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 7 runs a side to notice that.
+This check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and the policy asks it to. Record at least 7 runs a side to notice that.
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001919 USD would look like noise. Record more runs.
 

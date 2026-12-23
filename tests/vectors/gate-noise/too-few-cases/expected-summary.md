@@ -11,8 +11,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | human intervention rate | not enough runs | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Note: `identical_case_results`. 2 candidate attempts have the same case results as an earlier attempt of the candidate plan.
-- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 5 runs a side to notice that.
-- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side to notice that.
+- Blocked: `too_few_runs`. This check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
 
 No case broke. All 10 cases passed every run on both sides.
 

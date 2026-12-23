@@ -128,11 +128,13 @@ def test_the_number_of_runs_counts_every_case_that_can_change_next_time():
     ("run-guard-disagrees", "runs_disagree", "even without the candidate's worst runs. Something"),
     ("one-run-a-side", "too_few_runs", "the baseline has 1 completed run and the candidate has 1, and each side needs"),
     ("same-plan-no-later-run", "too_few_runs", "only its runs after the baseline's last one count"),
-    ("too-few-cases", "too_few_runs", "notice only if 2 of 10 cases that always passed broke"),
-    # Enough for that one case, and for nothing else: "that should be enough" was read as enough for any drop.
-    ("too-few-cases", "too_few_runs", "that always passed broke, and the policy asks it to notice 1 of 10. Record at least 5 runs a side "
-                                      "to notice that."),
-    ("ten-flaky-cases", "too_few_runs", "asks it to notice 1 of 10. Record at least 7 runs a side to notice that."),
+    # Enough for that one case, and for nothing else: "that should be enough" was read as enough for any drop. And it does not say
+    # what the check would notice "only": the average can fall far enough without a case that always passed.
+    ("too-few-cases", "too_few_runs", "That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and "
+                                      "the policy asks it to. Record at least 5 runs a side to notice that."),
+    ("too-few-cases", "too_few_runs", "If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at "
+                                      "least 5 runs a side to notice that."),
+    ("ten-flaky-cases", "too_few_runs", "asks it to. Record at least 7 runs a side to notice that."),
     ("plain-too-uneven", "too_few_runs", "a drop of 0.209 would look like noise"),
     ("plain-one-huge-score", "too_few_runs", "The runs differ so much that a drop of"),
     ("plain-no-direction", "candidate_no_lock", "pass --score-direction higher or lower"),

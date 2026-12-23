@@ -203,16 +203,14 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
     if name in ("cost", "score"):
         noun, half = _move(name, evidence)[1], evidence["test"]["half_width"]
         return f"{start} The runs differ so much that a {noun} of {_up(half, name)} would look like noise. {way}"
-    cases, count = evidence["cases"], evidence["test"]["would_notice"]
+    cases, broken = evidence["cases"], evidence["broken"]
     most = fewest_lost(cases, evidence["tolerance"], min_detectable)
-    seen = (f"It would not notice even if every case that {_BREAK[name]}" if count is None else
-            f"It would usually notice only if {count} of {counted(cases, 'case')} that {_BREAK[name]}")
-    broken = evidence["broken"]
     # Any other case that was not the same in every run can be one that counts next time.
     others = min(evidence["test"]["informative_cases"] - broken["count"], cases - most)
     enough = runs_needed(others, most, broken["level"])
-    return (f"{start} {seen}, and the policy asks it to notice {most} of {cases}. Record at least {enough} runs a side to "
-            "notice that.")
+    what = "broke outright" if name == "pass_rate" else "now always needed a human"
+    return (f"{start} If {most} of {counted(cases, 'case')} {what}, it might not notice, and the policy asks it to. Record at least "
+            f"{enough} runs a side to notice that.")
 
 
 def _up(value: str, name: str) -> str:
