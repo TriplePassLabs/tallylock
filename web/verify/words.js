@@ -6,14 +6,39 @@ import { RUNS_MIN } from './noise.js';
 import { differs } from './reimport.js';
 import { readSetup } from './protocol.js';
 
-// Where only the form is wrong. Every other reason names a part that does not match the rest.
-const DAMAGED = ['malformed', 'head_invalid', 'label_invalid'];
+// Why a file is broken: its first line, and the reason in words. The words of this part are those of tallylock verify, a test
+// on each side reads tests/vectors/display/verdict.json.
+const [CHANGED, DAMAGED] = ['This file was changed after it was made', 'This file is damaged or not complete'];
+const BROKEN = {
+  malformed: [DAMAGED, 'it is not in the form of a receipt file'],
+  plan_invalid: [CHANGED, 'its plan was changed or is not valid'],
+  duplicated: [CHANGED, 'a recorded run is in it twice'],
+  removed: [CHANGED, 'a recorded run is missing'],
+  reordered: [CHANGED, 'its recorded runs are out of order'],
+  edited: [CHANGED, 'a recorded result or entry was changed or is missing'],
+  too_many: [CHANGED, 'it holds more runs than its plan allows'],
+  receipt_invalid: [CHANGED, 'the record of a run was changed or is not valid'],
+  artifact_mismatch: [CHANGED, 'a score file or an output file was changed or is missing'],
+  head_invalid: [DAMAGED, 'a timestamp entry is not in the right form, or it belongs to a run that is not in the file'],
+  label_invalid: [DAMAGED, 'its label is not in the right form'],
+};
+// Whatever the reason: a file of a later version gets here with nobody having changed it.
+const OTHER_FORMAT = ['This file is damaged, or a later version of TallyLock made it', 'a format name in it is not one that this page knows'];
+const otherFormat = ({ field }) => (field ?? '').split('.').pop() === 'format';
+const broken = (res) => (otherFormat(res) ? OTHER_FORMAT : BROKEN[res.reason]);
 
-// The first thing a reader sees or hears. [sentence, class]: only a file that earns it gets 'state-ok'.
+// The first thing a reader sees or hears. [sentence, class]: only a file that earns it gets 'state-ok', with every run that its
+// plan allows and a checked time on the newest one.
 export function headline(res) {
   if (res.foreign) return ['This is not a receipt file.', 'state-warn'];
-  if (res.integrity === 'broken') return [DAMAGED.includes(res.reason) ? 'This file is damaged or not complete.' : 'This file was changed after it was made.', 'state-bad'];
+  if (res.integrity === 'broken') return [`${broken(res)[0]}.`, 'state-bad'];
   if (res.integrity === 'unsupported') return ['This page cannot check this file.', 'state-warn'];
+  const [M, N, times] = [res.attempts_in_file, res.max_attempts, checkedTimes(res)];
+  return fault(res) ?? [opening(M, N, ...times).first, M === N && times.some((x) => x?.seq === M) ? 'state-ok' : null];
+}
+
+// What is wrong with an intact file, the worst first, as [sentence, class], or null.
+function fault(res) {
   const but = (what, cls = 'state-bad') => [`The recorded runs are intact, but ${what}`, cls];
   const time = 'a timestamp in this file is damaged or not genuine.';
   const p = res.proofs;
@@ -24,42 +49,52 @@ export function headline(res) {
   if (res.claim === 'not_a_claim') return but('the claim in this file is not a TallyLock claim line.');
   if (p.damaged) return but(time);
   if ([p.time.state, p.bitcoin.state].some((s) => s === 'unsupported' || s === 'roots_damaged')) return but('some of the proofs in this file could not be checked.', 'state-warn');
-  const [M, day] = [res.attempts_in_file, checkedDay(res)];
-  if (M < res.max_attempts) return [day ? `${M === 1 ? 'This run has' : `These ${M} runs have`} not changed since ${day}.` : `${count(M, 'run')} ${M === 1 ? 'that fits' : 'that fit'} together, but with no checked time.`, null];
-  const [here, they] = M === 1 ? ['The one run that this plan allows is here', 'it has'] : [`All ${M} runs that this plan allows are here`, 'they have'];
-  return [`${here}, ${day ? `and ${they} not changed since ${day}` : 'but with no checked time'}.`, day && 'state-ok'];
+  return null;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const dayOf = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1]} ${at.slice(0, 4)}`;
-const minute = (at) => `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
-// The time of the Bitcoin block that an online check found for the newest run, or null.
-const blockTime = ({ proofs: { bitcoin }, attempts_in_file: M }) => (bitcoin.state === 'anchored' ? bitcoin.items.find((x) => x.seq === M).time : null);
-// The day (UTC) of the checked time on the newest run, or null. A proof that was not checked is no time.
-function checkedDay(res) {
-  const at = res.proofs.time.state === 'checked' ? res.proofs.time.pick.time : blockTime(res);
-  return at && dayOf(at);
+const blockDay = (block) => dayOf(new Date(block.time * 1000).toISOString());
+// The signature and the Bitcoin block that count, each for the newest run that it covers (seq), or null.
+const checkedTimes = ({ proofs: { time, bitcoin } }) => [time.pick ?? null, bitcoin.items?.find((x) => x.seq === bitcoin.seq) ?? null];
+
+// The first line of a file with nothing wrong and the lines right below it, by name. M of the N runs that the plan allows are in
+// the file. A time counts only when it was checked: without one a file that was rewritten from start to end looks the same.
+export function opening(M, N, signed, block) {
+  const these = M === 1 ? 'this run' : 'these runs';
+  const here = M < N ? null : M === 1 ? 'The one run that this plan allows is here' : `All ${M} runs that this plan allows are here`;
+  const fit = here ?? (M === 1 ? '1 run whose parts fit together' : `${M} runs that fit together`);
+  const covered = Math.max(signed?.seq ?? 0, block?.seq ?? 0);
+  const named = signed?.seq === covered ? signed : null;
+  const since = covered ? `not changed since ${named ? dayOf(named.time) : blockDay(block)}.` : '';
+  const lines = {};
+  if (covered === 0) {
+    lines.first = `${fit}, but with no checked time.`;
+    lines.time = 'A file that somebody rewrote from start to end would look the same.';
+  } else if (covered < M) {
+    lines.first = `${fit}, but the newest has no checked time.`;
+    lines.time = `The first ${covered === 1 ? 'run has' : `${covered} runs have`} ${since} If somebody rewrote what came later, it would look the same.`;
+  } else {
+    lines.first = here ? `${here}, and ${M === 1 ? 'it has' : 'they have'} ${since}` : `${M === 1 ? 'This run has' : `These ${M} runs have`} ${since}`;
+    lines.time = named ? `Signed at ${named.time.slice(0, 10)} ${named.time.slice(11, 16)} UTC by ${named.signer}. The date is that service's word.`
+      : `The date is that of Bitcoin block ${block.height}, which holds a hash of ${these}.`;
+    if (named && block?.seq === M) lines.block = `A Bitcoin block of ${blockDay(block)} holds a hash of ${these} too.`;
+  }
+  if (M < N) lines.left_out = `The plan allows ${N} runs, and ${M} ${M === 1 ? 'is' : 'are'} in this file. Later runs may have been left out.`;
+  return lines;
 }
 
 // What stands right below the first line, [sentence, class], only what applies.
 export function belowHeadline(res) {
-  if (res.integrity === 'broken' && !res.foreign) return [[`What does not fit: ${BROKEN[res.reason]}.`, null], ['Do not use its numbers. Get the file again from where you found it, and check that one.', null]];
+  if (res.integrity === 'broken' && !res.foreign) {
+    return [[`What does not fit: ${broken(res)[1]}.`, null], [`Do not use its numbers. ${otherFormat(res) ? 'Reload this page, because a saved copy of it can be older than the file. If that does not help, get' : 'Get'} the file again from where you found it, and check that one.`, null]];
+  }
   if (res.integrity !== 'intact') return [];
-  const [M, N, { time }, block] = [res.attempts_in_file, res.max_attempts, res.proofs, blockTime(res)];
-  const signed = time.state === 'checked';
-  return [
-    signed && [`Signed at ${minute(time.pick.time)} by ${time.pick.signer}. The date is that service's word.${block ? ` A Bitcoin block of ${dayOf(block)} holds a hash of ${M === 1 ? 'this run' : 'these runs'} too.` : ''}`, null],
-    !signed && block && [`The date is that of the Bitcoin block that holds a hash of ${M === 1 ? 'this run' : 'these runs'}.`, null],
-    !signed && !block && ['A file that somebody rewrote from start to end would look the same.', null],
-    M < N && [`The plan allows ${N} runs, and ${M} ${M === 1 ? 'is' : 'are'} in this file. Later runs may have been left out.`, 'state-warn'],
-  ].filter(Boolean);
+  const { time, block, left_out: left } = opening(res.attempts_in_file, res.max_attempts, ...checkedTimes(res));
+  // Beside bad news the date has no sentence that it belongs to, and it stands under "Every detail".
+  const date = fault(res) ? [] : [[block ? `${time} ${block}` : time, null], ...freshBitcoin(res).map((text) => [text, null])];
+  return [...date, ...(left ? [[left, 'state-warn']] : [])];
 }
-const BROKEN = {
-  malformed: 'it is not in the form of a receipt file', plan_invalid: 'its plan was changed or is not valid', duplicated: 'a recorded run is in it twice',
-  removed: 'a recorded run is missing', reordered: 'its recorded runs are out of order', edited: 'a recorded result or entry was changed or is missing',
-  too_many: 'it holds more runs than its plan allows', receipt_invalid: 'the record of a run was changed or is not valid',
-  artifact_mismatch: 'a score file or an output file was changed or is missing', head_invalid: 'a timestamp entry is not in the right form', label_invalid: 'its label is not in the right form',
-};
 
 const RUNS_SHOWN = 10;
 // With fewer scored runs, a range mostly says how few they are, as in tallylock score.
@@ -121,7 +156,7 @@ export function outputLine({ other_count: n, other_checked: k }) {
 export function freshBitcoin(res) {
   const b = res.proofs?.bitcoin;
   const newest = b?.items?.find((x) => x.seq === res.attempts_in_file);
-  if (b?.checked_against !== 'online' || !['pending', 'insufficient_confirmations'].includes(newest?.state) || headline(res)[1] !== 'state-ok') return [];
+  if (b?.checked_against !== 'online' || !['pending', 'insufficient_confirmations'].includes(newest?.state) || fault(res)) return [];
   return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.'];
 }
 
@@ -410,4 +445,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_30957806 = true; // see version.js
+export const P_cfd17c3f = true; // see version.js

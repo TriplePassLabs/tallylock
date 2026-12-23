@@ -8,52 +8,72 @@ import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
-import { headline, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
+import { headline, belowHeadline, opening, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
 import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
 import { rootsOverride } from './helpers/vector_io.mjs';
+import { fakeNet } from './helpers/fake_net.mjs';
 
 const VECTORS = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors');
 const worseFile = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, 'compare-noise', 'worse', `${side}.tallylock.json`))));
 
-test('over every shared receipt, the good line appears exactly where the check passes', async () => {
-  let good = 0, bad = 0;
-  for (const family of ['receipt-file', 'claims']) {
-    for (const name of readdirSync(join(VECTORS, family))) {
-      const file = join(VECTORS, family, name, 'receipt.tallylock.json');
-      if (!existsSync(file)) continue;
-      const res = await verifyReceiptBytes(new Uint8Array(readFileSync(file)));
-      const [text, cls] = headline(res);
-      const passes = res.integrity === 'intact' && res.proofs.code === 0 && !differs(res.reimport);
-      assert.equal(cls === 'state-ok', passes, `${family}/${name}: ${text}`);
-      assert.equal([SAID.good, SAID.no_claim].includes(text), passes, `${family}/${name}: ${text}`);
-      if (passes) good += 1;
-      else bad += 1;
-    }
+const NONE = { state: 'no_proof', seq: null };
+const FINE = { integrity: 'intact', foreign: false, import: { state: 'not an import plan' }, reimport: null, claim: 'match',
+  proofs: { proof_mismatch_kind: null, damaged: false, time: NONE, bitcoin: NONE }, attempts_in_file: 2, max_attempts: 3 };
+
+test('the first line and the lines below it, for every kind of file with nothing wrong', () => {
+  for (const { runs, allowed, claim, signed, block, lines: { claim: _, ...lines } } of VERDICTS.examples) {
+    assert.deepEqual(opening(runs, allowed, signed, block), lines);
+    const state = (seq, all) => ({ state: seq === runs ? all : 'older_head', seq });
+    const res = { ...FINE, claim, attempts_in_file: runs, max_attempts: allowed, proofs: { ...FINE.proofs,
+      time: signed ? { ...state(signed.seq, 'checked'), pick: signed } : NONE, bitcoin: block ? { ...state(block.seq, 'anchored'), checked_against: 'online', items: [block] } : NONE } };
+    // The good colour is for one kind of file: it has every run that its plan allows, and a checked time on the newest one.
+    const all = runs === allowed && [signed, block].some((x) => x?.seq === runs);
+    assert.deepEqual(headline(res), [lines.first, all ? 'state-ok' : null]);
+    const under = [[[lines.time, lines.block].filter(Boolean).join(' '), null], ...(lines.left_out ? [[lines.left_out, 'state-warn']] : [])];
+    assert.deepEqual(belowHeadline(res), under);
+    // Beside bad news, only what may be missing.
+    assert.deepEqual(belowHeadline({ ...res, claim: 'mismatch' }), under.slice(1));
   }
-  assert.ok(good > 20 && bad > 100, `${good} good, ${bad} bad`);
+  assert.ok(VERDICTS.examples.length >= 28);
 });
 
-test('every intact shared receipt gets the sentence that tallylock verify prints', async () => {
+test('every intact shared receipt gets the lines that tallylock verify prints, offline and online', async () => {
   const seen = new Set();
-  for (const [at, key] of Object.entries(VERDICTS.receipts)) {
-    const res = await verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, at, 'receipt.tallylock.json'))), { roots: rootsOverride(join(VECTORS, at)) });
+  let fresh = 0;
+  const all = [...Object.entries(VERDICTS.receipts), ...Object.entries(VERDICTS.receipts_online).map((x) => [...x, true])];
+  for (const [at, { says, claim: _, first: one, left_out: left, ...date }, online] of all) {
+    const dir = join(VECTORS, at);
+    const net = online && fakeNet(JSON.parse(readFileSync(join(dir, 'replies.json'), 'utf8')), { now: JSON.parse(readFileSync(join(dir, 'request.json'), 'utf8')).now });
+    const res = await verifyReceiptBytes(new Uint8Array(readFileSync(join(dir, 'receipt.tallylock.json'))), { roots: rootsOverride(dir), ...(net ? { online: net.deps } : {}) });
     // The page always derives the case results again, the command only with --reimport.
-    const mine = differs(res.reimport) ? 'export' : key;
-    assert.equal(headline(res)[0], SAID[mine], at);
+    const mine = differs(res.reimport) ? 'export' : says;
+    const [first, cls] = headline(res);
     seen.add(mine);
+    if (mine in SAID) {
+      assert.deepEqual([first, cls], [SAID[mine], mine === 'unchecked' ? 'state-warn' : 'state-bad'], at);
+      continue;
+    }
+    const waits = online && res.proofs.bitcoin.items.at(-1)?.state === 'pending';
+    fresh += waits ? 1 : 0;
+    assert.equal([first, ...belowHeadline(res).map(([text]) => text)].join(' '), [one, ...Object.values(date), waits && VERDICTS.bitcoin_not_finished, left].filter(Boolean).join(' '), at);
+    const checked = res.proofs.time.state === 'checked' || res.proofs.bitcoin.state === 'anchored';
+    assert.equal(cls, checked && res.attempts_in_file === res.max_attempts ? 'state-ok' : null, at);
+    assert.equal(first.includes('not changed since'), checked, at);
   }
-  assert.deepEqual([...seen].sort(), Object.keys(SAID).sort());
+  assert.deepEqual([[...seen].sort(), fresh], [[...Object.keys(SAID), 'good', 'no_claim'].sort(), 1]);
 });
 
-test('a file that is no receipt file is called that, and only a damaged one is called broken', async () => {
+test('a file that is no receipt file is called that, and only a damaged one is called damaged', async () => {
   const good = worseFile('baseline');
   let seen = 0;
+  const { malformed } = VERDICTS.broken;
   for (const { name, text, receipt_file: known } of NO_RECEIPT.files) {
     const res = await verifyReceiptBytes(new TextEncoder().encode(text));
     assert.deepEqual([res.integrity, res.reason, res.exit_code], ['broken', 'malformed', 2], name);
-    assert.deepEqual(headline(res), known ? ['This receipt is broken.', 'state-bad'] : [`${NO_RECEIPT.sentence}.`, 'state-warn'], name);
+    assert.deepEqual(headline(res), known ? [`${malformed.opening}.`, 'state-bad'] : [`${NO_RECEIPT.sentence}.`, 'state-warn'], name);
+    assert.deepEqual(belowHeadline(res).length, known ? 2 : 0, name);
     assert.match(res.integrity_text, known ? /^broken: malformed at file/ : /^not a receipt file: malformed at file/, name);
     // The same in a comparison, for either side.
     const said = (a, b) => compareNotes(compareReceipts(a, b));
@@ -63,21 +83,52 @@ test('a file that is no receipt file is called that, and only a damaged one is c
     seen += known ? 1 : 0;
   }
   assert.ok(seen >= 3 && NO_RECEIPT.files.length - seen >= 9);
-  // Damaged in other places, and too large to be judged.
+  // Damaged in other places, of a later version, and too large to be judged.
   const bytes = readFileSync(join(VECTORS, 'compare-noise', 'worse', 'baseline.tallylock.json'), 'latin1');
-  for (const change of [bytes.slice(0, 900), bytes.replace('tallylock.receipt-file.v1', 'tallylock.receipt-file.v2'), bytes.replace('"heads":', '"head":'), `\u00ef\u00bb\u00bf${bytes}`, `[${bytes}]`]) {
-    assert.equal(headline(await verifyReceiptBytes(new Uint8Array(Buffer.from(change, 'latin1'))))[0], 'This receipt is broken.', change.slice(0, 60));
+  for (const change of [bytes.slice(0, 900), bytes.replace('"heads":', '"head":'), `\u00ef\u00bb\u00bf${bytes}`, `[${bytes}]`]) {
+    assert.equal(headline(await verifyReceiptBytes(new Uint8Array(Buffer.from(change, 'latin1'))))[0], `${malformed.opening}.`, change.slice(0, 60));
   }
-  assert.equal(headline(await verifyReceiptBytes(new Uint8Array(16 * 1024 * 1024 + 1)))[0], 'This page cannot check this file.');
+  assert.deepEqual(headline(await verifyReceiptBytes(new Uint8Array(16 * 1024 * 1024 + 1))), ['This page cannot check this file.', 'state-warn']);
+});
+
+test('a broken file is called changed or damaged, with what does not fit and what to do', async () => {
+  const seen = new Set();
+  const AGAIN = 'Do not use its numbers. Get the file again from where you found it, and check that one.';
+  for (const name of readdirSync(join(VECTORS, 'receipt-file'))) {
+    const file = join(VECTORS, 'receipt-file', name, 'receipt.tallylock.json');
+    if (!existsSync(file)) continue;
+    const res = await verifyReceiptBytes(new Uint8Array(readFileSync(file)));
+    if (res.integrity !== 'broken' || res.foreign || /(^|\.)format$/.test(res.field ?? '')) continue;
+    const { opening: first, why } = VERDICTS.broken[res.reason];
+    assert.deepEqual([headline(res), ...belowHeadline(res)], [[`${first}.`, 'state-bad'], [`What does not fit: ${why}.`, null], [AGAIN, null]], name);
+    seen.add(res.reason);
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(VERDICTS.broken).sort());
+});
+
+test('nobody is said to have changed a file of a later version', async () => {
+  const doc = () => JSON.parse(readFileSync(join(VECTORS, 'receipt-file', 'valid-full-plan', 'receipt.tallylock.json'), 'utf8'));
+  const line = doc();
+  line.ledger[0] = JSON.stringify({ ...JSON.parse(line.ledger[0]), format: 'tallylock.ledger.v9' });
+  const attempt = JSON.parse(readFileSync(join(VECTORS, 'receipt-file', 'invalid-binding-attempt-format', 'receipt.tallylock.json'), 'utf8'));
+  for (const [file, field] of [[{ ...doc(), format: 'tallylock.receipt-file.v2' }, 'format'], [line, 'ledger.format'], [attempt, 'tallylock_attempt.format']]) {
+    const res = await verifyReceiptBytes(new TextEncoder().encode(JSON.stringify(file)));
+    assert.deepEqual([res.integrity, res.field], ['broken', field]);
+    assert.deepEqual(headline(res), [`${VERDICTS.other_format.opening}.`, 'state-bad']);
+    const [why, what] = belowHeadline(res).map(([text]) => text);
+    assert.equal(why, `What does not fit: ${VERDICTS.other_format.why.replace('this version', 'this page')}.`);
+    assert.match(what, /^Do not use its numbers\. Reload this page, .* get the file again from where you found it, and check that one\.$/);
+  }
 });
 
 test('the verdict of one receipt: every sentence, and which one wins', () => {
-  const res = { integrity: 'intact', import: { state: 'not an import plan' }, reimport: null, claim: 'match',
-    proofs: { proof_mismatch_kind: null, damaged: false, time: { state: 'checked' }, bitcoin: { state: 'no_proof' } } };
+  const signed = { state: 'checked', seq: 2, pick: { seq: 2, time: '2026-11-08T04:16:21Z', signer: 'a.example' } };
+  const res = { ...FINE, max_attempts: 2, import: { state: 'consistent' }, proofs: { ...FINE.proofs, time: signed, bitcoin: { ...NONE } } };
+  const good = 'All 2 runs that this plan allows are here, and they have not changed since 8 November 2026.';
   // Each step adds one more fault to the same result, and that fault takes over.
   for (const [fault, want, cls] of [
-    [() => {}, SAID.good, 'state-ok'],
-    [() => { res.claim = 'no_claim'; }, SAID.no_claim, 'state-ok'],
+    [() => {}, good, 'state-ok'],
+    [() => { res.claim = 'no_claim'; }, good, 'state-ok'],
     [() => { res.proofs.bitcoin.state = 'unsupported'; }, SAID.unchecked, 'state-warn'],
     [() => { res.proofs.damaged = true; }, SAID.timestamp, 'state-bad'],
     [() => { res.claim = 'not_a_claim'; }, SAID.not_a_claim, 'state-bad'],
@@ -86,11 +137,19 @@ test('the verdict of one receipt: every sentence, and which one wins', () => {
     [() => { res.reimport = [{ seq: 1, state: 'differs', reason: null }]; }, SAID.export, 'state-bad'],
     [() => { res.import.state = 'inconsistent'; }, SAID.import, 'state-bad'],
     [() => { res.integrity = 'unsupported'; }, 'This page cannot check this file.', 'state-warn'],
-    [() => { res.integrity = 'broken'; }, 'This receipt is broken.', 'state-bad'],
+    [() => { Object.assign(res, { integrity: 'broken', reason: 'edited', field: 'score' }); }, `${VERDICTS.broken.edited.opening}.`, 'state-bad'],
   ]) {
     fault();
     assert.deepEqual(headline(res), [want, cls]);
   }
+});
+
+test('a Bitcoin proof that is not finished yet is said right after the words about the date, and never beside bad news', () => {
+  const pending = (state, more = {}) => ({ ...FINE, ...more, proofs: { ...FINE.proofs, ...more.proofs, bitcoin: { state, seq: null, checked_against: 'online', items: [{ seq: 1, state: 'pending' }, { seq: 2, state }], ...more.bitcoin } } });
+  const [date, left] = belowHeadline(FINE);
+  for (const state of ['pending', 'insufficient_confirmations']) assert.deepEqual(belowHeadline(pending(state)), [date, [VERDICTS.bitcoin_not_finished, null], left]);
+  for (const res of [pending('unknown_block'), pending('pending', { bitcoin: { checked_against: null } })]) assert.deepEqual(belowHeadline(res), [date, left]);
+  assert.deepEqual(belowHeadline(pending('pending', { claim: 'mismatch' })), [left]);
 });
 
 let made = 0;

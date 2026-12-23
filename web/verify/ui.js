@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, theNumber, saidToBe, outputLine, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_30957806 as PAGE } from './version.js';
+import { P_cfd17c3f as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -158,9 +158,14 @@ function reimportLines(all) {
   return [[`Re-derived: this page read the export of ${done === 1 ? '1 attempt' : `${done} attempts`} itself and got the same case results.${left ? ' The other exports are not in this file, only their hashes.' : ''}`, 'state-ok']];
 }
 
+function heading(part, [text, cls]) {
+  $(`${part}-title`).textContent = text;
+  $(`${part}-title`).className = cls ?? '';
+}
+
 // The answer, in the order of a person who was given the file. All the rest stands under "Every detail".
 function renderAnswer(res) {
-  [$('result-title').textContent, $('result-title').className] = headline(res);
+  heading('result', headline(res));
   $('lines').replaceChildren(...belowHeadline(res).map(([text, cls]) => el('p', shown(text), cls)));
   const n = theNumber(res);
   $('number').hidden = n === null;
@@ -241,10 +246,11 @@ function lines(dd, list, cls) {
   dd.replaceChildren(...[...list.slice(0, ROWS_MAX), ...(more > 0 ? [`And ${more} more lines, not shown here.`] : [])].map((text, i) => el('p', shown(text), i === 0 ? cls : 'note')));
 }
 
-// 4.1: the button, what it sends, and its progress.
+// 4.1: the button, what it sends, and its progress. It is gone once the servers gave an answer.
 function onlineBox(res) {
   const plan = onlinePlan(res.proofs);
-  if (plan === null) return;
+  const asked = res.proofs?.bitcoin;
+  if (plan === null || (asked.checked_against === 'online' && asked.state !== 'failed')) return;
   const box = el('div', null, 'online');
   box.append(
     el('p', `This asks blockstream.info and mempool.space for Bitcoin block headers at these heights: ${some(plan.heights)}. `
@@ -405,7 +411,7 @@ function show(res, { bytes, line, note = '', shared = false }, done) {
   renderDetails(res);
   $('every').open = false;
   $('result').hidden = false;
-  say(linked ? '' : done);
+  say(done);
   lead('result');
 }
 
@@ -464,7 +470,8 @@ async function checkOriginal(load, what, hash = '') {
       return;
     }
     progress(null);
-    show(res, file, `Checked ${what}.`);
+    // Where the answer stands first, it says itself that the check is done.
+    show(res, file, linked ? '' : `Checked ${what}.`);
     original = { bytes, name };
     $('tamper').disabled = false;
     usable(true);
@@ -602,7 +609,6 @@ async function fill(side, load) {
 
 async function compare() {
   const run = begin('compare');
-  const title = $('comparison-title');
   const state = $('compare-status');
   state.textContent = 'Comparing…';
   let got;
@@ -613,7 +619,7 @@ async function compare() {
     return;
   }
   if (!run.current()) return;
-  [title.textContent, title.className] = compareHeadline(got);
+  heading('comparison', compareHeadline(got));
   $('comparison-warnings').replaceChildren(...compareWarnings(got).map((text) => el('p', text, 'state-warn')));
   $('claims').replaceChildren();
   for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);

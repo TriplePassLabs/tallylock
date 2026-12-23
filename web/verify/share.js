@@ -46,7 +46,7 @@ export function parsePasted(text) {
     const file = parseRef(`${seen ?? raw}/${path}`);
     if (file !== null) return { file, base: null };
     if (/^[0-9a-f]{40}\//.test(path)) return { says: 'This page opens only .json files with simple names from GitHub. Download the file, and choose it here.' };
-    return { says: 'That link names a branch or a tag, so its file can change. On GitHub, open the file, choose "Copy permalink" in its menu (…), and paste that link.' };
+    return { says: 'That link has a branch, a tag or a short commit where this page needs the full commit. On GitHub, open the file, choose "Copy permalink" in its menu (…), and paste that link.' };
   }
   if (/^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/actions\/runs\//.test(t)) return { says: 'GitHub gives the files of a run only to people who are signed in. Download the file there, and choose it here. It may stay a .zip.' };
   return null;
@@ -104,4 +104,4 @@ export async function loadShared(ref, limit, deps) {
 // the address never shows who wrote the file.
 export const sourceLine = (ref) => `Loaded from GitHub, addressed through ${ref.owner}/${ref.repo}. This does not show that ${ref.owner} published it.`;
 export const fileLine = (ref, size) => `File: ${ref.path} at commit ${ref.commit} (${size} bytes)`;
-export const P_30957806 = true; // see version.js
+export const P_cfd17c3f = true; // see version.js

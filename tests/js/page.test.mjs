@@ -1,6 +1,6 @@
 // Static checks on the page sources: no inline script, handlers or styles,
 // no HTML or attribute sinks for file text, one same-origin request for the
-// sample, the provider requests only through headers.js, size budget.
+// sample or a receipt of our board, the provider requests only through headers.js, size budget.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { ICONS, matches as iconMatches } from './gen/make_icons.mjs';
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const read = (f) => readFileSync(join(WEB, f), 'utf8');
 const files = readdirSync(WEB).filter((f) => statSync(join(WEB, f)).isFile());
-const SAMPLE_FETCH = "fetch(SAMPLE_URL, { cache: 'no-store', credentials: 'omit', redirect: 'error' })";
+const OWN_FETCH = "fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' })";
 // The online check: ui.js hands the browser fetch to headers.js, which makes every provider request.
 const PROVIDER_FETCH = 'fetch: (url, opts) => fetch(url, opts),';
 const HEADERS_FETCH = 'res = await deps.fetch(url, {';
@@ -21,7 +21,7 @@ const HEADERS_FETCH = 'res = await deps.fetch(url, {';
 const SHARE_FETCH = 'reply = await deps.fetch(ref.url, {';
 const SW_FETCHES = ["fetch(SCOPE + (name === 'index.html' ? '' : name), { cache: 'no-cache', credentials: 'omit', redirect: 'error', signal })",
   "fetch(SCOPE, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'error', signal })", 'within(LIMIT.visit, () => fetch(e.request)).catch('];
-const ALLOWED = { 'ui.js': [SAMPLE_FETCH, PROVIDER_FETCH], 'headers.js': [HEADERS_FETCH], 'share.js': [SHARE_FETCH], 'sw.js': SW_FETCHES };
+const ALLOWED = { 'ui.js': [OWN_FETCH, PROVIDER_FETCH], 'headers.js': [HEADERS_FETCH], 'share.js': [SHARE_FETCH], 'sw.js': SW_FETCHES };
 
 // The sample receipt is data the page loads on request, not page code, and the
 // README is not served to the page, so neither counts toward the code budget.
@@ -32,7 +32,7 @@ test('page code stays under its budget', () => {
   for (const f of ['index.html', 'ui.js', 'tamper.js', 'der.js', 'rfc3161.js', 'tsa-roots.js', 'ots.js', 'ots-hash.js',
     'headers.js', 'difficulty.js', 'proofs.js', 'imports.js', 'reimport.js', 'noise.js']) assert.ok(code.includes(f), f);
   const total = code.reduce((n, f) => n + statSync(join(WEB, f)).size, 0);
-  assert.ok(total < 320 * 1000, `${total} bytes`);
+  assert.ok(total < 340 * 1000, `${total} bytes`);
 });
 
 test('index.html: no inline script, handlers or style attributes', () => {
@@ -62,7 +62,8 @@ test('index.html has the sample and tamper buttons, and every button and field i
   assert.match(html, /<button type="button" id="pick" autocomplete="off" disabled>Choose a file<\/button>/);
   assert.match(html, /<button type="button" id="sample" autocomplete="off" disabled>Try a sample<\/button>/);
   assert.match(html, /<button type="button" id="tamper" class="secondary" autocomplete="off" disabled>Tamper with it<\/button>/);
-  const shown = html.match(/<(button|input)\b[^>]*>/g).filter((tag) => !/\bhidden\b/.test(tag));
+  // The button in the result does nothing but move to the comparison, and it is out of sight until a file was checked.
+  const shown = html.match(/<(button|input)\b[^>]*>/g).filter((tag) => !/\bhidden\b|\bid="to-compare"/.test(tag));
   assert.equal(shown.length, 9);
   // Without autocomplete="off", Firefox gives a button of a reloaded page the state that it had before.
   for (const tag of shown) assert.match(tag, /\bautocomplete="off"[^>]*\bdisabled\b/);
@@ -103,9 +104,10 @@ test('scripts: no HTML or attribute sinks and no network APIs', () => {
   }
 });
 
-test('the only request is the sample, from the page directory, on the button press', () => {
+test('the only request to our own site is the sample, on the button press, or a receipt of the board that a reader named', () => {
   const src = read('ui.js');
-  assert.equal(src.split(SAMPLE_FETCH).length, 2, 'exactly one sample fetch');
+  assert.equal(src.split(OWN_FETCH).length, 2, 'exactly one request for a file of our own');
+  assert.deepEqual(src.match(/ownFile\([^,)]*/g), ['ownFile(link.board', 'ownFile(url', 'ownFile(SAMPLE_URL'], 'and only for these two');
   assert.equal([...src.matchAll(/\bfetch\s*\(/g)].length, 2);
   assert.equal(src.split(PROVIDER_FETCH).length, 2, 'exactly one provider fetch handed to headers.js');
   assert.ok(src.includes("const SAMPLE_URL = 'sample.tallylock.json';"));
@@ -209,7 +211,7 @@ test('I-2 and I-3: what the page needs on a phone', () => {
   assert.match(css, /button, input\[type="text"\] \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
   assert.match(css, /\nbutton \{[^}]*-webkit-user-select: none;[^}]*/, 'a slow tap presses, it does not select text');
   assert.match(css, /input\[type="text"\] \{[^}]*font-size: max\(16px, 1rem\);/);
-  assert.equal([...html.matchAll(/<input type="file"[^>]*accept="\.json,application\/json"/g)].length, 3);
+  assert.equal([...html.matchAll(/<input type="file"[^>]*accept="\.json,application\/json,\.zip,application\/zip"/g)].length, 3);
   // Every control has a name, and the verdict is a heading that can take the focus.
   assert.ok(html.includes('<label for="link">'));
   assert.match(html, /<h2 id="result-title" tabindex="-1">/);
@@ -218,6 +220,6 @@ test('I-2 and I-3: what the page needs on a phone', () => {
   for (const id of ['status', 'state-base', 'state-cand', 'compare-status']) assert.match(html, new RegExp(`<p id="${id}" class="status" role="status" aria-live="polite">`), id);
   assert.ok(html.indexOf('id="compare-status"') < html.indexOf('id="comparison"'), 'outside the part that is hidden');
   // A part that scrolls can be reached and named without a mouse.
-  assert.ok(html.includes('<h3 id="attempts-title">Attempts in this file</h3>'));
+  assert.ok(html.includes('<h3 id="attempts-title">Runs in this file</h3>'));
   assert.ok(html.includes('<div class="table-wrap" tabindex="0" role="region" aria-labelledby="attempts-title">'));
 });

@@ -421,7 +421,7 @@ test('1.4.5: a file with more than 10 million values is refused before it is par
 test('P-5: the page derives the case results again, and a file that does not follow from its exports earns nothing', async () => {
   const good = await receiptWith(three('r'));
   assert.deepEqual([good.integrity, good.import.state, good.reimport], ['intact', 'consistent', [1, 2, 3].map((seq) => ({ seq, state: 'matches', reason: null }))]);
-  assert.equal(headline(good)[1], 'state-ok');
+  assert.deepEqual(headline(good), ['3 runs that fit together, but with no checked time.', null]);
   assert.deepEqual((await receiptWith(three('r'), { drop: [1] })).reimport.map((r) => r.state), ['matches', 'not_re_derived', 'matches']);
   assert.deepEqual((await receiptWith(three('r'), { drop: [0, 1, 2] })).reimport.map((r) => r.state), Array(3).fill('not_re_derived'));
   // Hashes, ledger and claim math all agree here; only the export says otherwise.

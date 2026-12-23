@@ -76,10 +76,45 @@ test('a comparison link names the candidate first, then the baseline', () => {
   assert.equal(got.base.owner, 'other');
 });
 
-test('pasted text: this page\'s address or the fragment, nothing else', () => {
+test('pasted text: this page\'s address or the fragment, and no other address with a share link in it', () => {
   assert.equal(parsePasted(` ${PAGE_URL}#gh=${ref()}\n`).file.path, 'receipts/a.tallylock.json');
   assert.equal(parsePasted(`#gh=${ref()}`).file.owner, 'octo');
   for (const text of [ref(), `https://evil.example/#gh=${ref()}`, `http://triplepasslabs.com/tallylock/verify/#gh=${ref()}`, `${PAGE_URL}?x#gh=${ref()}`, PAGE_URL, '{"format":1}', '']) {
+    assert.equal(parsePasted(text), null, text);
+  }
+});
+
+test('pasted text: a file on GitHub at one full commit opens like a share link', () => {
+  const [repo, rest] = ['octo/evals', `${C}/receipts/a.tallylock.json`];
+  for (const text of [`https://github.com/${repo}/blob/${rest}`, `https://github.com/${repo}/raw/${rest}`, `https://raw.githubusercontent.com/${repo}/${rest}`,
+    ` https://github.com/${repo}/blob/${rest}#L1-L9 `, `https://github.com/${repo}/blob/${rest}?raw=true`]) {
+    assert.deepEqual(parsePasted(text), { file: parseRef(ref()), base: null }, text);
+  }
+});
+
+test('pasted text: what cannot be opened says why, and what to do', () => {
+  const branch = /^That link has a branch, a tag or a short commit where this page needs the full commit\. On GitHub, open the file, choose "Copy permalink" in its menu \(…\), and paste that link\.$/;
+  const plain = /^This page opens only \.json files with simple names from GitHub\. Download the file, and choose it here\.$/;
+  const run = /^GitHub gives the files of a run only to people who are signed in\. Download the file there, and choose it here\. It may stay a \.zip\.$/;
+  for (const [text, words] of [
+    ['https://github.com/octo/evals/blob/main/x.json', branch], ['https://github.com/octo/evals/blob/v1.0/x.json', branch], [`https://github.com/octo/evals/blob/${C.slice(0, 7)}/x.json`, branch],
+    [`https://github.com/octo/evals/blob/${C.toUpperCase()}/x.json`, branch], ['https://raw.githubusercontent.com/octo/evals/refs/heads/main/x.json', branch],
+    [`https://github.com/octo/evals/blob/${C}/x.txt`, plain], [`https://github.com/octo/evals/blob/${C}/a%20b.json`, plain], [`https://github.com/octo/evals/blob/${C}/../../x.json`, plain], [`https://github.com/octo/evals/raw/${C}/x.zip`, plain],
+    ['https://github.com/octo/evals/actions/runs/123', run], ['https://github.com/octo/evals/actions/runs/123/artifacts/456', run]]) {
+    const got = parsePasted(text);
+    assert.deepEqual(Object.keys(got), ['says'], text);
+    assert.match(got.says, words, text);
+  }
+});
+
+test('pasted text: a receipt of our own board, by its whole address and nothing like it', () => {
+  const path = '/tallylock/board/receipts/24aef689.tallylock.json';
+  assert.deepEqual(parsePasted(`https://triplepasslabs.com${path}`), { board: path });
+  assert.deepEqual(parsePasted(`https://triplepasslabs.com/tallylock/board/receipts/${'a'.repeat(64)}.tallylock.json\n`), { board: `/tallylock/board/receipts/${'a'.repeat(64)}.tallylock.json` });
+  for (const text of [`http://triplepasslabs.com${path}`, `https://evil.example${path}`, `https://triplepasslabs.com.evil.example${path}`, `https://triplepasslabs.com@evil.example${path}`, `https://triplepasslabs.com${path}?x`,
+    `https://triplepasslabs.com${path}#x`, 'https://triplepasslabs.com/tallylock/board/', 'https://triplepasslabs.com/tallylock/board/receipts/../entries.json', 'https://triplepasslabs.com/tallylock/board/receipts/24AEF689.tallylock.json', path,
+    `https://github.com.evil.example/octo/evals/blob/${C}/x.json`, `https://github.com@evil.example/octo/evals/blob/${C}/x.json`, `http://github.com/octo/evals/blob/${C}/x.json`, `https://gist.github.com/octo/evals/blob/${C}/x.json`,
+    'https://github.com/octo/evals', 'https://github.com/octo/evals/pull/3', 'https://github.com/octo/evals/actions']) {
     assert.equal(parsePasted(text), null, text);
   }
 });
