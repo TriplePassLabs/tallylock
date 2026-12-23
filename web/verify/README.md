@@ -12,8 +12,8 @@ Signed labels (0.2 step 5) are not checked here. A dropped file that is strict J
 
 Page shell and 1A checks:
 
-- `index.html`: the page, its Content Security Policy and the buttons.
-- `verify.css`: the styles for both themes, from 320 px up, with safe areas, text that follows the system size on phones, and touch targets of at least 44 px.
+- `index.html`: the page, its Content Security Policy and the buttons. The two links at the top lead back to the site. They are whole addresses, because the saved copy and a downloaded one stand somewhere else. The installed app does not show them, because it has no Back button.
+- `verify.css`: the styles, from 320 px up, with safe areas, text that follows the system size on phones, and touch targets of at least 44 px. The page is dark for everyone, like the rest of the site. It is light on paper, and for a reader whose system asks for light with more contrast.
 - `label.js`: recognizes a signed label (step 5, P-1), so the page shows its fixed block instead of a receipt check.
 - `ui.js`: page wiring. File text reaches the page only through `textContent`. It holds the sample request and hands the browser `fetch` to `headers.js` for the button.
 - `verify.js`: the receipt-file verifier. Integrity stages 1 to 21 in spec order (stage 18 checks outputs), completeness wording, the claim row and the proof rows.
@@ -70,7 +70,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 319,972 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 319,992 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 

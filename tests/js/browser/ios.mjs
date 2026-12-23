@@ -39,8 +39,8 @@ for (const f of files) want.push(onShow(await verifyReceiptBytes(new Uint8Array(
 // A public file at a fixed commit of the public repository: the 0.2.0 sample.
 const LIVE = '#gh=TriplePassLabs/tallylock/5aa511eb28ee13809c588365de2fedf5aeb33369/web/verify/sample.tallylock.json';
 
-function fits(name, l) {
-  assert.deepEqual([l.scroll, l.hidden, l.out, l.small], [0, [], [], []], name);
+function fits(name, l, ground = 'rgb(0, 0, 0)') {
+  assert.deepEqual([l.scroll, l.hidden, l.out, l.small, l.broken, l.ground], [0, [], [], [], [], ground], name);
   assert.ok(l.text.every((n) => n >= 16), `${name}: ${l.text}`);
   assert.equal(l.scale, 1, `${name}: zoomed`);
 }
@@ -80,9 +80,15 @@ async function device(udid) {
     assert.equal(first.compared[0], 'Worse');
     assert.deepEqual(first.compared[1], MOVED);
     assert.equal(first.markup, 0);
-    await shot('compare-light');
+    await shot('compare');
     console.log(name, `layout at ${first.start.width} px, root ${first.start.root}`);
-    await badTimestamp('bad-timestamp-light');
+    await badTimestamp('bad-timestamp');
+    // The page is dark for a light system too. Light with more contrast gives the light one.
+    await simctl('ui', udid, 'increase_contrast', 'enabled');
+    const light = await scene('look');
+    for (const part of ['start', 'sample', 'comparison']) fits(`${name} light ${part}`, light[part], 'rgb(255, 255, 255)');
+    await shot('compare-light');
+    await simctl('ui', udid, 'increase_contrast', 'disabled');
     // Larger text, up to the largest accessibility size, in the dark theme.
     await simctl('ui', udid, 'appearance', 'dark');
     for (const size of ['extra-extra-extra-large', 'accessibility-extra-extra-extra-large']) {
@@ -148,6 +154,7 @@ async function device(udid) {
     console.log(name, 'steps that hang do not stop a check');
   } finally {
     await simctl('ui', udid, 'appearance', 'light');
+    await simctl('ui', udid, 'increase_contrast', 'disabled');
     await simctl('ui', udid, 'content_size', 'large');
     await simctl('shutdown', udid);
     if (server.server.listening) await server.stop();

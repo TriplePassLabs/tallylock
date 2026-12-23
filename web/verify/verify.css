@@ -4,7 +4,7 @@
 @media print, (prefers-color-scheme: light) and (prefers-contrast: more) {
   :root { --bg: #fff; --fg: #000; --muted: #444; --line: #bbb; --ok: #1d5ca8; --bad: #a3271f; --warn: #7a5600; color-scheme: light; }
 }
-*, *::before, *::after { box-sizing: border-box; }
+* { box-sizing: border-box; }
 
 /* A display rule below must never bring a hidden part back. */
 [hidden] { display: none !important; }
@@ -17,19 +17,25 @@ html::-webkit-scrollbar { display: none; }
     html { font: -apple-system-body; }
   }
 }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: break-word; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.55 system-ui, sans-serif; overflow-wrap: break-word; }
 main { max-width: 64rem; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
 a { color: inherit; }
-.brand a { display: inline-block; padding: 10px 14px 10px 0; font-weight: 900; text-decoration: none; }
+.brand a { display: inline-block; padding: 12px 14px 12px 0; font-weight: 900; text-decoration: none; }
 .brand i { font-style: normal; color: var(--ok); }
-h1, #result-title, #comparison-title { font-size: clamp(2.2rem, 7vw, 4.4rem); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; margin: 0 0 18px; text-wrap: balance; }
-#result, #compare { margin-top: 48px; }
-h2 { font-size: 1.5rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 40px 0 8px; }
+
+/* The installed app has no Back button, so it does not lead to the site. */
+@media (display-mode: standalone) {
+  .brand { display: none; }
+}
+
+/* Large text grows headings only as far as their words fit a phone. */
+h1, #result-title, #comparison-title { font-size: max(1.2rem, min(2.2rem, 11vw), min(7vw, 4.4rem)); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; margin: 0 0 18px; text-wrap: balance; }
+#result, #compare, #comparison { margin-top: 48px; }
+h2 { font-size: max(1.15rem, min(1.5rem, 8vw)); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 40px 0 8px; }
 h3 { font-size: 1.15rem; font-weight: 800; margin: 26px 0 8px; }
 p { margin: 0 0 10px; max-width: 44rem; }
 code, .value, #moved bdi { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-code { font-size: 0.92em; overflow-wrap: anywhere; }
-.trust { color: var(--muted); }
+code { font-size: 0.92em; }
 .offline { padding: 12px 16px; border: 1px solid var(--warn); color: var(--warn); }
 .drop { margin-top: 28px; padding: 20px; border: 1.5px dashed var(--edge); }
 .drop h2, .drop h3 { margin-top: 0; }
@@ -50,37 +56,33 @@ button.secondary { background: transparent; border-color: var(--edge); color: va
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
 
-/* A verdict takes the focus for screen readers; it is not a control, so it needs no ring. */
+/* A verdict takes the focus for screen readers, but it is no control: no ring. */
 h2[tabindex="-1"]:focus { outline: none; }
-.status, .file-name { color: var(--muted); overflow-wrap: anywhere; }
 .status { min-height: 1.55em; margin: 0; }
 #compare-status { margin-top: 12px; }
 #compare-status:empty { min-height: 0; margin: 0; }
-.rows, .facts { margin: 0; }
+dl { margin: 0; }
 
 /* Name and value sit side by side while the value keeps 60% of the width, and stack below that, so
    larger text stacks them too. */
-.row, .facts > div { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.row > dt, .facts dt { flex: 1 1 10rem; min-width: 0; }
-.row > dd, .facts dd { flex: 999 1 0; min-width: 60%; }
-.row { padding: 10px 0; border-top: 1px solid var(--line); }
+.row, .facts > div { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 0; border-top: 1px solid var(--line); }
+dt { flex: 1 1 10rem; min-width: 0; }
+dd { flex: 999 1 0; min-width: 60%; margin: 0; overflow-wrap: anywhere; }
+.row { padding: 10px 0; }
 .row:last-child { border-bottom: 1px solid var(--line); }
 dt, dd [class^="state"] { font-weight: 700; }
-dd { margin: 0; overflow-wrap: anywhere; }
 dd p { margin: 0 0 4px; }
-.facts > div { padding: 6px 0; border-top: 1px solid var(--line); }
 .value, #moved bdi { font-size: 0.9em; white-space: pre-wrap; }
 .state-ok { color: var(--ok); }
 .state-bad { color: var(--bad); }
 .state-warn { color: var(--warn); }
-.note { color: var(--muted); }
+.trust, .note, .status, .file-name { color: var(--muted); }
 .rows + .note { margin-top: 10px; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 th:not(:last-child), td:not(:last-child) { overflow-wrap: normal; white-space: nowrap; }
-ul.plain { margin: 0; padding-left: 1.2em; }
-ul.plain li { overflow-wrap: anywhere; }
+ul { margin: 0; padding-left: 1.2em; }
 @media (max-width: 480px) {
   th, td { padding: 6px 4px; }
 }

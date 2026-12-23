@@ -45,7 +45,10 @@ test('index.html: no inline script, handlers or style attributes', () => {
   assert.doesNotMatch(html, /\sstyle\s*=/i);
   assert.doesNotMatch(html, /<style\b/i);
   assert.doesNotMatch(html, /javascript:/i);
-  assert.doesNotMatch(html, /(src|href)\s*=\s*"(https?:)?\/\//i);
+  // Nothing loads from another address. The two links back to the site are whole addresses, because the saved
+  // copy and a downloaded one stand somewhere else.
+  assert.deepEqual(html.match(/<a\b[^>]*>/g), ['<a href="https://triplepasslabs.com/">', '<a href="https://triplepasslabs.com/tallylock/">']);
+  assert.doesNotMatch(html.replace(/<a\b[^>]*>/g, ''), /(src|href)\s*=\s*"(https?:)?\/\//i);
   assert.match(html, /Content-Security-Policy/);
   // The policy allows same-origin requests (the sample, the offline copy), the two providers and, since
   // 0.3, GitHub's file server for share links (S-3), the page's own workers (I-5, I-6), manifest and icons.
@@ -100,6 +103,25 @@ test('stylesheet loads nothing external', () => {
   assert.doesNotMatch(css, /@import/i);
 });
 
+test('dark for everyone, light on paper and for light with more contrast, and every colour can be read in both', () => {
+  const css = read('verify.css');
+  assert.equal(css.split('prefers-color-scheme').length, 2);
+  assert.ok(css.includes('@media print, (prefers-color-scheme: light) and (prefers-contrast: more) {'));
+  const [dark, light, ...more] = [...css.matchAll(/:root \{([^}]*)\}/g)].map((m) => Object.fromEntries([...m[1].matchAll(/--(\w+): #([0-9a-f]+);/g)].map((c) => c.slice(1))));
+  assert.deepEqual(more, []);
+  const part = (v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const bright = (hex) => {
+    const [r, g, b] = (hex.length === 3 ? hex.replace(/./g, '$&$&') : hex).match(/../g).map((x) => part(parseInt(x, 16) / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const contrast = (a, b) => Math.max(bright(a) / bright(b), bright(b) / bright(a));
+  // WCAG AA: 4.5 for text, 3 for the line around a button or a field.
+  for (const theme of [dark, { ...dark, ...light }]) {
+    for (const name of ['fg', 'muted', 'ok', 'bad', 'warn']) assert.ok(contrast(theme[name], theme.bg) >= 4.5, name);
+    assert.ok(contrast(theme.edge, theme.bg) >= 3);
+  }
+});
+
 test('the provider requests go only to the two origins in the CSP, and only from the button', () => {
   const h = read('headers.js');
   assert.equal(h.split(HEADERS_FETCH).length, 2);
@@ -151,6 +173,9 @@ test('I-5: the manifest and the icons are complete, local and drawn by their gen
   for (const [name, size] of Object.entries(ICONS)) assert.ok(iconMatches(readFileSync(join(WEB, name)), size), name);
   const html = read('index.html');
   for (const link of ['<link rel="manifest" href="manifest.webmanifest">', '<link rel="apple-touch-icon" href="apple-touch-icon.png">']) assert.ok(html.includes(link), link);
+  // The installed app has no Back button, so no link in it leads away.
+  assert.equal(html.match(/<a\b/g).length, /<p class="brand">.*<\/p>/.exec(html)[0].match(/<a\b/g).length);
+  assert.match(read('verify.css'), /@media \(display-mode: standalone\) \{\s*\.brand \{ display: none; \}\s*\}/);
 });
 
 test('I-2 and I-3: what the page needs on a phone', () => {

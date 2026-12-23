@@ -30,16 +30,20 @@ const want = [];
 for (const file of RECEIPTS) want.push(onShow(await verifyReceiptBytes(new Uint8Array(readFileSync(file)))));
 
 const devices = playwright.devices;
+// The page is dark, also for a reader whose system is light. Light with more contrast gives the light one.
+const LIGHT = { contrast: 'more' };
 const VIEWS = {
-  chromium: [['320-light', { viewport: { width: 320, height: 800 } }], ['1440-dark', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }]],
-  firefox: [['320-dark', { viewport: { width: 320, height: 800 }, colorScheme: 'dark' }], ['1024-light', { viewport: { width: 1024, height: 768 } }]],
-  webkit: [['1280-light', { viewport: { width: 1280, height: 800 } }],
-    ['iphone-se-light', { ...devices['iPhone SE'] }], ['iphone-dark', { ...devices['iPhone 15'], colorScheme: 'dark' }],
-    ['iphone-landscape', { ...devices['iPhone 15 landscape'] }], ['ipad-light', { ...devices['iPad (gen 7)'] }],
+  chromium: [['320', { viewport: { width: 320, height: 800 } }], ['1440-dark', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }],
+    ['640-light', { viewport: { width: 640, height: 450 }, ...LIGHT }], ['1024-forced', { viewport: { width: 1024, height: 768 }, forcedColors: 'active' }]],
+  firefox: [['320-dark', { viewport: { width: 320, height: 800 }, colorScheme: 'dark' }], ['1024-light', { viewport: { width: 1024, height: 768 }, ...LIGHT }]],
+  webkit: [['1280-light', { viewport: { width: 1280, height: 800 }, ...LIGHT }],
+    ['iphone-se-light', { ...devices['iPhone SE'], ...LIGHT }], ['iphone-dark', { ...devices['iPhone 15'], colorScheme: 'dark' }],
+    ['iphone-landscape', { ...devices['iPhone 15 landscape'] }], ['ipad', { ...devices['iPad (gen 7)'] }],
     ['ipad-pro-landscape-dark', { ...devices['iPad Pro 11 landscape'], colorScheme: 'dark' }]],
 };
 
-// Everything on the page fits its width, and every control is a 44 by 44 target with 16 px text.
+// Everything on the page fits its width, every control is a 44 by 44 target with 16 px text, and no heading is
+// so large that a word breaks in the middle, except for the largest text on the smallest phone.
 async function layout(page, name) {
   const got = await page.evaluate(() => {
     const seen = (e) => e.getClientRects().length > 0;
@@ -57,8 +61,15 @@ async function layout(page, name) {
       hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id || e.tagName),
       scroll: document.documentElement.scrollWidth - width,
       out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && past(e)).map((e) => e.id || e.tagName),
-      small: [...document.querySelectorAll('button, input:not([type=file])')].filter(seen).map((e) => [e.id, e.getBoundingClientRect()])
+      small: [...document.querySelectorAll('button, input:not([type=file]), .brand a')].filter(seen).map((e) => [e.id || e.textContent, e.getBoundingClientRect()])
         .filter(([, r]) => r.width < 44 || r.height < 44).map(([id, r]) => `${id} ${r.width}x${r.height}`),
+      broken: [...document.querySelectorAll('h1, h2, h3')].filter(seen).filter((e) => {
+        e.style.setProperty('overflow-wrap', 'normal');
+        const broken = e.scrollWidth > e.clientWidth + 1;
+        e.style.removeProperty('overflow-wrap');
+        return broken;
+      }).map((e) => e.textContent),
+      largest: width < 390 && parseFloat(getComputedStyle(document.documentElement).fontSize) > 40,
       text: [...document.querySelectorAll('input:not([type=file])')].filter(seen).map((e) => parseFloat(getComputedStyle(e).fontSize)),
     };
   });
@@ -66,6 +77,7 @@ async function layout(page, name) {
   assert.equal(got.scroll, 0, `${name}: sideways scroll ${got.scroll}`);
   assert.deepEqual(got.out, [], `${name}: past the edge`);
   assert.deepEqual(got.small, [], `${name}: small targets`);
+  if (!got.largest) assert.deepEqual(got.broken, [], `${name}: words broken in a heading`);
   assert.ok(got.text.every((n) => n >= 16), `${name}: ${got.text}`);
 }
 
@@ -123,6 +135,8 @@ async function run(engine) {
   for (const [name, view] of VIEWS[engine]) {
     page = await open(view);
     assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), view.colorScheme === 'dark', `${name}: theme`);
+    if (view.forcedColors) assert.equal(await page.evaluate(() => matchMedia('(forced-colors: active)').matches), true);
+    else assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), view.contrast ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)', name);
     await layout(page, `${name} start`);
     await page.click('#sample');
     await checked(page);
@@ -163,7 +177,9 @@ async function run(engine) {
     await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '53px', 'important'); });
     await layout(page, `${name} root 53px`);
     await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });
-    await page.screenshot({ path: join(OUT, `${engine}-${name}-200.png`), fullPage: true });
+    // Firefox draws no picture higher than 32,767 pixels, so this one may end before the page does.
+    const high = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}-200.png`), fullPage: true, clip: { x: 0, y: 0, width: view.viewport.width, height: Math.min(high, 32000 / (view.deviceScaleFactor ?? 1)) } });
     await page.context().close();
   }
   console.log(`${engine}: layout holds in ${VIEWS[engine].length} views`);
@@ -307,6 +323,7 @@ async function run(engine) {
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
       assert.match(await text(page, '#offline'), /^You are offline\. This is the saved copy of this page, version [0-9a-f]{12}\./);
+      assert.deepEqual(await page.locator('.brand a').evaluateAll((links) => links.map((a) => a.href)), ['https://triplepasslabs.com/', 'https://triplepasslabs.com/tallylock/']);
       // The same page under its file name goes to the address that says so.
       const copy = page.url();
       await page.goto(`${copy}index.html`);

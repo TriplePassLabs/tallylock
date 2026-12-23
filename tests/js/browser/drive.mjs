@@ -42,7 +42,14 @@ function layout() {
     scroll: document.documentElement.scrollWidth - width,
     hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id),
     out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !e.closest('.table-wrap') && past(e)).map((e) => e.id || e.tagName),
-    small: [...document.querySelectorAll('button, input:not([type=file])')].filter((e) => seen(e) && (box(e).width < 44 || box(e).height < 44)).map((e) => e.id),
+    small: [...document.querySelectorAll('button, input:not([type=file]), .brand a')].filter((e) => seen(e) && (box(e).width < 44 || box(e).height < 44)).map((e) => e.id || e.textContent),
+    broken: [...document.querySelectorAll('h1, h2, h3')].filter(seen).filter((e) => {
+      e.style.setProperty('overflow-wrap', 'normal');
+      const broken = e.scrollWidth > e.clientWidth + 1;
+      e.style.removeProperty('overflow-wrap');
+      return broken;
+    }).map((e) => e.textContent),
+    ground: getComputedStyle(document.body).backgroundColor,
     text: [...document.querySelectorAll('input:not([type=file])')].map((e) => parseFloat(getComputedStyle(e).fontSize)),
   };
 }
