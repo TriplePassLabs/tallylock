@@ -4,7 +4,7 @@ The check compares the runs of a new version with the runs of an earlier one, th
 
 On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
 
-The current release of the action is [v2.0.0](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.0.0), an immutable release that installs TallyLock 0.3.0. Its README has the two workflow files, ready to copy, and every option.
+The current release of the action is [v2.1.0](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.0), an immutable release that installs TallyLock 0.3.2. Its README has the two workflow files, ready to copy, and every option.
 
 ## Check every pull request
 
@@ -19,7 +19,7 @@ This is the part about your eval:
 
 ```yaml
       - run: python -m pip install -r evals/requirements.txt
-      - uses: TriplePassLabs/tallylock-action@a9af9e86f00394028f5115a86ffb6a56302a79b5 # v2.0.0
+      - uses: TriplePassLabs/tallylock-action@ccce10c7df1451a6a77dea8fd262ed7f8a6034b8 # v2.1.0
         with:
           lock: evals/lock.json
           command: '["python", "evals/run_eval.py"]'
@@ -51,7 +51,7 @@ The first line is the answer. Below it stand the numbers, the cases that got wor
 >
 > What this check could see: it would usually notice if 1 of 24 cases that always passed broke.
 >
-> This answers only for commit 83d4b07e, merged into `example` at 7be78b86. The baseline is from run 51225283265, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
+> This answers only for commit c02db9df, merged into `example` at 357e52fb. The baseline is from run 51265441338, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
 
 [This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. The word in brackets is the name of the check, `release` until you give it another one. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
 
@@ -64,7 +64,7 @@ The first line is the answer. Below it stand the numbers, the cases that got wor
 | the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | passes, unless you set `on-unclear: block` |
 | not compared | There was nothing to compare with, and the comment says why | blocks, except on the pull request that brings the check and with `on-lock-change: accept` |
 
-The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against a baseline started by hand". The action's README explains [every first line](https://github.com/TriplePassLabs/tallylock-action#what-the-comment-says).
+The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". The action's README explains [every first line](https://github.com/TriplePassLabs/tallylock-action#what-the-comment-says).
 
 There is one comment, and every new check updates it. Each earlier check of the same commit stays in it as a line, and one line counts the answers for earlier commits. So running a red check again hides nothing. The comment is there to read. The required check decides.
 
@@ -82,7 +82,7 @@ If a release has a receipt file of the same check, the newest one is a second ba
 
 To add cases, put them into your eval and write a new lock in the same pull request. The check compares all the old cases, and the comment says how many are new and how often they passed. From the next run of `main` on, every case counts.
 
-Taking a case out or renaming one is different, because that can hide a drop. The check then blocks with "not compared", and a person has to decide. The action's README has [the commands and the two ways to merge such a change](https://github.com/TriplePassLabs/tallylock-action#when-your-cases-change).
+Taking a case out or renaming one is different, because that can hide a drop. The check then blocks with "not compared" and names the cases, up to five that are gone and five that are new. A person has to decide. The action's README has [the commands and the two ways to merge such a change](https://github.com/TriplePassLabs/tallylock-action#when-your-cases-change).
 
 ### What you have to set
 
