@@ -100,15 +100,16 @@ def in_record(repo: Path, plan_id: str) -> str | None:
     return disagree(manifest["metadata"]["tallylock_plan"]["lock"], row["case_results"], exports, _runs(entries, "run")) if row["case_results"] else None
 
 
-def of_receipt(state: dict, runs: str = "run", show=named) -> str | None:
-    """The same for a verified receipt file: with names when the file holds them or was exported with its outputs."""
+def of_receipt(state: dict, runs: str = "run", show=named, at_hand: bool = True) -> str | None:
+    """The same for a verified receipt file: with names when the file holds them or was exported with its outputs. at_hand: whether
+    the reader can have the record itself, to look them up there."""
     from . import receipt
     lock = state["manifest"]["metadata"]["tallylock_plan"].get("lock")
     if lock is None or state["import"]["state"] != "consistent":
         return None
     results = state["import"]["case_results"]
     return disagree(lock, results, {seq: receipt.exports(state, seq) for seq, value in results.items() if value["tool_disagreements"]},
-                    _runs(state["entries"], runs), state["doc"]["plan_id"], show)
+                    _runs(state["entries"], runs), state["doc"]["plan_id"] if at_hand else None, show)
 
 
 def _runs(entries: list, word: str) -> str:

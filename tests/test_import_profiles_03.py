@@ -77,9 +77,9 @@ def test_numbers_keep_every_digit_whatever_the_decimal_context():
 
 @pytest.mark.parametrize("name", cli.PROFILES)
 def test_an_import_and_the_reading_of_an_earlier_receipt_give_one_digest(name):
-    """And only the three new profiles tell two numbers apart that are equal in their first 28 digits."""
+    """And only the profiles since 0.3 tell two numbers apart that are equal in their first 28 digits."""
     long = [normalized_sha256({"profile": name}, b"[0.1%s%d]" % (b"0" * 29, last)) for last in (1, 2)]
-    assert (long[0] != long[1]) is (name in cli.PROFILES[-3:])
+    assert (long[0] != long[1]) is (name in cli.PROFILES[-4:])
     case = VECTORS/"import"/name/"pos-cost-31-digits"
     lock, data = locks.loads((case/"lock.json").read_bytes()), [path.read_bytes() for path in sorted(case.glob("[12]-*"))]
     assert run(lock, data).normalized_sha256 == normalized_sha256(lock, data[0])

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tallylock import cli, gate, ledger, started
+from tallylock import cli, compare, gate, ledger, started
 from tallylock.capabilities import capabilities
 from tallylock.errors import Exists
 from test_cli_tally import call
@@ -874,10 +874,111 @@ def test_the_gate_command_for_plans_with_a_lock(locked, capsys):
                 "--out", "fewer.json")[0] == 0
     fewer = record(capsys, "models.py", "small", "{seed}", options=["--lock", "fewer.json", *with_lock[2:]])
     text, ran = typed(capsys, small, fewer)
-    assert ran is None and "The two plans have different locks, so tallylock gate would not compare them." in text
+    assert ran is None and ("The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases. To see what "
+                            f"changed and how to compare them all the same: tallylock compare {small[:8]} {fewer[:8]} --claims\n") in text
+    out = human(capsys, "compare", small[:8], fewer[:8], "--claims")[1]
+    assert "\nThe lock changed since the baseline (7 cases are gone), so nothing was compared. To compare, record the old version again with" in out
     # More cases than before are fine.
     text, (code, report, _) = typed(capsys, fewer, small)
     assert report["compare"]["reason"] is None and report["compare"]["added_cases"] == 7
+
+
+def commit(message):
+    """Commits everything but TallyLock's folder and the results; the first digits of the new commit."""
+    for argv in (["add", "--", ".", ":!.tallylock", ":!*.jsonl"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", message]):
+        subprocess.run(["git", *argv], check=True)
+    return subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout[:8]
+
+
+WRONG_WAY = ("Warning: The second one was recorded at commit {}, which comes before commit {} of the first one. If the two are the wrong way "
+             "round, swap them: tallylock compare {} {}{}")
+CANNOT_SAY = " Git cannot say which of the two came first."
+
+
+@pytest.mark.parametrize("claims", [False, True])
+def test_compare_begins_with_its_two_sides(locked, capsys, claims):
+    """The hint of score --all led somebody to "better" for a version that was worse, and compare did not say which was which."""
+    (locked/"models.py").write_text(MODELS)
+    more, options = (["--claims"], ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl"]) if claims else ([], [])
+    before, now = ("Before (the baseline)", "Now (the candidate)") if claims else ("Before", "Now")
+
+    def kept(name):
+        """Three runs of the version in the folder, their record's ID, and the name that compare gets for it: a file or that ID."""
+        plan = record(capsys, "models.py", "small", "{seed}", options=options)[:8]
+        assert call(capsys, "export", plan, "--json", "--format", "receipt", "--out", f"{name}.json")[0] == 0
+        return plan
+
+    def said(old, new, *extra):
+        code, out, _ = human(capsys, "compare", old, new, *more, *extra)
+        report = call(capsys, "compare", old, new, *more, *extra, "--json")[1]
+        lines = out.splitlines()
+        assert lines[0] == report["sides"] and (lines[1] == f"Warning: {report['order']}") is (report["order"] is not None)
+        assert out.count("Before") == out.count("Now (") + (not claims) and out.count("wrong way round") == (report["order"] is not None)
+        return lines
+    one = commit("one")
+    first = kept("first")
+    (locked/"models.py").write_text(MODELS + "# two\n")
+    two = commit("two")
+    second = kept("second")
+    both = f"{before}: record {first}, commit {one}. {now}: record {second}, commit {two}."
+    lines = said(first, second)
+    assert lines[0] == both and not lines[1].startswith("Warning: The second")
+    end = " --claims" if claims else ""
+    lines = said(second, first)
+    assert lines[0] == f"{before}: record {second}, commit {two}. {now}: record {first}, commit {one}."
+    assert lines[1] == WRONG_WAY.format(one, two, first, second, end)
+    # The command that it prints is the right way round.
+    assert said(*lines[1].partition(": tallylock compare ")[2].split()[:2])[0] == both
+    if claims:
+        assert said("first.json", "second.json")[0] == both
+        assert said("second.json", "first.json")[1] == WRONG_WAY.format(one, two, "first.json", "second.json", end)
+        assert said("second.json", "first.json", "--rule", "exact")[:2] == said("second.json", "first.json")[:2]
+    # Of changes that are in no commit git knows nothing. The advice for changed test cases makes such records of the old version.
+    (locked/"models.py").write_text(MODELS + "# three\n")
+    third = kept("third")
+    assert said(second, third)[0] == f"{before}: record {second}, commit {two}. {now}: record {third}, commit {two} and changes.{CANNOT_SAY}"
+    assert said(third, second)[0] == f"{before}: record {third}, commit {two} and changes. {now}: record {second}, commit {two}.{CANNOT_SAY}"
+    for sides in ((third, first), (first, third)):
+        assert CANNOT_SAY not in said(*sides)[0] and " and changes" in said(*sides)[0]
+    # Two that look the same have what tells them apart in the list of all plans.
+    (locked/"models.py").write_text(MODELS + "# four\n")
+    fourth = kept("fourth")
+    listed = human(capsys, "score", "--all")[1]
+    words = [re.search(rf"^  {plan} .*  (commit {two} and changes, changes [0-9a-f]{{8}})  ", listed.replace("\n", "\n  "), re.M).group(1) for plan in (third, fourth)]
+    assert words[0] != words[1]
+    assert said(third, fourth)[0] == f"{before}: record {third}, {words[0]}. {now}: record {fourth}, {words[1]}.{CANNOT_SAY}"
+    # One record on both sides has no order.
+    assert said(third, third)[0] == f"{before}: record {third}, commit {two} and changes. {now}: record {third}, commit {two} and changes."
+
+
+def test_compare_shows_two_commands_that_differ(locked, capsys):
+    (locked/"models.py").write_text(MODELS)
+    head = commit("one")
+    options = ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl"]
+    small, large = (record(capsys, "models.py", model, "{seed}", options=options)[:8] for model in ("small", "large"))
+    # Long ones are cut, and never where they differ.
+    shown = compare._commands([{"argv": [sys.executable, "models.py", model, "{seed}"]} for model in ("small", "large")])
+    assert [words[0].endswith(f" models.py {model} {{seed}}") for words, model in zip(shown, ("small", "large"))] == [True, True]
+    for more, names in (((), ("Before", "Now")), (("--claims",), ("Before (the baseline)", "Now (the candidate)"))):
+        out = human(capsys, "compare", small, large, *more)[1]
+        assert out.splitlines()[0] == " ".join(f"{name}: record {plan}, commit {head}, {words}."
+                                               for name, plan, [words] in zip(names, (small, large), shown))
+
+
+def test_two_long_commands_are_cut_where_they_do_not_differ():
+    def shown(left, right):
+        return [words for [words] in compare._commands([{"argv": left}, {"argv": right}])]
+    assert shown(["python", "a.py", "small", "{seed}"], ["python", "a.py", "two words", "{seed}"]) == [
+        "command python a.py small {seed}", "command python a.py 'two words' {seed}"]
+    start, end = ["python"] + ["--same"] * 40, ["--more"] * 40
+    small, large = shown([*start, "small", *end], [*start, "large", *end])
+    assert (len(small), len(large)) == (len("command ") + 106, len("command ") + 106) and small.replace("small", "large") == large != small
+    assert small.startswith("command ...") and small.endswith("...")
+    # They differ at the start, at the end, or because one goes on where the other ends.
+    assert [text[:16] for text in shown(["a", *end], ["b", *end])] == ["command a --more", "command b --more"]
+    assert [text[-6:] for text in shown([*start, "small"], [*start, "large"])] == [" small", " large"]
+    ends, goes_on = shown(start, [*start, "large"])
+    assert ends.endswith(" --same") and goes_on.endswith(" --same large")
 
 
 def test_score_lists_every_plan_with_what_tells_it_from_the_others(repo, capsys):

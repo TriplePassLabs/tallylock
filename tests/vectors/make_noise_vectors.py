@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from fractions import Fraction
+from functools import partial
+import hashlib
 import json
 from pathlib import Path
 import random
@@ -409,12 +411,26 @@ class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, first=(), extra=(), human=True, setup=None) -> bytes:
+                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None) -> bytes:
+        """own: see own_verdicts; the lock is then one of deepeval-test-run-v2."""
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
-        lock = build.make_lock(case_ids=names, tolerance=tolerance, interventions=human)
+        lock = build.make_lock(*(["deepeval-test-run-v2"] if own else []), case_ids=names, tolerance=tolerance, interventions=human)
         specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
+        specs = [own_verdicts(spec, *own) if own and "verdict" in spec else spec for spec in specs]
         n = n or max(len(specs), 1)
-        return self.file(lock, specs, head, n=n, manifest=manifest or setup and with_setup(gates.plan(lock, n, head), setup=setup))
+        with self.signed(signed):
+            return self.file(lock, specs, head, n=n, diff=diff,
+                             manifest=manifest or setup and with_setup(gates.plan(lock, n, head), setup=setup))
+
+    @contextmanager
+    def signed(self, time):
+        """The time of the token on the last head, when it is not that of all the others."""
+        forge, reply = self.builder.forge, self.builder.forge.reply
+        forge.reply = reply if time is None else partial(reply, gen_time=time)
+        try:
+            yield
+        finally:
+            forge.reply = reply
 
     def plain(self, scores, head, *, argv=None, setup=None, n=None, manifest=None, extra=(), outputs=False) -> bytes:
         """A plan without a lock: one completed attempt per score, None for a run that printed no score."""
@@ -423,6 +439,18 @@ class Files(gates.Sides):
             manifest = manifest or plain_plan(head, n or len(specs), setup)
             return base.encode(self.builder.doc(specs, manifest=manifest, heads=(len(specs),),
                                                 outputs=range(1, len(specs) + 1) if outputs else ()))
+
+
+def own_verdicts(spec, limit, passes=()):
+    """A run as deepeval-test-run-v2 records it: one metric with this threshold for every case, and DeepEval's own verdict. The cases at
+    the places in passes pass for DeepEval, whatever the lock says."""
+    said = [None if word == "missing" else word == "pass" or place in passes for place, word in enumerate(spec["verdict"])]
+
+    def edit(value):
+        value["tool"] = {"success": said, "metrics": [{"name": "Correctness [GEval]", "threshold": limit, "flaky": False}],
+                         "case_metrics": [None if item is None else [0] for item in said]}
+        value["tool_disagreements"] = sum(item is not None and item != (word == "pass") for item, word in zip(said, spec["verdict"]))
+    return {**spec, "edit": edit}
 
 
 @contextmanager
@@ -769,11 +797,26 @@ def gate_cases(files: Files):
     yield "dataset-changed-since-the-anchor", *case(files.imports(after, b, setup=new), files.imports(after, c, tag="c", setup=new), [
         *both, "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD, "--anchor-ancestor"],
         **{"anchor.tallylock.json": files.imports(after, gates.ANCHOR_HEAD, tag="a", setup=old)}), "pass"
+    # What a pull request is compared with can be weeks old (0.3.6), or a version that is in no commit.
+    pull = {"context.json": {**branch, "baseline_branch": "main", "event": "pull_request", "ledger_store": "not used by this check"}}
+    for name, side, intent in (("worse-than-an-old-baseline", WORSE, "blocked"), ("an-old-baseline", QUIET, "pass")):
+        yield name, *case(files.imports(side[0], b), files.imports(side[1], c, tag="c", signed="20261222120000Z"), both, **pull), intent
+    yield "a-baseline-with-uncommitted-changes", case(
+        files.imports(WORSE[0], c, diff=hashlib.sha256(b"diff --git a/prompt.txt b/prompt.txt\n").hexdigest()),
+        files.imports(WORSE[1], c, tag="c"), **pull)[0], [*same, *both], "blocked"
+    yield "a-failed-run", *case(files.imports(QUIET[0], b), files.imports(QUIET[1], c, tag="c", extra=pairs.failed(1)), both, **pull), "blocked"
+    # DeepEval's own verdict and its metrics are on record with deepeval-test-run-v2.
+    yield "another-threshold", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(BETTER[1], c, tag="c", own=("0.5",)), both, **pull), "pass"
+    sides = rows("00000/00000", *["11111/11111"] * 19)
+    yield "a-rule-that-the-tool-does-not-share", *case(
+        files.imports(sides[0], b, own=("0.5", (0,))), files.imports(sides[1], c, tag="c", own=("0.5", (0,))), both), "pass"
 
 
 def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
-    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases") if key in item}
+    if "baseline_days_older" in report:
+        out["baseline_days_older"] = report["baseline_days_older"]
+    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts") if key in item}
                       for item in report["reasons"]]
     return out
 

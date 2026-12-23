@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-from . import claims, gatewords, ledger, noisecompare, receipt
+from . import claims, compare, gatewords, ledger, noisecompare, receipt
 from .errors import TallyLockError
 from .terminal import example, located
 
@@ -163,12 +163,16 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
             f"{', and the files themselves' if files else ''}.")
 
 
-def comes_before(folder: Path, first, second) -> bool:
-    """Whether the repository around folder has both commits, and the first in the history of the second. They come from files."""
-    if first == second or not all(isinstance(commit, str) and COMMIT.match(commit) for commit in (first, second)):
+def comes_before(folder: Path, first: dict, second: dict) -> bool:
+    """Whether git shows that the first plan is of an older version than the second: the repository around folder has the commit
+    of the one in the history of the other's, and neither was recorded with changes that are in no commit, of which git knows
+    nothing. The plans may come from files."""
+    commits = [plan.get("head") for plan in (first, second)]
+    if (any(map(compare.changed, (first, second))) or commits[0] == commits[1]
+            or not all(isinstance(commit, str) and COMMIT.match(commit) for commit in commits)):
         return False
     try:
-        ledger._git(folder, ["merge-base", "--is-ancestor", first, second])
+        ledger._git(folder, ["merge-base", "--is-ancestor", *commits])
     except TallyLockError:
         return False
     return True
@@ -214,9 +218,9 @@ def share(file: Path, source: Source, *, badge_path: str | None = None, baseline
         _require(reason is None, f"the page cannot compare these two, so there is no link: {gatewords._REASONS.get(reason)}. To see what "
                                  "can be compared here: tallylock gate NEW.json --baseline OLD.json", code=3)
         url += "&base=" + old.pop("link").partition("#gh=")[2]
-        now, before = (json.loads(json.loads(item)["plan"])["metadata"]["tallylock_plan"].get("head") for item in (data, earlier))
+        now, before = (compare.plan_in(item)[1] for item in (data, earlier))
         if comes_before(file.resolve().parent, now, before):
-            order = (f"The new receipt was recorded at commit {now[:8]}, which comes before commit {before[:8]} of the baseline. If the two "
+            order = (f"The new receipt was recorded at commit {now['head'][:8]}, which comes before commit {before['head'][:8]} of the baseline. If the two "
                      f"files are the wrong way round, swap them: tallylock share {located(baseline)} --baseline {located(file)}")
         alt = f"TallyLock: {old['text']} before, {text} now. Open the link to compare them."
     markdown = f"[{alt}]({url})"

@@ -24,7 +24,7 @@
    "code": "errors",
    "severity": "warn",
    "claim": null,
-   "detail": "18 of 145 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases."
+   "detail": "18 of 145 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases. These runs stay in the stored record when the workflow runs again, so make a new commit."
   }
  ],
  "claims": {

@@ -714,8 +714,17 @@ def _board(report):
     return lines
 
 
+def _sides(report):
+    """What is compared with what, before anything else, and what can make the answer worthless. A file that cannot be read has no
+    plan to name."""
+    from .gatewords import told
+    lines = [report['sides']] if report.get('sides') else []
+    lines += [f"Warning: {report['order']}"] if report.get('order') else []
+    return lines + ([f"Warning: {told(report['metrics_changed'], named)}"] if report.get('metrics_changed') else [])
+
+
 def _compare(report):
-    return list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
+    return _sides(report) + list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
 
 
 def _lock_new(report):
@@ -754,10 +763,11 @@ _NOT_COMPARABLE = {'not_valid': 'a receipt file is broken, or its import rows ar
 
 
 def _claim_compare(report, context):
-    from .gatewords import no_receipt
+    from .gate import plain
+    from .gatewords import new_lock_lines, no_receipt
     names = (('pass_rate', 'Pass rate', ('mean', 'worst')), ('cost', 'Cost', ('per', 'worst')),
              ('interventions', 'Interventions', ('rate', 'worst')))
-    lines = []
+    lines = _sides(report)
     for key, title, tests in names:
         if key not in report:
             continue
@@ -768,6 +778,7 @@ def _claim_compare(report, context):
     if report['reason'] is not None:
         foreign = context.get('foreign')
         lines.append(f"Not comparable: {no_receipt(foreign) if foreign else _NOT_COMPARABLE[report['reason']] + '.'}")
+        lines += new_lock_lines(report, plain)
     for side in ('baseline', 'candidate'):
         counts = report.get(side)
         if counts:
@@ -797,7 +808,7 @@ def _adapter(report):
 
 def _noise_compare(report, context):
     from . import gate, gatewords
-    return gatewords.compare_lines(report, gate.plain, context.get('foreign', ()))
+    return _sides(report) + gatewords.compare_lines(report, gate.plain, context.get('foreign', ()))
 
 
 def _gate(report, context):

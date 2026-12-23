@@ -10,7 +10,7 @@ from fractions import Fraction
 import re
 
 from . import gatewords
-from .gatewords import TITLES, _BROKE, _move, _tested, between, chance, code_span, counted
+from .gatewords import TITLES, _BROKE, _compared, _move, _tested, between, chance, code_span, counted
 from .share import PAGE
 
 
@@ -123,10 +123,6 @@ def _disagree(name: str, item: dict, was: str) -> str:
             "an outage may have hit some of them. Run it again.")
 
 
-def _compared(report: dict, side: str) -> dict:
-    return report["anchor"]["compare"] if side == "anchor" else report["compare"]
-
-
 def _sentence(report: dict, reason: dict, was: str) -> str:
     """One reason of _LEAD in the words of the comment."""
     code, name, compare, start = reason["code"].removeprefix("anchor_"), reason["claim"], report["compare"], ""
@@ -188,16 +184,20 @@ def _speaks_against(report: dict) -> bool:
 
 # What else to know before the cases, and what else stops the check.
 
-def _warnings(report: dict, was: str) -> list[str]:
+def _warnings(report: dict, was: str, code) -> list[str]:
     """What can make the whole answer worthless, right under it."""
     first = gatewords.first(report["reasons"])
     if not _tested(report["compare"]):  # There is no "before" and no "now".
         return [f"Warning: {item['detail']}" for item in first]
+
+    def told(item):  # Whoever reads this need not be the one who chose the metrics.
+        return gatewords.told(item, code, lambda text: text.replace("your DeepEval", "the DeepEval").replace("of your cases", "of the cases")
+                              .replace(" before", f" {was}"))
     main, old = (((compare or {}).get("error_results", {})) for compare in (report["compare"], (report["anchor"] or {}).get("compare")))
     sides = (("candidate", main.get("candidate"), "now"), ("baseline", main.get("baseline"), was), ("anchor", old.get("baseline"), "in the anchor"))
     return [f"Warning: {text}" for text in (
         *(gatewords.errors_first(side, count, f"results {when}", "that side") for side, count, when in sides if count and gatewords.many_errors(count)),
-        *(item["detail"] for item in first if item["code"] == "dataset_changed"))]
+        *(told(item) for item in first if item["code"] in ("dataset_changed", "metrics_changed")))]
 
 
 def _listed(report: dict, escape, code) -> list[str]:
@@ -276,22 +276,12 @@ def _none_broke(compare: dict, was: str) -> list[str]:
             f"{'every' if every else 'at least one'} run now."]
 
 
-def _next(report: dict) -> list[str]:
+def _next(report: dict, code) -> list[str]:
     """D10: one next step that is right for every claim, or the advice for a cause that is known."""
-    for reason in report["reasons"]:
-        if reason["code"] in ("claim_worse", "claim_unclear", "cases_broken", "anchor_claim_worse"):
-            compare = _compared(report, "anchor" if reason["code"].startswith("anchor_") else "baseline")
-            if "no_result" in compare[reason["claim"]]:
-                return [gatewords.absent(compare["pass_rate"]["no_result"]["count"], "now")]
-    side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(_word(report))
-    if side is None or gatewords.many_errors(_compared(report, side).get("error_results", {}).get("candidate", {"errors": 0})):
-        return []
-    head, now = report[side]["head"], report["candidate"]
-    if side == "baseline" and head is not None and head == now["head"] and report[side]["diff_clean"] and now["diff_clean"]:
-        return ["Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."]
-    # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
-    return [f"Next: look for the cause in what changed since {f'commit `{head[:8]}`' if head else f'the {side}'}, or in something outside the "
-            "code, such as the model itself."]
+    if count := gatewords.left_out(report):
+        return [gatewords.absent(count, "now")]
+    step = gatewords.next_step(report, code)
+    return [step] if step else []
 
 
 # What the check can see.
@@ -418,9 +408,10 @@ def _origins(report: dict, code) -> list[str]:
     for side, name in names.items():
         info, tag, branch = report[side], context.get(f"{side}_tag"), context.get("baseline_branch") if side == "baseline" else None
         if info is not None and info["plan_id"] is not None:
-            where = f" at commit {info['head'][:8]}" if info["head"] is not None else ""
-            found = (gatewords.own_run(branch, info["head"], code) if branch else
-                     f"{f'release {code(tag)}' if tag else 'plan ' + info['plan_id'][:8]}{where}")
+            number = gatewords.number(info)
+            where = f"{',' if number else ''} at commit {info['head'][:8]}{gatewords.changes(info)}" if info["head"] is not None else ""
+            found = (gatewords.own_run(branch, info, code) if branch else
+                     f"{f'release {code(tag)}' if tag else 'plan ' + info['plan_id'][:8]}{number}{where}")
             out.append(f"{name}: {found}.")
     return [" ".join(out)] if out else []
 
@@ -450,7 +441,8 @@ def _fold(report: dict, runs: _Runs | None, code, worse: bool) -> list[str]:
     compare, tested, parts, links = report["compare"], _tested(report["compare"]), {}, _links(report)
     if tested:
         few = gatewords.few_errors(compare, lambda side: f"results {'now' if side == 'candidate' else runs.was}")
-        parts["the runs"] = [_counts(compare, runs.was), *_joined(few)]
+        old = gatewords.old_baseline(report)
+        parts["the runs"] = [_counts(compare, runs.was), *([old] if old else []), *_joined(few)]
         parts["cases that moved"] = _moved(compare, runs, code)
         parts["what this check can see"] = _joined([*_notices(tested), *(_open(compare, tested) if worse else [])])
     parts["the commits"] = _origins(report, code)
@@ -482,6 +474,6 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     if anchor is not None:
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True)
     seen = _joined(_open(compare, tested)) if tested and not worse else []
-    out = [line, *_warnings(report, was), *(listed if early else []), *answer, *cases, *_next(report), *later, *seen,
+    out = [line, *_warnings(report, was, code), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *seen,
            *([] if early else listed), *_table(tested, was), *_notes(report, was), *_earlier(report), *_fold(report, runs, code, worse)]
     return "\n\n".join(out) + "\n"

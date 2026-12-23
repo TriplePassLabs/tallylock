@@ -1387,16 +1387,18 @@ def _note_pending(args, directories, again=False):
 def _claims_compare(args, phase):
     """Part 4: two receipt files, or two plans of this repository built as receipt files in memory. The noise rule of
     0.3 decides unless --rule exact asks for the 0.2 rule."""
-    from . import claimcompare, noisecompare, receipt
-    sides, repo = [], None
+    from . import claimcompare, compare, gate, noisecompare, receipt
+    sides, names, repo = [], [], None
     for value in (args.left, args.right):
         try:
             if _regular_file(value) or value.endswith('.json') or os.sep in value:
                 sides.append(receipt._read(_path(value)))
+                names.append(located(_path(value)))
                 continue
             repo = _repo()
             plan_id = _plan_id(repo, value)
             sides.append(receipt.build(repo, plan_id, claim=False)[0])
+            names.append(plan_id[:8])
         except TallyLockError as error:
             raise _Shown(error.message, code=error.code) from None
     if repo is not None:
@@ -1404,15 +1406,29 @@ def _claims_compare(args, phase):
     phase[0] = 'local'
     getattr(args, 'render_context', {})['foreign'] = [
         side for side, data in zip(('baseline', 'candidate'), sides) if not receipt.recognized(data)]
+
+    def told(result):
+        if result['reason'] == 'not_valid':
+            return {'sides': None, 'order': None}
+        plans = [compare.plan_in(data) for data in sides]
+        found = compare.sides(repo or _path(args.right).parent, *plans, ('Before (the baseline)', 'Now (the candidate)'),
+                              f"tallylock compare {names[1]} {names[0]} --claims")
+        if result['reason'] in ('different_lock', 'no_lock') and (moved := gate.new_lock(*(info.get('lock') for _, info in plans))):
+            found['lock_changed'] = moved
+        if result['reason'] is None:
+            old, new = ((info['lock'], compare.results_in(data)) for (_, info), data in zip(plans, sides))
+            if moved := gate.metrics_changed(*old, *new, plans[0][0] == plans[1][0]):
+                found['metrics_changed'] = moved
+        return found
     if args.rule == 'exact':
         if args.min_detectable is not None:
             raise _Shown('--min-detectable needs --rule noise', code=2)
         result = claimcompare.compare(*sides)
         states = [result[name]['state'] for name in ('pass_rate', 'cost', 'interventions') if name in result]
-        return {**result, 'code': 0 if all(state == 'not_worse' for state in states) else 3}
+        return {**result, **told(result), 'code': 0 if all(state == 'not_worse' for state in states) else 3}
     result = noisecompare.compare(*sides, *([] if args.min_detectable is None else [_detectable(args.min_detectable)]))
     states = [result[name]['state'] for name in noisecompare.CLAIMS if result[name] is not None]
-    return {**result, 'code': 0 if all(state in ('not_worse', 'unclear') for state in states) else 3}
+    return {**result, **told(result), 'code': 0 if all(state in ('not_worse', 'unclear') for state in states) else 3}
 
 
 def _detectable(text):

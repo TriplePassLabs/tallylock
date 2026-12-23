@@ -1,5 +1,6 @@
 """0.3 Part 5: tallylock share, its link grammar and its badge."""
 from base64 import b64decode
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -406,10 +407,12 @@ def test_two_files_the_wrong_way_round_are_noticed(repo, exported, capsys, monke
             git(repo, "commit", "-q", "--allow-empty", "-m", name)
         heads.append(git(repo, "rev-parse", "HEAD"))
         exported(name, cases=names, run=["--config", "names.json"])
-    # A plan of the same commit, with a change that nobody committed.
-    (repo/"eval.py").write_text((repo/"eval.py").read_text() + "\n")
-    exported("dirty", cases=names)
-    git(repo, "add", "v1.json", "v2.json", "v3.json", "dirty.json")
+        # A plan of the same commit, with a change that nobody committed.
+        if name != "v2":
+            (repo/"evals"/"mine.py").write_text("changed")
+            exported(f"{name}-dirty", cases=names)
+            git(repo, "checkout", "evals/mine.py")
+    git(repo, "add", "v1.json", "v2.json", "v3.json", "v1-dirty.json", "v3-dirty.json")
     git(repo, "commit", "-qm", "Receipts")
 
     def order(new, old):
@@ -418,7 +421,10 @@ def test_two_files_the_wrong_way_round_are_noticed(repo, exported, capsys, monke
         assert cli.main(["share", f"{new}.json", "--baseline", f"{old}.json", "--human"]) == 0
         assert capsys.readouterr().out.splitlines()[0] == (report["order"] or "Share link:")
         return report["order"]
-    assert order("v2", "v1") is order("v3", "v1") is order("v3", "dirty") is order("dirty", "v3") is None
+    assert order("v2", "v1") is order("v3", "v1") is order("v3", "v3-dirty") is order("v3-dirty", "v3") is None
+    # Of changes that are in no commit git knows nothing. To compare fairly after a new test case, people put the old prompt back
+    # into the newest commit and record that: then the new version stands at the older commit, and it is no mistake.
+    assert order("v1", "v3-dirty") is order("v1-dirty", "v3") is order("v1-dirty", "v3-dirty") is None
     assert order("v1", "v3") == (
         f"The new receipt was recorded at commit {heads[0][:8]}, which comes before commit {heads[2][:8]} of the baseline. If the two files are "
         "the wrong way round, swap them: tallylock share v3.json --baseline v1.json")
@@ -434,10 +440,16 @@ def test_the_order_is_only_told_by_commits_that_this_repository_has(pair, capsys
     """Receipts of another repository, or a file whose commit is no commit at all."""
     code, report = pair("pass-better")
     assert code == 0 and report["order"] is None
+
+    def before(first, second, **more):
+        clean = {"diff_sha256": hashlib.sha256(b"").hexdigest()}
+        return share.comes_before(pair.folder, {"head": first, **clean}, {"head": second, **clean, **more})
     for head in ("--output=x", "HEAD", "a" * 40, "", None, 7):
-        assert share.comes_before(pair.folder, head, pair.commits[1]) is share.comes_before(pair.folder, pair.commits[0], head) is False
-    assert share.comes_before(pair.folder, *pair.commits) and not share.comes_before(pair.folder, *reversed(pair.commits))
-    assert not share.comes_before(pair.folder, pair.commits[0], pair.commits[0]) and not (pair.folder/"x").exists()
+        assert before(head, pair.commits[1]) is before(pair.commits[0], head) is False
+    assert before(*pair.commits) and not before(*reversed(pair.commits))
+    assert not before(pair.commits[0], pair.commits[0]) and not (pair.folder/"x").exists()
+    # A plan that says nothing of its tree is not taken for a clean one.
+    assert not before(*pair.commits, diff_sha256=None) and not share.comes_before(pair.folder, *({"head": commit} for commit in pair.commits))
 
 
 @needs_git

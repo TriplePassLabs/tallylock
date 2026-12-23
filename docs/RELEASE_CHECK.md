@@ -86,7 +86,7 @@ If a release has a receipt file of the same check, the newest one is a second ba
 
 To add cases, put them into your eval and write a new lock in the same pull request. The check compares all the old cases, and the comment says how many are new and how often they passed. From the next run of `main` on, every case counts.
 
-The lock fixes which cases count, not what your dataset file or your eval's config says about them. Give that file to the check as `dataset`, on the command line as `--dataset`, and a warning says when it is not the same on both sides. An easier check in it can look like a better version.
+The lock fixes which cases count, not what your dataset file or your eval's config says about them. Give that file to the check as `dataset`, on the command line as `--dataset`, and a warning says when it is not the same on both sides. An easier check in it can look like a better version. With DeepEval and `--profile deepeval-test-run-v2` the check also sees the thresholds of your metrics, without that file. When they are not the same on both sides, a warning under the answer names them.
 
 Taking a case out or renaming one is different, because that can hide a drop. The check then blocks with "not compared" and names the cases, up to five that are gone and five that are new. A person has to decide. The action's README has [the commands and the two ways to merge such a change](https://github.com/TriplePassLabs/tallylock-action#when-your-cases-change).
 
@@ -97,6 +97,10 @@ Taking a case out or renaming one is different, because that can hide a drop. Th
 - If your eval calls a model, give the key to the check step only, with `env:`. Pull requests from forks and from Dependabot get no secrets: [what happens then](https://github.com/TriplePassLabs/tallylock-action#forks).
 - If your base branch is not called `main`, change `branches: [main]`. If it has a merge queue, add [`merge_group:`](https://github.com/TriplePassLabs/tallylock-action#merge-queue).
 - Name a code owner for `.github/`. A pull request can change the workflow that checks it, and even take the comment job out. A person has to read such a change.
+
+### When the baseline is old
+
+A model behind an API can change while your code stays as it is. When the baseline's last run is more than a week older than yours, the comment says by how many days, because such a change can be in the comparison too. Beside a loss it says so in the line "Next:". Otherwise it is one of the lines that "More" opens. `tallylock gate` has it on the terminal too. That takes a checked timestamp in both receipt files, and without one nothing is said.
 
 ## Check a release
 
@@ -155,6 +159,8 @@ What this check could see: it would usually notice if 2 of 30 cases that always 
 (trimmed)
 Exit code 3: blocked.
 ```
+
+A run that failed stays in its record, and so does a finished one that an outage hit. So when you run again with the same line, the check gives the same answer. If the cause was not your version, begin a new record: `tallylock run --new-record` with the rest of the line as before. For a failed run there is a second way, `--max-failed-runs 1`. The run is then left out of the numbers, and the answer says that it was. A pull request check begins a new record each time, so there you run the workflow again.
 
 An eval without a lock can be gated by its plain score. Let it print the score on a line of its own, in Python `print(f"tallylock: score={passed / total}")`. For each version, use `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` and `tallylock export PLAN --format receipt`; `tallylock score` shows the plan's ID. Then run `tallylock gate` with `--score-direction higher` or `lower`.
 
