@@ -282,6 +282,12 @@ def build(profile: str, case_ids, name: str, pass_rule, *, cost=None, interventi
     return validate(lock)
 
 
+def own_verdict_rule(lock) -> bool:
+    """Whether the pass rule is the one that `lock new` writes when none is given."""
+    name = DEFAULT_PASS_SCORE.get(lock["profile"])
+    return name is not None and lock["pass_rule"]["conditions"] == [{"name": name, "source": "any", "test": "==", "value": "1"}]
+
+
 def needs(lock) -> str | None:
     """What has to be new enough to read this lock: an older version calls it not valid, because it does not know the profile."""
     return ("This lock needs TallyLock 0.3.6 or later everywhere, and version 2.1.4 or later of the GitHub Action."

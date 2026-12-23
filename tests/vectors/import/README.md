@@ -1,8 +1,9 @@
 # Importer conformance vectors
 
 These cases pin the importers of `tallylock.imports` (the reference). The browser code runs them too, with importers
-of its own. The five profiles of 0.2 are in the step 2 spec (7.1), the three of 0.3 (`cases-jsonl-v1`, `inspect-log-v1`
-and `promptfoo-results-v1`) in `docs/roadmap/V0.3_IMPORT_PROFILES.md`. One folder per profile, one folder per case:
+of its own, those of the last four profiles. The five profiles of 0.2 are in the step 2 spec (7.1), the three of 0.3
+(`cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1`) in `docs/roadmap/V0.3_IMPORT_PROFILES.md`, and
+`deepeval-test-run-v2` in `docs/PROTOCOL.md`. One folder per profile, one folder per case:
 `tests/vectors/import/<profile>/<case>/`.
 
 They are written by `tests/vectors/make_import_vectors.py` from the case lists in

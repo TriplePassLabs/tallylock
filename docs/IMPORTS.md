@@ -38,7 +38,7 @@ The pass rule is a list of conditions, all of which must hold. A score condition
 {"conditions": [{"name": "Exact Match", "source": "any", "test": ">=", "value": "1"}, {"name": "Concise", "source": "any", "test": ">=", "value": "0.5"}]}
 ```
 
-Two profiles have a default, so `--pass-rule` can be left out: `cases-jsonl-v1` (`pass` is true) and `promptfoo-results-v1` (`success` is true).
+Three profiles have a default, so `--pass-rule` can be left out: `cases-jsonl-v1` (`pass` is true), `promptfoo-results-v1` and `deepeval-test-run-v2` (`success` is true, the tool's own verdict).
 
 The cost rule names the currency (USD only), whether the tool's own docs say USD (`tool_docs`) or you do (`lock_declared`), and the scope (`task`, or `task_and_eval` to add the scorers' cost where the profile can):
 
@@ -189,27 +189,26 @@ For interventions, use `{"matchers": [{"field": "event_name", "equals": "human"}
 
 What this cannot show: the file holds what your own script wrote. TallyLock checks that it was committed with its attempt and that the math follows from it, not that the script told the truth. A script that copies an old results file does write a file, so it counts as a new run. `verify` and the gate name the runs that have equal results.
 
-## DeepEval: `deepeval-test-run-v1`
+## DeepEval: `deepeval-test-run-v2`
 
 First give every test case a `name`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
 
-A rule says which score is a pass, here a 1 from the metric `Contains`. Run your tests once with `deepeval test run`, lock the cases, and record the version you have now:
+A case passes when DeepEval says that it passed. So you write no rule, and your cases can have different metrics. Run your tests once with `deepeval test run`, lock the cases, and record the version you have now:
 
 ```sh
-echo '{"conditions": [{"name": "Contains", "source": "any", "test": ">=", "value": "1"}]}' > rule.json
 deepeval test run test_support.py
-tallylock lock new --profile deepeval-test-run-v1 --cases-from .deepeval/.latest_run_full.json --name "my cases" --pass-rule rule.json --out lock.json
+tallylock lock new --profile deepeval-test-run-v2 --cases-from .deepeval/.latest_run_full.json --name "my cases" --out lock.json
 printf '\n.deepeval/\n.tallylock/\n' >> .gitignore
-git add test_support.py rule.json lock.json .gitignore
+git add test_support.py lock.json .gitignore
 git commit -m "Lock the cases"
-tallylock run --repeat 5 --lock lock.json --dataset test_support.py --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- deepeval test run test_support.py
+tallylock run --repeat 5 --lock lock.json --dataset test_support.py --import deepeval-test-run-v2:.deepeval/.latest_run_full.json -- deepeval test run test_support.py
 ```
 
 Change your prompt or your model, commit the change, and record the new version with the same line. `score --all` shows the IDs of the two plans for `compare`:
 
 ```sh
 git commit -am "A new prompt"
-tallylock run --repeat 5 --lock lock.json --dataset test_support.py --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- deepeval test run test_support.py
+tallylock run --repeat 5 --lock lock.json --dataset test_support.py --import deepeval-test-run-v2:.deepeval/.latest_run_full.json -- deepeval test run test_support.py
 tallylock score --all
 tallylock compare OLD_ID NEW_ID --claims
 ```
@@ -217,7 +216,8 @@ tallylock compare OLD_ID NEW_ID --claims
 Here the new prompt, "Answer in one short sentence", broke one answer for good:
 
 ```text
-$ tallylock compare 629247e0 c42a2843 --claims
+$ tallylock compare 7fd334fe ee555b3e --claims
+Before (the baseline): record 7fd334fe, commit ee918752. Now (the candidate): record ee555b3e, commit 445a1825.
 Pass rate: worse. The pass rate fell from 94.3% to 88.6%. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 4 times in 1,000.
 Broken case (1). It passed every baseline run and no candidate run:
 - refund-after-20-days
@@ -234,75 +234,98 @@ Exit code 3: at least one result is worse or unknown.
 
 Good to know:
 
+- **TallyLock 0.3.6 or later.** Everybody who uses this lock or checks a receipt with it needs that, and on GitHub version 2.1.4 or later of the Action. An older version refuses both. Locks with `deepeval-test-run-v1` [go on working](#deepeval-deepeval-test-run-v1).
 - **Start the tests with `deepeval test run`.** With `pytest` alone, DeepEval writes no results file for `assert_test`.
 - **Exit code 1.** `deepeval test run` ends with it when a test failed. Such a run counts as finished, because only its results count. `tallylock run` passes the 1 on.
-- **Your checks are not in the lock.** The test cases, the metrics and their thresholds stand in your test file. That is why `run` has `--dataset test_support.py`: when the file differs between two versions, `compare --claims` and `gate` say so.
+- **No `-c`, and no `-r` of DeepEval.** With `-c`, DeepEval takes the scores of equal answers from its cache. Then the judge model is not asked again, and its noise does not show. With `-r`, every case is in the file more than once, and TallyLock refuses such a file. The repeats come from `tallylock run --repeat`.
+- **What decides in DeepEval.** A metric that is marked `flaky` never decides, and neither does one without a threshold. When only such metrics ran, for example because the others were skipped, DeepEval's file still says that the case passed. TallyLock counts such a case as an error, which is not a pass. It does the same when a metric that decides gave no score, as in an outage of the judge model.
+- **Your checks are not in the lock.** The test cases, the metrics and their thresholds stand in your test file. That is why `run` has `--dataset test_support.py`: when the file differs between two versions, `compare --claims` and `gate` say so. The names and thresholds of the metrics, up to 64 different ones, are also recorded with every run, wherever you keep them, and a receipt shows them. When one that decides is not the same on both sides, the two commands and the check page name it.
+- **Environment variables.** Their values are not recorded. If one of them chooses the model, put it into the command. Then every value gets a record of its own: `-- env SUPPORT_MODEL=small deepeval test run test_support.py`. The command is part of every receipt, so never put a secret there.
 - **The record** is the folder `.tallylock/`. It holds everything that the runs printed, answers too, so it stays out of git here. To show a result to others, use `tallylock export PLAN_ID --format receipt`.
+
+### A rule of your own
+
+To count one of your metrics instead of DeepEval's verdict, or to ask for more than its threshold, write a rule with its name:
+
+```sh
+echo '{"conditions": [{"name": "Contains", "source": "any", "test": ">=", "value": "1"}]}' > rule.json
+tallylock lock new --profile deepeval-test-run-v2 --cases-from .deepeval/.latest_run_full.json --name "my cases" --pass-rule rule.json --out lock.json
+```
+
+Every case needs this metric then. One without it counts as an error, and `lock new` warns about it. When your rule and DeepEval do not agree about a case, `run`, `score` and `gate` say so: "In 1 case your lock says fail and DeepEval says pass, in every run: refund-2."
 
 ### What TallyLock reads
 
-Recorded fixture: `tests/fixtures/imports/deepeval/test_run_llm.json`, a DeepEval 4.3.7 test run. Set `DEEPEVAL_RESULTS_FOLDER` (or `DisplayConfig(results_folder=...)`) and DeepEval writes `test_run_<date>.json`; it also writes `.deepeval/.latest_run_full.json`. Both work. `.deepeval/.latest_test_run.json` is a wrapper and is refused.
+`deepeval test run` writes `.deepeval/.latest_run_full.json`. Set `DEEPEVAL_RESULTS_FOLDER` (or `DisplayConfig(results_folder=...)`) and DeepEval also writes `test_run_<date>.json`. Both work. `.deepeval/.latest_test_run.json` is a wrapper and is refused.
 
-Lock the set. `--cases-from` takes the case IDs from a reference export. `--cases FILE` takes a JSON array of IDs instead.
+Conversations, cases with pictures, classifiers with an expected label, expectations, and metrics on the parts of a trace count as they do in DeepEval. All of these were tried with files of DeepEval 4.3.7: `tests/fixtures/imports/deepeval/v2/`. [The protocol](PROTOCOL.md#the-profile-deepeval-test-run-v2) has every rule.
 
-```text
-$ tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
-Finished with exit 0.
-```
+The examples below read `tests/fixtures/imports/deepeval/test_run_llm.json`, a recorded test run with 7 cases.
 
-The terminal summary says little. Add `--json` to see the lock's hash and any warnings. Here the same lock was written a second time, to a scratch path:
+Lock the set. `--cases-from` takes the case IDs from a reference export. `--cases FILE` takes a JSON array of IDs instead. The cost rule and the intervention rule are the two [above](#the-rule-files), and you can leave them out:
 
 ```text
-$ tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out /tmp/lock-again.json --json
-{"format":"tallylock.lock-new.v1","code":0,"out":"/tmp/lock-again.json","profile":"deepeval-test-run-v1","lock_sha256":"9c38f5b6228d4650dd6faa7bb798b17cff2cfd87507c43d100e709b2ba3469cc","lock8":"9c38f5b6","case_count":7,"warnings":["1 case ID looks like DeepEval's automatic names (test_case_N), which depend on test order. Set name on each test case or golden so a case keeps its ID."]}
+$ tallylock lock new --profile deepeval-test-run-v2 --cases-from exports/test_run_llm.json --name "arith regression set" --cost rules/cost.json --interventions rules/interventions.json --out lock.json
+(paths shortened)
+Wrote the lock to lock.json.
+Lock cdf684d4: 7 cases, profile deepeval-test-run-v2.
+Full digest: cdf684d467ef8ece4413a06bb63283e79e004ac4a12e516fa451fdaee9f24d5d.
+This lock needs TallyLock 0.3.6 or later everywhere, and version 2.1.4 or later of the GitHub Action.
+Warning: 1 case ID looks like DeepEval's automatic names (test_case_N), which depend on test order. Set name on each test case or golden so a case keeps its ID.
+Next: tallylock run --repeat 5 --lock lock.json --import deepeval-test-run-v2:RESULTS -- YOUR EVAL
 ```
 
-The warning is real: one test case had no name, so DeepEval called it `test_case_6`. Name every test case so its ID stays the same between runs.
+The warning is real: one test case had no name, so DeepEval called it `test_case_6`. Name every test case so its ID stays the same between runs. `--json` prints the same as JSON.
 
 The lock it writes:
 
 ```json
-{"cost":{"basis":"lock_declared","currency":"USD","scope":"task"},"format":"tallylock.lock.v1","interventions":{"matchers":[{"equals":"human-approved","field":"tag"},{"equals":"human","field":"metadata","key":"handoff"}]},"options":{},"pass_rule":{"conditions":[{"name":"Exact Match","source":"any","test":">=","value":"1"},{"name":"Concise","source":"any","test":">=","value":"0.5"}]},"profile":"deepeval-test-run-v1","set":{"case_count":7,"case_ids":["arith-1","arith-2","arith-3","arith-4","arith-5","arith-6","test_case_6"],"content_sha256":null,"name":"arith regression set","tool_ref":null},"tolerance":{"cost_per_finished_task":"0","intervention_rate":"0","pass_rate":"0"}}
+{"cost":{"basis":"lock_declared","currency":"USD","scope":"task"},"format":"tallylock.lock.v1","interventions":{"matchers":[{"equals":"human-approved","field":"tag"},{"equals":"human","field":"metadata","key":"handoff"}]},"options":{},"pass_rule":{"conditions":[{"name":"success","source":"any","test":"==","value":"1"}]},"profile":"deepeval-test-run-v2","set":{"case_count":7,"case_ids":["arith-1","arith-2","arith-3","arith-4","arith-5","arith-6","test_case_6"],"content_sha256":null,"name":"arith regression set","tool_ref":null},"tolerance":{"cost_per_finished_task":"0","intervention_rate":"0","pass_rate":"0"}}
 ```
 
 Try the export without recording anything. `--check` exits 0 when the import would succeed and 2 when it would fail.
 
 ```text
-$ tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --check
-Finished with exit 0.
+$ tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json --check
+Check passed: this export would import. Nothing was recorded.
+It would record 5 of 7 cases passing (5 pass, 1 fail, 1 error).
+Checked against the plan this import would use, including its earlier imports (replays count only there).
+Exit code 0: the import would succeed.
+tallylock: warning: 1 of 7 results is an error: the eval got no answer or no score there. It counts as failed. Check the key, the service and its limits before you look at the cases. exports/test_run_llm.json has the details.
 ```
 
 Record it as an attempt:
 
 ```text
-$ tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
+$ tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
 Run 1 finished. Recorded as attempt 1 of this plan.
 Score: 5/7.
 Timestamp: not requested.
 Next: tallylock score
+tallylock: warning: 1 of 7 results is an error: the eval got no answer or no score there. It counts as failed. Check the key, the service and its limits before you look at the cases. exports/test_run_llm.json has the details.
 ```
 
 ```text
 $ tallylock score
-Plan a61efe8c: 1 run, 1 completed, 0 failed.
+Plan 6852be41: 1 run, 1 completed, 0 failed.
 Best 0.714. Real score 0.714 (one scored run, no range yet).
 Claim line to paste:
-0.714 best of 1 runs; adjusted 0.714 (no interval, 1 completed, 0 failed); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+0.714 best of 1 runs; adjusted 0.714 (no interval, 1 completed, 0 failed); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.
 Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
 This plan holds 1 of the 100 attempts that it allows. Runs made outside TallyLock can never be ruled out.
 Import claims to paste (values recorded in the export format, not checked as true):
-pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check | cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check | human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check
 ```
 
-What the numbers say. Five of seven cases passed. `arith-2` failed its exact match. `arith-3` is an error: its `Concise` scorer raised, so the case is `metric_error`, not a fail. `arith-6` has no `tokenCost`, so its cost is unknown and both cost numbers read `at least`. `arith-4` carries the tag and the metadata, which counts as one intervention, not two. `USD as declared` means the lock, not DeepEval's docs, says the unit is USD.
+What the numbers say. Five of seven cases passed. `arith-2` failed its exact match. `arith-3` is an error: its `Concise` metric raised, so the case is `metric_error`, not a fail. `arith-6` has no `tokenCost`, so its cost is unknown and both cost numbers read `at least`. `arith-4` carries the tag and the metadata, which counts as one intervention, not two. `USD as declared` means the lock, not DeepEval's docs, says the unit is USD.
 
 Write the receipt file and check it. `--with-outputs` puts the export bytes in the file, which `--reimport` needs.
 
 ```text
-$ tallylock export a61efe8c --format receipt --with-outputs
-$ tallylock verify a61efe8c.tallylock.json --reimport
+$ tallylock export 6852be41 --format receipt --with-outputs
+$ tallylock verify 6852be41.tallylock.json --reimport
 1 run whose parts fit together, but with no checked time.
 A file that somebody rewrote from start to end would look the same.
 This record has room for 100 runs, and 1 is in this file. Later runs may have been left out.
@@ -312,27 +335,27 @@ The claim in this file matches its run.
 Pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 7 cases.
 Cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task.
 Human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803.
-Label supplied by the file, not checked: 'TallyLock plan a61efe8c' from 'not stated'. Title and submitter are the words of whoever made the file, and a change in them would not show here.
-Plan a61efe8c83769906ddbca816d051d263de75de92bd68dddfb8c02b3a9e56110d.
+Label supplied by the file, not checked: 'TallyLock plan 6852be41' from 'not stated'. Title and submitter are the words of whoever made the file, and a change in them would not show here.
+Plan 6852be4100f09389ca101b969e02fb71b35e7945c434226122e7a862214e21e1.
 Import: consistent.
 These numbers come from exports in the format of DeepEval. TallyLock checked that each export was committed with its attempt and that the claim math is right.
 It did not check that the tool's scores, costs or human-intervention records are true.
 Every case in the locked set counts. A case missing from an export counts as not passed, unknown cost and needing a human.
-Committed in the plan (consistent with this file's hashes; not proof they are true). Set 'arith regression set', 7 cases, lock 9c38f5b6, deepeval-test-run-v1.
+Committed in the plan (consistent with this file's hashes; not proof they are true). Set 'arith regression set', 7 cases, lock cdf684d4, deepeval-test-run-v2.
 This record is number 1 in the folder that it comes from, and a new folder starts at 1.
 Attempt 1: re-derived: matches.
 Time (RFC 3161): No RFC 3161 timestamp in this file.
 Bitcoin: No OpenTimestamps proof in this file.
 Other output files: checked.
-Committed in the plan, not proof it is true: tallylock import deepeval-test-run-v1
+Committed in the plan, not proof it is true: tallylock import deepeval-test-run-v2
 ```
 
-(The export command's own output is left out: it prints the file's absolute path.) `Import: consistent` means the case results agree with the lock and the ledger (checks I1 to I8 in [PROTOCOL.md](PROTOCOL.md#imports-and-claim-types-step-2)). `re-derived: matches` means TallyLock ran the importer again on the export bytes in the file and got the same case results byte for byte. Without `--reimport`, `verify` leaves that line out. The browser page does the same for every profile, with its own code, when the file holds the export bytes.
+(The export command's own output is left out: it prints the file's absolute path.) `Import: consistent` means the case results agree with the lock and the ledger (checks I1 to I8 in [PROTOCOL.md](PROTOCOL.md#imports-and-claim-types-step-2)). `re-derived: matches` means TallyLock ran the importer again on the export bytes in the file and got the same case results byte for byte. Without `--reimport`, `verify` leaves that line out. The browser page does the same with its own code, for this profile and those of 0.3, when the file holds the export bytes.
 
 Check the claim set in the repository:
 
 ```text
-$ tallylock check "pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check | human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check"
+$ tallylock check "pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check | cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check | human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check"
 Claim checked: every number matches the recorded runs.
 ```
 
@@ -341,7 +364,7 @@ Claim checked: every number matches the recorded runs.
 Importing one export again cannot add a run. The attempt is still recorded, as a failed one, so the try stays visible:
 
 ```text
-$ tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
+$ tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
 Import failed: import_duplicate_export. This export has the same bytes as attempt 1. Every attempt needs its own run.
 The export was committed as failed attempt 2 of this plan, so it still counts.
 Timestamp: not requested.
@@ -360,12 +383,13 @@ The command must write the file. If PATH did not change during the command, or i
 In this example `eval.sh` stands in for your eval: it copies the recorded export to `.deepeval/.latest_run_full.json` and prints `eval done`.
 
 ```text
-$ tallylock run --lock lock.json --import deepeval-test-run-v1:.deepeval/.latest_run_full.json --no-tsa --no-anchor -- sh eval.sh
+$ tallylock run --lock lock.json --import deepeval-test-run-v2:.deepeval/.latest_run_full.json --no-tsa --no-anchor -- sh eval.sh
 eval done
 Run 1 finished. Recorded as attempt 1 of this plan.
 Score: 5/7.
 Timestamp: not requested.
 Next: tallylock score
+tallylock: warning: 1 of 7 results is an error: the eval got no answer or no score there. It counts as failed. Check the key, the service and its limits before you look at the cases. .deepeval/.latest_run_full.json has the details.
 ```
 
 `tallylock run --lock L --import P:PATH --check -- CMD` checks the export already at PATH against the plan that `run` would use, without running CMD or recording anything.
@@ -405,6 +429,12 @@ A cost is `unknown` when the baseline's cost is a lower bound, because some case
 ### Gate a release on the comparison
 
 `tallylock gate CANDIDATE --baseline BASELINE` puts this comparison in front of a release: a worse claim blocks, and so by default do an unknown claim, too few runs, a lock change, a wider tolerance, a dirty tree and a missing timestamp. An unclear claim warns. It reads files only. See [Gate a release](RELEASE_CHECK.md) for the GitHub workflow, and [the release gate](PROTOCOL.md#release-gate-step-3) and [the noise rule](PROTOCOL.md#the-noise-rule-03) in the protocol for every step and reason code.
+
+## DeepEval: `deepeval-test-run-v1`
+
+The profile for DeepEval until TallyLock 0.3.5. It reads the same file, needs a pass rule with the names of your metrics, and does not record their thresholds. A lock with it goes on working as before, and so do its receipts. Take the commands of the [section above](#deepeval-deepeval-test-run-v2) with `deepeval-test-run-v1` in them.
+
+For a new lock take `deepeval-test-run-v2`. Results under two different locks are not compared, so record the version from before once more under the new lock: [how to do that](QUICKSTART.md#when-your-cases-change).
 
 ## Phoenix: `phoenix-experiment-v1`
 
@@ -493,7 +523,7 @@ tallylock score --all
 tallylock compare OLD_ID NEW_ID --claims
 ```
 
-The answer looks like the one [above](#deepeval-deepeval-test-run-v1), with the IDs of your samples as the names of the cases.
+The answer looks like the one [above](#deepeval-deepeval-test-run-v2), with the IDs of your samples as the names of the cases.
 
 **What it costs.** 5 runs are five times your model calls. With 14 samples that is 70 calls for each version, and more with a grader model. 5 runs a side are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
 
@@ -721,9 +751,9 @@ Start a new Braintrust experiment for each attempt. `Eval(..., update=True)` add
 `tallylock score` prints the set on one line, joined by ` | `. Here are the DeepEval lines one per line:
 
 ```text
-pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
-cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
-human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v1; lock 9c38f5b6 (7 cases); plan a61efe8c (1 of 1 in repo); ledger f5b8928a; tallylock check
+pass rate 0.714 mean (no interval), worst 0.714; 5 of 7 case runs passed, 1 errors, 0 missing; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check
+cost per finished task at least 0.003000 USD as declared, worst at least 0.003000 USD as declared; total at least 0.015000 USD as declared, 5 finished of 7 case runs, 1 with unknown cost; scope task; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check
+human intervention rate 0.143 (1 of 7 case runs, 0 of them missing, 1 interventions), worst 0.143; rule e284c803; 1 runs, 1 completed, 0 failed; via deepeval-test-run-v2; lock cdf684d4 (7 cases); plan 6852be41 (1 of 1 in repo); ledger cc12c5ea; tallylock check
 ```
 
 - Pass rate: the mean over completed runs of passed cases divided by locked cases, its 95% interval once there are two or more completed runs, and the worst run. Errors and missing cases count as not passed.

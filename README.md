@@ -28,7 +28,7 @@ tallylock demo
 
 Choose first what your eval reports. The two kinds of record cannot be compared with each other.
 
-- **promptfoo, Inspect AI or DeepEval:** TallyLock reads the results of each case from the file of your tool. The whole way is in the section for [promptfoo](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#inspect-ai-inspect-log-v1) or [DeepEval](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#deepeval-deepeval-test-run-v1).
+- **promptfoo, Inspect AI or DeepEval:** TallyLock reads the results of each case from the file of your tool. The whole way is in the section for [promptfoo](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#inspect-ai-inspect-log-v1) or [DeepEval](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#deepeval-deepeval-test-run-v2).
 - **One result for each case:** TallyLock can then name the cases that got worse. Begin with [the cases](#see-which-cases-got-worse).
 - **One score for each run** is the quickest start, and the rest of this section shows it. A score has no cases, so nothing can be named.
 

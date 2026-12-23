@@ -378,13 +378,18 @@ const PROFILES = {
     },
     // What the case results hold of DeepEval itself: its verdict on each case, the different metrics, and which of them each case had.
     tool(cases) {
-      const own = cases.map((c) => c && ran(c).map((m) => ({ name: m.name, threshold: get(m, 'threshold')?.text ?? null, flaky: get(m, 'flaky') === true })).sort(metricOrder)
-        .filter((m, i, all) => i === 0 || metricOrder(all[i - 1], m) < 0));
-      const metrics = own.flatMap((list) => list ?? []).sort(metricOrder).filter((m, i, all) => i === 0 || metricOrder(all[i - 1], m) < 0);
-      const kept = metrics.length <= METRICS_MAX && own.reduce((n, list) => n + (list ?? []).length, 0) <= ENTRIES_MAX
-        && metrics.every((m) => scalarLength(m.name) <= NAME_MAX && (m.threshold ?? '').length <= LIMIT_MAX);
-      return { success: cases.map((c) => c && get(c, 'success')), metrics: kept ? metrics : null,
-        case_metrics: kept ? own.map((list) => list && list.map((m) => metrics.findIndex((x) => metricOrder(x, m) === 0))) : null };
+      const found = new Map();
+      const own = cases.map((c) => c && new Set(ran(c).map((m) => {
+        const one = { name: m.name, threshold: get(m, 'threshold')?.text ?? null, flaky: get(m, 'flaky') === true };
+        const key = JSON.stringify(one);
+        found.set(key, one);
+        return key;
+      })));
+      const kept = found.size <= METRICS_MAX && own.reduce((n, keys) => n + (keys?.size ?? 0), 0) <= ENTRIES_MAX
+        && [...found.values()].every((m) => scalarLength(m.name) <= NAME_MAX && (m.threshold ?? '').length <= LIMIT_MAX);
+      const order = kept ? [...found.keys()].sort((a, b) => metricOrder(found.get(a), found.get(b))) : [];
+      return { success: cases.map((c) => c && get(c, 'success')), metrics: kept ? order.map((key) => found.get(key)) : null,
+        case_metrics: kept ? own.map((keys) => keys && order.flatMap((key, i) => (keys.has(key) ? [i] : []))) : null };
     },
   },
 };
@@ -520,4 +525,4 @@ export async function rederive(lock, completed) {
 }
 // Does an attempt's export say something else than its case results? list: from rederive, or null.
 export const differs = (list) => list !== null && list.some((r) => r.state === 'differs');
-export const P_36f26eab = true; // see version.js
+export const P_502280e3 = true; // see version.js

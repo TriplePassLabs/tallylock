@@ -180,15 +180,15 @@ Without a new lock, a case that you took out of the eval counts as failed. `run`
 
 ## Import results from your eval tool
 
-For [promptfoo](IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](IMPORTS.md#inspect-ai-inspect-log-v1) and [DeepEval](IMPORTS.md#deepeval-deepeval-test-run-v1), the whole way from the first run to the answer is on another page, ready to copy.
+For [promptfoo](IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](IMPORTS.md#inspect-ai-inspect-log-v1) and [DeepEval](IMPORTS.md#deepeval-deepeval-test-run-v2), the whole way from the first run to the answer is on another page, ready to copy.
 
-Phoenix, LangSmith, Braintrust and OpenTelemetry exports can be recorded as attempts too. Lock the regression set and its rules first, then record each export. With a DeepEval file and all three rules it looks like this:
+Phoenix, LangSmith, Braintrust and OpenTelemetry exports can be recorded as attempts too. Lock the regression set and its rules first, then record each export. With a DeepEval file, a cost rule and an intervention rule it looks like this:
 
 ```sh
-tallylock lock new --profile deepeval-test-run-v1 --cases-from exports/test_run_llm.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
-tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json --check
-tallylock import deepeval-test-run-v1 exports/test_run_llm.json --lock lock.json
-tallylock run --lock lock.json --import deepeval-test-run-v1:.deepeval/.latest_run_full.json -- sh eval.sh
+tallylock lock new --profile deepeval-test-run-v2 --cases-from exports/test_run_llm.json --name "arith regression set" --cost rules/cost.json --interventions rules/interventions.json --out lock.json
+tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json --check
+tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json
+tallylock run --lock lock.json --import deepeval-test-run-v2:.deepeval/.latest_run_full.json -- sh eval.sh
 tallylock score
 tallylock check "PASTE THE CLAIM SET HERE"
 tallylock compare BASELINE.tallylock.json CANDIDATE.tallylock.json --claims
@@ -229,6 +229,37 @@ TallyLock deletes nothing. A record is the folder `.tallylock/plans/ID`, with th
 When `.tallylock` is not in git, a fresh clone starts at number 1 again. TallyLock cannot see the records of another folder, and a receipt does not show them.
 
 [Share a result people can check](../README.md#share-a-result-people-can-check) has the link and the badge.
+
+## In a team
+
+Keep the eval, its test cases and `lock.json` in git, and leave the folder `.tallylock` out of it. The folder holds everything that your runs printed. And a commit with new runs in it is a new commit, so TallyLock would take your next run for a new version. What you give to others is a receipt file. It holds one record, which is a version with its runs:
+
+```sh
+tallylock score --all
+tallylock export RECORD_ID --format receipt --label-title "Support assistant, shorter prompt, recorded by Ana" --out ana.tallylock.json
+```
+
+`score --all` shows the IDs of your records. TallyLock records no names of people, so the title is the place to say who made the runs. It is free text, and no check covers it.
+
+Somebody else compares that file with a record of their own, the version from before first:
+
+```sh
+tallylock compare ana.tallylock.json RECORD_ID --claims
+```
+
+Both need the same lock, which is why `lock.json` is in git. Without a lock there are no cases to compare, only scores. Then export both records, and let `tallylock gate NEW.json --baseline OLD.json --score-direction higher` compare the two files. Anyone without TallyLock can open both files on the [check page](https://triplepasslabs.com/tallylock/verify/).
+
+In place of an ID you can write a commit, with 7 characters or more. TallyLock takes it when exactly one record was made from that commit without uncommitted changes. Otherwise it lists the records of that commit.
+
+**Which version was the best?** `tallylock score --all` lists your records, those with the same lock in one group. Only numbers of one group can be compared. The best number can also be luck, so ask `compare` about the two that matter to you.
+
+**Two folders into one.** `tallylock merge-ledger --from THEIR_REPO --into MY_REPO` adds their records to yours. Both are folders that hold a `.tallylock`. Your own records stay as they are, and doing it twice changes nothing. Two records of the same version stay two: no command moves runs from one into the other.
+
+It refuses with `ledger_conflict`, and writes nothing, when one record is in both folders with different runs. That happens when a folder was copied and both copies went on with that record. The two copies cannot be put together, and they cannot be compared with each other. Take the other records one at a time: `tallylock export RECORD_ID --out one` in their folder, then `tallylock merge-ledger --from one --into MY_REPO`.
+
+**When `.tallylock` is in git all the same,** make all runs of a version before you commit them. Two people who record the same version get a record each, and git brings the two together without a conflict. Do not use `merge-ledger` between such clones: a record that grows after it was copied is a conflict in git.
+
+To delete an old record, see [Begin again after a bad run](#begin-again-after-a-bad-run).
 
 ## Check timestamps, compare results and publish a board
 

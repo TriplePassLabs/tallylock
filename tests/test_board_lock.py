@@ -804,7 +804,7 @@ def test_text_from_a_stranger_adds_no_tag_and_hides_nothing(tmp_path):
 def test_a_long_pass_rule_is_cut_short_and_says_so():
     condition = {"name": "acc", "source": "any", "test": "<", "value": "0.5"}
     label = {"name": "grade", "source": "human", "label_in": ["good", "fine", "ok", "<b>", "a", "b"]}
-    words = [boardlock.passes_when({"pass_rule": {"conditions": rule}}) for rule in (
+    words = [boardlock.passes_when({"profile": "langsmith-runs-v1", "pass_rule": {"conditions": rule}}) for rule in (
         [condition], [condition, label], [{**label, "label_in": ["good"]}], [condition] * 5, [condition] * 16)]
     assert [html.unescape(re.sub("</?bdi>", "", text)) for text in words] == [
         "A case passes when the score acc is below 0.5.",
@@ -813,6 +813,17 @@ def test_a_long_pass_rule_is_cut_short_and_says_so():
         "A case passes when " + ", ".join(["the score acc is below 0.5"] * 4) + " and 1 more condition holds.",
         "A case passes when " + ", ".join(["the score acc is below 0.5"] * 4) + " and 12 more conditions hold."]
     assert "&lt;b&gt;" in words[1]
+
+
+@pytest.mark.parametrize("profile, conditions, words", [
+    ("deepeval-test-run-v2", [("any", "==", "1")], "DeepEval says that it passed"), ("promptfoo-results-v1", [("any", "==", "1")], "promptfoo says that it passed"),
+    # A rule of one's own that is nearly the same, and the default of a file that no tool wrote.
+    ("deepeval-test-run-v2", [("automated", "==", "1")], "the automated score <bdi>success</bdi> is 1"),
+    ("deepeval-test-run-v2", [("any", ">=", "1")], "the score <bdi>success</bdi> is at least 1"),
+    ("deepeval-test-run-v1", [("any", "==", "1")], "the score <bdi>success</bdi> is 1"), ("cases-jsonl-v1", [("any", "==", "1")], "the score <bdi>success</bdi> is 1")])
+def test_a_lock_that_takes_the_verdict_of_the_tool_says_so(profile, conditions, words):
+    rule = [{"name": "success", "source": source, "test": test, "value": value} for source, test, value in conditions]
+    assert boardlock.passes_when({"profile": profile, "pass_rule": {"conditions": rule}}) == f"A case passes when {words}."
 
 
 def odd(kind, change):

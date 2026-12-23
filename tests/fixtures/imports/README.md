@@ -7,7 +7,7 @@ and `docs/roadmap/V0.3_IMPORT_PROFILES.md`.
 | Folder | Profile | Source |
 |---|---|---|
 | `phoenix/` | `phoenix-experiment-v1` | Recorded from Arize Phoenix 23.0.0 on 2026-12-17 |
-| `deepeval/` | `deepeval-test-run-v1` | Recorded from DeepEval 4.3.7 on 2026-12-17 |
+| `deepeval/` | `deepeval-test-run-v1`, `deepeval-test-run-v2` | Recorded from DeepEval 4.3.7 on 2026-12-17 and, in `v2/`, on 2026-12-23 |
 | `otlp/` | `otlp-json-v1` | Recorded through the OpenTelemetry Collector contrib 0.167.0 on 2026-12-17 |
 | `langsmith/` | `langsmith-runs-v1` | Provisional: hand-built to the langsmith 0.17.0 SDK schemas, not yet checked against a real export |
 | `braintrust/` | `braintrust-events-v1` | Provisional: hand-built to the Braintrust OpenAPI spec at 2caa006, not yet checked against a real export |

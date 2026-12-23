@@ -679,7 +679,7 @@ Plans with a lock (0.3):
 
 ### Imports and claim types (step 2)
 
-Added for TallyLock 0.2.0b1. Source: docs/roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md (spec r3 plus its "Build notes (r3.1)", which win where they differ). This section is the short form. A third implementation should code from the spec. TallyLock 0.3 adds the profiles `cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1`: docs/roadmap/V0.3_IMPORT_PROFILES.md. Protocol v1 and the receipt-file v1 field tables are unchanged: an import plan is an artifacts-v1 plan with recorded-only-v1 scoring, the lock lives in open plan metadata, and the case results are an ordinary score artifact.
+Added for TallyLock 0.2.0b1. Source: docs/roadmap/V0.2_STEP2_IMPORTS_CLAIMS.md (spec r3 plus its "Build notes (r3.1)", which win where they differ). This section is the short form. A third implementation should code from the spec. TallyLock 0.3 adds the profiles `cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1`: docs/roadmap/V0.3_IMPORT_PROFILES.md. TallyLock 0.3.6 adds `deepeval-test-run-v2`, described below. Protocol v1 and the receipt-file v1 field tables are unchanged: an import plan is an artifacts-v1 plan with recorded-only-v1 scoring, the lock lives in open plan metadata, and the case results are an ordinary score artifact.
 
 #### The lock: `tallylock.lock.v1`
 
@@ -688,7 +688,7 @@ The lock is closed (unknown fields are rejected at every level) and canonical JS
 | Field | Rule |
 |---|---|
 | `format` | `tallylock.lock.v1` |
-| `profile` | `phoenix-experiment-v1`, `langsmith-runs-v1`, `braintrust-events-v1`, `deepeval-test-run-v1` or `otlp-json-v1`; from 0.3 also `cases-jsonl-v1`, `inspect-log-v1` or `promptfoo-results-v1` |
+| `profile` | `phoenix-experiment-v1`, `langsmith-runs-v1`, `braintrust-events-v1`, `deepeval-test-run-v1` or `otlp-json-v1`; from 0.3 also `cases-jsonl-v1`, `inspect-log-v1` or `promptfoo-results-v1`; from 0.3.6 also `deepeval-test-run-v2` |
 | `set.name` | text, 1 to 200 scalar values |
 | `set.tool_ref`, `set.content_sha256` | null, or text up to 256 / 64 lowercase hex. Shown as declared, never checked |
 | `set.case_count` | 1 to 10000, equal to the length of `case_ids` |
@@ -717,8 +717,49 @@ One canonical JSON object per completed import attempt, at inventory path `case-
 | `interventions` | null when the lock has no matchers; else per case null (missing) or an integer from 0 to 1000000 |
 | `extra_rows`, `tool_disagreements` | counts. Rows outside the lock are never used |
 | `aggregate` | `{numerator: count of pass, denominator: case_count}` |
+| `tool` | only with a lock of `deepeval-test-run-v2`, and always there: see [below](#the-profile-deepeval-test-run-v2) |
 
 The importer is a pure function of the lock bytes and the export bytes. From 0.3, `run --import` fails with `import_unreadable` when the command did not write the export file (same device, inode, size, modification and change time before and after). It also puts one line in front of a `cases-jsonl-v1` file that names no run, `{"run":"START TIME-RANDOM"}`, so the committed export is that line plus the file, and two equal runs are two files. An import that fails records a failed attempt with reason `import <code>` and no case results. Importing the same primary export again in one plan (same bytes, same normalized form, or for LangSmith, Braintrust, Inspect AI and promptfoo the same tool-assigned run reference) fails with `import_duplicate_export`.
+
+#### The profile `deepeval-test-run-v2`
+
+New in 0.3.6, written against DeepEval 4.3.7. It reads the same file as `deepeval-test-run-v1` and adds one score: `success`, DeepEval's own verdict on the test case. So cases with different metrics fit under one rule. `deepeval-test-run-v1` keeps its rules. A TallyLock before 0.3.6 calls a lock of this profile not valid (`lock.profile`), and a receipt with one inconsistent.
+
+**The lock.** Condition sources `any` and `automated`, no label conditions, matchers `tag` and `metadata`, cost basis `lock_declared`, cost scope `task` or `task_and_eval`. `lock new` without `--pass-rule` writes the one condition `{"name": "success", "source": "any", "test": "==", "value": "1"}`.
+
+**The file.** The rules of [the 0.3 profiles](roadmap/V0.3_IMPORT_PROFILES.md), 1.3 to 1.7, hold for sizes, strict JSON, numbers, costs, booleans, declared values and ignored keys. The file is one object. These checks run in order:
+
+1. `import_wrong_shape`: it is no object, or it has `testRunData`, the wrapper of `.deepeval/.latest_test_run.json`.
+2. `import_unknown_version`: it has `test_cases`, `conversational_test_cases`, `metrics_data`, `metrics_scores` or `test_passed`, or a test case has `metrics_data`.
+3. `import_wrong_shape`, for everything else: `testCases` or `conversationalTestCases` is there, and what is there is a list. Each test case is an object with the text `name`, its case ID. When they are there and not null, `trace` and `expectationsData` are objects, and lists of objects are `metricsData`, `classifications`, the lists of parts of a trace (`baseSpans`, `agentSpans`, `llmSpans`, `retrieverSpans`, `toolSpans`) and the `metricsData` of a part. Every metric and classification has the text `name`. In a case, a metric, a classification and `expectationsData`, `success` and `flaky` are true, false or null, and `error` is text or null. The `threshold` of a metric is a number or null.
+
+**The metrics of a case** are its `metricsData` and those of the parts of its trace, without the parts whose `status` is `ERRORED`. DeepEval does not run the metrics of a part that raised, and what the file holds for them can be of another case.
+
+**What decides.** A metric, a classification or `expectationsData` decides when its `flaky` is not true, and its `threshold` or its `success` is not null.
+
+**The score `success`** is 1 or 0, the `success` of the test case.
+
+| In the file | Result |
+|---|---|
+| A metric or `expectationsData` that decides has a nonempty `error`, or no `score` | `metric_error`. When a metric raises under `assert_test`, DeepEval writes `success: false`, no `score` and no `error` |
+| A classification that decides has a nonempty `error` | `metric_error` |
+| Nothing decides, or `success` is null | `score_missing`. DeepEval writes `success: true` before any metric runs, so without one it says nothing |
+
+**Any other score name** means the entries of the case's own `metricsData` with that name. The value is `score`. An entry with a nonempty `error` or without a `score` is `metric_error`; `deepeval-test-run-v1` calls the second one `score_missing`. A metric that is itself called `success` decides like the others, and no condition can name it. There is no `task_error`.
+
+**Cost** is `tokenCost`. With the scope `task_and_eval` it is the sum with the `evaluationCost` of the metrics, of the first classification of each name, and of `expectationsData`. When one of them is null or absent, the cost of the case is unknown. **Interventions** match the texts in `tags` and the values in `metadata`. **Declared** are `identifier` as `run_ref`, and `datasetAlias@datasetVersion` as `dataset_ref` when one of the two is filled. One of the three that is not text fails with `import_bad_value`. `tool_disagreements` counts the locked cases whose `success` is not null and is not what their verdict says. **Ignored keys** are the keys of a test case that are not among those of DeepEval 4.3.7: `name`, `input`, `actualOutput`, `expectedOutput`, `context`, `retrievalContext`, `toolsCalled`, `expectedTools`, `tokenCost`, `inputTokenCount`, `outputTokenCount`, `completionTime`, `tags`, `flaky`, `imagesMapping`, `success`, `metricsData`, `classifications`, `expectationsData`, `runDuration`, `evaluationCost`, `order`, `metadata`, `comments`, `trace`, `turns`, `scenario`, `expectedOutcome`, `userDescription`. The used strings are the names of the test cases and of all their metrics.
+
+**`tool`** is what a receipt holds of DeepEval itself:
+
+| Field | Rule |
+|---|---|
+| `tool.success` | one per locked case: the `success` of the test case, or null when there is none. Always null for a missing case |
+| `tool.metrics` | the different metrics of the locked cases, `{name, threshold, flaky}`. `threshold` is null or its exact value as a decimal string, `-?(0\|[1-9][0-9]*)(\.[0-9]*[1-9])?`, of at most 40 characters. `flaky` is true when the file says true, else false. The order is by the UTF-8 bytes of `name`, then of `threshold` with null first, then `flaky` with false first, and nothing is there twice |
+| `tool.case_metrics` | one per locked case: the places of its metrics in `tool.metrics`, from 0 on, ascending, each once. Null for a missing case |
+
+`tool.metrics` and `tool.case_metrics` are both null when there are more than 64 different metrics, a name has more than 200 characters, a threshold has more than 40, or `tool.case_metrics` would have more than 20,000 places in all. Check I3 tests the part after every other field and names, in this order, `tool`, `tool.success`, `tool_disagreements`, `tool.metrics` or `tool.case_metrics`. `tests/vectors/evaltool/tool-part.json` pins it.
+
+**Other metrics on the other side.** `gate`, `compare --claims` and the page warn when the metrics that decide are not the same on both sides, because an easier metric can look like a better version. For each case that both sides have a result for, they compare the names and the thresholds of its metrics, over the completed runs of each side that are compared. A metric that is marked flaky in all of them counts as not there. No answer changes by it. `tests/vectors/evaltool/metrics-changed.json` pins the sentence.
 
 #### The import row
 
@@ -735,22 +776,22 @@ The importer is a pure function of the lock bytes and the export bytes. From 0.3
 | I7 | An attempt that is not completed has a score artifact | `case_results_unexpected` |
 | I8 | `source.files` differs from the `import-source` inventory entries; or the first file's digest, or a LangSmith, Braintrust, Inspect AI or promptfoo `run_ref`, repeats an earlier completed attempt's | `case_results_source`, `case_results_duplicate_source` |
 
-Stage 16 already binds the artifact's aggregate to the ledger score and stage 17 binds its bytes to their digest, so I5 binds the claim math to the ledger. An `inconsistent` row gives exit 2, and the claim row is `not_checked` (a claim that is one classic line is still checked). `identical_case_results` lists completed attempts whose `verdict`, `cost` and `interventions` columns equal an earlier one's. It is a disclosure, never a failure. `tallylock verify FILE --reimport` reruns the importer on export bytes included with `--with-outputs` and compares the result byte for byte. The page does the same with its own importers.
+Stage 16 already binds the artifact's aggregate to the ledger score and stage 17 binds its bytes to their digest, so I5 binds the claim math to the ledger. An `inconsistent` row gives exit 2, and the claim row is `not_checked` (a claim that is one classic line is still checked). `identical_case_results` lists completed attempts whose `verdict`, `cost` and `interventions` columns equal an earlier one's. It is a disclosure, never a failure. `tallylock verify FILE --reimport` reruns the importer on export bytes included with `--with-outputs` and compares the result byte for byte. The page does the same with its own importers, for the profiles of 0.3 and `deepeval-test-run-v2`.
 
 #### The three claim lines
 
 A claim set is 1 to 4 lines joined by ` | `, in this order, each at most once: classic, pass rate, cost, intervention. Export writes pass rate, then cost and intervention when the lock enables them. Every line names its export format with `via <profile>`. Let K be `case_count`, C the completed attempts, and slots `K × |C|`. Failed attempts count in `runs` and `failed`, never in a value.
 
 ```
-pass rate (?P<mean>none|[0-9]\.[0-9]{3}) mean (?:± (?P<half>[0-9]\.[0-9]{3}) \(95% CI\)|\(no interval\)), worst (?P<worst>none|[0-9]\.[0-9]{3}); (?P<passed>[0-9]{1,16}) of (?P<slots>[0-9]{1,16}) case runs passed, (?P<errors>[0-9]{1,16}) errors, (?P<missing>[0-9]{1,16}) missing; (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
+pass rate (?P<mean>none|[0-9]\.[0-9]{3}) mean (?:± (?P<half>[0-9]\.[0-9]{3}) \(95% CI\)|\(no interval\)), worst (?P<worst>none|[0-9]\.[0-9]{3}); (?P<passed>[0-9]{1,16}) of (?P<slots>[0-9]{1,16}) case runs passed, (?P<errors>[0-9]{1,16}) errors, (?P<missing>[0-9]{1,16}) missing; (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1|deepeval-test-run-v2); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
 ```
 
 ```
-cost per finished task (?:(?P<pbound>at least )?(?P<per>[0-9]{1,18}\.[0-9]{6})|(?P<pernone>none)) (?P<currency>USD|USD as declared), worst (?:(?P<wbound>at least )?(?P<worst>[0-9]{1,18}\.[0-9]{6})|(?P<wnone>none|unbounded)) (?P<currency3>USD|USD as declared); total (?P<tbound>at least )?(?P<total>[0-9]{1,18}\.[0-9]{6}) (?P<currency2>USD|USD as declared), (?P<finished>[0-9]{1,16}) finished of (?P<slots>[0-9]{1,16}) case runs, (?P<unknown>[0-9]{1,16}) with unknown cost; scope (?P<scope>task|task and eval); (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
+cost per finished task (?:(?P<pbound>at least )?(?P<per>[0-9]{1,18}\.[0-9]{6})|(?P<pernone>none)) (?P<currency>USD|USD as declared), worst (?:(?P<wbound>at least )?(?P<worst>[0-9]{1,18}\.[0-9]{6})|(?P<wnone>none|unbounded)) (?P<currency3>USD|USD as declared); total (?P<tbound>at least )?(?P<total>[0-9]{1,18}\.[0-9]{6}) (?P<currency2>USD|USD as declared), (?P<finished>[0-9]{1,16}) finished of (?P<slots>[0-9]{1,16}) case runs, (?P<unknown>[0-9]{1,16}) with unknown cost; scope (?P<scope>task|task and eval); (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1|deepeval-test-run-v2); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
 ```
 
 ```
-human intervention rate (?P<rate>none|[0-9]\.[0-9]{3}) \((?P<needed>[0-9]{1,16}) of (?P<slots>[0-9]{1,16}) case runs, (?P<missing>[0-9]{1,16}) of them missing, (?P<events>[0-9]{1,16}) interventions\), worst (?P<worst>none|[0-9]\.[0-9]{3}); rule (?P<rule>[0-9a-f]{8}); (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
+human intervention rate (?P<rate>none|[0-9]\.[0-9]{3}) \((?P<needed>[0-9]{1,16}) of (?P<slots>[0-9]{1,16}) case runs, (?P<missing>[0-9]{1,16}) of them missing, (?P<events>[0-9]{1,16}) interventions\), worst (?P<worst>none|[0-9]\.[0-9]{3}); rule (?P<rule>[0-9a-f]{8}); (?P<runs>[0-9]{1,16}) runs, (?P<completed>[0-9]{1,16}) completed, (?P<failed>[0-9]{1,16}) failed; via (?P<profile>phoenix-experiment-v1|langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1|deepeval-test-run-v2); lock (?P<lock>[0-9a-f]{8}) \((?P<cases>[0-9]{1,16}) cases\); plan (?P<plan>[0-9a-f]{8}) \((?P<plan_number>[0-9]{1,16}) of (?P<plans>[0-9]{1,16}) in repo\); ledger (?P<ledger>[0-9a-f]{8}); tallylock check
 ```
 
 The math in brief:

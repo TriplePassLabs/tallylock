@@ -245,6 +245,30 @@ def test_a_receipt_with_the_outputs_says_that_they_are_in_it(exported):
     assert ", the names of your files, the title and every output file, with all that the eval printed. Read" in note and "names.json" in text
 
 
+def test_the_metrics_of_deepeval_are_named_when_the_file_has_them(repo, capsys):
+    """Their names and thresholds stand in the results of deepeval-test-run-v2, and nowhere in those of the other profiles."""
+    from test_cli_tally import call
+    metric = {"name": "NAME-OF-METRIC", "threshold": 0.625, "score": 1, "success": True}
+    (repo/"eval.py").write_text("import shutil, sys\nshutil.copyfile(sys.argv[1], 'results.json')\n")
+    for name, metrics in (("with", [metric]), ("without", [])):
+        (repo/f"{name}.json").write_text(json.dumps({"testCases": [{"name": "CASE-A", "success": True, "metricsData": metrics}]}))
+    (repo/"rule.json").write_text('{"conditions": [{"name": "NAME-OF-METRIC", "source": "any", "test": ">=", "value": "1"}]}')
+
+    def note(profile, name, *rule):
+        lock = f"{profile}-{name}.lock"
+        assert call(capsys, "lock", "new", "--json", "--profile", profile, "--cases-from", "with.json", "--name", "s", *rule, "--out", lock)[0] == 0
+        code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--lock", lock, "--import",
+                               f"{profile}:results.json", "--", sys.executable, "eval.py", f"{name}.json")
+        assert (code, report["outcome"]) == (0, "completed")
+        code, said, _ = call(capsys, "export", "--json", report["plan_id"], "--format", "receipt", "--out", f"{profile}-{name}.json")
+        assert code == 0
+        results = json.loads((repo/f"{profile}-{name}.json").read_text("utf-8"))["attempts"][0]["score_artifact"]
+        return said["note"].partition("every result, ")[2].partition("the command, ")[0], b"0.625" in b64decode(results)
+    assert note("deepeval-test-run-v2", "with") == ("the names and thresholds of your DeepEval metrics, ", True)
+    assert note("deepeval-test-run-v2", "without") == ("", False)
+    assert note("deepeval-test-run-v1", "with", "--pass-rule", "rule.json") == ("", False)
+
+
 def test_the_name_that_is_shown_is_not_a_digest(exported):
     """promptfoo's long names are digests. Beside them stood a question, and the sentence showed the digest."""
     digests = [f"sha256-{n:032x}" for n in range(3)]

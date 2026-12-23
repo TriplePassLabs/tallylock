@@ -156,6 +156,8 @@ def _condition(item: dict) -> str:
 
 def passes_when(lock: dict) -> str:
     """The pass rule of a lock in words."""
+    if lock["profile"] != "cases-jsonl-v1" and locks.own_verdict_rule(lock):
+        return f"A case passes when {locks.PROFILES[lock['profile']]['tool']} says that it passed."
     conditions = lock["pass_rule"]["conditions"]
     parts = [_condition(item) for item in conditions[:SHOWN]]
     if len(conditions) > SHOWN:

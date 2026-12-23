@@ -18,6 +18,8 @@ VERDICT = "success"
 # What the case results hold of the metrics at most: different ones, characters of a name and of a threshold, entries over all cases.
 MAX_METRICS, MAX_NAME, MAX_LIMIT, MAX_ENTRIES = 64, 200, 40, 20_000
 _PARTS = ("baseSpans", "agentSpans", "llmSpans", "retrieverSpans", "toolSpans")
+_NOTHING = "no metric that has a threshold and is not marked flaky, no classifier with an expected label, and no expectations"
+NO_VERDICT = f"DeepEval has no verdict on any case of the reference file, because nothing ran that can decide: {_NOTHING}"
 
 replay_message = deepeval.replay_message
 
@@ -143,5 +145,4 @@ def advice(model: Model) -> list[str]:
         return []
     one = len(silent) == 1
     return [f"DeepEval has no verdict on {len(silent)} of {len(model.rows)} cases of the reference file{':' if one else ', such as'} {example(silent)}. "
-            f"Nothing that decides ran there: no metric with a threshold that is not marked flaky, no classifier with an expected label and "
-            f"no expectations. {'It' if one else 'Each'} counts as an error, and that is no pass."]
+            f"Nothing that can decide ran there: {_NOTHING}. {'It' if one else 'Each'} counts as an error, and that is no pass."]

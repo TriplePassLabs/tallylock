@@ -26,6 +26,10 @@ export const BACK = ['Fixed case: 1', id(1), 'Cases without a result before: 3',
 
 // The warning for errors.json, where nine cases were an error in every run and three in one.
 export const ERRORS = '30 of 72 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.';
+// The warning for easy.json beside strict.json. One name of a metric looks like markup and turns the writing direction, and one has
+// no place to break and is too long to show.
+const [TONE, REFUND] = ['<b>Tone</b>\u202e [GEval]', `Refund_${'policy'.repeat(32)}`];
+export const METRICS = `The DeepEval metrics of the cases are not the same on both sides: “<b>Tone</b>\\u{202E} [GEval]” 0.7 before, 0.5 now (24 cases); “${REFUND.slice(0, 80)} … (119 more characters)” marked flaky now, not before (24 cases); “Contains” only now (12 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.`;
 // The line after it, and the one about the sample in its own place: these records have room for more runs than the files hold.
 export const CUT = 'Both records have room for 20 runs, and 3 are in each file. Later runs may have been left out.';
 export const SAMPLE_CUT = 'This record has room for 100 runs, and 5 are in this file. Later runs may have been left out.';
@@ -62,10 +66,16 @@ async function side(tag, runs, more = {}) {
   const lock = baseLock(K, (l) => {
     l.set.case_ids = [...HOSTILE.slice(0, more.plain ? 0 : 5), ...l.set.case_ids].slice(0, K).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
     l.tolerance = { pass_rate: '0', cost_per_finished_task: '0', intervention_rate: '0' };
+    if (more.metrics) Object.assign(l, { profile: 'deepeval-test-run-v2', cost: null, interventions: null, pass_rule: { conditions: [{ name: 'success', source: 'any', test: '==', value: '1' }] } });
+  });
+  // metrics: [name, threshold, flaky, the first so many cases that have it].
+  const editCr = more.metrics && ((cr) => {
+    const metrics = more.metrics.map(([name, threshold, flaky]) => ({ name, threshold, flaky }));
+    cr.tool = { success: cr.verdict.map((v) => v === 'pass'), metrics, case_metrics: cr.verdict.map((_, k) => more.metrics.flatMap(([, , , cases], i) => (k < cases ? [i] : []))) };
   });
   const [verdicts, missing] = [{ P: 'pass', F: 'fail', E: 'error', M: 'missing' }, (c, value) => (c === 'M' ? null : value)];
   return toBytes(await makeImportReceipt({ lock, N: Math.max(20, runs.length), editPlan: (p) => { p.description = tag; if (more.plan) more.plan(p.metadata.tallylock_plan); },
-    attempts: runs.map((text, i) => ({ verdict: [...text].map((c) => verdicts[c]), exportText: `{"${tag}":${i}}`, cost: [...text].map((c) => missing(c, more.cost ?? '0.01')) })) }));
+    attempts: runs.map((text, i) => ({ verdict: [...text].map((c) => verdicts[c]), exportText: `{"${tag}":${i}}`, cost: [...text].map((c) => missing(c, more.cost ?? '0.01')), editCr })) }));
 }
 
 export async function makeFixtures() {
@@ -78,6 +88,8 @@ export async function makeFixtures() {
     'same.json': await side('same', three(good)),
     'gone.json': await side('gone', three(`MPPPMF${'P'.repeat(17)}M`)),
     'errors.json': await side('errors', [`${'E'.repeat(9)}EPPE${'P'.repeat(11)}`, `${'E'.repeat(9)}PEPP${'P'.repeat(11)}`, `${'E'.repeat(9)}PPPP${'P'.repeat(11)}`]),
+    'strict.json': await side('strict', three(`${'F'.repeat(6)}${'P'.repeat(18)}`), { metrics: [[TONE, '0.7', false, 24], [REFUND, '0.5', false, 24]] }),
+    'easy.json': await side('easy', three(good), { metrics: [[TONE, '0.5', false, 24], ['Contains', '1', false, 12], [REFUND, '0.5', true, 24]] }),
     'one-run.json': await side('one', [`FF${'P'.repeat(22)}`]),
     // Two new cases, case-0019 and case-0020. They sort before the last old one and always fail.
     'grown.json': await side('grown', three(`${'P'.repeat(23)}FFP`)),
