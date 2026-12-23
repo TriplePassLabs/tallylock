@@ -4,7 +4,7 @@ The check compares the runs of a new version with the runs of an earlier one, th
 
 On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
 
-The current release of the action is [v2.1.2](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.2), an immutable release that installs TallyLock 0.3.4. Its README has the two workflow files, ready to copy, and every option.
+The current release of the action is [v2.1.3](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.3), an immutable release that installs TallyLock 0.3.5. Its README has the two workflow files, ready to copy, and every option.
 
 ## Check every pull request
 
@@ -19,7 +19,7 @@ This is the part about your eval:
 
 ```yaml
       - run: python -m pip install -r evals/requirements.txt
-      - uses: TriplePassLabs/tallylock-action@0759a9ef032802ec9f4cc1511ea55bb8cf11aabe # v2.1.2
+      - uses: TriplePassLabs/tallylock-action@06cb6070a365f55458820a4421bac03ed233939d # v2.1.3
         with:
           lock: evals/lock.json
           command: '["python", "evals/run_eval.py"]'
@@ -43,7 +43,7 @@ The first line is the answer, and it says whether the check is red or green. Bel
 > - `date-outage`
 > - `date-renewal`
 >
-> Next: look for the cause in what changed since commit 243a2ba7, or in something outside the code, such as the model itself.
+> Next: look for the cause in what changed since commit 2d56b1cf, or in something outside the code, such as the model itself.
 >
 > | | Result | Before | Now |
 > |---|---|---|---|
@@ -51,7 +51,7 @@ The first line is the answer, and it says whether the check is red or green. Bel
 >
 > ▸ More: the runs, cases that moved, what this check can see, the commits, and the receipt
 >
-> This is for commit 5233ea06, as it would be after the merge into `example`. The check ran this pull request's own code, so it cannot tell whether the eval itself got easier.
+> This is for commit 19a32477, as it would be after the merge into `example`. The check ran this pull request's own code, so it cannot tell whether the eval itself got easier.
 
 [This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. "Before" are the runs of the baseline, "now" those of the pull request. The line with the arrow opens when you click it. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
 
@@ -66,7 +66,7 @@ Red means that the check failed, and green that it passed. Red stops a merge onl
 | the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | green, unless you set `on-unclear: block` |
 | not compared | There was nothing to compare with, and the comment says why | red, except on the pull request that brings the check and with `on-lock-change: accept` |
 
-The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". A check with a `name` of its own has it in brackets: "TallyLock (safety)". [What the comment means](https://github.com/TriplePassLabs/tallylock-action/blob/v2/COMMENT.md) explains every first line to somebody who did not install the check, and every comment links to it.
+The first line can also say what limits the answer, for example "but this pull request may change the test itself", "but this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". An easier test looks like a better version, so look at such a change first. The comment names the files and links to each change. A check with a `name` of its own has it in brackets: "TallyLock (safety)". [What the comment means](https://github.com/TriplePassLabs/tallylock-action/blob/v2/COMMENT.md) explains every first line to somebody who did not install the check, and every comment links to it.
 
 When a tenth of the results on one side are errors, or more, a warning stands right under the answer. An error is no wrong answer: the key can be wrong, or the service was down. It counts as failed all the same, so look there before you look at the cases. The line "More" opens everything that can wait, such as the other cases that passed less often or more often. What fails the check, and every warning, stands above it.
 
