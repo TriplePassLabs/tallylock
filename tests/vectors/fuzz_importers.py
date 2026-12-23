@@ -3,10 +3,14 @@ succeeds deterministically or fails with a reason code of 1.10, never another ex
 never past 1 GiB. Run it on a separate machine, not a shared server:
 
     python3 tests/vectors/fuzz_importers.py --count 50000 --seed 1 > fuzz.log
+
+With --dump DIR it also writes each changed export with its result, for the profiles that the check page reads again. Then
+`node tests/js/fuzz_importers.mjs DIR` says whether the page's own importers give the same results, byte for byte.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import json
 from pathlib import Path
@@ -70,7 +74,20 @@ def targets():
          [(F/"promptfoo/rated.json").read_bytes()]),
         ("grid", locks.build("promptfoo-results-v1", grid_names(), "set", rule("score"), cost=usd),
          [(F/"promptfoo/grid.json").read_bytes()]),
+        *(own_verdict(name, usd) for name in ("groups", "batch", "classes", "expects", "trace")),
     ]
+
+
+def own_verdict(name: str, usd: dict) -> tuple:
+    """A recorded file of DeepEval, with a metric for the whole case where there is one, under the rule of its own verdict."""
+    path = F/"deepeval"/"v2"/f"{name}-metric.json"
+    data = (path if path.exists() else path.with_name(f"{name}.json")).read_bytes()
+    run = json.loads(data)
+    cases = [case["name"] for case in [*run["testCases"], *run.get("conversationalTestCases", ())]]
+    matchers = [{"field": "tag", "equals": "slow"}, {"field": "metadata", "key": "level", "equals": "2"}]
+    return name, locks.build("deepeval-test-run-v2", cases, "set", {"conditions": [
+        {"name": "success", "source": "any", "test": "==", "value": "1"}]}, cost=dict(usd, scope="task_and_eval"),
+        interventions={"matchers": matchers}), [data]
 
 
 def grid_names() -> list[str]:
@@ -110,6 +127,11 @@ NEW_SPECIAL = SPECIAL + ["C", "P", "", "started", "human", "\ud83d", float("nan"
 NEW_NAMES = ["pass", "scores", "error", "run", "human", "cost_usd", "history", "invalidation", "error_retries", "epoch", "id",
              "model_usage", "description", "vars", "label", "metadata", "componentResults", "cached", "repeatIndex", "zz"]
 NEW = ("cases", "named", "inspect", "promptfoo", "grid")
+OWN_SPECIAL = NEW_SPECIAL + ["ERRORED", "success", "Contains", 0.5, 0.7, -0.5, 1e-7, 1e30, [{"name": "success", "score": 1, "threshold": 0.5}],
+                             [{"name": "Contains", "error": "x"}], {"success": False, "score": 0}, {"level": 2, "topic": "x"}, ["slow"]]
+OWN_NAMES = ["success", "flaky", "threshold", "score", "error", "name", "metricsData", "classifications", "expectationsData", "trace", "agentSpans",
+             "toolSpans", "status", "tokenCost", "evaluationCost", "tags", "metadata", "identifier", "datasetAlias", "conversationalTestCases", "zz"]
+OWN = ("groups", "batch", "classes", "expects", "trace")
 
 
 def mutate_value(value, rng, special=SPECIAL, names=NAMES):
@@ -200,6 +222,7 @@ def main():
     parser.add_argument("--count", type=int, default=50000)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--targets", help="Only these targets, separated by commas")
+    parser.add_argument("--dump", type=Path, help="A new folder for the changed exports and their results")
     args = parser.parse_args()
     rng = random.Random(args.seed)
     found = [item for item in targets() if args.targets is None or item[0] in args.targets.split(",")]
@@ -214,12 +237,16 @@ def main():
         parsed.append(values)
     signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(Timeout()))
     counts, crashes, slowest = {}, [], 0.0
+    if args.dump:
+        args.dump.mkdir(parents=True)
+        (args.dump/"locks.json").write_text(json.dumps({name: lock for name, lock, _ in found}))
+        dumped = (args.dump/"exports.jsonl").open("w")
     for index in range(args.count):
         which = index % len(found)
         name, lock, files = found[which]
         files = list(files)
         slot = rng.randrange(len(files))
-        choices = (NEW_SPECIAL, NEW_NAMES) if name in NEW else (SPECIAL, NAMES)
+        choices = (OWN_SPECIAL, OWN_NAMES) if name in OWN else (NEW_SPECIAL, NEW_NAMES) if name in NEW else (SPECIAL, NAMES)
         if rng.random() < 0.5:
             value, lines = parsed[which][slot]
             if lines:
@@ -227,7 +254,8 @@ def main():
                 line = rng.randrange(len(value))
                 value[line] = mutate_value(value[line], rng, *choices)
             else:
-                value = mutate_value(value, rng, *choices)
+                for _ in range(rng.randrange(1, 5) if name in OWN else 1):
+                    value = mutate_value(value, rng, *choices)
             files[slot] = encode(value, lines, rng)
         else:
             files[slot] = mutate_bytes(files[slot], rng)
@@ -247,6 +275,9 @@ def main():
         finally:
             signal.alarm(0)
         slowest = max(slowest, time.monotonic() - started)
+        if args.dump and name in OWN + NEW:
+            print(json.dumps({"index": index, "target": name, "export": base64.b64encode(files[0]).decode(), "reason": first.reason,
+                              "results": first.case_results and first.case_results.decode()}), file=dumped)
         if first.case_results != second.case_results or first.reason != second.reason:
             crashes.append({"index": index, "target": name, "error": "nondeterministic"})
         elif not same_but_named(first, third):
