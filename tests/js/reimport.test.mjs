@@ -453,6 +453,17 @@ test('receipts of a real DeepEval file are read again, and other thresholds are 
   assert.deepEqual((await receiptWith([run(1)], { lock, drop: [0] })).reimport.map((r) => r.state), ['not_re_derived']);
 });
 
+test('metrics of DeepEval with more than 20,000 places over all cases are left out, and nothing else is', () => {
+  const held = (many) => {
+    const ids = Array.from({ length: many }, (_, i) => `c${String(i).padStart(3, '0')}`);
+    const metricsData = Array.from({ length: 50 }, (_, i) => ({ name: `m${i}`, threshold: 1, success: true, score: 1 }));
+    return results(lockOf('deepeval-test-run-v2', ids), JSON.stringify({ testCases: ids.map((name) => ({ name, success: true, metricsData })) }));
+  };
+  const [most, over] = [held(400), held(401)];
+  assert.deepEqual([most.tool.metrics.length, most.tool.case_metrics.length, most.tool.case_metrics[399].length], [50, 400, 50]);
+  assert.deepEqual([over.tool.metrics, over.tool.case_metrics, over.tool.success.length, over.aggregate], [null, null, 401, { numerator: 401, denominator: 401 }]);
+});
+
 test('1.2: one run_ref twice is one run twice, except where the writer chooses it', async () => {
   const lock = inspect(['a']);
   const make = async (L, texts) => {
