@@ -84,7 +84,8 @@ test('index.html carries the required wording', () => {
   assert.ok(html.includes('This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded.'));
   assert.ok(html.includes("Committed in the plan (consistent with this file's hashes; not proof they are true)"));
   assert.ok(html.includes('Who made this file and what actually ran are not proven.'));
-  assert.ok(html.includes('Label supplied by the file, not checked'));
+  // The label has no hash, so the reader learns that right under the claim and not at the end.
+  assert.match(html, /<dt>Claim<\/dt><dd id="row-claim"><\/dd><\/div>\n {6}<div class="row" id="label-row" hidden><dt>Label supplied by the file, not checked<\/dt><dd id="row-label"><\/dd><\/div>\n {6}<div class="row"><dt>Time /);
 });
 
 test('scripts: no HTML or attribute sinks and no network APIs', () => {

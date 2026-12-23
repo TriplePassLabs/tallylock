@@ -35,7 +35,9 @@ function claimOf(key, c, got, tolerance) {
   out.causes = c.state === 'worse' ? c.by.map((x) => ({ D: 'drop', B: 'broken_cases' })[x]) : [];
   out.broken = { level: LEVELS[key][1], p: c.broken.p, significant: c.broken.significant, eligible: c.broken.eligible, count: c.broken.broken, steady: c.broken.steady, cases: c.newly_broken.ids, left_out: c.newly_broken.left_out };
   out.fell = c.fell;
-  out.fixed = { count: c.newly_fixed.ids.length + c.newly_fixed.left_out, cases: c.newly_fixed.ids, left_out: c.newly_fixed.left_out };
+  const { ids, left_out, ...more } = c.newly_fixed;
+  out.fixed = { count: ids.length + left_out, cases: ids, left_out, ...more };
+  if (c.no_result) out.no_result = c.no_result;
   out.runs_disagree = c.disagree;
   return out;
 }
@@ -202,9 +204,30 @@ const firstTen = (text) => {
   const all = Number(/\((\d+)\)/.exec(head)?.[1]);
   return [head, ...(all > 10 ? [...rows.slice(0, 10), `- and ${all - 10} more`] : rows)].join('\n');
 };
+// The broken and the fixed cases, in the words of the gate. The page heads each list with one form for one case and for many,
+// and says "passed no baseline run" where the gate says "failed every baseline run".
+const MOVED = /^(?:(?:Broken|Possibly broken) cases? \(\d+\)\. |Cases? that now always needs? a human \(\d+\)\. |\d+ cases? (?:failed|needed a human in|had no result in) ).*:(?:\n- .*)*$/gm;
+const NOT_RUN = / (\d+ cases? ha(?:s|ve) no result in any candidate run\. .*)$/;
+// A name that holds backticks gets a longer fence in the gate's Markdown.
+const span = (id) => {
+  const fence = '`'.repeat(Math.max(0, ...(id.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = /^[` ]|[` ]$/.test(id) ? ' ' : '';
+  return `${fence}${pad}${id}${pad}${fence}`;
+};
+const asMoved = ({ title, rows, more }) => {
+  const [n, what] = [rows.length + more, title.replace(/^(?:Possibly broken\. )?Cases that /, '')];
+  const [s, they] = n === 1 ? ['', 'It'] : ['s', 'They'];
+  const chance = title.startsWith('Possibly') ? ', which chance can do with this many runs:' : ':';
+  const head = what.startsWith('passed every') ? `${title.startsWith('Possibly') ? 'Possibly broken' : 'Broken'} case${s} (${n}). ${they} ${what}${chance}`
+    : what.startsWith('needed a human in no') ? `Case${s} that now always need${s ? '' : 's'} a human (${n}). ${they} needed one in no baseline run and in every candidate run${chance}`
+      : `${n} case${s} ${what.replace('passed no baseline run and every', 'failed every baseline run and passed every')}:`;
+  return [head, ...rows.map(([id, mark]) => `- ${span(id)}${mark}`), ...(more ? [`- and ${more} more`] : [])].join('\n');
+};
 ran.behind = 0;
 ran.sentences = 0;
 ran.lists = 0;
+ran.moved = 0;
+ran['not run'] = 0;
 let quiet = 0;
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   if (['--anchor', '--score-direction'].some((a) => read(family, name, 'args.json').includes(a))) continue;
@@ -220,6 +243,14 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const said = mine.filter((list) => !held(list)).map(asGate);
     assert.deepEqual(said, (readFileSync(join(ROOT, family, name, 'expected-summary.md'), 'utf8').match(LISTS) ?? []).map(firstTen));
     for (const text of said) ran[text.includes(' often (') ? 'lists' : 'sentences'] += 1;
+    const moved = caseLists(got).filter(({ title }) => title && !title.endsWith(' often')).map(asMoved);
+    assert.deepEqual(moved, readFileSync(join(ROOT, family, name, 'expected-summary.md'), 'utf8').match(MOVED) ?? []);
+    ran.moved += moved.length;
+    // That cases were not run is said once, with the same claim as in the gate's reasons.
+    const NAMES = { pass_rate: 'Pass rate', interventions: 'Human intervention rate' };
+    const told = read(family, name, 'expected.json').reasons.filter((r) => NOT_RUN.test(r.detail)).map((r) => [NAMES[r.claim], NOT_RUN.exec(r.detail)[1]]);
+    assert.deepEqual(claimRows(got).flatMap((row) => row.lines.filter((line) => NOT_RUN.test(` ${line}`)).map((line) => [row.name, line])), told);
+    ran['not run'] += told.length;
     // How many cases are behind a claim that got worse, as the gate's reason says it.
     for (const { code, claim, detail } of read(family, name, 'expected.json').reasons) {
       const behind = code === 'claim_worse' && claim !== 'cost' && / (\d+ of \d+ cases? (?:passed|needed) [^.,]*(?:\. \d+ of them [^.]*)?)/.exec(detail);
@@ -230,7 +261,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     }
   });
 }
-test('both kinds were there, and so were the falling cases of a claim that held', () => assert.ok(ran.sentences >= 15 && ran.lists >= 12 && ran.behind >= 9 && quiet >= 2, JSON.stringify([ran, quiet])));
+test('both kinds were there, and so were the falling cases of a claim that held', () => assert.ok(ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && quiet >= 2, JSON.stringify([ran, quiet])));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');

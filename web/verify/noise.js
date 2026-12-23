@@ -435,6 +435,8 @@ export function compareReceipts(base, cand) {
     cost: claim(L.cost !== null, () => costClaim(a, b, decimal(tol.cost_per_finished_task))),
     interventions: claim(L.interventions !== null, () => countClaim(a, b, K, decimal(tol.intervention_rate), HUMAN)),
   };
+  // The cases that no run of a side has a result for. They count as failed there, but nobody ran them.
+  const [never, gone] = [a, b].map((runs) => [...Array(K).keys()].filter((i) => runs.every((cr) => cr.verdict[i] === 'missing')));
   for (const [key, c] of Object.entries(out.claims)) {
     if (!c || !c.per_case) continue;
     const { x, y } = c.per_case;
@@ -449,6 +451,11 @@ export function compareReceipts(base, cand) {
     const fell = x.map((was, i) => ({ i, by: was === nA && y[i] === 0 ? 0 : was * nB - y[i] * nA })).filter((f) => f.by > 0).sort((f, g) => g.by - f.by || f.i - g.i);
     const runs = (n, went) => (key === 'interventions' ? n - went : went);
     c.fell = { count: fell.length, ...some('cases', fell.map(({ i }) => ({ case: L.set.case_ids[i], baseline: runs(nA, x[i]), candidate: runs(nB, y[i]) }))) };
+    // How many they are, and which of them the lists above name.
+    const absent = (all, named) => ({ count: all.length, cases: all.map((i) => L.set.case_ids[i]).filter((id) => named.has(id)) });
+    if (gone.length) c.no_result = { broken: gone.filter((i) => x[i] === nA).length, ...absent(gone, new Set([...c.newly_broken.ids, ...c.fell.cases.map((r) => r.case)])) };
+    const fixed = never.filter((i) => y[i] === nB);
+    if (fixed.length) c.newly_fixed.no_result = absent(fixed, new Set(c.newly_fixed.ids));
     delete c.per_case;
     // N-8c: under the numbers of the attempts, which a failed attempt moves on.
     if (c.disagree) c.disagree.runs = c.disagree.runs.map((i) => A.runs[i].seq);
@@ -457,4 +464,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_946cb14a = true; // see version.js
+export const P_68ccf866 = true; // see version.js

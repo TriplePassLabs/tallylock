@@ -71,7 +71,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 296,783 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 299,831 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -109,7 +109,7 @@ Keep the other headers of that block as they are. The page loads no `data:` addr
 
 ## Comparing two receipts
 
-The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). The candidate's lock may also have new cases. The page says how many there are and how often they passed, leaves them out, and compares the baseline's cases. When both locks carry a digest of the test data and the two differ, it adds that it cannot see whether the old cases are still the same. It shows better, worse, no clear change or not enough runs, and how large a loss it could have noticed. It names the cases that broke, that passed less often and that were fixed, and says so when none broke. The rule and its numbers are those of `tallylock compare --claims`. The page has no options: the smallest loss to notice is the default, 10% of the cases, rounded up to a whole case.
+The comparison needs two valid receipts with the same lock (the tolerance may differ; the baseline's counts). The candidate's lock may also have new cases. The page says how many there are and how often they passed, leaves them out, and compares the baseline's cases. When both locks carry a digest of the test data and the two differ, it adds that it cannot see whether the old cases are still the same. It shows better, worse, no clear change or not enough runs, and how large a loss it could have noticed. It names the cases that broke, that passed less often and that were fixed, and says so when none broke. A case that no run of a side has a result for counts as failed there, but nobody ran it. So the page says that beside its name, asks once whether such cases were taken out of the eval, and gives them their own list among the fixed ones. The rule and its numbers are those of `tallylock compare --claims`. The page has no options: the smallest loss to notice is the default, 10% of the cases, rounded up to a whole case.
 
 What the page leaves out: plain scores without a lock (Part 2.1; the page says so and names the `tallylock gate` command that compares them), the worst single run, and the p of a cost. Its largest comparison depends on the browser. Safari and Firefox hold whole numbers of up to 2^20 bits, so with 10,000 cases and more than about 50 runs a side they say that they could not finish the comparison, and give no answer.
 
@@ -163,7 +163,7 @@ Dropping a file and checking it makes no request. "Try a sample" makes one reque
 
 The button appears when the file passed its checks and its proofs name Bitcoin blocks. Before anything is sent, the page lists the block heights and the most requests it will make. It then asks `https://blockstream.info/api` and `https://mempool.space/api`, one request at a time, for their tip heights and hashes, block hashes at those heights, and block headers. A request path holds only a block height from the proofs, or a block hash the same server returned. No part of your file is sent: no digest, plan ID, file name or file byte. The servers do see your IP address and the heights, and the heights show roughly when the proof was made.
 
-The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. When a block contradicts a proof, the heading at the top changes too, and the file leaves the comparison below. One check asks for at most 16 blocks and 303 headers. It takes the newest proofs that fit, and says how many older ones it left out. When the newest proof that names a block does not fit alone, the check fails at once and sends nothing. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+The page sends no cookies and no referrer, and follows no redirect. It stops after 120 seconds. "Stop" cancels the requests and returns the row to its offline state. When a block contradicts a proof, the heading at the top changes too, and the file leaves the comparison below. One check asks for at most 16 blocks and 303 headers. It takes the newest proofs that fit, and says how many older ones it left out. When the newest proof that names a block does not fit alone, the check fails at once and sends nothing. When it succeeds, the Bitcoin row ends with "Two public servers agreed on this block. That is not the same as checking the chain yourself." When the proof of the newest run is still waiting for a block, or for more blocks on top of its own, the row says that this is normal for some hours after a run.
 
 ## The sample
 
@@ -200,10 +200,11 @@ Choices where the spec was silent, for 0.3:
 6. A candidate run whose first export file is also in the baseline is named as a copy (0.2, G-14).
 7. A file whose case results do not follow from its own export keeps the exit code of `tallylock verify`, but its headline is red and it cannot be compared.
 8. N-8b needs a drop over the tolerance, and the power floor of N-8a comes first.
-9. "Better overall, but N cases broke" is said when test B is significant. Otherwise the headline says better, and the list calls the cases possibly broken.
+9. "Better overall, but N cases broke" is said when test B is significant. Otherwise the headline says better, and the list calls the cases possibly broken. When none of these cases has a result in any candidate run, it says "but N cases have no result".
 10. The better test of A-6 swaps the sides as a whole, so there the run guard may leave out up to half of the baseline's runs, the lowest ones.
 11. Text from a file shows invisible characters as `\u{...}`. The list is `tests/vectors/display/invisible.json`.
 12. A file decides how long its lists are, and a browser stands still over very many rows. The page shows the first 200 fields, attempts and lines, 50 numbers in a sentence and 20 copied runs, each with the number of the rest.
 13. Text from a file stands in a `<bdi>` element, so that letters written from right to left cannot move the digits and words beside it. Copied text holds no extra characters.
 14. The comparison has the same headline as the pull request comment. The rows below it say which claim it is about.
 15. When an online check contradicts a proof, the heading changes with the rows, and the file leaves the comparison. When only a server fails, the heading stays, because that says nothing about the file.
+16. The label stands right under the claim, with the words that nobody checked it. No hash covers it, so the heading stays the same when somebody changes the title or the submitter.

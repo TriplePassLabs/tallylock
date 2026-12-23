@@ -23,6 +23,14 @@ export function headline(res) {
   return ['The recorded runs are intact, and the claim in this file matches them.', 'state-ok'];
 }
 
+// After an online check: a Bitcoin proof that is not finished yet is no failed one. Never beside bad news.
+export function freshBitcoin(res) {
+  const b = res.proofs?.bitcoin;
+  const newest = b?.items?.find((x) => x.seq === res.attempts_in_file);
+  if (b?.checked_against !== 'online' || !['pending', 'insufficient_confirmations'].includes(newest?.state) || headline(res)[1] !== 'state-ok') return [];
+  return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.'];
+}
+
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -63,9 +71,12 @@ export function compareHeadline(got) {
   if (real) return [`A real ${real === passed ? 'drop' : 'rise'}, inside your tolerance`, 'state-warn'];
   const unclear = on.some((c) => c.state === 'unclear');
   const [word, cls] = !unclear && on.some((c) => c.better) ? ['Better', 'state-ok'] : ['No clear change', unclear ? 'state-warn' : null];
-  if (broke(passed)) return [`${word} overall, but ${count(broke(passed), 'case')} broke`, 'state-warn'];
-  const n = broke(interventions);
-  return n ? [`${word} overall, but ${count(n, 'case')} now always ${n === 1 ? 'needs' : 'need'} a human`, 'state-warn'] : [word, cls];
+  const bad = [passed, interventions].find(broke);
+  if (!bad) return [word, cls];
+  const n = broke(bad);
+  // A case without a result in any candidate run counts as broken, but nobody ran it.
+  const what = bad.no_result?.broken === n ? `${n === 1 ? 'has' : 'have'} no result` : bad === passed ? 'broke' : `now always ${n === 1 ? 'needs' : 'need'} a human`;
+  return [`${word} overall, but ${count(n, 'case')} ${what}`, 'state-warn'];
 }
 
 const RARE = 'If nothing had changed, that would happen by chance';
@@ -75,6 +86,7 @@ const chance = (test, level) => (test.p === null ? `${RARE} in at most ${level} 
 // What a broken case is, for each of the two counting claims, a fixed one, and one that got worse.
 const BROKE = ['passed every baseline run and no candidate run', 'needed a human in no baseline run and in every candidate run'];
 const FIXED = ['passed no baseline run and every candidate run', 'needed a human in every baseline run and in no candidate run'];
+const NEVER_RAN = ['had no result in any baseline run and passed every candidate run', 'had no result in any baseline run and needed a human in no candidate run'];
 const FELL = ['passed less often', 'needed a human more often'];
 
 const NAMED_MAX = 10;
@@ -88,8 +100,9 @@ function lookAt({ runs }, up) {
     + `Without ${one ? 'it' : 'them'}, this comparison would say that the ${NAMES[up ? 'interventions' : 'pass_rate']} got worse. Check ${one ? 'that run' : 'those runs'}, or record the baseline again.`;
 }
 
-// The sentences under one counting claim. up: the claim reads as a share that should stay low.
-function countLines(c, cases, up) {
+// The sentences under one counting claim. up: the claim reads as a share that should stay low. asks: it is the one that
+// says that cases were not run.
+function countLines(c, cases, up, asks) {
   if (c.drop === undefined) return [];
   const flat = c.drop[0] === 0n;
   const [{ broken }, fell, k] = [c.broken, c.fell.count, Number(up)];
@@ -104,6 +117,10 @@ function countLines(c, cases, up) {
   else if (disagree(c)) out.push(`The ${up ? 'rise' : 'drop'} is more than case noise explains, but the runs disagree with each other. Something such as an outage may have hit some of them. Run it again.`);
   else if (c.state === 'unclear') out.push(CANNOT_TELL);
   if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${count(broken, 'case')} ${BROKE[k]}. That is more than chance explains, though other cases improved.`);
+  if (asks) {
+    const n = c.no_result.count;
+    out.push(`${count(n, 'case')} ${n === 1 ? 'has' : 'have'} no result in any candidate run. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? Then write a new lock.`);
+  }
   if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
     out.push(c.seen === null ? `This check could miss a loss even if every one of the ${cases} cases broke.`
@@ -134,12 +151,14 @@ const enoughRuns = ({ runs }) => Math.min(runs.baseline, runs.candidate) >= RUNS
 // One entry per claim the lock turns on: {name, word, cls, lines}.
 export function claimRows(got) {
   if (got.claims === null) return [];
+  // Once, with the first claim that looks worse.
+  const asks = Object.values(got.claims).find((c) => c?.no_result && (['worse', 'unclear'].includes(c.state) || c.notes.includes('cases_broken')));
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, found]) => {
     const c = { ...found, enough: enoughRuns(got) };
     const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : 'state-ok']
       : disagree(c) ? [disagree(c) === 'baseline' ? 'The baseline runs disagree with each other.' : 'The runs disagree with each other.', 'state-warn']
         : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside your tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
-    return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions') };
+    return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c) : countLines(c, got.cases, key === 'interventions', found === asks) };
   });
 }
 
@@ -162,16 +181,20 @@ export function caseLists(got) {
     const { baseline: a, candidate: b } = got.runs;
     const { broken, steady, significant } = c.broken;
     const n = c.fell.count;
-    const named = (title, { ids, left_out: more }) => ({ title, rows: ids.map((id) => [id, '']), more });
+    const gone = c.no_result?.cases ?? [];
+    const named = (title, all, ids) => ({ title, rows: ids.map((id) => [id, gone.includes(id) ? ': no result in any candidate run' : '']), more: all - ids.length });
+    const { ids: fixed, left_out: more, no_result: never = { count: 0, cases: [] } } = c.newly_fixed;
     return [
       // So few can also be chance (test B).
-      named(`${significant ? '' : 'Possibly broken. '}Cases that ${BROKE[up]}`, c.newly_broken),
+      named(`${significant ? '' : 'Possibly broken. '}Cases that ${BROKE[up]}`, broken, c.newly_broken.ids),
       !up && !broken && steady && enoughRuns(got) && !disagree(c) && { rows: [], note: held(got, c) },
       c.state !== 'unknown' && { title: `${broken ? 'Other c' : 'C'}ase${n === 1 ? '' : 's'} that ${FELL[up]}`,
         note: `${n === 1 ? 'One' : 'The largest moves come first, and one'} case alone can also move by chance.`,
-        rows: c.fell.cases.slice(0, NAMED_MAX).map((r) => [r.case, `: ${r.baseline} of ${count(a, 'run')} before, ${r.candidate} of ${b} now`]), more: Math.max(0, n - NAMED_MAX) },
-      named(`Cases that ${FIXED[up]}`, c.newly_fixed),
-    ].filter((list) => list && (list.rows.length || !list.title));
+        rows: c.fell.cases.slice(0, NAMED_MAX).map((r) => [r.case, `: ${r.baseline} of ${count(a, 'run')} before, ${gone.includes(r.case) ? 'no result now' : `${r.candidate} of ${b} now`}`]), more: Math.max(0, n - NAMED_MAX) },
+      // A case that no baseline run has a result for did not fail there.
+      named(`Cases that ${FIXED[up]}`, fixed.length + more - never.count, fixed.filter((id) => !never.cases.includes(id))),
+      named(`Cases that ${NEVER_RAN[up]}`, never.count, never.cases),
+    ].filter((list) => list && (list.rows.length || list.more || !list.title));
   });
 }
 
@@ -208,4 +231,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_946cb14a = true; // see version.js
+export const P_68ccf866 = true; // see version.js

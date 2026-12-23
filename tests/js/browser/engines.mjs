@@ -8,9 +8,9 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
-import { SAID } from '../helpers/verdicts.mjs';
+import { SAID, VERDICTS } from '../helpers/verdicts.mjs';
 
 const OUT = resolve(process.argv[2] || 'engine-screenshots');
 const ENGINES = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', 'firefox', 'webkit'];
@@ -156,6 +156,8 @@ async function run(engine) {
     await checked(page);
     assert.equal(await verdict(page), SAID.good);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'result-title');
+    assert.deepEqual(await page.locator('#result .rows > .row:not([hidden]) > dt').allInnerTexts(), ['Integrity', 'Completeness', 'Claim', 'Label supplied by the file, not checked', 'Time (RFC 3161)', 'Bitcoin']);
+    assert.ok((await page.locator('#row-label').innerText()).includes(VERDICTS.label));
     await layout(page, `${name} sample`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-sample.png`), fullPage: true });
     await page.click('#tamper');
@@ -183,6 +185,18 @@ async function run(engine) {
     assert.equal(await page.locator('#moved img, #moved script, #moved b, #moved a').count(), 0);
     await layout(page, `${name} comparison`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-compare.png`), fullPage: true });
+    // Cases that one side did not run: named as that, whichever side it is.
+    await page.setInputFiles('#file-cand', join(MADE, 'gone.json'));
+    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result in any candidate run'));
+    assert.deepEqual(await page.locator('#moved li').allInnerTexts(), GONE);
+    assert.ok((await text(page, '#claims')).includes('3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock.'));
+    await layout(page, `${name} cases that were not run`);
+    await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-not-run.png`) });
+    await page.setInputFiles('#file-base', join(MADE, 'gone.json'));
+    await page.setInputFiles('#file-cand', join(MADE, 'baseline.json'));
+    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result in any baseline run'));
+    assert.deepEqual(await page.locator('#moved h3, #moved li').allInnerTexts(), BACK);
+    await layout(page, `${name} cases that ran for the first time`);
     // Text at 200%: the root size doubles, as when a reader sets larger text.
     await page.addStyleTag({ content: '' }).catch(() => {});
     await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });

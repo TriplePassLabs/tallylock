@@ -35,4 +35,4 @@ export function tamperText(t, res) {
   const result = res.reason === null ? res.integrity : `${res.integrity} (${res.reason})`;
   return `Changed one byte at position ${t.offset} from '${t.from}' to '${t.to}'. Result: ${result}.`;
 }
-export const P_946cb14a = true; // see version.js
+export const P_68ccf866 = true; // see version.js

@@ -9,8 +9,8 @@ import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
-import { P_946cb14a as PAGE } from './version.js';
+import { headline, freshBitcoin, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
+import { P_68ccf866 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -186,13 +186,28 @@ function renderRows(res) {
     if (res.claim_text !== null) claim.append(el('p', shown(res.claim_text), 'value'));
   }
   claim.append(el('p', res.claim_plans_line, 'note'));
+  renderLabel(res.label);
 
   const M = res.attempts_in_file;
   lines($('row-time'), timeLines(res.proofs, M), COLORS[res.proofs?.time.state]);
   $('row-time').prepend(...badTokenLines(res.proofs).map((text) => el('p', shown(text), 'state-warn')));
-  lines($('row-bitcoin'), bitcoinLines(res.proofs, M), COLORS[res.proofs?.bitcoin.state]);
+  const [bitcoin, ...more] = bitcoinLines(res.proofs, M);
+  lines($('row-bitcoin'), [bitcoin, ...freshBitcoin(res), ...more], COLORS[res.proofs?.bitcoin.state]);
   onlineBox(res);
   $('time-note').textContent = res.time_note;
+}
+
+// Nothing checks the label, so its row says that right under the claim. null: the file is not intact.
+function renderLabel(label) {
+  $('label-row').hidden = label === null;
+  $('row-label').replaceChildren();
+  if (label === null) return;
+  const links = label.links.map((l) => el('li', shown(l), 'value'));
+  $('row-label').append(
+    el('p', `Title: ${shown(label.title)}`), el('p', `Submitted by: ${shown(label.submitted_by)}`),
+    el('p', 'Title and submitter are the words of whoever made the file, and a change in them would not show here.', 'note'),
+    el('p', `Links (shown as text):${links.length ? '' : ' none'}`), ...(links.length ? [plain(links)] : []),
+  );
 }
 
 // One paragraph per line; later lines are notes.
@@ -322,13 +337,6 @@ function renderDetails(res) {
     tr.append(td);
     body.append(tr);
   }
-
-  const label = $('label');
-  label.replaceChildren();
-  fact(label, 'Title', shown(res.label.title), false);
-  fact(label, 'Submitted by', shown(res.label.submitted_by), false);
-  const list = res.label.links.map((l) => el('li', shown(l), 'value'));
-  fact(label, 'Links (shown as text)', list.length ? null : 'none', false).append(...(list.length ? [plain(list)] : []));
 }
 
 // The heading and the rows always come from the same result.
@@ -545,7 +553,7 @@ async function compare() {
 // Case IDs come from the files: shown as text, escaped.
 function caseList({ title, note, rows, more }) {
   return [title && el('h3', `${title}: ${rows.length + more}`), note && el('p', note, title && 'note'),
-    title && plain(rows.map(([id, what]) => el('li', shown(id) + what))), more && el('p', `And ${more} more.`, 'note')].filter(Boolean);
+    rows.length > 0 && plain(rows.map(([id, what]) => el('li', shown(id) + what))), more && el('p', `And ${more} more.`, 'note')].filter(Boolean);
 }
 
 function trySample() {

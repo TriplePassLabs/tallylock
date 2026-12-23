@@ -4,16 +4,19 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeImportReceipt, baseLock, tailOf, verdicts } from './helpers/make_import.mjs';
-import { toBytes } from './helpers/make_receipt.mjs';
+import { makeReceipt, toBytes } from './helpers/make_receipt.mjs';
+import { proof, bitcoin, pending } from './helpers/ots_build.mjs';
 import { caseResults } from '../../web/verify/reimport.js';
 import { canonicalize } from '../../web/verify/canonical.js';
-import { SAID } from './helpers/verdicts.mjs';
+import { SAID, VERDICTS } from './helpers/verdicts.mjs';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { badTokenLines } from '../../web/verify/proofs.js';
+import { freshBitcoin } from '../../web/verify/words.js';
 import * as version from '../../web/verify/version.js';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
@@ -42,7 +45,7 @@ class Node {
 }
 
 const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'file-name', 'row-integrity', 'row-completeness', 'import-row', 'row-import', 'row-claim',
-  'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label', 'result-title', 'signed-label',
+  'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label-row', 'row-label', 'result-title', 'signed-label',
   'offline', 'link', 'open', 'stop', 'compare-status', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
   ...['base', 'cand'].flatMap((side) => ['slot', 'pick', 'use', 'file', 'state'].map((part) => `${part}-${side}`))];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
@@ -341,6 +344,55 @@ test('a changed copy has no address and is never what "Use the receipt above" ta
   assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled], [false, false]);
 });
 
+test('the label stands with its warning, and only while a file on show is intact', async () => {
+  const words = VERDICTS.label;
+  await nodes.sample.click();
+  await until(() => nodes.status.textContent.startsWith('Checked the sample'));
+  assert.deepEqual([nodes['label-row'].hidden, nodes['row-label'].textContent], [false, 'Title: Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset '
+    + `Submitted by: TriplePass Labs (Colony Zero founders) ${words} Links (shown as text): none`]);
+  // One letter of the submitter is changed. Every check still passes, so these words are all that tells a reader.
+  const file = JSON.parse(SAMPLE);
+  file.label = { title: '\u05d0 <b>new</b>', submitted_by: 'Somebody else', links: ['https://example.com/a', 'https://example.com/b'] };
+  await pickFile('file', JSON.stringify(file), 'relabeled.json');
+  await until(() => nodes['file-name'].textContent.includes('relabeled.json'));
+  assert.equal(nodes['result-title'].textContent, SAID.good);
+  assert.equal(nodes['row-label'].textContent, `Title: \u05d0 <b>new</b> Submitted by: Somebody else ${words} Links (shown as text): https://example.com/a https://example.com/b`);
+  assert.deepEqual(nodes['row-label'].children[0].children.map((n) => [n.tag, n.textContent]), [['#text', 'Title: '], ['bdi', '\u05d0 <b>new</b>']]);
+  assert.deepEqual(nodes['row-label'].all().filter((n) => n.tag === 'li').map((n) => n.children.map((c) => c.tag)), [['bdi'], ['bdi']], 'a link is shown, never made');
+  // Of a broken file nothing is known, so its label is not shown either.
+  await nodes.tamper.click();
+  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
+  assert.equal(nodes['label-row'].hidden, true);
+  assert.equal(nodes['row-label'].textContent, '');
+});
+
+test('a Bitcoin proof that is not finished yet is called normal after an online check, and never beside bad news', async () => {
+  // The older run names a block that the servers do not have, so there is something to ask for. The newest one still waits.
+  const outer = await makeReceipt({ attempts: [1, 2].map(() => ({ score: { numerator: 1, denominator: 2 } })) });
+  outer.heads = [bitcoin(900000), pending('https://a')].map((entry, i) => ({ seq: i + 1, tsr: [],
+    ots: Buffer.from(proof(createHash('sha256').update(outer.ledger[i]).digest(), [entry])).toString('base64') }));
+  await pickFile('file', toBytes(outer), 'young.json');
+  await until(() => nodes['file-name'].textContent.includes('young.json'));
+  assert.ok(!nodes['row-bitcoin'].textContent.includes(VERDICTS.bitcoin_not_finished), 'nobody asked yet');
+  const tip = { height: '800000', hash: 'a'.repeat(64) };
+  providerFetch = async (url) => new Response(tip[url.split('/').at(-1)]);
+  await doc.getElementById('online').click();
+  await until(() => nodes.status.textContent.startsWith('Online check done.'));
+  assert.ok(nodes['row-bitcoin'].textContent.startsWith(`The proof on head 2 is waiting for a Bitcoin block. A newer copy of this file may include it. ${VERDICTS.bitcoin_not_finished} Observed at `), nodes['row-bitcoin'].textContent);
+  assert.equal(nodes['result-title'].className, 'state-ok');
+  providerFetch = answer;
+  const result = (state, more = {}) => ({ integrity: 'intact', import: { state: 'not an import plan' }, reimport: null, claim: 'match', attempts_in_file: 5, proofs: {
+    proof_mismatch_kind: null, damaged: false, time: { state: 'checked' }, bitcoin: { state: 'older_head', checked_against: 'online', items: [{ seq: 4, state: 'anchored' }, { seq: 5, state }] } }, ...more });
+  const said = [VERDICTS.bitcoin_not_finished];
+  for (const state of ['pending', 'insufficient_confirmations']) assert.deepEqual([freshBitcoin(result(state)), freshBitcoin(result(state, { claim: 'no_claim' }))], [said, said]);
+  for (const state of ['anchored', 'insufficient_chain', 'skipped']) assert.deepEqual(freshBitcoin(result(state)), []);
+  // The heading says "but", nobody asked, the newest run has no proof, or nothing was checked at all.
+  const [offline, none] = [result('pending'), result('pending')];
+  offline.proofs.bitcoin.checked_against = null;
+  none.proofs.bitcoin.items.pop();
+  for (const res of [result('pending', { claim: 'mismatch' }), offline, none, { integrity: 'broken', proofs: null }]) assert.deepEqual(freshBitcoin(res), []);
+});
+
 test('an online check that contradicts a proof takes the good heading away, here and in the comparison', async () => {
   const dir = join(WEB, '..', '..', 'tests', 'vectors', 'receipt-file', 'proofs-ots-wrong-recorded-header-online');
   const replies = JSON.parse(readFileSync(join(dir, 'replies.json'), 'utf8'));
@@ -469,6 +521,18 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   await pickFile('file-base', new TextEncoder().encode('{}'), 'x.json');
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
   assert.match(nodes['comparison-notes'].textContent, /^The baseline did not pass its own check/);
+});
+
+test('a list whose names were all left out has its number and no empty list', async () => {
+  const lock = baseLock(62, (l) => { l.cost = null; l.interventions = null; });
+  const file = async (tag, verdict) => toBytes(await makeImportReceipt({ lock, N: 9, attempts: [0, 1, 2].map((i) => ({ verdict, exportText: `{"${tag}":${i}}` })), editPlan: (p) => { p.description = tag; } }));
+  // The page names 50 cases, and these two come after them.
+  await pickFile('file-base', await file('first', [...verdicts({ fail: 51 }), ...verdicts({ missing: 2 }), ...verdicts({ pass: 9 })]), 'first.json');
+  await pickFile('file-cand', await file('second', verdicts({ pass: 62 })), 'second.json');
+  await until(() => nodes.moved.textContent.includes('no result in any baseline run'));
+  assert.deepEqual(nodes.moved.children.slice(-5).map((n) => [n.tag, n.tag === 'ul' ? n.children.length : n.textContent]), [
+    ['h3', 'Cases that passed no baseline run and every candidate run: 51'], ['ul', 50], ['p', 'And 1 more.'],
+    ['h3', 'Cases that had no result in any baseline run and passed every candidate run: 2'], ['p', 'And 2 more.']]);
 });
 
 test('I-4: a damaged timestamp is said in the line of its file, and the comparison still answers', async () => {
