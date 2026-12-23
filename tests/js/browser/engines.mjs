@@ -93,6 +93,13 @@ async function run(engine) {
   const dark = engine === 'firefox' ? await playwright.firefox.launch({ firefoxUserPrefs: { 'layout.css.prefers-color-scheme.content-override': 0 } }) : browser;
   const requests = [];
   const problems = [];
+  const watch = (tab) => {
+    tab.on('request', (r) => requests.push([r.url(), r.headers()]));
+    tab.on('pageerror', (e) => problems.push(String(e)));
+    tab.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+    tab.on('dialog', (d) => { problems.push(`dialog ${d.message()}`); d.dismiss(); });
+    return tab;
+  };
   const open = async (view = {}, hash = '') => {
     const context = await (view.colorScheme === 'dark' ? dark : browser).newContext(view);
     // The stand-in for GitHub: made files, the sample, and nothing else. Only where a test uses a link:
@@ -106,11 +113,7 @@ async function run(engine) {
       const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
       return file === null ? route.fulfill({ status: 404, headers, body: '<b>no</b>' }) : route.fulfill({ status: 200, headers, body: Buffer.from(file) });
     });
-    const page = await context.newPage();
-    page.on('request', (r) => requests.push([r.url(), r.headers()]));
-    page.on('pageerror', (e) => problems.push(String(e)));
-    page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
-    page.on('dialog', (d) => { problems.push(`dialog ${d.message()}`); d.dismiss(); });
+    const page = watch(await context.newPage());
     await page.goto(server.url() + hash);
     return page;
   };
@@ -276,9 +279,16 @@ async function run(engine) {
   await page.context().close();
   console.log(`${engine}: ${sizes['crowd.json']} bytes of long lists, longest pause ${Math.round(crowd.longest)} ms`);
 
-  // Playwright's Firefox now and then loses a page after a visit through the service worker: it answers no
-  // question about it any more, while the page itself runs on. So a part that does not end is done again in
-  // Firefox, in a new context. A wrong answer is never asked for twice, and other engines get one try.
+  // Playwright's Firefox loses most pages that go through the service worker in a tab that was there before: it answers
+  // no question about them any more, while the page itself runs on. In a new tab it does not, so every visit gets one.
+  const visit = async (address) => {
+    const last = page;
+    page = watch(await last.context().newPage());
+    await last.close();
+    await page.goto(address);
+  };
+  // A part that still does not end is done again in Firefox, in a new context. A wrong answer is never asked for
+  // twice, and other engines get one try.
   const part = async (what, steps) => {
     for (let i = 1; ; i++) {
       let timer;
@@ -313,21 +323,21 @@ async function run(engine) {
       });
       assert.equal(saved.length, 1);
       assert.ok(saved[0][1].length > 20 && saved[0][1].every((p) => /\/saved\/[a-z0-9-]+\.(js|css|html)$/.test(p)), JSON.stringify(saved));
-      // Online, a reload uses the server's files and never the copy.
+      // Online, a visit uses the server's files and never the copy.
       server.requests.length = 0;
-      await page.reload();
+      await visit(server.url());
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.ok(server.requests.includes(`GET ${HOME}verify.js`) && server.requests.includes(`GET ${HOME}`));
       assert.equal(await page.isHidden('#offline'), true);
       await server.stop();
-      await page.goto(server.url()).catch((e) => { throw new Error(`offline visit: ${e.message}`); });
+      await visit(server.url()).catch((e) => { throw new Error(`offline visit: ${e.message}`); });
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
       assert.match(await text(page, '#offline'), /^You are offline\. This is the saved copy of this page, version [0-9a-f]{12}\./);
       assert.deepEqual(await page.locator('.brand a').evaluateAll((links) => links.map((a) => a.href)), ['https://triplepasslabs.com/', 'https://triplepasslabs.com/tallylock/']);
       // The same page under its file name goes to the address that says so.
       const copy = page.url();
-      await page.goto(`${copy}index.html`);
+      await visit(`${copy}index.html`);
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.deepEqual([page.url(), await page.isVisible('#offline')], [copy, true]);
       await page.setInputFiles('#file', SAMPLE_FILE);
@@ -339,7 +349,7 @@ async function run(engine) {
       const after = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat());
       assert.ok(!after.some((u) => u.includes('sample') || u.includes('receipt')), 'no receipt in the cache');
       await server.start();
-      await page.reload();
+      await visit(copy);
       await page.waitForFunction(() => document.getElementById('status').textContent === '');
       assert.equal(new URL(page.url()).pathname, HOME, 'back online, back to the current page');
       console.log(`${engine}: offline copy`);
@@ -376,7 +386,7 @@ async function run(engine) {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.evaluate(() => navigator.serviceWorker.ready);
       server.hold((name) => name === '');
-      await page.goto(server.url());
+      await visit(server.url());
       assert.match(page.url(), /\/saved\/[0-9a-f]{12}\/$/);
       await works(page);
       assert.equal(await page.isVisible('#offline'), true);
