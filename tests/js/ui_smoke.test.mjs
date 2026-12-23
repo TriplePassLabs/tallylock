@@ -345,6 +345,15 @@ test('a changed copy has no address and is never what "Use the receipt above" ta
   assert.deepEqual([nodes['use-base'].disabled, nodes['use-cand'].disabled], [false, false]);
 });
 
+test('"Tamper with it" on a file that is no receipt file: the line under the buttons and the heading say the same', async () => {
+  await pickFile('file', NO_RECEIPT.files[0].text, 'lock.json');
+  await until(() => nodes.status.textContent.startsWith('Checked the file'));
+  await nodes.tamper.click();
+  await until(() => nodes.status.textContent.startsWith('Changed one byte'));
+  assert.equal(nodes['result-title'].textContent, `${NO_RECEIPT.sentence}.`);
+  assert.match(nodes.status.textContent, /^Changed one byte at position \d+ from '\d' to '\d'\. Result: not a receipt file\.$/);
+});
+
 test('the label stands with its warning, and only while a file on show is intact', async () => {
   const words = VERDICTS.label;
   await nodes.sample.click();

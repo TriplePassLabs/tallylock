@@ -3,31 +3,31 @@
 // it. When a file comes from another version, the name is missing there, and then the browser runs no code of this page: a
 // checker made of two versions could give a wrong verdict. ui.js and worker.js, which start everything, ask this module.
 
-import { P_54cac57d as base64 } from './base64.js';
-import { P_54cac57d as canonical } from './canonical.js';
-import { P_54cac57d as casefold } from './casefold.js';
-import { P_54cac57d as check } from './check.js';
-import { P_54cac57d as claim } from './claim.js';
-import { P_54cac57d as der } from './der.js';
-import { P_54cac57d as difficulty } from './difficulty.js';
-import { P_54cac57d as headers } from './headers.js';
-import { P_54cac57d as imports } from './imports.js';
-import { P_54cac57d as jobs } from './jobs.js';
-import { P_54cac57d as label } from './label.js';
-import { P_54cac57d as noise } from './noise.js';
-import { P_54cac57d as ots_hash } from './ots-hash.js';
-import { P_54cac57d as ots } from './ots.js';
-import { P_54cac57d as proofs } from './proofs.js';
-import { P_54cac57d as protocol } from './protocol.js';
-import { P_54cac57d as reimport } from './reimport.js';
-import { P_54cac57d as rfc3161 } from './rfc3161.js';
-import { P_54cac57d as sha256 } from './sha256.js';
-import { P_54cac57d as share } from './share.js';
-import { P_54cac57d as strict_json } from './strict-json.js';
-import { P_54cac57d as tamper } from './tamper.js';
-import { P_54cac57d as text } from './text.js';
-import { P_54cac57d as tsa_roots } from './tsa-roots.js';
-import { P_54cac57d as verify } from './verify.js';
-import { P_54cac57d as words } from './words.js';
+import { P_ec049db0 as base64 } from './base64.js';
+import { P_ec049db0 as canonical } from './canonical.js';
+import { P_ec049db0 as casefold } from './casefold.js';
+import { P_ec049db0 as check } from './check.js';
+import { P_ec049db0 as claim } from './claim.js';
+import { P_ec049db0 as der } from './der.js';
+import { P_ec049db0 as difficulty } from './difficulty.js';
+import { P_ec049db0 as headers } from './headers.js';
+import { P_ec049db0 as imports } from './imports.js';
+import { P_ec049db0 as jobs } from './jobs.js';
+import { P_ec049db0 as label } from './label.js';
+import { P_ec049db0 as noise } from './noise.js';
+import { P_ec049db0 as ots_hash } from './ots-hash.js';
+import { P_ec049db0 as ots } from './ots.js';
+import { P_ec049db0 as proofs } from './proofs.js';
+import { P_ec049db0 as protocol } from './protocol.js';
+import { P_ec049db0 as reimport } from './reimport.js';
+import { P_ec049db0 as rfc3161 } from './rfc3161.js';
+import { P_ec049db0 as sha256 } from './sha256.js';
+import { P_ec049db0 as share } from './share.js';
+import { P_ec049db0 as strict_json } from './strict-json.js';
+import { P_ec049db0 as tamper } from './tamper.js';
+import { P_ec049db0 as text } from './text.js';
+import { P_ec049db0 as tsa_roots } from './tsa-roots.js';
+import { P_ec049db0 as verify } from './verify.js';
+import { P_ec049db0 as words } from './words.js';
 
-export const P_54cac57d = 'P_54cac57d';
+export const P_ec049db0 = 'P_ec049db0';

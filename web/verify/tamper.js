@@ -30,9 +30,9 @@ export function tamperOneByte(bytes) {
   return { bytes: copy, offset, from: String.fromCharCode(from), to: String.fromCharCode(copy[offset]) };
 }
 
-// The status sentence after a tampered copy is checked.
+// The status sentence after a tampered copy is checked. A file that is no receipt file is called that, as in the heading.
 export function tamperText(t, res) {
-  const result = res.reason === null ? res.integrity : `${res.integrity} (${res.reason})`;
+  const result = res.foreign ? 'not a receipt file' : res.reason === null ? res.integrity : `${res.integrity} (${res.reason})`;
   return `Changed one byte at position ${t.offset} from '${t.from}' to '${t.to}'. Result: ${result}.`;
 }
-export const P_54cac57d = true; // see version.js
+export const P_ec049db0 = true; // see version.js

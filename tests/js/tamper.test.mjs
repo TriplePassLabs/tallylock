@@ -8,6 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tamperOneByte, tamperText } from '../../web/verify/tamper.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { headline } from '../../web/verify/words.js';
+import { NO_RECEIPT } from './helpers/verdicts.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
 const sample = () => new Uint8Array(readFileSync(join(WEB, 'sample.tallylock.json')));
@@ -75,4 +77,17 @@ test('the status sentence for an intact result has no reason', () => {
   const t = { offset: 3, from: '1', to: '2' };
   assert.equal(tamperText(t, { integrity: 'intact', reason: null }),
     "Changed one byte at position 3 from '1' to '2'. Result: intact.");
+});
+
+test('a changed copy of a file that is no receipt file is called that, as in the heading', async () => {
+  let seen = 0;
+  for (const { name, text: file } of NO_RECEIPT.files.filter((f) => !f.receipt_file)) {
+    const t = tamperOneByte(bytes(file));
+    if (t === null) continue;
+    seen += 1;
+    const res = await verifyReceiptBytes(t.bytes);
+    assert.equal(headline(res)[0], `${NO_RECEIPT.sentence}.`, name);
+    assert.equal(tamperText(t, res), `Changed one byte at position ${t.offset} from '${t.from}' to '${t.to}'. Result: not a receipt file.`, name);
+  }
+  assert.ok(seen >= 4);
 });
