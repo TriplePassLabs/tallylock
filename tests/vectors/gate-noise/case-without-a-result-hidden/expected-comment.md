@@ -1,6 +1,6 @@
 ### TallyLock: no clear change overall, but 1 case has no result, and the check passes
 
-1 of 20 cases always passed before and never passes now, more than chance explains. The pass rate did not fall, because other cases improved, so this is only a warning. Look at these cases.
+1 of 20 cases always passed before and never passes now, more than chance explains. The pass rate did not fall, because other cases improved, so this is only a warning. Look at this case.
 
 The cost per finished task could not be compared: the cost now is only a lower bound, because some tasks have no recorded cost.
 

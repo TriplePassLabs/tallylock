@@ -4,7 +4,7 @@ The cost per finished task rose from 0.001000 to 0.001026 USD. Every run on each
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-1 of 40 cases always passed before and never passes now, more than chance explains. The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at these cases.
+1 of 40 cases always passed before and never passes now, more than chance explains. The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at this case.
 
 The pass rate fell from 100.0% to 97.5%. This is a real drop, more than chance explains, but inside the tolerance of 0.05 (5.0 points).
 

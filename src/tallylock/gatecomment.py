@@ -143,8 +143,9 @@ def _sentence(report: dict, reason: dict, was: str) -> str:
     elif code == "runs_disagree":
         text = _disagree(name, item, was)
     elif code == "cases_broken":
-        text = (f"{_never(name, item, was)}, more than chance explains. {gatewords.made_up_for(name, item)}, so this is only a "
-                "warning. Look at these cases.")
+        look = "Look at this case." if item["broken"]["count"] == 1 else "Look at these cases."
+        text = (f"{_never(name, item, was)}, more than chance explains. {gatewords.made_up_for(name, item)}, so this is only a warning. "
+                f"{look}")
     else:
         text = gatewords.within_tolerance(name, item)
     return f"{start}{text[0].lower()}{text[1:]}" if start else text
