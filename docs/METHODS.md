@@ -43,13 +43,13 @@ The human intervention rate uses both tests at 0.5% each. Cost per finished task
 
 **Five answers.** `worse`: a test says so and the drop is larger than your tolerance. `unclear`: it looks worse, but chance does that too often to say, or only some of the runs show it, or a very bad baseline run hides that it would be worse. `not worse`: no drop beyond the tolerance. `better`: the same tests, the other way round. `not enough runs`: the check could not have seen a real problem, so it refuses to call the result safe.
 
-**Too few runs is not a pass.** Fewer than 3 runs a side is always "not enough runs". Above that, TallyLock works out how many always passing cases would have to break before it usually noticed. If that is more than 10% of the set (`--min-detectable`), rounded up to whole cases, the answer is again "not enough runs". When it says that it would usually notice 3 broken cases, it does notice them 72 to 88 times in 100 in simulation, with 20 to 400 cases and 3 or 5 runs a side.
+**Too few runs is not a pass.** Fewer than 3 runs a side is always "not enough runs". Above that, TallyLock works out how many always passing cases would have to break before it usually noticed. If that is more than 10% of the set, rounded up to whole cases, the answer is again "not enough runs". `--min-detectable` sets this share: the share of the cases that may break outright without this check usually noticing. When it says that it would usually notice 3 broken cases, it does notice them 72 to 88 times in 100 in simulation, with 20 to 400 cases and 3 or 5 runs a side. All of this is about cases that break outright. A small drop spread over many cases [takes more runs](#how-many-runs-do-i-need).
 
-Use 5 runs a side. With steady cases that is enough for a set of any size; 3 runs need at least 11 cases. A set of up to 10 cases with flaky ones can need 7 runs a side, and with the default settings 7 are always enough. In such a small set the check must notice a single broken case, and a flaky case can look broken by chance. In a simulation where every case passed half of the time, 5 runs a side were too few to judge the pass rate 35 times in 100 with 5 cases and 74 times in 100 with 10. The message says how many runs should be enough.
+Use at least 5 runs a side. With steady cases the check then accepts a set of any size; 3 runs need at least 11 cases. A set of up to 10 cases with flaky ones can need 7 runs a side, and with the default settings 7 are always accepted. In such a small set the check must notice a single broken case, and a flaky case can look broken by chance. In a simulation where every case passed half of the time, 5 runs a side were too few to judge the pass rate 35 times in 100 with 5 cases and 74 times in 100 with 10. The message says how many runs it takes to notice that one case.
 
 Costs need the runs more than anything else. In a simulation where half of the cases are flaky and nothing changed, 3 runs a side were too few to judge the cost 7 to 9 times in 10, and 5 runs a side at most 1 time in 10.
 
-**How often it is wrong.** When nothing changed and the runs are independent, the tests of the pass rate and of the interventions, which are exact, say `worse` at most 4.5% of the time together. The cost adds about 0.5% when both sides have equally many runs. So one comparison of all three stays under 5%, and it was 1.3 to 2.1% in simulation. With 100 cases and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 76% at 5 runs a side. `tests/test_noise.py` checks these numbers with a margin.
+**How often it is wrong.** When nothing changed and the runs are independent, the tests of the pass rate and of the interventions, which are exact, say `worse` at most 4.5% of the time together. The cost adds about 0.5% when both sides have equally many runs. So one comparison of all three stays under 5%, and it was 1.3 to 2.1% in simulation. With 100 cases, half of them flaky or failing, and one in ten broken, it finds 93% at 3 runs a side. With one in twenty broken it finds 76% at 5 runs a side. `tests/test_noise.py` checks these numbers with a margin.
 
 Welch's test, for costs and plain scores, is an approximation. With 3 runs on one side and 10 or 30 on the other, the cost alone was called worse in up to 1.5% of unchanged pairs. For a plain score the limit is about 5%. In simulation with equally many runs on both sides, 3 to 20 of them, it called an unchanged version worse 3 to 5% of the time. With 3 to 5 runs in the baseline and 10 to 30 in the candidate it was up to 7%. So record as many runs of one version as of the other.
 
@@ -64,6 +64,40 @@ Costs and plain scores have no such look. One baseline run that is far off mostl
 **Two comparisons are two chances.** An anchor release is a second comparison with its own 5%. So is every re-run of a check: running it again until it passes is the best-of-N problem in another place. The pull request comment keeps the earlier verdicts for that reason.
 
 The worst run is still shown for every claim. It no longer decides: the worst of five runs gets worse by adding runs.
+
+## How many runs do I need?
+
+That depends on the change you do not want to miss. The numbers here come from a simulation in which one case in five is flaky and passes 50 to 90% of the time. With more flaky cases it takes more runs.
+
+5 runs a side are made for cases that break outright. They found 1 broken case of 14 in 95% of the trials, 2 of 40 in 99% and 2 of 100 in 94%, but 1 of 40 in 69%. 10 runs a side found each of these in 96% or more.
+
+A small drop that is spread over many cases takes more runs or more cases. This is how often the answer is `worse` when the pass rate really dropped, with the drop spread over a third of the cases:
+
+| Cases | Real drop | 5 runs a side | 10 runs a side | 20 runs a side | 50 runs a side |
+|---|---|---|---|---|---|
+| 14 | 2 points | 3% | 6% | 14% | 38% |
+| 14 | 5 points | 11% | 30% | 63% | 96% |
+| 14 | 10 points | 44% | 85% | 99% | 100% |
+| 40 | 2 points | 8% | 18% | 39% | 81% |
+| 40 | 5 points | 41% | 79% | 99% | 100% |
+| 40 | 10 points | 91% | 100% | 100% | 100% |
+| 100 | 2 points | 20% | 45% | 81% | 99% |
+| 100 | 5 points | 81% | 99% | 100% | 100% |
+| 400 | 2 points | 70% | 97% | 100% | 100% |
+
+Cases count as much as runs: 100 cases find a drop of 5 points with 5 runs a side more often than 14 cases do with 20.
+
+The check itself says what holds for your set, such as "A drop of the pass rate under 0.114 can look like noise when it is spread over many cases". Read that number as the middle, not as a wall. In 48 kinds of sets, with 14 to 400 cases, 3 to 20 runs a side and no, a fifth or half of the cases flaky, a drop spread evenly over all cases was called `worse` this often:
+
+| The real drop | Called `worse` |
+|---|---|
+| half of that number | in 5 to 20% of the trials |
+| that number | in 33 to 56% |
+| one and a half times that number | in 64 to 89% |
+
+The number is worked out with a formula, and where the test itself counts, the real limit can be a little lower. Four times as many runs bring it down to between a quarter and a half of that, and the check says to how much. The human intervention rate has a stricter test, so its number is larger.
+
+`python tools/how_many_runs.py` prints the whole tables, with the rule itself, fixed seeds and 1,000 trials for each number. `tests/test_noise.py` checks a part of them with a margin.
 
 ## Two models on the Receipts Board
 

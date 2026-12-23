@@ -2,6 +2,17 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.4 (not released yet)
+
+- **The answer says how small a drop it could have seen, also with cases.** It named only how many cases would have to break outright, and with 5 or 50 runs a side the sentence was the same. Now it also says "A drop of the pass rate under 0.114 can look like noise when it is spread over many cases", names the drop of this comparison beside it, and says how small the number gets with four times as many runs. The same for the human intervention rate and for a plain score. [How many runs do I need?](docs/METHODS.md#how-many-runs-do-i-need) has tables for it.
+- **Errors no longer look like wrong answers.** When a key is wrong or the service is down, every result is an error and counts as failed. `gate` and `compare --claims` named broken cases and did not say why. Now a warning stands right under the answer when a tenth of a side's results or more are errors, also when they are in the baseline, where they can make a worse version look better. Beside the names stands "an error in every candidate run". The report has the reason `errors` and new fields.
+- **The advice after a changed test case gives a fair comparison.** It said to run the old commit with the new lock. That commit asks the old question, so the changed case failed there and a real drop looked like progress. Now it says to keep the new test cases and the new lock, and to put back only what you are testing: the old prompt, model or code.
+- **`--min-detectable` says what it is.** It is the share of the cases that may break outright without the check usually noticing. The help called it the largest loss that you accept missing, but a loss that is spread over many cases takes more runs. "Record at least 7 runs a side" now says what those runs are for.
+- **The pull request comment shows which cases moved.** One closed line at the end opens the cases that passed less often and more often and that the comment does not name above, up to 10 each, with their counts. On the terminal, `better` now lists the cases that passed more often.
+- **The note about equal runs comes only when it can mean something.** That is when nothing changed and every new run gave the results of a baseline run. The JSON report has it as before.
+- The gate no longer says that it would notice a broken case when no case passed every baseline run.
+- No verdict and no exit code changes. The new reason `errors` is only a warning.
+
 ## 0.3.3 (2026-12-23)
 
 - **A case without a result is no longer only called broken.** When you take a case out of the eval and keep the old lock, it counts as failed, as before. Now `run` and `import` name it and say what to do, and `gate` and `compare --claims` say "no result in any candidate run" beside its name. They also say to check first whether anything else got worse, because a new lock would hide it. The JSON report has a new field for such cases, `no_result`.

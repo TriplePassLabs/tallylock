@@ -825,7 +825,7 @@ Unknown costs keep a cost `unknown` as in 0.2, with one change: a candidate whos
 
 #### `tallylock.claim-compare.v2` and `tallylock.release-gate.v2`
 
-`tallylock.claim-compare.v2` is `{format, reason, same_plan, added_cases, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed. Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs, and in `fell` up to 50 other cases that got worse, with their counts. `fell` decides nothing: one case alone can move by chance. `tests/vectors/noise/README.md` lists every field. When the scores of both sides have a least common denominator of more than 8,192 bits, `reason` is `scores_too_long` and nothing is compared.
+`tallylock.claim-compare.v2` is `{format, reason, same_plan, added_cases, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed, and `error_results` when a side has [results that are errors](#results-that-are-errors). Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs, and in `fell` and `rose` up to 50 other cases that got worse and up to 50 that got better, with their counts. `fell` and `rose` decide nothing: one case alone can move by chance. `tests/vectors/noise/README.md` lists every field. When the scores of both sides have a least common denominator of more than 8,192 bits, `reason` is `scores_too_long` and nothing is compared.
 
 `tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Readers of stored gate reports accept v1 and v2. `identical_to_baseline` and `identical_case_results` are notes by default, because a steady eval gives equal results; `--on-identical` takes `note`, `warn` or `block`, and `--rule exact` keeps the default `warn`.
 
@@ -838,12 +838,26 @@ New reasons:
 | `runs_disagree` | warn, next to `claim_unclear`: test D is significant and its guard does not agree, or baseline runs far below the others hide a drop |
 | `cases_broken` | warn: test B is significant and the average did not move beyond tolerance |
 | `drop_within_tolerance` | note: the test (D with its guard, or Welch) is significant, and the headline moved the wrong way within tolerance |
+| `errors` | warn: a tenth of the compared results of a side or more are errors, or, when nothing was compared, of the candidate's completed runs (see [below](#results-that-are-errors)). With the prefix `anchor_` it is about the anchor's results |
 | `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared |
 | `cases_added` | note: the candidate's lock has cases that the baseline's does not have (see below). They were not compared |
 | `candidate_damaged_timestamp` | block, or warn with `--no-require-timestamp` or `--record-only`: an RFC 3161 token in the candidate fails its check, also when another one is good. `tallylock verify` gives such a file exit code 3 |
 | `baseline_damaged_timestamp` | warn: the same in the baseline, or, with the prefix `anchor_`, in the anchor. The recorded runs do not depend on it |
 
 `lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it. The reason then has one more key, `cases`, with the names of the cases that only one of the two locks has: `gone` and `new`, each with `count`, `cases` (at most 50 IDs in UTF-8 byte order) and `left_out`. The texts show at most five of each. `detail` never holds a name.
+
+#### How small a change the check could have seen
+
+A change can break a few cases outright, or make many cases fail a little more often. `would_notice` is about the first and decides whether the check is too weak. `half_width` in the `test` of `pass_rate` and `interventions` is about the second and decides nothing. It is a drop of the pass rate, or a rise of the intervention rate, spread as thin as it can be: in each of `d` cases that were good in every run, one more candidate run is not. With `V0` for the variance that test D gives the compared results, `z` for its level (1.959963984540054 at 2.5%, 2.5758293035489004 at 0.5%), `n = nA + nB` and `k` compared cases, `d` is the smallest whole number up to `nB * k` with
+
+- `d * nA / n > 1/2`, and
+- `(d * nA / n - 1/2)^2 >= z^2 * (V0 + d * nA * nB / n^2)`.
+
+`half_width` is `d / (nB * k)` as text with 6 decimals, rounded up, and `1.000000` when no such `d` exists. This is the normal form of test D, also where test D counts every way to deal the passes, so the real limit can be a little smaller. With 5 runs a side in which every case was good, `d` is 9 at 0.5% and the exact test already calls 8 significant.
+
+`half_width_4x` is the same with `4 * V0`, `4 * nA` and `4 * nB`, also in the share: about what four times as many runs could see. For a plain score it is half of `half_width`, rounded up at the sixth decimal, because `half_width` there is a t value times the standard error. All of them are null when a side has fewer than 3 runs, except for a plain score with 2. A cost has no `half_width_4x`.
+
+The texts round these numbers up to 3 decimals. They name the drop of this comparison beside the number when it is smaller and the claim is not `worse`. A pass rate cannot fall by more than it is, and an intervention rate cannot rise by more than 1 minus what it is. When `half_width` is a millionth or more above that, the texts say that any drop can look like noise when it is spread over many cases, and name `half_width_4x` only when it is below that. When the rate cannot get worse at all, they say nothing about a drop. About broken cases they say something only when some cases were good in every baseline run (`steady`). When there are fewer of these than `would_notice`, they say that the check might not notice if they broke.
 
 #### A lock that only adds cases
 
@@ -853,7 +867,13 @@ A case that is gone or renamed, and any other difference, stays `different_lock`
 
 #### A case without a result
 
-A case of the lock that a run has no result for has the verdict `missing`. It counts as not passed and as needing a human, so a case that was taken out of the eval looks like one that broke. When some cases have a result in at least one compared baseline run and in no compared candidate run, the claims `pass_rate` and `interventions` have one more key, `no_result`: `{count, broken, cases}`. `count` is the number of these cases, `broken` is how many of them are among the broken cases of the claim, and `cases` lists those that `broken` and `fell` name. The texts say so beside each of these names, and once behind the first claim that looks worse. There they also say to check first whether anything else got worse, because nothing is compared across a new lock that leaves a case out. A case without a result on either side is not counted: it explains nothing. The other way round, `fixed` has the key `no_result`, `{count, cases}`, for its cases that no compared baseline run has a result for: they were not fixed, they were not run before. It decides nothing.
+A case of the lock that a run has no result for has the verdict `missing`. It counts as not passed and as needing a human, so a case that was taken out of the eval looks like one that broke. When some cases have a result in at least one compared baseline run and in no compared candidate run, the claims `pass_rate` and `interventions` have one more key, `no_result`: `{count, broken, cases}`. `count` is the number of these cases, `broken` is how many of them are among the broken cases of the claim, and `cases` lists those that `broken`, `fell`, `rose` or `fixed` name. The texts say so beside each of these names, and once behind the first claim that looks worse. There they also say to check first whether anything else got worse, because nothing is compared across a new lock that leaves a case out. A case without a result on either side is not counted: it explains nothing. The other way round, `fixed` has the key `no_result`, `{count, cases}`, for its cases that no compared baseline run has a result for: they were not fixed, they were not run before. It decides nothing.
+
+#### Results that are errors
+
+A case whose verdict is `error` has no answer, or no score that can be read. It counts as not passed. When the compared runs of a side hold such results, the comparison has one more key, `error_results`: `{baseline: {errors, results}, candidate: {errors, results}}`, where `results` counts every compared case result that is not `missing`. When some cases are an error in every compared candidate run and not in every compared baseline run, `pass_rate` and `interventions` have the key `errored`, with the same three fields as `no_result`. The texts write "an error in every candidate run" beside these names.
+
+When a tenth of a side's results or more are errors, the gate adds the reason `errors`, always a warning, and the texts say it right under the answer: a wrong key or a service that is down looks like a new version that lost everything, and errors in the baseline can make a worse version look better. Below a tenth the texts have one quiet line. With `--record-only`, or when nothing could be compared, the gate counts the errors of the candidate file alone. In the anchor the reason is `anchor_errors`.
 
 #### Plain scores
 
@@ -889,9 +909,13 @@ In all text for a person, every character that is not printable is written as an
 5. `the cost is not known`, when `claim_unknown` blocks
 6. `the runs disagree with each other` for the candidate's; `the baseline runs disagree with each other`, or `the anchor runs`, when a very bad run there hides a drop
 7. `a real drop, inside your tolerance`, or `a real rise` for a claim that should stay low
-8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant
+8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant, or `have no result` or `gave only errors` when that is true of all of them
 
-Below it stand the sentences of the reasons that matter, a table, up to 10 broken cases for each claim, what the check could have seen, and links from the declared `receipt_url` and `run_url`. When the pass rate is worse and no case broke for sure, the comment names up to 5 cases that passed less often. When no case broke, it says so and says how many could have. When the lock changed, it names up to 5 cases that are gone and up to 5 that are new. Notes about equal results stay out of the comment; the report and the summary have them. Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
+Below it stand the warnings about errors, the sentences of the reasons that matter, a table, up to 10 broken cases for each claim, what the check could have seen, and links from the declared `receipt_url` and `run_url`. When the pass rate is worse and no case broke for sure, the comment names up to 5 cases that passed less often. When no case broke, it says so and says how many could have. When the lock changed, it names up to 5 cases that are gone and up to 5 that are new. Notes about equal results stay out of the comment. The report has them. The terminal and the summary name `identical_to_baseline` only when the answer is `no clear change` and every compared candidate run gave the results of some baseline run, because only then can it mean that the new version never ran.
+
+When other cases moved, one fold stands after what the check could have seen, for both claims together. Its first line is `<details><summary>Cases that moved (3 passed less often, 2 more often; 1 needed a human more often, 2 less often). One case alone can move by chance.</summary>`, with only the parts that apply and with `Other cases` when some cases are named above. An empty line, the lists with up to 10 names each and their counts, another empty line and `</details>` follow. Between the tags stand only these words and the numbers.
+
+Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
 
 `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit, where `verdict` is `pass`, `blocked`, `recorded` or `no_answer`. The comment keeps one line for each, and nothing else writes these lines.
 

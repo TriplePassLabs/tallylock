@@ -12,7 +12,9 @@ Each case folder holds `baseline.tallylock.json`, `candidate.tallylock.json` and
 | `min_detectable` | the power floor that was used (N-8a) |
 | `pass_rate`, `cost`, `interventions` | the claim objects of `tests/vectors/noise/README.md`; null when the lock does not enable the claim; `{state: not_comparable}` when a precondition failed |
 | `runs_disagree` in a claim | as there, but `runs` holds attempt numbers: `baseline-run-far-below-after-a-failed-run` names attempt 3, the second completed run |
-| `no_result` in `pass_rate` and `interventions` | only when some cases have a result in at least one baseline run and in no candidate run: `count` of them, `broken`, how many are among the broken cases, and `cases`, those that `broken` and `fell` name. The texts of the gate and of `compare --claims` mark these names |
+| `no_result` in `pass_rate` and `interventions` | only when some cases have a result in at least one baseline run and in no candidate run: `count` of them, `broken`, how many are among the broken cases, and `cases`, those that `broken`, `fell`, `rose` or `fixed` name. The texts of the gate and of `compare --claims` mark these names |
+| `errored` in `pass_rate` and `interventions` | the same for cases that are an error in every candidate run and not in every baseline run |
+| `error_results` | only when a compared run holds an error: for `baseline` and `candidate` the number of `errors` among the `results`, missing ones left out |
 | `no_result` in `fixed` | only when no baseline run has a result for some of the fixed cases: `count` of them, and `cases`, those that `fixed` names. The texts list them apart |
 | `score`, `setup` | null here; the gate fills them for plans without a lock |
 

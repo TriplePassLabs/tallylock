@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import sys
 import time
 
@@ -815,6 +816,11 @@ def test_scores_whose_exact_mean_is_too_long_are_not_comparable():
 
 # Q-2. Properties.
 
+def failed_runs(test, nb, cases):
+    """The test with the failed runs behind its two limits, not their share, which gets smaller with every case more."""
+    return {**test, **{key: test[key] and int(Fraction(test[key]) * times * nb * cases) for key, times in (("half_width", 1), ("half_width_4x", 4))}}
+
+
 @pytest.mark.parametrize("seed", range(20))
 def test_order_and_settled_cases_change_no_test(seed):
     rng = random.Random(seed)
@@ -833,7 +839,7 @@ def test_order_and_settled_cases_change_no_test(seed):
         # A case that always passes is one more that could have broken, and changes nothing else.
         assert more["broken"] == {**out["broken"], "steady": out["broken"]["steady"] + value}
         assert more["fixed"] == out["fixed"] and more["fell"] == out["fell"]
-        assert more["test"] == out["test"] or out["test"]["would_notice"] is None
+        assert failed_runs(more["test"], nb, cases + 1) == failed_runs(out["test"], nb, cases) or out["test"]["would_notice"] is None
         human = noise.interventions([run + [value] for run in base], [run + [value] for run in cand], "0",
                                     ids(cases + 1))
         before = noise.interventions(base, cand, "0", ids(cases))
@@ -934,6 +940,33 @@ PLANTED = [("one case in ten broken, three runs", 100, 3, 3, {"hard": .10}, .85)
 @pytest.mark.parametrize("name, cases, na, nb, options, floor", PLANTED, ids=[item[0] for item in PLANTED])
 def test_a_planted_regression_is_found(name, cases, na, nb, options, floor):
     assert rate_of("worse", random.Random(f"planted {name}"), 200, cases, na, nb, **options) >= floor
+
+
+def test_the_tables_that_say_how_many_runs_it_takes_are_what_the_rule_does():
+    """docs/METHODS.md, "How many runs do I need?": the small cells again, with 200 trials each."""
+    root = Path(__file__).parent.parent
+    spec = importlib.util.spec_from_file_location("how_many_runs", root/"tools"/"how_many_runs.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    text = (root/"docs"/"METHODS.md").read_text("utf-8").split("## How many runs do I need?\n")[1].split("\n## ")[0]
+    rows = {tuple(map(int, row[:2])): [int(share) / 100 for share in row[2:]]
+            for row in re.findall(r"^\| (\d+) \| (\d+) points" + r" \| (\d+)%" * 4 + r" \|$", text, re.MULTILINE)}
+    assert len(rows) == 9
+    for cases, drop in ((14, 5), (14, 10), (40, 2), (40, 5), (100, 2), (100, 5)):
+        for place, runs in enumerate(tool.RUNS[:2]):
+            rates = tool.chances(cases)
+            seen = tool.found((f"check {cases} {drop} {runs}", rates, tool.spread(rates, drop / 100), runs, 200))
+            assert abs(seen - rows[cases, drop][place]) <= .10, (cases, drop, runs, seen)
+    for cases, count, share in ((14, 1, 95), (40, 2, 99), (100, 2, 94), (40, 1, 69)):
+        assert f"{count} of {cases} in {share}%" in text.replace("1 broken case of 14", "1 of 14")
+        rates = tool.chances(cases)
+        assert abs(tool.found((f"check {cases} {count}", rates, tool.broken(rates, count), 5, 200)) - share / 100) <= .08
+    # The number that the check itself names is the middle: 5 to 20%, 33 to 56% and 64 to 89% for half of it, itself and half more.
+    rates = tool.chances(40)
+    number = tool.limit(rates, 5)
+    for part, low, high in ((.5, 5, 20), (1, 33, 56), (1.5, 64, 89)):
+        assert f"in {low} to {high}%" in text
+        assert low / 100 <= tool.found((f"check {part}", rates, tool.spread(rates, part * number, 1), 5, 200)) <= high / 100
 
 
 def test_small_sets_are_too_few_and_fifty_cases_are_enough():

@@ -27,7 +27,7 @@ This is the part about your eval:
           baseline: branch
 ```
 
-`command` is your eval as a JSON list, and no shell reads it. `import` names the format and the file that your eval writes. `repeat` changes the number of runs: 5 are enough for most sets, and fewer than 3 are refused. The comment job compares again on its own. So give `lock`, `baseline` and every option of the rule, such as `on-unclear`, the same value in both jobs.
+`command` is your eval as a JSON list, and no shell reads it. `import` names the format and the file that your eval writes. `repeat` changes the number of runs. 5 are made for cases that break outright, and fewer than 3 are refused. A small drop that is spread over many cases takes more: [how many runs do I need?](METHODS.md#how-many-runs-do-i-need) The comment job compares again on its own. So give `lock`, `baseline` and every option of the rule, such as `on-unclear`, the same value in both jobs.
 
 ### What the comment says
 
@@ -60,11 +60,13 @@ The first line is the answer. Below it stand the numbers, the cases that got wor
 | worse | A drop that noise does not explain. The comment lists the cases that broke, or else those that passed less often | blocks |
 | no clear change | No drop beyond noise. If the numbers went down a little, the comment says so | passes |
 | better | A rise that noise does not explain, and nothing got worse | passes |
-| not enough runs | The check could not have seen a real loss. It does not say that something got worse | blocks |
+| not enough runs | The check is too weak. More than 10% of your cases could break outright, and it might not notice (`min-detectable` sets this share), or the costs differ too much from run to run. It does not say that something got worse | blocks |
 | the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | passes, unless you set `on-unclear: block` |
 | not compared | There was nothing to compare with, and the comment says why | blocks, except on the pull request that brings the check and with `on-lock-change: accept` |
 
 The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". The action's README explains [every first line](https://github.com/TriplePassLabs/tallylock-action#what-the-comment-says).
+
+When a tenth of the results on one side are errors, or more, a warning stands right under the answer. An error is no wrong answer: the key can be wrong, or the service was down. It counts as failed all the same, so look there before you look at the cases. A closed line at the end, "Cases that moved", opens the lists of cases that passed less often or more often and that the comment does not name above.
 
 There is one comment, and every new check updates it. Each earlier check of the same commit stays in it as a line, and one line counts the answers for earlier commits. So running a red check again hides nothing. The comment is there to read. The required check decides.
 
@@ -119,10 +121,9 @@ TallyLock release check: passed, no clear change.
 pass rate: not worse; candidate 0.860, worst 0.800; baseline 0.860, worst 0.800; tolerance 0.
 cost per finished task: not worse; candidate 0.001163, worst 0.001250; baseline 0.001163, worst 0.001250; tolerance 0%.
 human intervention rate: not worse; candidate 0.000, worst 0.000; baseline 0.000, worst 0.000; tolerance 0.
-Note (identical_to_baseline): 4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 Note (identical_case_results): 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed every candidate run too.
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise. A drop of the pass rate under 0.080 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.035. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 Baseline: a receipt file that was given to this check; whether it is the right one was not checked; file SHA-256 4c05c7d25bc904ab1a15ffe2e8703d3c0b04c7d7b831590b2a3bc6be9d3e4a56; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 633a3afbb465e7fc89aeafd19908568a77583f81cfa8034663407c6183737a4a.
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other. It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened. It cannot know whether the baseline was a fair one.
@@ -146,7 +147,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 2 cases failed every baseline run and passed every candidate run:
 - case-004
 - case-005
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise. A drop of the pass rate under 0.094 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.040. A rise of the human intervention rate under 0.060 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.015.
 (trimmed)
 Exit code 3: blocked.
 ```
@@ -179,7 +180,7 @@ A redacted plan still verifies and still exports the same receipt file, because 
 ## Limits
 
 - With nothing changed, independent runs and equally many on both sides, one comparison says `worse` at most 5% of the time. The anchor is a second comparison, and so is every re-run ([the numbers](METHODS.md#when-is-a-new-result-worse)).
-- A passed check can miss a small loss. "What this check could see" says how small.
+- A passed check can miss a small loss. "What this check could see" says how small, and [the tables](METHODS.md#how-many-runs-do-i-need) say how many runs find it.
 - Losses smaller than noise add up over many merges. The anchor limits that, against one release only.
 - The receipt file of a pull request is made by a job that ran the pull request's code. It is only as honest as that code, and every comment says so.
 - TallyLock sees only the runs it recorded, and it cannot tell whether your eval measures the right thing ([what else it cannot tell you](METHODS.md#what-it-cannot-tell-you)).
