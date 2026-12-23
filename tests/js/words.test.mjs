@@ -237,7 +237,7 @@ test('which cases got worse: the broken, the falling and the fixed ones, and a s
 
 const five = (text) => Array(5).fill(text);
 const M = (n) => 'M'.repeat(n);
-const NOT_RUN = (n) => `${n === 1 ? '1 case has' : `${n} cases have`} no result in any candidate run. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? Then write a new lock.`;
+const NOT_RUN = (n) => `${n === 1 ? '1 case has' : `${n} cases have`} no result in any candidate run. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.`;
 const NOBODY = { needs: [] };
 const listed = (got) => caseLists(got).map(({ title, note, rows, more }) => [title ?? note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
 
@@ -260,10 +260,13 @@ test('a case that no candidate run has a result for: the list says so, and the r
   // It never passed, so the pass rate says nothing about it. The next claim does.
   const never = await say(five(F(3) + P(27)), five(M(3) + P(27)), NOBODY, NOBODY);
   assert.deepEqual([never.rows.map((r) => r.word), never.rows.map((r) => r.lines.includes(NOT_RUN(3)))], [['No clear change.', 'Worse.'], [false, true]]);
-  // Nothing looks worse, so nothing is asked: it had no result before either.
-  const both = await say(five(M(1) + P(29)), five(M(1) + P(29)));
-  assert.deepEqual([both.head[0], both.rows[0].lines, both.got.claims.pass_rate.no_result, listed(both.got)], ['No clear change', ['It stayed at 0.967.'], { count: 1, broken: 0, cases: [] },
-    ['No case broke. 29 of 30 cases passed every baseline run, and each of them passed every candidate run too.']]);
+  // A case that had no result before either was not taken out, and it explains nothing about the one that broke.
+  const both = await say(five(M(1) + P(29)), five(M(1) + F(1) + P(28)), NOBODY, NOBODY);
+  assert.deepEqual([both.head[0], both.rows.map((r) => r.lines.filter((line) => line.includes('no result'))), both.got.claims.pass_rate.no_result, both.got.claims.interventions.no_result],
+    ['Worse', [[], []], undefined, undefined]);
+  assert.deepEqual(listed(both.got), [`Cases that passed every baseline run and no candidate run | ${id(1)}`]);
+  // One result in one baseline run is enough.
+  assert.deepEqual((await say(['F' + P(29), ...Array(4).fill('M' + P(29))], five(M(1) + F(1) + P(28)))).got.claims.pass_rate.no_result, { count: 1, broken: 0, cases: [] });
 });
 
 test('the headline does not call a case broken that was not run', async () => {

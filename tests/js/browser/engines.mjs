@@ -196,7 +196,7 @@ async function run(engine) {
     await page.setInputFiles('#file-cand', join(MADE, 'gone.json'));
     await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result in any candidate run'));
     assert.deepEqual(await page.locator('#moved li').allInnerTexts(), GONE);
-    assert.ok((await text(page, '#claims')).includes('3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock.'));
+    assert.ok((await text(page, '#claims')).includes('3 cases have no result in any candidate run. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.'));
     await layout(page, `${name} cases that were not run`);
     await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-not-run.png`) });
     await page.setInputFiles('#file-base', join(MADE, 'gone.json'));

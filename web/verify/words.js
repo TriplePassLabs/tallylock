@@ -123,7 +123,8 @@ function countLines(c, cases, up, asks) {
   if (c.notes.includes('cases_broken')) out.push(`Look at the list below: ${count(broken, 'case')} ${BROKE[k]}. That is more than chance explains, though other cases improved.`);
   if (asks) {
     const n = c.no_result.count;
-    out.push(`${count(n, 'case')} ${n === 1 ? 'has' : 'have'} no result in any candidate run. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? Then write a new lock.`);
+    out.push(`${count(n, 'case')} ${n === 1 ? 'has' : 'have'} no result in any candidate run. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? `
+      + 'Then write a new lock, but first check whether anything else got worse: a new lock would hide it.');
   }
   if (c.notes.includes('drop_within_tolerance')) out.push(`This is a real ${up ? 'rise' : 'drop'}, more than chance explains. It is inside the tolerance of ${rate(c.tolerance)} set in the lock.`);
   if (tooFew(c) && c.enough) {
@@ -235,4 +236,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_d4e99b5b = true; // see version.js
+export const P_54cac57d = true; // see version.js
