@@ -31,44 +31,44 @@ This is the part about your eval:
 
 ### What the comment says
 
-The first line is the answer. Below it stand the numbers, the cases that got worse, and what the check could have seen:
+The first line is the answer, and it says whether the check is red or green. Below it stand the cases that broke, what to do next, and the numbers:
 
-> **TallyLock (release): worse, check blocked**
+> **TallyLock: worse, so this check is red**
 >
-> The pass rate fell from 0.967 to 0.850. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.02% of the time. 3 of 24 cases passed every baseline run and no candidate run.
+> The pass rate fell from 96.7% to 85.0%. That is more than noise: with nothing changed, a drop this large shows up at most 2 times in 10,000.
 >
-> | | Baseline | Candidate | Change | Result |
-> |---|---|---|---|---|
-> | pass rate | 0.967 | 0.850 | -0.117 | worse |
->
-> 5 baseline runs and 5 candidate runs of 24 cases.
->
-> Broken cases (3). They passed every baseline run and no candidate run:
+> Broken cases (3). They passed all 5 runs before and none of the 5 runs now:
 >
 > - `date-launch`
 > - `date-outage`
 > - `date-renewal`
 >
-> What this check could see: it would usually notice if 1 of 24 cases that always passed broke. A drop of the pass rate under 0.092 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.038.
+> Next: look for the cause in what changed since commit 243a2ba7, or in something outside the code, such as the model itself.
 >
-> ▸ Other cases that moved (1 passed more often). One case alone can move by chance.
+> | | Result | Before | Now |
+> |---|---|---|---|
+> | pass rate | worse | 96.7% | 85.0% |
 >
-> This answers only for commit 5233ea06, merged into `example` at 243a2ba7. The baseline is from run 51365395764, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
+> ▸ More: the runs, cases that moved, what this check can see, the commits, and the receipt
+>
+> This is for commit 5233ea06, as it would be after the merge into `example`. The check ran this pull request's own code, so it cannot tell whether the eval itself got easier.
 
-[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. The line with the arrow opens when you click it. The word in brackets is the name of the check, `release` until you give it another one. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
+[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. "Before" are the runs of the baseline, "now" those of the pull request. The line with the arrow opens when you click it. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
 
-| First line | What it means | The check |
+Red means that the check failed, and green that it passed. Red stops a merge only when your repository [requires the check](#what-you-have-to-set).
+
+| First line | What it means | The check is |
 |---|---|---|
-| worse | A drop that noise does not explain. The comment lists the cases that broke, or else those that passed less often | blocks |
-| no clear change | No drop beyond noise. If the numbers went down a little, the comment says so | passes |
-| better | A rise that noise does not explain, and nothing got worse | passes |
-| not enough runs | The check is too weak: a side has fewer than 3 runs, or 10% of your cases could break outright and it might not notice (`min-detectable` sets this share), or the costs differ too much from run to run. It does not say that something got worse | blocks |
-| the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | passes, unless you set `on-unclear: block` |
-| not compared | There was nothing to compare with, and the comment says why | blocks, except on the pull request that brings the check and with `on-lock-change: accept` |
+| worse | A loss that noise does not explain. The comment names the cases that broke, or else those that passed less often | red |
+| no clear change | No loss beyond noise. If the numbers went down a little, the comment says so | green |
+| better | Something got better by more than noise explains, and no average got worse by more than your tolerance. Single cases can still break, and the first line then says so: "better overall, but 3 cases broke" | green |
+| not enough runs | The check is too weak: a side has fewer than 3 runs, or 10% of your cases could break outright and it might not notice (`min-detectable` sets this share), or the costs differ too much from run to run. It does not say that something got worse | red |
+| the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | green, unless you set `on-unclear: block` |
+| not compared | There was nothing to compare with, and the comment says why | red, except on the pull request that brings the check and with `on-lock-change: accept` |
 
-The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". The action's README explains [every first line](https://github.com/TriplePassLabs/tallylock-action#what-the-comment-says).
+The first line can also say what limits the answer, for example "this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". A check with a `name` of its own has it in brackets: "TallyLock (safety)". [What the comment means](https://github.com/TriplePassLabs/tallylock-action/blob/v2/COMMENT.md) explains every first line to somebody who did not install the check, and every comment links to it.
 
-When a tenth of the results on one side are errors, or more, a warning stands right under the answer. An error is no wrong answer: the key can be wrong, or the service was down. It counts as failed all the same, so look there before you look at the cases. A closed line at the end, "Cases that moved", opens the lists of cases that passed less often or more often and that the comment does not name above.
+When a tenth of the results on one side are errors, or more, a warning stands right under the answer. An error is no wrong answer: the key can be wrong, or the service was down. It counts as failed all the same, so look there before you look at the cases. The line "More" opens everything that can wait, such as the other cases that passed less often or more often. What fails the check, and every warning, stands above it.
 
 There is one comment, and every new check updates it. Each earlier check of the same commit stays in it as a line, and one line counts the answers for earlier commits. So running a red check again hides nothing. The comment is there to read. The required check decides.
 
@@ -183,9 +183,9 @@ A redacted plan still verifies and still exports the same receipt file, because 
 
 ## Limits
 
-- With nothing changed, independent runs and equally many on both sides, one comparison says `worse` at most 5% of the time. The anchor is a second comparison, and so is every re-run ([the numbers](METHODS.md#when-is-a-new-result-worse)).
-- A passed check can miss a small loss. "What this check could see" says how small, and [the tables](METHODS.md#how-many-runs-do-i-need) say how many runs find it.
+- With nothing changed, independent runs and equally many on both sides, one comparison says `worse` at most 5 times in 100. The anchor is a second comparison, and so is every re-run ([the numbers](METHODS.md#when-is-a-new-result-worse)).
+- A passed check can miss a small loss. The answer says how small ("A drop of less than 7.5 points can look like noise"), and [the tables](METHODS.md#how-many-runs-do-i-need) say how many runs find it.
 - Losses smaller than noise add up over many merges. The anchor limits that, against one release only.
-- The receipt file of a pull request is made by a job that ran the pull request's code. It is only as honest as that code, and every comment says so.
+- The receipt file of a pull request is made by a job that ran the pull request's code. It is only as honest as that code. Every comment says that the check ran it.
 - TallyLock sees only the runs it recorded, and it cannot tell whether your eval measures the right thing ([what else it cannot tell you](METHODS.md#what-it-cannot-tell-you)).
 - The action needs Linux runners and does not support GitHub Enterprise Server. Its README lists [its other limits](https://github.com/TriplePassLabs/tallylock-action#limits) and [what someone with write access can still do](https://github.com/TriplePassLabs/tallylock-action#security).

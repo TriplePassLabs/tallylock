@@ -2,6 +2,12 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.5 (not released yet)
+
+- **The pull request comment is written for whoever gets it.** Somebody who had never installed TallyLock read one on a phone: "worse, check blocked", words such as "candidate run", and a table whose last column was cut off, which was the answer. Now the first line says "worse, so the check fails". Under it stand the loss, the cases that broke and what to do next, and then a table that fits a phone. All that can wait is in one fold, "More". What fails the check, and every warning, stands above it. The comment says "before" and "now", and the terminal and the job summary keep "baseline" and "candidate". A program that reads the first line finds its form in [the protocol](docs/PROTOCOL.md#the-pull-request-comment).
+- **Rates are percentages, losses are points, and chances are counts.** "From 0.967 to 0.850 ... at most 0.02% of the time" is now "from 96.7% to 85.0% ... at most 2 times in 10,000". 100.0% and 0.0% mean all and none. A tolerance of 0.02 stands as "0.02 (2.0 points)". This holds for `gate`, `compare --claims`, the job summary and the comment. Claim lines, `tallylock score` and all numbers in JSON stay as they were.
+- The comment says "Not shown to be worse." only when nothing at all speaks against it. When the check fails because of the anchor, it names the cases that broke since then.
+
 ## 0.3.4 (2026-12-23)
 
 - **The answer says how small a drop it could have seen, also with cases.** It named only how many cases would have to break outright, and with 5 or 50 runs a side the sentence was the same. Now it also says "A drop of the pass rate under 0.114 can look like noise when it is spread over many cases", names the drop of this comparison beside it, and says how small the number gets with four times as many runs. The same for the human intervention rate and for a plain score. [How many runs do I need?](docs/METHODS.md#how-many-runs-do-i-need) has tables for it.

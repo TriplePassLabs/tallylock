@@ -43,6 +43,8 @@ The human intervention rate uses both tests at 0.5% each. Cost per finished task
 
 **Five answers.** `worse`: a test says so and the drop is larger than your tolerance. `unclear`: it looks worse, but chance does that too often to say, or only some of the runs show it, or a very bad baseline run hides that it would be worse. `not worse`: no drop beyond the tolerance. `better`: the same tests, the other way round. `not enough runs`: the check could not have seen a real problem, so it refuses to call the result safe.
 
+**The numbers in the answer.** Rates stand in percent, and what a rate lost stands in points: from 96.7% to 85.0% is a drop of 11.7 points. How often chance alone would do that is no rate of yours, so it is counted: "at most 2 times in 10,000", rounded up. 100.0% and 0.0% mean all and none, so 1,999 of 2,000 is 99.95%. Costs are in US dollars, and a plain score keeps the scale of your eval.
+
 **Too few runs is not a pass.** Fewer than 3 runs a side is always "not enough runs". Above that, TallyLock works out how many always passing cases would have to break before it usually noticed. If that is more than 10% of the set, rounded up to whole cases, the answer is again "not enough runs". `--min-detectable` sets this share: the share of the cases that may break outright without this check usually noticing. When it says that it would usually notice 3 broken cases, it does notice them 72 to 88 times in 100 in simulation, with 20 to 400 cases and 3 or 5 runs a side. All of this is about cases that break outright. A small drop spread over many cases [takes more runs](#how-many-runs-do-i-need).
 
 Use at least 5 runs a side. With steady cases the check then accepts a set of any size; 3 runs need at least 11 cases. A set of up to 10 cases with flaky ones can need 7 runs a side, and with the default settings 7 are always accepted. In such a small set the check must notice a single broken case, and a flaky case can look broken by chance. In a simulation where every case passed half of the time, 5 runs a side were too few to judge the pass rate 35 times in 100 with 5 cases and 74 times in 100 with 10. The message says how many runs it takes to notice that one case.
@@ -87,7 +89,7 @@ A small drop that is spread over many cases takes more runs or more cases. This 
 
 Cases count as much as runs: 100 cases find a drop of 5 points with 5 runs a side more often than 14 cases do with 20.
 
-The check itself says what holds for your set, such as "A drop of the pass rate under 0.114 can look like noise when it is spread over many cases". Read that number as the middle, not as a wall. In 48 kinds of sets, with 14 to 400 cases, 3 to 20 runs a side and no, a fifth or half of the cases flaky, a drop spread evenly over all cases was called `worse` this often:
+The check itself says what holds for your set, such as "A drop of the pass rate under 11.4 points can look like noise when it is spread over many cases". Read that number as the middle, not as a wall. In 48 kinds of sets, with 14 to 400 cases, 3 to 20 runs a side and no, a fifth or half of the cases flaky, a drop spread evenly over all cases was called `worse` this often:
 
 | The real drop | Called `worse` |
 |---|---|

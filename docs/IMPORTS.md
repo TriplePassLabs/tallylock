@@ -135,10 +135,10 @@ The next commit changes nothing that matters. Five runs there give a second rece
 $ tallylock gate 8e47416c.tallylock.json --baseline f1f472f2.tallylock.json --no-require-timestamp
 (trimmed)
 TallyLock release check: passed, no clear change.
-pass rate: not worse; candidate 0.917, worst 0.917; baseline 0.917, worst 0.917; tolerance 0.
-cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0%.
+pass rate: not worse; candidate 91.7%, worst 91.7%; baseline 91.7%, worst 91.7%; tolerance 0.
+cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0.
 No case broke. 11 of 12 cases passed every baseline run, and each of them passed every candidate run too.
-What this check could see: it would usually notice if 1 of 12 cases that always passed broke. A drop of the pass rate under 0.100 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.025.
+What this check could see: it would usually notice if 1 of 12 cases that always passed broke. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.5 points.
 Exit code 0: passed.
 ```
 
@@ -148,7 +148,7 @@ Then a commit breaks two sums:
 $ tallylock gate ca0b7064.tallylock.json --baseline f1f472f2.tallylock.json --no-require-timestamp
 (trimmed)
 TallyLock release check: blocked, worse.
-Blocked (claim_worse): The pass rate fell from 0.917 to 0.750. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 2 of 12 cases passed every baseline run and no candidate run.
+Blocked (claim_worse): The pass rate fell from 91.7% to 75.0%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 2 of 12 cases passed every baseline run and no candidate run.
 Blocked (claim_worse): The cost per finished task rose from 0.000327 to 0.000400 USD. Every run on each side gave the same value, so run-to-run noise does not explain the rise.
 Broken cases (2). They passed every baseline run and no candidate run:
 - 3*3
@@ -214,13 +214,13 @@ Here the new prompt, "Answer in one short sentence", broke one answer for good:
 
 ```text
 $ tallylock compare 629247e0 c42a2843 --claims
-Pass rate: worse. The pass rate fell from 0.943 to 0.886. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.4% of the time.
+Pass rate: worse. The pass rate fell from 94.3% to 88.6%. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 4 times in 1,000.
 Broken case (1). It passed every baseline run and no candidate run:
 - refund-after-20-days
 Other cases that passed less often (2). The largest moves come first, and one case alone can also move by chance:
 - return-parcel-cost: 5 of 5 runs before, 3 of 5 now
 - refund-time: 5 of 5 runs before, 4 of 5 now
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 0.143 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.058.
+What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.8 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.
@@ -576,12 +576,12 @@ $ tallylock score --all
 350248d3  5 runs  score 0.929 ± 0.063  commit da6d965b  promptfoo eval --no-cache -o results.json
 To compare two of them, the older one first: tallylock compare 350248d3 4d3cceae --claims
 $ tallylock compare 350248d3 4d3cceae --claims
-Pass rate: worse. The pass rate fell from 0.929 to 0.871. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 0.8% of the time.
+Pass rate: worse. The pass rate fell from 92.9% to 87.1%. 1 of 14 cases passed every baseline run and no candidate run, more than chance explains: with nothing changed, that many show up at most 8 times in 1,000.
 Broken case (1). It passed every baseline run and no candidate run:
 - refund-after-20-days
 Other case that passed less often (1). One case alone can also move by chance:
 - refund-time: 5 of 5 runs before, 3 of 5 now
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 0.143 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.058.
+What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.8 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.

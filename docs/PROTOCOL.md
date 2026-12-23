@@ -858,7 +858,7 @@ A change can break a few cases outright, or make many cases fail a little more o
 
 `half_width_4x` is the same with `4 * V0`, `4 * nA` and `4 * nB`, also in the share: about what four times as many runs could see. For a plain score it is half of `half_width`, rounded up at the sixth decimal, because `half_width` there is a t value times the standard error. All of them are null when a side has fewer than 3 runs, except for a plain score with 2 runs or more. A cost has no `half_width_4x`.
 
-The texts round these numbers up to 3 decimals. They name the drop of this comparison beside the number when it is smaller and no test is significant. A pass rate cannot fall by more than it is, and an intervention rate cannot rise by more than 1 minus what it is. When `half_width` is null, or a millionth or more above that, the texts say that a drop of any size can look like noise when it is spread over many cases, but not beside `worse`. They then name `half_width_4x` only when it is below that. When the rate cannot get worse at all, they say nothing about a drop. About broken cases they say something only when some cases were good in every baseline run (`steady`). When there are fewer of these than `would_notice`, they say that the check might not notice if they broke.
+The texts round these numbers up to a tenth of a point, and for a score to 3 decimals. On the terminal and in the summary they name the drop of this comparison beside the number when it is smaller and no test is significant. A pass rate cannot fall by more than it is, and an intervention rate cannot rise by more than 1 minus what it is. When `half_width` is null, or a millionth or more above that, the texts say that a drop of any size can look like noise when it is spread over many cases, but not beside `worse`. They then name `half_width_4x` only when it is below that. When the rate cannot get worse at all, they say nothing about a drop. About broken cases they say something only when some cases were good in every baseline run (`steady`). When there are fewer of these than `would_notice`, they say that the check might not notice if they broke.
 
 #### A lock that only adds cases
 
@@ -872,7 +872,7 @@ A case of the lock that a run has no result for has the verdict `missing`. It co
 
 #### Results that are errors
 
-A case whose verdict is `error` has no answer, or no score that can be read. It counts as not passed. When the compared runs of a side hold such results, the comparison has one more key, `error_results`: `{baseline: {errors, results}, candidate: {errors, results}}`, where `results` counts every compared case result that is not `missing`. When some cases have an error in at least one compared candidate run and no result in the others, so that no candidate run answered them, `pass_rate` and `interventions` have the key `errored`, with the same three fields as `no_result`. A case that no compared baseline run answered either is not counted. The texts write "an error or no result in every candidate run" beside these names. The other way round, `fixed` has the key `errored`, `{count, cases}`, for its cases that have an error in at least one compared baseline run and no result in the others, and the texts list them apart.
+A case whose verdict is `error` has no answer, or no score that can be read. It counts as not passed. When the compared runs of a side hold such results, the comparison has one more key, `error_results`: `{baseline: {errors, results}, candidate: {errors, results}}`, where `results` counts every compared case result that is not `missing`. When some cases have an error in at least one compared candidate run and no result in the others, so that no candidate run answered them, `pass_rate` and `interventions` have the key `errored`, with the same three fields as `no_result`. A case that no compared baseline run answered either is not counted. The texts write "an error or no result in every candidate run" beside these names, and the comment "only errors or no result now". The other way round, `fixed` has the key `errored`, `{count, cases}`, for its cases that have an error in at least one compared baseline run and no result in the others, and the texts list them apart.
 
 When a tenth of a side's results or more are errors, the gate adds the reason `errors`, always a warning, and the texts say it [right under the answer](#the-order-of-the-reasons): a wrong key or a service that is down looks like a new version that lost everything, and errors in the baseline can make a worse version look better. Below a tenth the texts have one quiet line. With `--record-only`, or when nothing could be compared, the gate counts the errors of the candidate file alone. In the anchor the reason is `anchor_errors`.
 
@@ -882,7 +882,7 @@ A lock fixes the list of cases and the pass rule. It does not hold what a case a
 
 #### The order of the reasons
 
-The report lists the reasons in the order in which the checks ran. The terminal, the summary and the comment show them in this order: first `errors`, `anchor_errors` and `dataset_changed`, right under the answer, because they can make all the rest worthless. Then what blocks, then the other warnings, then the notes.
+The report lists the reasons in the order in which the checks ran. The terminal and the summary show them in this order: first `errors`, `anchor_errors` and `dataset_changed`, right under the answer, because they can make all the rest worthless. Then what blocks, then the other warnings, then the notes. [The comment](#the-pull-request-comment) has an order of its own that begins the same way.
 
 #### Plain scores
 
@@ -899,6 +899,18 @@ A plan without a lock is compared by its plain score when `--score-direction hig
 | `scores_too_long` | the exact average is too long to write down | block |
 | `policy_changed` | with `--store`, the newest gate report of this name that has a score policy used another direction or a smaller tolerance | warn |
 
+#### Numbers in the texts
+
+A report holds rates as exact fractions and p values as text with 4 decimals, rounded up. With the noise rule the texts of `gate` and `compare --claims` say them like this:
+
+- A pass rate and a human intervention rate are percentages with one decimal, rounded half to even. All rates that stand side by side get more decimals, up to 7, while two of them differ and look the same, or while one that is not all or nothing reads 100.0% or 0.0%.
+- What a rate lost or gained is in points: from 96.7% to 85.0% is 11.7 points. A limit is rounded up.
+- A p value is a count, "2 times in 10,000": the first of 100, 1,000 and 10,000 in which it is a whole number or at least 10, rounded up. "At most" stands before it when a test is significant and "as often as" when it is not. For Welch's test, which is an approximation, it is "about". Where the normal form decided and there is no p value, it is "less than" or "more than" the level of the test.
+- A tolerance stands as it was typed, with its meaning behind it when it is not 0: "0.02 (2.0 points)" for a rate, "0.02 (2% of the cost)" for the cost.
+- A cost has 6 decimals and a plain score 3, or more while two that differ look the same.
+
+Claim lines and `tallylock score` keep their form, and so do all numbers in JSON.
+
 #### Text a reader cannot see
 
 Text from a file or from the context is shown with these code points as escapes, `\u{202E}` for U+202E: U+0000 to U+001F, U+007F to U+00A0, U+00AD, U+034F, U+061C, U+115F to U+1160, U+1680, U+17B4 to U+17B5, U+180B to U+180F, U+2000 to U+200F, U+2028 to U+202F, U+205F to U+206F, U+2800, U+3000, U+3164, U+D800 to U+DFFF, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. The list is fixed. It is the text rule of 0.2, every `Default_Ignorable_Code_Point` of Unicode and the blank Braille pattern. `tests/vectors/display/invisible.json` holds it for the gate and for the verify page, and both are tested on every code point. `--rule exact` keeps the escapes of 0.2.
@@ -909,20 +921,36 @@ In all text for a person, every character that is not printable is written as an
 
 #### The pull request comment
 
-`--comment-md PATH` writes one screen of Markdown. Its first line is `### TallyLock (NAME): ANSWER, check passed` or `check blocked`, with nothing else in it and an empty line after it, so a caller that knows more can put its own first line there. ANSWER is the first of these that is true:
+`--comment-md PATH` writes Markdown for somebody who typed no command and may hold a phone. So the runs of the baseline are the ones "before" and those of the candidate the ones "now"; the terminal and the summary keep the words that were typed. With an anchor there are two older sides, and the comment says "in the baseline" and "in the anchor".
+
+Its first line is `### TallyLock: ANSWER, so the check fails` or `so the check passes`, with nothing else in it and an empty line after it, so a caller that knows more can put its own first line there. A policy with a name other than `release` stands in brackets, `### TallyLock (safety): `. `so` stands only where one follows from the other. Else it is `but the check passes`, or `but the check fails for another reason`, with `and` in place of `but` when ANSWER has a `but` of its own. ANSWER is the first of these that is true:
 
 1. `worse`
 2. `worse than the anchor`
-3. `not compared`
+3. `not compared`, or `recorded, not compared` with `--record-only`
 4. `not enough runs`, when `too_few_runs` blocks or no claim is known
 5. `the cost is not known`, when `claim_unknown` blocks
 6. `the runs disagree with each other` for the candidate's; `the baseline runs disagree with each other`, or `the anchor runs`, when a very bad run there hides a drop
-7. `a real drop, inside your tolerance`, or `a real rise` for a claim that should stay low
+7. `a real drop, inside the tolerance`, or `a real rise` for a claim that should stay low
 8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant, or `have no result` or `gave only errors or no result` when that is true of all of them
 
-Below it stand the warnings about errors and about [another dataset file](#another-dataset-file), the sentences of the reasons that matter, a table, up to 10 broken cases for each claim, what the check could have seen, and links from the declared `receipt_url` and `run_url`. When the pass rate is worse and no case broke for sure, the comment names up to 5 cases that passed less often. When no case broke, it says so and says how many could have. When the lock changed, it names up to 5 cases that are gone and up to 5 that are new. Notes about equal results stay out of the comment. The report has them. The terminal and the summary name `identical_to_baseline` only when the answer is `no clear change` and every compared candidate run gave the results of some baseline run, because only then can it mean that the new version never ran.
+When `--on-unclear block` stops the check, the comment says `it may be worse`, or `it may be worse than the anchor`, in place of 7 and 8. The terminal and the summary have the same answers, without this one and with `your tolerance`.
 
-When other cases moved, one fold stands after what the check could have seen, for both claims together. Its first line is `<details><summary>Cases that moved (3 passed less often, 2 more often; 1 needed a human more often, 2 less often). One case alone can move by chance.</summary>`, with only the parts that apply and with `Other cases` when some cases are named above. An empty line, the lists with up to 10 names each and their counts, another empty line and `</details>` follow. Between the tags stand only these words and the numbers.
+Below it stand, in this order and only where they apply:
+
+1. The warnings about errors and about [another dataset file](#another-dataset-file).
+2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no case that broke for sure, no drop inside the tolerance, no runs that disagree and no claim that is unknown.
+3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, that, and how many could have.
+4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result.
+5. Beside a claim that is worse, what the others have to say.
+6. How small a loss can look like noise, unless the answer is worse.
+7. Up to 5 other reasons that block (`Fails the check:`) or warn (`Warning:`), and the names when the lock changed: up to 5 cases that are gone and up to 5 that are new. When nothing was compared, or when the check fails for another reason than the answer, they stand before 2.
+8. A table with the result in the second column, where no phone cuts it off.
+9. The note on new cases, and the one that a new version may never have run (`identical_to_baseline`). As a note, the latter stands in all texts only when the answer is `no clear change` and every compared candidate run gave the results of some baseline run.
+10. The earlier checks of the same commit.
+11. One fold with all the rest: the number of runs, the cases that moved and that nothing above names, what the check would usually notice, the commits, and links from the declared `receipt_url` and `run_url`.
+
+The fold begins with a line such as `<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>`, with only the parts that apply and with nothing but these fixed words. `</details>` is then the last line of the text, so a caller can add lines before it. Nothing that blocks or warns stands in the fold.
 
 Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
 

@@ -8,10 +8,11 @@ import sys
 
 import pytest
 
-from tallylock import gate, gatecomment, gatewords, noisecompare
+from tallylock import gate, gatecomment, gatewords, noise, noisecompare
 
 
-VECTORS = Path(__file__).parent/"vectors"
+ROOT = Path(__file__).parents[1]
+VECTORS = ROOT/"tests/vectors"
 CASES = VECTORS/"gate-noise"
 COMMENTS = {path.parent.name: path.read_text() for path in sorted(CASES.glob("*/expected-comment.md"))}
 STOPS = gate._NOT_VALID | gate._NOT_COMPARABLE | {"no_baseline"}
@@ -461,6 +462,26 @@ def test_beside_a_worse_answer_the_other_claims_wait_until_the_next_step_is_said
         text = parts(COMMENTS[name])[0]
         places = [text.index(words) for words in [*order, "| | Result |"]]
         assert places == sorted(places), name
+
+
+def test_the_sample_in_the_docs_is_what_the_tool_writes(whole):
+    """docs/RELEASE_CHECK.md quotes the comment of a live pull request: three of 24 cases broke, and one of three flaky ones got
+    better. The action puts "this check is red" in place of "the check fails" and adds the end."""
+    names = [*(f"steady-{number:02d}" for number in range(18)), "date-launch", "date-outage", "date-renewal", "flaky-a", "flaky-b", "flaky-c"]
+    def side(*last):
+        return [[1] * 18 + [int(run < passed) for passed in last] for run in range(5)]
+    report = whole("worse")
+    report["reasons"] = [item for item in report["reasons"] if item["code"] == "claim_worse" and item["claim"] == "pass_rate"]
+    report["compare"].update(cost=None, interventions=None, pass_rate=noise.pass_rate(side(5, 5, 5, 3, 4, 4), side(0, 0, 0, 4, 4, 4), "0", names))
+    report["claims"] = {"pass_rate": "worse"}
+    report["baseline"]["head"] = "243a2ba7" + 32 * "0"
+    report["context"] = {"receipt_url": "https://github.com/a/b/actions/runs/1#artifacts"}
+    seen, fold = parts(gate.comment(report))
+    docs = (ROOT/"docs/RELEASE_CHECK.md").read_text("utf-8")
+    quote = "".join(f"{line[2:]}\n" for line in docs.splitlines() if line.startswith(">"))
+    shown, _, rest = quote.partition("\u25b8 ")
+    assert seen == shown.replace("**TallyLock: worse, so this check is red**", "### TallyLock: worse, so the check fails")
+    assert f"<summary>{rest.splitlines()[0]}</summary>" in fold
 
 
 def test_the_first_screen_holds_the_answer_the_broken_cases_and_the_next_step(whole):
