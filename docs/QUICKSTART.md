@@ -48,6 +48,8 @@ Every ledger head gets its own stamps: a token from each of two RFC 3161 service
 
 A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. `refresh` waits up to 120 seconds for the missing stamps of a plan. With `--wait SECONDS`, everything it asks for one plan shares that time. Text output says which ones are missing. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record. When a service never answers, you can go without its stamp: delete `stamps-pending.json` in the plan's folder, and the reminder stops. No score depends on it.
 
+TallyLock asks these services directly. It does not use the variables `HTTP_PROXY` and `HTTPS_PROXY`. Where every request has to go through a proxy, no stamp arrives, but the runs are recorded and compared all the same. `--wait 1` keeps such a run from waiting. Later, `tallylock refresh` gets the stamps, in the same repository and from a network without a proxy. If you do without timestamps, use `--no-anchor` for the runs and `--no-require-timestamp` for `tallylock gate`.
+
 With `--no-anchor` alone, nobody is asked. The run stays checkable, but nothing outside your computer shows when it happened. Add `--tsa URL` to ask only a service of your own.
 
 ### Stopping a run
@@ -122,7 +124,7 @@ tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "m
 
 Record the next version with the new lock, and compare it with the receipt you have. The gate compares the old cases, and says how many are new and how often they passed.
 
-A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new lock, or pass `--on-lock-change accept` once: nothing is compared then.
+A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new lock: check out its commit, put the new lock there, and run it with `--lock` and `--import` as before. Or pass `--on-lock-change accept` once: nothing is compared then. Without a new lock, a case that you took out of the eval counts as failed. `run` and the gate say that it has no result.
 
 ## Import results from your eval tool
 

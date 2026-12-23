@@ -22,6 +22,8 @@ tallylock demo              # the whole flow on a toy eval, offline, in about 10
 
 ## Use it on your eval
 
+Choose first what your eval reports. **One score for each run** is the quickest start, and this section shows it. A score has no cases, so TallyLock cannot name the ones that got worse. For names, let the eval write **one result for each case** and begin with [the cases](#see-which-cases-got-worse). The two kinds of record cannot be compared with each other.
+
 Put `tallylock run` in front of your eval command, inside a git repository. Let your eval print its score on a line of its own. In Python: `print(f"tallylock: score={passed / total}")`.
 
 ```sh
@@ -32,7 +34,7 @@ tallylock check "<that line>"                              # recomputes the line
 
 TallyLock fills in `{seed}` with the number of the run. Leave it out if your eval takes no seed.
 
-All runs of one version form a **plan**. The version is your git commit, your changes since then, and the command. If your eval reads a prompt or a config that git ignores, name that file with `--config prompt.yaml`, so that a change in it makes a new version too. But never name a file with secrets.
+All runs of one version form a **plan**. The version is your git commit, your changes since then to files that git tracks, and the command. A change to any other file makes no new version. If your eval reads such a file, add it to git or name it with `--config prompt.yaml`. But never name a file with secrets.
 
 The line to paste shows how many tries are behind the number:
 
@@ -61,7 +63,7 @@ To see which questions differ, record both with a lock, as below, and add `--cla
 
 ## See which cases got worse
 
-Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code. You can add cases later with a new lock: the old ones are still compared.
+Let your eval write one line for each case to `results.jsonl`, such as `{"case": "dates-07", "pass": true}`. It needs no score line then. A **lock** fixes the list of cases and what counts as a pass, so that every version answers the same questions. Commit it with your code. To add cases later, write a new lock: the old ones are still compared. To take a case out, write a new lock as well. The gate then compares nothing until you record the old version again with that lock, because leaving a case out can hide a drop. With the old lock, a case that no longer runs counts as failed.
 
 ```sh
 # Once: name the cases, and record the version you have now.

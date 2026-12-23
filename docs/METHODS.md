@@ -37,7 +37,7 @@ This says 14 attempts ran under plan 3f2a9c1d. Twelve completed and two failed. 
 **Two tests for the pass rate.** Both look at each case on its own, so a hard case is compared only with itself.
 
 - The whole set. Take a case that passed 7 of its 10 runs, 5 on each side. If the change did nothing, those 7 passes were dealt to the two sides at random. TallyLock counts every way to deal every case's passes and asks how many of them leave the candidate with as few passes as it has. This is the exact Cochran-Mantel-Haenszel test. It must be under 2.5%. The run totals must agree in a second, plain t test, so that one bad run (an outage, a slow server) cannot look like a real drop. That test may leave out up to half of the candidate's runs, the worst ones first, so that a few bad runs cannot hide a real drop either.
-- Broken cases. A case that passed every baseline run and no candidate run is rare by chance. With 5 runs a side, 1 in 252 such cases happens by luck. TallyLock counts them and asks whether there are more than luck explains, at 1%. This test finds a few cases that broke outright in a large set, where the average hardly moves.
+- Broken cases. A case that passed every baseline run and no candidate run is rare by chance. With 5 runs a side, a case that passed 5 of its 10 runs looks like this by luck 1 time in 252. TallyLock counts them and asks whether there are more than luck explains, at 1%. This test finds a few cases that broke outright in a large set, where the average hardly moves.
 
 The human intervention rate uses both tests at 0.5% each. Cost per finished task and plain scores use Welch's t test on one number per run, at 0.5% and 5%.
 
