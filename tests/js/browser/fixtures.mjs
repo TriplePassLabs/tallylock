@@ -24,6 +24,9 @@ export const GONE = [marked[0], marked[1], id(1), marked[2], ...marked];
 export const BACK = ['Cases that passed no baseline run and every candidate run: 1', id(1), 'Cases that had no result in any baseline run and passed every candidate run: 3', ...NOT_RUN,
   'Cases that had no result in any baseline run and needed a human in no candidate run: 3', ...NOT_RUN];
 
+// The warning for errors.json, where nine cases were an error in every run and three in one.
+export const ERRORS = '30 of 72 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.';
+
 // The start of the time row for bad-token.json. Its heading is SAID.timestamp.
 export const BAD_TOKEN = ['A timestamp in this file does not check out: timestamp 1 of attempt 5 was changed after it was signed (digest).',
   'The time below comes from another timestamp, and that one checks out.',
@@ -46,14 +49,14 @@ export function onShow(res) {
   return [headline(res)[0], res.integrity_text, [...badTokenLines(res.proofs), ...lines.slice(0, 200), ...(more > 0 ? [`And ${more} more lines, not shown here.`] : [])]];
 }
 
-// runs: strings of P (pass), F (fail) and M (no result) per run; the first cases carry the hostile names.
+// runs: strings of P (pass), F (fail), E (error) and M (no result) per run; the first cases carry the hostile names.
 async function side(tag, runs, more = {}) {
   const K = runs[0].length;
   const lock = baseLock(K, (l) => {
     l.set.case_ids = [...HOSTILE.slice(0, more.plain ? 0 : 5), ...l.set.case_ids].slice(0, K).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
     l.tolerance = { pass_rate: '0', cost_per_finished_task: '0', intervention_rate: '0' };
   });
-  const [verdicts, missing] = [{ P: 'pass', F: 'fail', M: 'missing' }, (c, value) => (c === 'M' ? null : value)];
+  const [verdicts, missing] = [{ P: 'pass', F: 'fail', E: 'error', M: 'missing' }, (c, value) => (c === 'M' ? null : value)];
   return toBytes(await makeImportReceipt({ lock, N: Math.max(20, runs.length), editPlan: (p) => { p.description = tag; if (more.plan) more.plan(p.metadata.tallylock_plan); },
     attempts: runs.map((text, i) => ({ verdict: [...text].map((c) => verdicts[c]), exportText: `{"${tag}":${i}}`, cost: [...text].map((c) => missing(c, more.cost ?? '0.01')) })) }));
 }
@@ -67,6 +70,7 @@ export async function makeFixtures() {
     'worse.json': await side('worse', [`${'F'.repeat(17)}${'P'.repeat(6)}F`, `FFPPFFFF${'P'.repeat(15)}F`, `FFPPFFFF${'P'.repeat(16)}`], { cost: '0.02' }),
     'same.json': await side('same', three(good)),
     'gone.json': await side('gone', three(`MPPPMF${'P'.repeat(17)}M`)),
+    'errors.json': await side('errors', [`${'E'.repeat(9)}EPPE${'P'.repeat(11)}`, `${'E'.repeat(9)}PEPP${'P'.repeat(11)}`, `${'E'.repeat(9)}PPPP${'P'.repeat(11)}`]),
     'one-run.json': await side('one', [`FF${'P'.repeat(22)}`]),
     // Two new cases, case-0019 and case-0020. They sort before the last old one and always fail.
     'grown.json': await side('grown', three(`${'P'.repeat(23)}FFP`)),

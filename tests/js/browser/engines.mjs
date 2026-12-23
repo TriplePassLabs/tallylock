@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright';
 import { pageServer, hasty, SAVING, ROOT, HOME, PAGE } from './server.mjs';
-import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, BAD_TOKEN } from './fixtures.mjs';
+import { makeFixtures, onShow, MADE, MOVED, GONE, BACK, ERRORS, BAD_TOKEN } from './fixtures.mjs';
 import { verifyReceiptBytes } from '../../../web/verify/verify.js';
 import { SAID, VERDICTS, NO_RECEIPT } from '../helpers/verdicts.mjs';
 
@@ -204,6 +204,14 @@ async function run(engine) {
     await page.waitForFunction(() => document.getElementById('moved').textContent.includes('no result in any baseline run'));
     assert.deepEqual(await page.locator('#moved h3, #moved li').allInnerTexts(), BACK);
     await layout(page, `${name} cases that ran for the first time`);
+    // An eval that got no answer: the warning stands between the heading and the numbers.
+    await page.setInputFiles('#file-base', join(MADE, 'baseline.json'));
+    await page.setInputFiles('#file-cand', join(MADE, 'errors.json'));
+    await page.waitForFunction(() => document.getElementById('moved').textContent.includes('an error or no result in every candidate run'));
+    assert.equal(await text(page, '#comparison-warnings'), ERRORS);
+    assert.ok(await page.evaluate(() => { const [title, warning, claims] = ['comparison-title', 'comparison-warnings', 'claims'].map((i) => document.getElementById(i).getBoundingClientRect()); return title.bottom <= warning.top && warning.height > 0 && warning.bottom <= claims.top; }));
+    await layout(page, `${name} errors`);
+    await page.locator('#comparison').screenshot({ path: join(OUT, `${engine}-${name}-errors.png`) });
     // Text at 200%: the root size doubles, as when a reader sets larger text.
     await page.addStyleTag({ content: '' }).catch(() => {});
     await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '32px', 'important'); });

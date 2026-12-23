@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dropTest, brokenTest, runGuard, welch, tValue, frac, PASS, HUMAN } from '../../web/verify/noise.js';
+import { dropTest, leastDrop, brokenTest, runGuard, welch, tValue, frac, PASS, HUMAN } from '../../web/verify/noise.js';
 import { tRowFor } from '../../web/verify/claim.js';
 
 // All subsets of 0..n-1 with k members, as lists.
@@ -301,4 +301,45 @@ test('N-7: Welch on per-run costs, one-sided, degrees of freedom rounded down', 
     if (want) yes += 1;
   }
   assert.ok(yes > 15 && yes < 280, `${yes}`);
+});
+
+// N-17: d more failed runs of the candidate, each in a case of its own, on top of the scatter seen, counted up one by one.
+// With `times`, the variance and both sides are so many times as large.
+test('the smallest drop that is no noise, against counting up', () => {
+  const plain = (q, nA, nB, K, z, times) => {
+    const [a, b, n] = [nA, nB, nA + nB].map((v) => v * times);
+    const variance = (times * nA * nB * q) / ((nA + nB) ** 2 * (nA + nB - 1));
+    for (let d = 1; ; d++) {
+      const excess = (d * a) / n - 0.5;
+      const edge = excess ** 2 - z ** 2 * (variance + (d * a * b) / n ** 2);
+      assert.ok(Math.abs(edge) > 1e-9 || excess < 0, 'too near for plain numbers');
+      if (excess > 0 && edge >= 0) return d <= b * K ? d / (b * K) : null;
+    }
+  };
+  const next = rng(1734);
+  const upTo = (k) => Math.floor(next() * k);
+  for (let i = 0; i < 400; i++) {
+    const [nA, nB, K] = [3 + upTo(18), 3 + upTo(18), 1 + upTo(400)];
+    let q = 0;
+    for (let k = upTo(Math.min(K, 60) + 1); k > 0; k--) {
+      const m = 1 + upTo(nA + nB - 1);
+      q += m * (nA + nB - m);
+    }
+    for (const [level, z] of [[PASS, 1.959963984540054], [HUMAN, 2.5758293035489004]]) {
+      for (const times of [1, 4]) {
+        const want = plain(q, nA, nB, K, z, times);
+        assert.deepEqual(leastDrop(BigInt(q), nA, nB, K, level, BigInt(times)), want && [BigInt(Math.ceil(want * 1e6 - 1e-6)), 1000000n], `${q} ${nA} ${nB} ${K} ${times}`);
+      }
+    }
+  }
+  // With far more runs on one side, a few failures are fewer than expected. That is no drop.
+  for (const [nA, nB] of [[3, 100], [4, 300], [100, 3]]) assert.deepEqual(leastDrop(0n, nA, nB, 40, PASS), [BigInt(Math.ceil(plain(0, nA, nB, 40, 1.959963984540054, 1) * 1e6 - 1e-6)), 1000000n], `${nA} ${nB}`);
+  // No case that changes: six single failures in 5 runs of 14 cases, as the exact test says, for 1 in 64 is under 2.5% and 1 in 32 is not.
+  assert.deepEqual(leastDrop(0n, 5, 5, 14, PASS), [85715n, 1000000n]);
+  assert.equal(dropTest([...Array(6).fill(5)], [...Array(6).fill(4)], 5, 5, PASS).significant, true);
+  assert.equal(dropTest([...Array(5).fill(5)], [...Array(5).fill(4)], 5, 5, PASS).significant, false);
+  // Three runs of one case are too few to see even a loss of all of them. Six failures in two cases are the least, which is all of it. And there
+  // is no number with fewer than three runs on a side.
+  assert.deepEqual([leastDrop(0n, 3, 3, 1, PASS), leastDrop(0n, 3, 3, 1, PASS, 4n), leastDrop(0n, 3, 3, 2, PASS)], [null, [500000n, 1000000n], [1000000n, 1000000n]]);
+  assert.deepEqual([leastDrop(0n, 2, 5, 14, PASS), leastDrop(0n, 5, 2, 14, PASS)], [null, null]);
 });

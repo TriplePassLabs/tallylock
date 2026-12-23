@@ -286,4 +286,4 @@ export async function observeOnline(heights, deps, opts = {}) {
 }
 
 export const TOO_MANY_HEADERS = 'the proofs name blocks too far apart to check in one run. Check them with `tallylock verify FILE --chain-cache CACHE` (the command does not take `--online` and `--chain-cache` together), or one head at a time.';
-export const P_ef963978 = true; // see version.js
+export const P_5b44bb55 = true; // see version.js

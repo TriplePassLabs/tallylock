@@ -94,6 +94,15 @@ const SCENES = {
     out.comparison = layout();
     return out;
   },
+  // An eval that got no answer: the warning under the heading of the comparison.
+  async errors() {
+    give('file-base', await bytesOf('/made/baseline.json'), 'baseline.json');
+    give('file-cand', await bytesOf('/made/errors.json'), 'errors.json');
+    await until(() => $('comparison-warnings').textContent !== '', 'the warning');
+    const got = { title: $('comparison-title').textContent, warning: $('comparison-warnings').textContent, page: layout() };
+    $('comparison').scrollIntoView();
+    return got;
+  },
   // A forged timestamp beside a good one: as a side of a comparison, and then alone.
   async token() {
     const bytes = await bytesOf('/made/bad-token.json');

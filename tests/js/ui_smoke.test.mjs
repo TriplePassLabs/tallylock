@@ -46,7 +46,7 @@ class Node {
 
 const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'file-name', 'row-integrity', 'row-completeness', 'import-row', 'row-import', 'row-claim',
   'row-time', 'row-bitcoin', 'time-note', 'details', 'facts', 'attempts', 'output-line', 'label-row', 'row-label', 'result-title', 'signed-label',
-  'offline', 'link', 'open', 'stop', 'compare-status', 'progress', 'source-note', 'comparison', 'comparison-title', 'claims', 'moved', 'comparison-notes',
+  'offline', 'link', 'open', 'stop', 'compare-status', 'progress', 'source-note', 'comparison', 'comparison-title', 'comparison-warnings', 'claims', 'moved', 'comparison-notes',
   ...['base', 'cand'].flatMap((side) => ['slot', 'pick', 'use', 'file', 'state'].map((part) => `${part}-${side}`))];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
 nodes.stop.hidden = true;
@@ -562,6 +562,19 @@ test('I-4: a damaged timestamp is said in the line of its file, and the comparis
   assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
   assert.ok(nodes['state-base'].textContent.startsWith(`${good} File: base.json`));
   assert.ok(nodes['state-cand'].textContent.startsWith(`${SAID.timestamp} File: cand.json`));
+});
+
+test('an eval that got no answer: the warning is there with the comparison, and goes with the next one', async () => {
+  const warned = async (name, first) => {
+    const file = (which) => readFileSync(join(WEB, '..', '..', 'tests', 'vectors', 'compare-noise', name, `${which}.tallylock.json`));
+    await pickFile('file-base', file('baseline'), `${name}-old.json`);
+    await pickFile('file-cand', file('candidate'), `${name}-new.json`);
+    await until(() => !nodes.comparison.hidden && nodes['comparison-notes'].textContent.includes(first));
+    return nodes['comparison-warnings'].children.map((n) => [n.tag, n.className, n.textContent]);
+  };
+  assert.deepEqual(await warned('errors-in-every-result', 'on 14 cases'), [['p', 'state-warn', '42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']]);
+  assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 9 case-\d+: an error or no result in every candidate run /);
+  assert.deepEqual(await warned('worse', 'on 30 cases'), []);
 });
 
 test('I-4: a comparison link names the candidate first', async () => {

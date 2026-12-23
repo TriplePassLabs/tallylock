@@ -6,6 +6,7 @@ import { canonicalize } from './canonical.js';
 import { differs } from './reimport.js';
 
 const ATTO = 10n ** 18n;
+const MILLION = 10n ** 6n;
 const LIST_MAX = 50;
 const WORK_MAX = 1n << 22n;
 export const RUNS_MIN = 3;
@@ -96,6 +97,28 @@ function normalBeyond(S, M, q, nA, nB, level) {
   const [n, a, b] = [BigInt(nA + nB), BigInt(nA), BigInt(nB)];
   const gap = 2n * b * BigInt(M) - 2n * n * BigInt(S) - n;
   return gap > 0n && gap ** 2n * (n - 1n) * ATTO ** 2n >= 4n * level.z ** 2n * a * b * q;
+}
+
+// How small a drop can look like noise, as a share of the candidate's case runs in whole millionths, rounded up. null with too
+// few runs, or when not even a loss of all of them would do. The least visible loss is d more failed runs of the candidate, each in a case of its own that passed
+// everywhere else. Each adds nA/n to the excess and nA nB/n^2 to the variance of the table with this q. The smallest d that
+// the normal form calls worse counts. times: the same for so many times the runs, when the cases scatter as they did.
+export function leastDrop(q, nA, nB, K, level, times = 1n) {
+  if (Math.min(nA, nB) < RUNS_MIN) return null;
+  const [n, a, b] = [BigInt(nA + nB), BigInt(nA), BigInt(nB)];
+  const noticed = (d) => {
+    const gap = 2n * a * d - n;
+    return gap > 0n && gap ** 2n * (n - 1n) * ATTO ** 2n >= 4n * level.z ** 2n * a * b * (times * q + d * (n - 1n));
+  };
+  let [low, high] = [0n, 1n];
+  while (!noticed(high)) [low, high] = [high, 2n * high];
+  while (high - low > 1n) {
+    const mid = (low + high) / 2n;
+    if (noticed(mid)) high = mid;
+    else low = mid;
+  }
+  const slots = times * b * BigInt(K);
+  return high <= slots ? [(high * MILLION + slots - 1n) / slots, MILLION] : null;
 }
 
 // Test D (1.3): given the passes m of each case over both sides, is the candidate's share S this low by
@@ -275,9 +298,10 @@ function countClaim(a, b, K, tol, level) {
   const byD = d.significant && guard === 'agrees';
   const broken = brokenTest(x, y, nA, nB, level, K);
   const { significant: byB, seen } = broken;
+  const scatter = x.reduce((s, v, i) => s + BigInt((v + y[i]) * (nA + nB - v - y[i])), 0n);
   const out = {
     state: 'not_worse', reason: null, better: false, by: [byD ? 'D' : null, byB ? 'B' : null].filter(Boolean), notes: [], disagree: null,
-    baseline: base, candidate: cand, drop, tolerance: tol, test: d, guard, broken, seen, per_case: { x, y },
+    baseline: base, candidate: cand, drop, tolerance: tol, test: d, guard, broken, seen, half_width: leastDrop(scatter, nA, nB, K, level), half_width_4x: leastDrop(scatter, nA, nB, K, level, 4n), per_case: { x, y },
   };
   // A-6: the mean rose, and a test with the sides swapped is significant.
   out.better = drop[0] < 0n && ((dropTest(y, x, nB, nA, level).significant && runGuard(tb, ta) === 'agrees')
@@ -290,7 +314,7 @@ function countClaim(a, b, K, tol, level) {
   else if (seen === null || BigInt(seen) > wholeCases(K, most(MIN_DETECTABLE, tol))) {
     // Build note 23: any other case that was not the same in every run can be one that counts next time.
     const loss = Number(wholeCases(K, most(MIN_DETECTABLE, tol)));
-    return { ...out, state: 'unknown', reason: 'too_few_runs', needed: runsNeeded(Math.min(d.informative - broken.broken, K - loss), loss, level) };
+    return { ...out, state: 'unknown', reason: 'too_few_runs', asked: loss, needed: runsNeeded(Math.min(d.informative - broken.broken, K - loss), loss, level) };
   } else if (beyond) {
     out.state = 'unclear';
     // N-8b: more than case noise, but not in every run.
@@ -390,9 +414,10 @@ const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_k
   && !differs(res.reimport);
 
 // Compare two results of verifyReceiptBytes. reason: null, or the first thing that keeps the two files from being
-// compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ.
+// compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ. dataset_changed:
+// the same for the dataset files that the plans recorded.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, copies: [], claims: null };
   // foreign: that side is no receipt file at all.
   const stop = (reason, side = null, foreign = false) => ({ ...out, reason, side, foreign });
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
@@ -420,8 +445,9 @@ export function compareReceipts(base, cand) {
   out.cases = K;
   out.added_cases = B.lock.set.case_count - K;
   out.added_passed = sum(later.map((r) => passes(r.cr))) - sum(b.map(passes));
-  const [was, is] = [L, B.lock].map((lock) => lock.set.content_sha256);
-  out.data_changed = Boolean(was && is) && was !== is;
+  const changed = (was, is) => Boolean(was && is) && was !== is;
+  out.data_changed = changed(L.set.content_sha256, B.lock.set.content_sha256);
+  out.dataset_changed = changed(A.dataset, B.dataset);
   out.copies = copies(A.runs, later);
   const few = { state: 'unknown', reason: 'too_few_runs', better: false };
   // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.
@@ -436,11 +462,19 @@ export function compareReceipts(base, cand) {
     cost: claim(L.cost !== null, () => costClaim(a, b, decimal(tol.cost_per_finished_task))),
     interventions: claim(L.interventions !== null, () => countClaim(a, b, K, decimal(tol.intervention_rate), HUMAN)),
   };
+  // An error is no answer, but it counts as failed. A case that is missing has no result.
+  const howMany = (runs, hit) => sum(runs.map((cr) => cr.verdict.filter(hit).length));
+  const errors = (runs) => ({ errors: howMany(runs, (v) => v === 'error'), results: howMany(runs, (v) => v !== 'missing') });
+  const found = { baseline: errors(a), candidate: errors(b) };
+  if (found.baseline.errors || found.candidate.errors) out.error_results = found;
   // The cases that no run of a side has a result for. They count as failed there, but nobody ran them. gone: only those
-  // that the baseline did run.
-  const absent = (runs) => [...Array(K).keys()].filter((i) => runs.every((cr) => cr.verdict[i] === 'missing'));
-  const never = new Set(absent(a));
-  const gone = absent(b).filter((i) => !never.has(i));
+  // that the baseline did run. dead: no run gave an answer, and at least one gave an error, while the baseline had an answer.
+  const always = (runs, ...what) => new Set([...Array(K).keys()].filter((i) => runs.length > 0 && runs.every((cr) => what.includes(cr.verdict[i]))));
+  const without = (all, others) => [...all].filter((i) => !others.has(i));
+  const [never, notNow] = [a, b].map((runs) => always(runs, 'missing'));
+  const [silent, silentNow] = [a, b].map((runs) => always(runs, 'missing', 'error'));
+  const gone = without(notNow, never);
+  const dead = without(silentNow, notNow).filter((i) => !silent.has(i));
   for (const [key, c] of Object.entries(out.claims)) {
     if (!c || !c.per_case) continue;
     const { x, y } = c.per_case;
@@ -450,16 +484,23 @@ export function compareReceipts(base, cand) {
     c.newly_broken = ids((was, now) => was === nA && now === 0);
     c.newly_fixed = ids((was, now) => was === 0 && now === nB);
     c.broken.steady = x.filter((v) => v === nA).length;
-    // How far a case fell, in steps of one run in nA times nB. The broken ones have their own list. The third claim
-    // counts the runs that needed a human.
-    const fell = x.map((was, i) => ({ i, by: was === nA && y[i] === 0 ? 0 : was * nB - y[i] * nA })).filter((f) => f.by > 0).sort((f, g) => g.by - f.by || f.i - g.i);
+    // How far a case moved, in steps of one run in nA times nB. The broken and the fixed ones have their own lists. The
+    // third claim counts the runs that needed a human.
     const runs = (n, went) => (key === 'interventions' ? n - went : went);
-    c.fell = { count: fell.length, ...some('cases', fell.map(({ i }) => ({ case: L.set.case_ids[i], baseline: runs(nA, x[i]), candidate: runs(nB, y[i]) }))) };
+    const moved = (by) => {
+      const all = x.map((was, i) => ({ i, by: Math.abs(was * nB - y[i] * nA) === nA * nB ? 0 : by * (was * nB - y[i] * nA) })).filter((f) => f.by > 0).sort((f, g) => g.by - f.by || f.i - g.i);
+      return { count: all.length, ...some('cases', all.map(({ i }) => ({ case: L.set.case_ids[i], baseline: runs(nA, x[i]), candidate: runs(nB, y[i]) }))) };
+    };
+    c.fell = moved(1);
+    c.rose = moved(-1);
     // How many they are, and which of them the lists above name.
     const notRun = (all, named) => ({ count: all.length, cases: all.map((i) => L.set.case_ids[i]).filter((id) => named.has(id)) });
-    if (gone.length) c.no_result = { broken: gone.filter((i) => x[i] === nA).length, ...notRun(gone, new Set([...c.newly_broken.ids, ...c.fell.cases.map((r) => r.case)])) };
-    const fixed = [...never].filter((i) => y[i] === nB);
-    if (fixed.length) c.newly_fixed.no_result = notRun(fixed, new Set(c.newly_fixed.ids));
+    const listed = new Set([...c.newly_broken.ids, ...c.newly_fixed.ids, ...[...c.fell.cases, ...c.rose.cases].map((r) => r.case)]);
+    for (const [name, places] of [['no_result', gone], ['errored', dead]]) if (places.length) c[name] = { broken: places.filter((i) => x[i] === nA && y[i] === 0).length, ...notRun(places, listed) };
+    for (const [name, places] of [['no_result', [...never]], ['errored', without(silent, never)]]) {
+      const fixed = places.filter((i) => x[i] === 0 && y[i] === nB);
+      if (fixed.length) c.newly_fixed[name] = notRun(fixed, new Set(c.newly_fixed.ids));
+    }
     delete c.per_case;
     // N-8c: under the numbers of the attempts, which a failed attempt moves on.
     if (c.disagree) c.disagree.runs = c.disagree.runs.map((i) => A.runs[i].seq);
@@ -468,4 +509,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_ef963978 = true; // see version.js
+export const P_5b44bb55 = true; // see version.js

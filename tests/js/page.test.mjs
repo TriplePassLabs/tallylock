@@ -86,6 +86,8 @@ test('index.html carries the required wording', () => {
   assert.ok(html.includes('Who made this file and what actually ran are not proven.'));
   // The label has no hash, so the reader learns that right under the claim and not at the end.
   assert.match(html, /<dt>Claim<\/dt><dd id="row-claim"><\/dd><\/div>\n {6}<div class="row" id="label-row" hidden><dt>Label supplied by the file, not checked<\/dt><dd id="row-label"><\/dd><\/div>\n {6}<div class="row"><dt>Time /);
+  // Errors explain the numbers and the lists, so their warning stands above them.
+  assert.match(html, /id="comparison-title" tabindex="-1">Comparison<\/h2>\n {6}<div id="comparison-warnings"><\/div>\n {6}<dl id="claims"/);
 });
 
 test('scripts: no HTML or attribute sinks and no network APIs', () => {

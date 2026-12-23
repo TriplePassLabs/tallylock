@@ -27,6 +27,23 @@ const EVIDENCE = ['self_declared', 'provider_metadata_recorded', 'weight_digest_
 const MANIFEST_KEYS = ['format', 'nonce', 'name', 'description', 'profile', 'attempts', 'dataset', 'model',
   'harness', 'generation', 'scorer', 'analysis', 'budget', 'stopping_rule', 'metadata'];
 
+// The digest of the dataset file that a plan recorded in its setup (tallylock.setup.v1), or null. A receipt passes its checks
+// with any setup, so one that breaks the rules of that format counts as none.
+const SETUP = { dataset: ['name', 'version', 'sha256'], harness: ['name', 'version'], model: ['name', 'revision'] };
+export function recordedDataset(setup) {
+  if (!isObj(setup)) return null;
+  const text = (v, max) => isStr(v) && v !== '' && cpLength(v) <= max;
+  const setting = ([k, v]) => text(k, 64) && (isInt(v) || typeof v === 'boolean' || v === '' || text(v, 256));
+  const good = Object.entries(setup).every(([key, v]) => {
+    if (key === 'format') return v === 'tallylock.setup.v1';
+    if (key === 'prompt_template_sha256') return isDigest(v);
+    if (key === 'notes') return text(v, 4096);
+    if (key === 'decoding') return isObj(v) && Object.keys(v).length <= 64 && Object.entries(v).every(setting);
+    return Object.hasOwn(SETUP, key) && isObj(v) && Object.entries(v).every(([k, x]) => SETUP[key].includes(k) && (k === 'sha256' ? isDigest(x) : text(x, 256)));
+  });
+  return (good && setup.dataset?.sha256) || null;
+}
+
 export function validateManifest(m) {
   if (!isObj(m) || !hasExactKeys(m, MANIFEST_KEYS)) return 'manifest';
   if (m.format !== 'prove.manifest.v1') return 'format';
@@ -254,4 +271,4 @@ export async function bindRecords(text, r, planId) {
   if (toHex(await merkleRoot(leaves)) !== r.records.root) return 'records.root';
   return null;
 }
-export const P_ef963978 = true; // see version.js
+export const P_5b44bb55 = true; // see version.js

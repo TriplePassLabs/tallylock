@@ -7,7 +7,7 @@ import { parseCanonicalCore, isObj, isInt, isStr, hasExactKeys } from './canonic
 import { canonicalBase64Length, decodeCanonicalBase64 } from './base64.js';
 import { sha256Hex } from './sha256.js';
 import { isTextField } from './text.js';
-import { validateManifest, validateResult, bindRecords, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
+import { validateManifest, validateResult, bindRecords, recordedDataset, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
 import { tally, compareClaimSet, formatThousandths } from './claim.js';
 import { importRow } from './imports.js';
 import { canRederive, rederive } from './reimport.js';
@@ -461,7 +461,7 @@ function buildResult(st, f, row = null) {
   out.identical_case_results = row.identical;
   const L = row.lock;
   // For the comparison of two receipts (noise.js): never shown and never part of a report.
-  out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes };
+  out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes, dataset: recordedDataset(tp.setup) };
   if (L) {
     out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
   }
@@ -508,4 +508,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
-export const P_ef963978 = true; // see version.js
+export const P_5b44bb55 = true; // see version.js

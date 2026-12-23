@@ -12,6 +12,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **The pull request comment shows which cases moved.** One closed line at the end opens the cases that passed less often and more often and that the comment does not name above, up to 10 each, with their counts. On the terminal, `better` now lists the cases that passed more often.
 - **The note about equal runs comes only when it can mean something.** That is when nothing changed and every new run gave the results of a baseline run. The JSON report has it as before.
 - **What blocks stands first.** With a tolerance, a comment could say "worse, check blocked", and then begin with a reason that "is a warning and not a block". The report keeps its order.
+- **The check page has the changes of `gate` and `verify` too.** A comparison there says how small a drop it could have seen, warns when many results are errors or when the dataset file is another one, and names the cases that passed more often beside those that passed less often. When the locks differ, it says what to record. It said "though other cases improved" also where nothing improved and the drop was only inside the tolerance. When a block server limits how often you may ask, it says that.
 - The gate no longer says that it would notice a broken case when no case passed every baseline run.
 - `--rule exact` has none of this and stays as it was.
 - No verdict and no exit code changes. The new reasons `errors` and `dataset_changed` are only warnings.

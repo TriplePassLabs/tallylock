@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { outcomeText } from '../../web/verify/words.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
+import { recordedDataset } from '../../web/verify/protocol.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
 
@@ -396,3 +397,16 @@ for (const name of readdirSync(VECTORS).filter((d) => statSync(join(VECTORS, d))
     }
   });
 }
+
+test('the dataset file that a plan recorded: its digest, and nothing from a setup that breaks the rules of its format', () => {
+  const [a, b, wide] = ['a'.repeat(64), 'b'.repeat(64), '\u{1f600}'.repeat(256)];
+  const good = { format: 'tallylock.setup.v1', dataset: { name: 'x', version: '1', sha256: a }, harness: { name: 'h', version: '2' }, model: { name: 'm', revision: 'r' },
+    prompt_template_sha256: b, decoding: { temperature: '0.2', top_k: 40, stream: false, stop: '' }, notes: 'n'.repeat(4096) };
+  for (const setup of [good, { dataset: { sha256: a } }, { dataset: { name: wide, sha256: a } }]) assert.equal(recordedDataset(setup), a);
+  for (const none of [undefined, null, 7, '', [], {}, { dataset: {} }, { dataset: { name: 'x' } }]) assert.equal(recordedDataset(none), null);
+  const bad = [['format', 'tallylock.setup.v2'], ['other', {}], ['__proto__', {}], ['dataset', null], ['dataset', { sha256: a, path: 'x' }], ['dataset', { sha256: a.toUpperCase() }], ['dataset', { sha256: null }],
+    ['dataset', { name: '', sha256: a }], ['dataset', { name: `${wide}x`, sha256: a }], ['dataset', { name: 7, sha256: a }], ['harness', { name: 'h', sha256: a }], ['harness', 'h'], ['model', { version: '1' }],
+    ['prompt_template_sha256', 'b'], ['prompt_template_sha256', null], ['notes', ''], ['notes', 'n'.repeat(4097)], ['notes', 1], ['decoding', []], ['decoding', { '': 1 }], ['decoding', { ['k'.repeat(65)]: 1 }],
+    ['decoding', { a: null }], ['decoding', { a: 'x'.repeat(257) }], ['decoding', { a: {} }], ['decoding', Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`k${i}`, i]))]];
+  for (const [key, value] of bad) assert.equal(recordedDataset(Object.defineProperty({ ...good }, key, { value, enumerable: true, configurable: true })), null, `${key} ${JSON.stringify(value).slice(0, 60)}`);
+});

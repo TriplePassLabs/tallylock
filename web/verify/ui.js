@@ -9,8 +9,8 @@ import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, freshBitcoin, compareHeadline, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
-import { P_ef963978 as PAGE } from './version.js';
+import { headline, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
+import { P_5b44bb55 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -542,6 +542,7 @@ async function compare() {
   }
   if (!run.current()) return;
   [title.textContent, title.className] = compareHeadline(got);
+  $('comparison-warnings').replaceChildren(...compareWarnings(got).map((text) => el('p', text, 'state-warn')));
   $('claims').replaceChildren();
   for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);
   $('moved').replaceChildren(...caseLists(got).flatMap(caseList));
