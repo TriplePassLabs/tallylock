@@ -124,7 +124,7 @@ async function request(ctx, provider, path, pattern) {
     if (res && !(res.status === 403 || res.status === 429 || (res.status >= 500 && res.status <= 599))) {
       fail('http_status', 5, `${provider} returned HTTP ${res.status}`);
     }
-    if (attempt === 3) fail('still_failing', 5, `${provider} is still failing after 3 attempts`);
+    if (attempt === 3) fail('still_failing', 5, res?.status === 429 ? `${provider} limits how often you may ask, and refused. Try again later.` : `${provider} is still failing after 3 attempts`);
     const delay = Math.max(attempt === 1 ? 1000 : 2000, retryAfter(res, deps.wall ? deps.wall() : Date.now()));
     if (deps.clock() + delay >= ctx.deadline) fail('wait_too_long', 5, `${provider} asked to wait past the 120 second limit`);
     await deps.sleep(delay);
@@ -286,4 +286,4 @@ export async function observeOnline(heights, deps, opts = {}) {
 }
 
 export const TOO_MANY_HEADERS = 'the proofs name blocks too far apart to check in one run. Check them with `tallylock verify FILE --chain-cache CACHE` (the command does not take `--online` and `--chain-cache` together), or one head at a time.';
-export const P_ec049db0 = true; // see version.js
+export const P_ef963978 = true; // see version.js

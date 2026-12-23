@@ -10,7 +10,7 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, freshBitcoin, compareHeadline, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
-import { P_ec049db0 as PAGE } from './version.js';
+import { P_ef963978 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;

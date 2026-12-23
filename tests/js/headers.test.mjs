@@ -173,6 +173,11 @@ test('reply handling: statuses, retries, sizes, patterns, deadline', async () =>
   assert.deepEqual(await k([{ status: 429, body: '' }, { status: 429, body: '' }, { status: 200, body: '3' }]), ['ok', [1000, 2000]]);
   assert.deepEqual(await k([{ status: 500 }, { status: 503 }, { status: 500 }]), ['still_failing', 5, `${B} is still failing after 3 attempts`]);
   assert.deepEqual(await k(['network_error', 'network_error', 'network_error']), ['still_failing', 5, `${B} is still failing after 3 attempts`]);
+  // The last answer decides the words. The kind stays.
+  const [busy, down] = [{ status: 429, body: '' }, { status: 500 }];
+  assert.deepEqual(await k([busy, busy, busy]), ['still_failing', 5, `${B} limits how often you may ask, and refused. Try again later.`]);
+  assert.deepEqual(await k([down, 'network_error', busy]), ['still_failing', 5, `${B} limits how often you may ask, and refused. Try again later.`]);
+  for (const last of [down, { status: 403 }, 'network_error']) assert.deepEqual(await k([busy, busy, last]), ['still_failing', 5, `${B} is still failing after 3 attempts`]);
   assert.deepEqual(await k([{ status: 200, body: '1'.repeat(257) }]), ['unreadable', 5, `${B} sent a reply that could not be read`]);
   assert.deepEqual(await k([{ status: 200, body: `3${' '.repeat(255)}` }]), ['ok', []]);
   assert.deepEqual(await k([{ status: 200, body: 'abc' }]), ['malformed_reply', 5, `${B} sent a malformed reply`]);
