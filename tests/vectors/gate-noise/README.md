@@ -4,6 +4,8 @@
 
 `expected.json` holds the verdict, the exit code, every reason with its sentence, the claim states and the whole `compare` object. For a plan without a lock, `compare.score` is the claim object of `tests/vectors/noise/README.md` with `unscored` added (completed runs without a score, per side), and `compare.setup` names what differs by field name only: `command_changed`, `blocking`, `baseline_only` (recorded by the baseline and not by the candidate, which blocks), `changed` and `dataset_known`.
 
-A `lock_changed` between two locks also holds `cases`, the names of the cases that only one of them has. No sentence in `detail` ever holds a name.
+A `lock_changed` between two locks also holds `cases`, the names of the cases that only one of them has. `metrics_changed` and `tool_disagrees` can hold `parts`: the sentence with its names, where text and name take turns. No sentence in `detail` ever holds a name.
+
+`baseline_days_older` is there when the baseline's last run is more than a week older than the candidate's, by checked timestamps on both sides.
 
 `expected-summary.md` and `expected-comment.md` are the exact bytes of `--summary-md` and `--comment-md` where the case asks for them. In the comment, text from a file stands only inside code spans.

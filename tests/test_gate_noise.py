@@ -1,6 +1,8 @@
 """0.3 Parts 1 and 2.1 in tallylock gate and compare --claims: vectors, report shape, texts, options and the comment."""
+import contextlib
 from fractions import Fraction
 import importlib.util
+import io
 import json
 from pathlib import Path
 import re
@@ -252,7 +254,7 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
              "replayed_baseline_export", "identical_to_baseline", "identical_case_results",
              "cases_broken", "cases_not_locked", "cases_added", "candidate_damaged_timestamp", "baseline_damaged_timestamp",
              "drop_within_tolerance", "setup_differs", "dataset_unknown", "errors", "dataset_changed",
-             "policy_changed"}
+             "policy_changed", "metrics_changed", "tool_disagrees"}
     sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
                                                                              "earlier_plans_blocked"}
     assert codes - sorted_in == other and sorted_in <= codes
@@ -1072,6 +1074,153 @@ def test_another_dataset_file_in_the_anchor_is_only_a_note(whole):
     assert f"Note (anchor_dataset_changed): {text}" in shown(whole(name))
 
 
+# Where somebody makes a run again: at a computer, in a workflow with a ledger store, and in one without.
+HERE, STORED = None, {"run_id": "7", "event": "push", "ledger_store": "branch tallylock-ledger, redacted content (this repository is public)"}
+WORKFLOW = {"run_id": "7", "event": "pull_request", "ledger_store": "not used by this check"}
+THRESHOLDS = ("The thresholds of your DeepEval metrics are not the same on both sides{}. An easier metric can look like a better version, and a "
+              "harder one like a worse version. Look at that change first.")
+
+
+def test_another_threshold_is_named_and_changes_no_answer(whole):
+    """A metric that asks for less looks like a better version, and nothing on the way said that it asks for less."""
+    name, moved = "another-threshold", "0.7 before, 0.5 now (30 cases)"
+    [reason] = [item for item in expected(name)["reasons"] if item["code"] == "metrics_changed"]
+    # A name from a file never stands in detail, because that goes into logs and into Markdown.
+    assert reason == {"code": "metrics_changed", "severity": "warn", "claim": None, "detail": THRESHOLDS.format(""), "parts": [
+        THRESHOLDS.partition("{}")[0] + ": ", "Correctness [GEval]", f" {moved}{THRESHOLDS.partition('{}')[2]}"]}
+    comment, summary = ((CASES/name/f"expected-{kind}.md").read_text() for kind in ("comment", "summary"))
+    line = THRESHOLDS.format(f": `Correctness [GEval]` {moved}")
+    assert comment.splitlines()[:4] == ["### TallyLock: better, so the check passes", "", f"Warning: {line.replace('your ', 'the ')}", ""]
+    assert summary.splitlines()[1:4] == ["", f"Warning: `metrics_changed`. {line}".replace("(", "\\(").replace(")", "\\)"), ""]
+    lines = gate.human_lines(whole(name))
+    assert lines[1] == f"Warning (metrics_changed): {THRESHOLDS.format(f': {chr(39)}Correctness [GEval]{chr(39)} {moved}')}"
+    assert all(text.count("Correctness") == 1 for text in (comment, summary, "\n".join(lines)))
+
+
+def with_own_verdicts(tmp_path, before, now, *more, context=None, anchor=None, side=None, **options):
+    """The gate's report on two sides of 20 cases with DeepEval's own verdicts, and the files."""
+    side = side or GENERATOR.rows(*["11111/11111"] * 20)
+    with GENERATOR.base.fixed_forge() as forge:
+        files = GENERATOR.Files(forge)
+        old, new = files.imports(side[0], GATES.BASE_HEAD, own=before), files.imports(side[1], GATES.CAND_HEAD, tag="c", own=now, **options)
+        third = None if anchor is None else files.imports(side[0], GATES.ANCHOR_HEAD, tag="a", own=anchor)
+    kept = {} if anchor is None else {"anchor": third}
+    way = gate.Options(require_timestamp=False, **({} if anchor is None else {"anchor_commit": GATES.ANCHOR_HEAD, "anchor_ancestor": True}))
+    for name, data in (("old.json", old), ("new.json", new)):
+        (tmp_path/name).write_bytes(data)
+    return gate.evaluate(new, way, baseline=old, context=context, **kept)
+
+
+def coded(report, code):
+    return [item for item in report["reasons"] if item["code"] == code]
+
+
+def test_a_threshold_that_changed_since_the_anchor_is_only_a_note(tmp_path):
+    report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",), anchor=("0.7",))
+    assert coded(report, "metrics_changed") == []
+    [reason] = coded(report, "anchor_metrics_changed")
+    text = f"Compared with the anchor: {THRESHOLDS}".removesuffix(" Look at that change first.")
+    assert (reason["severity"], reason["detail"]) == ("note", text.format("")) and reason["parts"][0] == text.partition("{}")[0] + ": "
+    assert "Correctness" not in gate.comment(report) and "Not shown to be worse. " in gate.comment(report)
+    assert f"Note (anchor_metrics_changed): {text.format(': ' + repr('Correctness [GEval]') + ' 0.7 before, 0.5 now (20 cases)')}" in shown(report)
+
+
+def test_the_same_metrics_and_the_older_rule_say_nothing(tmp_path):
+    report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",))
+    assert {item["code"] for item in report["reasons"]} == {"identical_to_baseline", "identical_case_results"}
+    with_own_verdicts(tmp_path, ("0.7",), ("0.5", (0,)))
+    exact = gate.evaluate((tmp_path/"new.json").read_bytes(), gate.Options(require_timestamp=False, rule="exact"), baseline=(tmp_path/"old.json").read_bytes())
+    assert not any(code in item["code"] for item in exact["reasons"] for code in ("metrics", "tool"))
+
+
+def test_only_the_later_runs_of_one_plan_are_the_new_ones(tmp_path):
+    """The candidate's file holds the runs of the baseline too, and then "0.5 and 0.7 now" would not be true."""
+    head, side = GATES.CAND_HEAD, GENERATOR.rows(*["11111/11111"] * 20)
+    with GENERATOR.base.fixed_forge() as forge:
+        files = GENERATOR.Files(forge)
+        plan = GATES.plan(GENERATOR.build.make_lock("deepeval-test-run-v2", case_ids=[f"case-{place + 1:03d}" for place in range(20)]), 10, head)
+        early = [GENERATOR.own_verdicts(spec, "0.7") for spec in GENERATOR.pairs.runs(*GENERATOR.verdicts(side[0]))]
+        late = [GENERATOR.own_verdicts(spec, "0.5") for spec in GENERATOR.pairs.runs(*GENERATOR.verdicts(side[1]), tag="c")]
+        lock = plan["metadata"]["tallylock_plan"]["lock"]
+        old, new = (files.file(lock, specs, head, n=10, manifest=plan) for specs in (early, [*early, *late]))
+    report = gate.evaluate(new, gate.Options(require_timestamp=False), baseline=old)
+    [reason] = coded(report, "metrics_changed")
+    assert report["compare"]["same_plan"] and reason["parts"][2].startswith(" 0.7 before, 0.5 now (20 cases).")
+    for name, data in (("old.json", old), ("new.json", new)):
+        (tmp_path/name).write_bytes(data)
+    assert " 0.7 before, 0.5 now (20 cases)." in " ".join(claim_file_lines(tmp_path/"old.json", tmp_path/"new.json"))
+
+
+def claim_file_lines(old, new, *options):
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        cli.main(["compare", str(old), str(new), "--claims", *options, "--human"])
+    return out.getvalue().splitlines()
+
+
+@pytest.mark.parametrize("rule", ["noise", "exact"])
+def test_compare_of_claims_names_another_threshold_first(rule, tmp_path):
+    with_own_verdicts(tmp_path, ("0.7",), ("0.5",))
+    lines = claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)
+    said = THRESHOLDS.format(": 'Correctness [GEval]' 0.7 before, 0.5 now (20 cases)")
+    assert lines[0].startswith("Before (the baseline): ") and lines[1] == f"Warning: {said}" and lines[2].lower().startswith("pass rate: ")
+    with_own_verdicts(tmp_path, ("0.5",), ("0.5",))
+    assert not any("DeepEval" in line for line in claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule))
+    # Of cases that were not compared there is nothing to say.
+    with GENERATOR.base.fixed_forge() as forge:
+        gone = GENERATOR.Files(forge).imports(["1" * 19] * 5, GATES.CAND_HEAD, tag="c", own=("0.7",))
+    (tmp_path/"new.json").write_bytes(gone)
+    lines = claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)
+    assert any(line.startswith("Not comparable: ") for line in lines) and not any("DeepEval" in line for line in lines)
+
+
+RULE_DECIDES = "The pass rule of your lock decides. A new lock without --pass-rule takes DeepEval's own verdict."
+
+
+def test_a_lock_that_does_not_agree_with_the_tool_is_said_in_a_note(whole):
+    """Four cases failed by the lock and passed for DeepEval, and only a number in the JSON of each run knew it."""
+    name = "a-rule-that-the-tool-does-not-share"
+    [reason] = coded(expected(name), "tool_disagrees")
+    start = "In 1 case your lock says fail and DeepEval says pass, in every candidate run"
+    assert reason == {"code": "tool_disagrees", "severity": "note", "claim": None, "detail": f"{start}. {RULE_DECIDES}",
+                      "parts": [f"{start}: ", "case-001", f". {RULE_DECIDES}"]}
+    comment, summary = texts(name)
+    assert f"\n- Note: `tool_disagrees`. {start}: `case-001`. {RULE_DECIDES}\n" in summary
+    assert f"Note (tool_disagrees): {start}: case-001. {RULE_DECIDES}" in shown(whole(name))
+    # The reader of a pull request did not write the lock, and it speaks against no answer.
+    assert "DeepEval" not in comment and "Not shown to be worse. " in comment
+
+
+@pytest.mark.parametrize("context, way", [
+    (HERE, " To see which: tallylock score {}, in the repository that has the record."), (WORKFLOW, ""), (STORED, "")])
+def test_the_way_to_the_names_is_one_that_the_reader_can_go(context, way):
+    """A record that a workflow made is gone with its machine, and a stored one is redacted."""
+    with GENERATOR.base.fixed_forge() as forge:
+        files = GENERATOR.Files(forge)
+        lock = GENERATOR.build.make_lock(case_ids=["a", "b"])
+        specs = [{**spec, "edit": lambda value: value.update(tool_disagreements=1)} for spec in GENERATOR.pairs.runs("pf", "pf", "pf")]
+        data = files.file(lock, specs, GATES.CAND_HEAD, n=3)
+    # Also when nothing is compared, as in the runs of the base branch.
+    for options in ({"record_only": True}, {}):
+        report = gate.evaluate(data, gate.Options(require_timestamp=False, **options), context=context)
+        [reason] = coded(report, "tool_disagrees")
+        assert "parts" not in reason and reason["detail"] == (
+            "In every candidate run, your lock and DeepEval do not agree whether 1 case passed." + way.format(report["candidate"]["plan_id"][:8]))
+        assert f"Note (tool_disagrees): {reason['detail']}" in shown(report)
+
+
+def test_names_in_a_sentence_are_no_markdown_and_no_command(tmp_path):
+    report = with_own_verdicts(tmp_path, ("0.7",), ("0.5", (0,)), side=GENERATOR.rows("00000/00000", *["11111/11111"] * 19))
+    hostile = "::error::@org/team https://example.com/x `x`\u202e\0"
+    for code in ("metrics_changed", "tool_disagrees"):
+        coded(report, code)[0]["parts"][1] = hostile
+    for text, count in ((gate.summary(report, {}), 2), (gate.comment(report), 1)):
+        assert text.count("@org/team https://example.com/x `x`\\u{202E}\\u{0000}``") == count
+        bare = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", text)
+        assert "@" not in bare and "example.com/x" not in bare and "\u202e" not in text and "\0" not in text and "\n::" not in text
+    lines = [line for line in shown(report) if "@org" in line]
+    assert len(lines) == 2 and all("'\\x3a\\x3aerror\\x3a\\x3a@org/team https://example.com/x `x`\\u202e\\x00'" in line for line in lines)
+
+
 def test_only_a_comparison_with_errors_has_the_new_fields():
     for key, names in (("error_results", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden",
                                    "errors-in-one-of-ten", "few-errors", "errors-and-no-result"}),
@@ -1566,8 +1715,6 @@ def test_plain_scores_of_a_forked_ledger_are_not_compared():
     assert noisecompare.compare_scores(later, first, "higher", "0", "0.10")["reason"] == "forked_ledger"
 
 
-HERE, STORED = None, {"run_id": "7", "event": "push", "ledger_store": "branch tallylock-ledger, redacted content (this repository is public)"}
-WORKFLOW = {"run_id": "7", "event": "pull_request", "ledger_store": "not used by this check"}
 AS_NEW = ", as a new record (tallylock run --new-record)"
 
 

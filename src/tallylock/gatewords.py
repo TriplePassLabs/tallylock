@@ -579,6 +579,35 @@ def equal_runs(some: str, other: str) -> str:
             "If it surprises you, check that the new version really ran and wrote a new results file.")
 
 
+def with_names(say) -> dict | None:
+    """What a reason holds of a sentence about names from a file, or None when there is nothing to say: in detail the sentence
+    without them, and in parts the one with them, where text and name take turns. say(show) makes the sentence; show writes a
+    name, and with None it has none."""
+    names = []
+
+    def mark(name):
+        names.append(name)
+        return f"\0{len(names) - 1}\0"
+    if (detail := say(None)) is None:
+        return None
+    parts = [names[int(part)] if place % 2 else part for place, part in enumerate(say(mark).split("\0"))]
+    return {"detail": detail, "parts": parts if names else None}
+
+
+def told(reason: dict, name, text=str) -> str:
+    """The sentence of a reason, with its names. name and text write a name and what stands around it."""
+    return "".join((name if place % 2 else text)(part) for place, part in enumerate(reason.get("parts") or [reason["detail"]]))
+
+
+def since_the_anchor(found: dict) -> dict:
+    """A sentence of with_names about the anchor. Nobody can do anything about it before the next release."""
+    def fits(text):
+        return f"Compared with the anchor: {text}".removesuffix(" Look at that change first.")
+    parts = found["parts"]
+    return {"detail": fits(found["detail"]), "parts": [f"Compared with the anchor: {parts[0]}", *parts[1:-1],
+                                                       parts[-1].removesuffix(" Look at that change first.")]}
+
+
 def lock_lines(reasons: list[dict], code) -> list[list[str]]:
     """lock_changed: the names of the cases that only one of the two locks has, a block for each kind."""
     blocks = []
@@ -829,7 +858,7 @@ def changes(side: dict) -> str:
 
 
 # Said right under the answer, in this order, so nobody reads the cases first.
-FIRST = ("errors", "anchor_errors", "dataset_changed")
+FIRST = ("errors", "anchor_errors", "dataset_changed", "metrics_changed")
 
 
 _REASONS = {"not_valid": "a receipt file is broken, or its import rows are inconsistent",

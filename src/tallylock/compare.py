@@ -1,6 +1,7 @@
 """Compare two plans: setup fields, a Welch interval for the difference and plain verdicts."""
 from __future__ import annotations
 
+import base64
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
 import hashlib
@@ -155,6 +156,24 @@ def plan_in(data: bytes) -> tuple[str, dict]:
     return doc["plan_id"], json.loads(doc["plan"])["metadata"]["tallylock_plan"]
 
 
+def results_in(data: bytes) -> dict[int, dict]:
+    """The case results of the completed runs by seq, from a receipt file of a plan with a lock that passed its check."""
+    doc = json.loads(data)
+    done = [json.loads(line)["outcome"] == "completed" for line in doc["ledger"]]
+    return {seq: json.loads(base64.b64decode(item["score_artifact"])) for seq, (item, ok) in enumerate(zip(doc["attempts"], done), 1) if ok}
+
+
+def _metrics_changed(sides: tuple, infos: tuple) -> dict | None:
+    """What tallylock gate warns of too, for two plans of this repository."""
+    from . import gate
+    if any(info.get("lock") is None for info in infos):
+        return None
+    rows = [_as_the_gate_reads(side)["import"] for side in sides]
+    if any(row["state"] != "consistent" for row in rows):
+        return None
+    return gate.metrics_changed(infos[0]["lock"], rows[0]["case_results"], infos[1]["lock"], rows[1]["case_results"])
+
+
 def _side(side):
     repo, plan_id = side
     summary, scores = tally.plan_detail(Path(repo), plan_id)
@@ -305,6 +324,8 @@ def compare(left, right) -> dict:
     if difference is not None:
         plain += _blocking_command(left[1], right[1], info_a, info_b, "command" in soft)
     told = sides(Path(left[0]), (left[1], info_a), (right[1], info_b), ("Before", "Now"), f"tallylock compare {new} {old}")
+    moved = _metrics_changed((left, right), (info_a, info_b))
+    told |= {} if moved is None else {"metrics_changed": moved}
     return {"format": FORMAT, **told, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
             "difference": difference, "verdict": verdict, "plain": plain}
 

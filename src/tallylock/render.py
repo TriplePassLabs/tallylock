@@ -715,8 +715,12 @@ def _board(report):
 
 
 def _sides(report):
-    """What is compared with what, before anything else. A file that cannot be read has no plan to name."""
-    return [*([report['sides']] if report.get('sides') else []), *([f"Warning: {report['order']}"] if report.get('order') else [])]
+    """What is compared with what, before anything else, and what can make the answer worthless. A file that cannot be read has no
+    plan to name."""
+    from .gatewords import told
+    lines = [report['sides']] if report.get('sides') else []
+    lines += [f"Warning: {report['order']}"] if report.get('order') else []
+    return lines + ([f"Warning: {told(report['metrics_changed'], named)}"] if report.get('metrics_changed') else [])
 
 
 def _compare(report):
