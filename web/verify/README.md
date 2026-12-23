@@ -22,7 +22,7 @@ Page shell and 1A checks:
 - `canonical.js`: RFC 8785 canonical form for integer-only JSON.
 - `base64.js`: canonical RFC 4648 base64.
 - `text.js`: the receipt-file text rule.
-- `casefold.js`: Unicode 15.0.0 case folding and unassigned code points. Generated.
+- `casefold.js`: Unicode 15.0.0 case folding and unassigned code points, packed as steps. Generated.
 - `claim.js`: the claim math, in exact BigInt arithmetic. Since step 2 also the pass rate, cost per finished task and human intervention rate grammars, the ` | ` claim set and its comparison.
 - `sha256.js`: SHA-256 through WebCrypto, and the RFC 9162 tree.
 - `tamper.js`: "Tamper with it".
@@ -70,7 +70,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 319,992 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 288,340 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 

@@ -3,6 +3,7 @@ from decimal import ROUND_DOWN, ROUND_UP, Clamped, Context, Inexact, Rounded, Su
 from fractions import Fraction
 import hashlib
 import importlib.util
+from itertools import accumulate
 import json
 from pathlib import Path
 import re
@@ -69,6 +70,9 @@ def test_unicode_tables_regenerate_byte_identical():
         pytest.skip(f"the tables pin Unicode {table.VERSION}, not this Python's {unicodedata.unidata_version}")
     assert table.render() == table.OUT.read_text(encoding="utf-8")
     assert table.render_python() == table.PY_OUT.read_text(encoding="utf-8")
+    # The page's list of unassigned code points is packed as steps. The page's own tests unpack the folding.
+    packed = re.findall(r"\d+", table.render().partition("UNASSIGNED = [")[2].partition("]")[0])
+    assert list(accumulate(map(int, packed))) == [code for pair in table.unassigned() for code in pair]
 
 
 def test_claim_decimals_compare_as_thousandths():
