@@ -528,7 +528,10 @@ def test_a_damaged_receipt_file_keeps_the_words_about_integrity(tmp_path, monkey
     good = VECTORS/"compare-noise"/"worse"/"baseline.tallylock.json"
     (tmp_path/"bad.json").write_bytes(change(good.read_bytes()))
     code, out, _ = human(capsys, "verify", "bad.json")
-    assert code == 2 and out.startswith("This receipt is broken: it is not in the form of a receipt file (malformed")
+    said = ("This file is damaged, or a later version of TallyLock made it: a format name in it is not one that this version knows "
+            "(malformed at format)." if b"receipt-file.v1" not in change(good.read_bytes()) else
+            "This file is damaged or not complete: it is not in the form of a receipt file (malformed")
+    assert code == 2 and out.startswith(said)
     code, report, _ = call(capsys, "gate", str(good), "--baseline", "bad.json", "--no-require-timestamp", "--json")
     assert report["reasons"][0]["detail"].startswith("The baseline receipt file is not valid: its integrity, ")
     code, out, _ = human(capsys, "compare", str(good), "bad.json", "--claims")

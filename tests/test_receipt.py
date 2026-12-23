@@ -340,8 +340,8 @@ def test_cli_export_receipt_and_verify_file(repo, tmp_path, capsys, monkeypatch)
     assert code == 0 and report["format"] == receipt.REPORT_FORMAT and report["integrity"] == "intact"
     assert report["time"]["state"] == "no_proof" and report["bitcoin"]["state"] == "no_proof"
     code, text = call(capsys, "verify", "--human", str(out))
-    assert code == 0 and text.startswith("The recorded runs are intact, and the claim in this file matches them.\n")
-    assert receipt.PLANS_NOTE in text and "Label supplied by the file, not checked" in text
+    assert code == 0 and text.startswith("3 runs that fit together, but with no checked time.\n")
+    assert "This one is number 1 in the record that it comes from" in text and "Label supplied by the file, not checked" in text
     monkeypatch.chdir(tmp_path)
     code, text = call(capsys, "export", "--json", plan[:8], "--format", "receipt")
     assert code == 0 and (tmp_path/f"{plan[:8]}.tallylock.json").is_file()
@@ -371,10 +371,11 @@ def test_a_person_sees_every_timestamp_that_does_not_check_out(tmp_path, capsys)
     def shown(*which):
         code, text = call(capsys, "verify", "--human", str(damaged(tmp_path, *which)))
         lines = text.splitlines()
-        assert code == (3 if which else 0) and lines[0] == render._VERDICTS["timestamp" if which else "good"]
+        assert (code, lines[0]) == ((3, render._VERDICTS["timestamp"]) if which else
+                                    (0, "These 5 runs have not changed since 8 November 2026."))
         end = next(index for index, item in enumerate(lines) if item.startswith("Plan "))
         assert lines[end - 1].startswith("Label supplied by the file, not checked: ")  # What is wrong comes before it.
-        return lines[2:end - 1], next(item for item in lines if item.startswith("Time (RFC 3161): "))
+        return lines[2 if which else 5:end - 1], next(item for item in lines if item.startswith("Time (RFC 3161): "))
     assert shown() == ([], shown((3, 1))[1])
     assert shown((3, 1))[0] == [line(3, 1), other]
     lines, time = shown((5, 1))
@@ -487,7 +488,7 @@ def test_cli_verify_file_reports_broken_and_refuses_folder_options(repo, tmp_pat
     tampered.write_bytes(GENERATOR.encode(doc))
     code, text = call(capsys, "verify", "--human", str(tampered))
     assert code == 2 and text.startswith(
-        "This receipt is broken: its label is not in the right form (label_invalid at label.links).\n")
+        "This file is damaged or not complete: its label is not in the right form (label_invalid at label.links).\n")
     code, text = call(capsys, "verify", "--json", "--policy", "anchored", str(out))
     assert code == 2 and "receipt folders" in json.loads(text)["errors"][0]["message"]
 

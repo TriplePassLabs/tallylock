@@ -14,10 +14,12 @@ Each character is shown as `\u{` + its code point in upper case hex, at least 4 
 
 `verdict.json` holds the words that open the check of a receipt file, in `tallylock verify FILE` and on the page. It is written by `tests/vectors/make_verdict_vectors.py`.
 
-- `sentences`: the eight sentences for a file whose recorded runs are intact.
-- `bitcoin_not_finished`: the second sentence after an online Bitcoin check, when the first one names no problem (`good` or `no_claim`) and the proof of the newest attempt is still `pending` or has too few confirmations.
+- `sentences`: the six first lines for a file whose recorded runs are intact and where something else is wrong.
+- `examples`: the first line and the lines right below it for a file with nothing wrong, for every combination that changes a word. `runs` are in the file and `allowed` by its plan. `signed` and `block` are the timestamp and the Bitcoin block that count, each with the newest run that it covers (`seq`), or null. In `lines`, `first` is the first line, `time` and `block` say what the date rests on, `left_out` is there only when the plan allows more runs, and `claim` is the last one. They stand in this order.
+- `bitcoin_not_finished`: one more line after `time` and `block`. It is there after an online Bitcoin check, when nothing is wrong and the proof of the newest attempt is still `pending` or has too few confirmations.
 - `label`: what stands beside the title and the submitter. `label_signed` stands there instead when a signed label was checked against the file, because the signature covers the whole file.
-- `receipts`: which of them each intact receipt file of `tests/vectors/receipt-file` and `tests/vectors/claims` gets, when it is checked offline, with the test roots in its folder if there are any. `export` is missing here, because it needs `--reimport`: `claims/reimport-cases-jsonl-differs` gets it then.
-- `broken` and `unsupported`: the reason in words, for each reason code of a file that is not intact.
+- `receipts`: what each intact receipt file of `tests/vectors/receipt-file` and `tests/vectors/claims` gets, when it is checked offline, with the test roots in its folder if there are any. `says` is a key of `sentences`, or `good` or `no_claim` with the lines as in `examples`. `export` is missing here, because it needs `--reimport`: `claims/reimport-cases-jsonl-differs` gets it then. `receipts_online` has the same for the cases with recorded answers of the block servers.
+- `broken`: for each reason code of a file that is broken, the `opening` and the reason in words (`why`). `other_format` takes the place of both when the field that failed is a `format`.
+- `unsupported`: the reason in words, for each reason code of a file that this version cannot check.
 
 The order in which the sentences are chosen is in `docs/PROTOCOL.md`, "The first line".

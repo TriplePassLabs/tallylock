@@ -1,4 +1,4 @@
-"""What a person reads first after `tallylock verify FILE`: one sentence for the whole answer, then the numbers."""
+"""What a person reads first after `tallylock verify FILE`: one sentence for the whole answer, what it rests on, the numbers."""
 import base64
 import json
 from pathlib import Path
@@ -13,7 +13,8 @@ from test_receipt import GENERATOR, SAMPLE, VECTORS, _load_generator
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = json.loads((VECTORS/"display"/"verdict.json").read_text(encoding="utf-8"))
-SENTENCES, RECEIPTS = SHARED["sentences"], SHARED["receipts"]
+SENTENCES, RECEIPTS, ONLINE = SHARED["sentences"], SHARED["receipts"], SHARED["receipts_online"]
+ORDER = ("first", "time", "block", "left_out", "claim")
 
 
 def verify(capsys, path, *options):
@@ -26,9 +27,16 @@ def vector(name):
     return VECTORS/name/"receipt.tallylock.json"
 
 
+def opening(shared):
+    """The lines that open the check of a receipt: one sentence when something is wrong, else what the shared file has."""
+    if shared["says"] in SENTENCES:
+        return [SENTENCES[shared["says"]]]
+    return [shared[name] for name in ORDER if name in shared]
+
+
 def test_the_shared_file_is_what_the_code_says():
     assert _load_generator("make_verdict_vectors").generate() == (VECTORS/"display"/"verdict.json").read_text(encoding="utf-8")
-    assert set(RECEIPTS.values()) == set(SENTENCES) - {"export"}  # That one needs --reimport.
+    assert {item["says"] for item in RECEIPTS.values()} == {"good", "no_claim", *SENTENCES} - {"export"}  # That one needs --reimport.
 
 
 @pytest.mark.parametrize("key,name", [
@@ -44,9 +52,172 @@ def test_the_first_line_is_the_answer(monkeypatch, capsys, key, name):
     if (roots := GENERATOR.roots_of(VECTORS/name)) is not None:
         monkeypatch.setattr(rfc3161, "trusted_roots", lambda: tuple(roots))
     code, lines = verify(capsys, vector(name))
-    assert RECEIPTS[name] == key and lines[0] == SENTENCES[key]
+    said = opening(RECEIPTS[name])
+    assert RECEIPTS[name]["says"] == key and lines[:len(said)] == said
     assert code == json.loads((VECTORS/name/"expected.json").read_text())["proofs"]["code"]
     assert not any(line.startswith("Exit 3 because") for line in lines)
+
+
+def signed(seq, time="2026-11-08T04:16:21Z"):
+    return {"seq": seq, "time": time, "signer": "www.freetsa.org"}
+
+
+def block(seq, time=1794182399):
+    return {"seq": seq, "height": 975020, "time": time}
+
+
+LEFT_OUT = "The plan allows 100 runs, and 5 are in this file. Later runs may have been left out."
+WORD = "Signed at 2026-11-08 04:16 UTC by www.freetsa.org. The date is that service's word."
+REWRITTEN = "A file that somebody rewrote from start to end would look the same."
+LATER = "If somebody rewrote what came later, it would look the same."
+MATCHES = "The claim in this file matches its runs."
+
+
+@pytest.mark.parametrize("runs,allowed,claim,token,anchor,said", [
+    # A checked time on the newest run: from a signature, with a Bitcoin block of the same or a later day, or from a block alone.
+    (5, 100, "match", signed(5), None, ["These 5 runs have not changed since 8 November 2026.", WORD, LEFT_OUT, MATCHES]),
+    (5, 5, "no_claim", signed(5), None, ["All 5 runs that this plan allows are here, and they have not changed since 8 November 2026.",
+                                         WORD, "This file makes no claim."]),
+    (5, 100, "match", signed(5), block(5), ["These 5 runs have not changed since 8 November 2026.", WORD,
+                                            "A Bitcoin block of 8 November 2026 holds a hash of these runs too.", LEFT_OUT, MATCHES]),
+    (5, 5, "match", signed(5), block(5, 1794182400), [
+        "All 5 runs that this plan allows are here, and they have not changed since 8 November 2026.", WORD,
+        "A Bitcoin block of 9 November 2026 holds a hash of these runs too.", MATCHES]),
+    (5, 100, "match", None, block(5, 1794182400), [
+        "These 5 runs have not changed since 9 November 2026.",
+        "The date is that of Bitcoin block 975020, which holds a hash of these runs.", LEFT_OUT, MATCHES]),
+    # The block of an older run says nothing about the newest one, and a signature of an older run gives way to a newer block.
+    (5, 100, "match", signed(5), block(4), ["These 5 runs have not changed since 8 November 2026.", WORD, LEFT_OUT, MATCHES]),
+    (5, 5, "match", signed(4), block(5, 1794182400), [
+        "All 5 runs that this plan allows are here, and they have not changed since 9 November 2026.",
+        "The date is that of Bitcoin block 975020, which holds a hash of these runs.", MATCHES]),
+    # No checked time at all.
+    (5, 100, "match", None, None, ["5 runs that fit together, but with no checked time.", REWRITTEN, LEFT_OUT, MATCHES]),
+    (5, 5, "no_claim", None, None, ["All 5 runs that this plan allows are here, but with no checked time.", REWRITTEN,
+                                    "This file makes no claim."]),
+    # Only an older run has one: the newest of them counts, and of the same run the signature.
+    (5, 100, "match", signed(3), None, ["5 runs that fit together, but the newest has no checked time.",
+                                        f"The first 3 runs have not changed since 8 November 2026. {LATER}", LEFT_OUT, MATCHES]),
+    (5, 5, "match", None, block(1, 1794182400), ["All 5 runs that this plan allows are here, but the newest has no checked time.",
+                                                 f"The first run has not changed since 9 November 2026. {LATER}", MATCHES]),
+    (5, 5, "match", signed(2), block(4, 1794182400), [
+        "All 5 runs that this plan allows are here, but the newest has no checked time.",
+        f"The first 4 runs have not changed since 9 November 2026. {LATER}", MATCHES]),
+    (5, 5, "match", signed(4), block(2, 1794182400), [
+        "All 5 runs that this plan allows are here, but the newest has no checked time.",
+        f"The first 4 runs have not changed since 8 November 2026. {LATER}", MATCHES]),
+    (5, 5, "match", signed(3), block(3, 1794182400), [
+        "All 5 runs that this plan allows are here, but the newest has no checked time.",
+        f"The first 3 runs have not changed since 8 November 2026. {LATER}", MATCHES]),
+    # One run.
+    (1, 100, "match", signed(1), block(1), [
+        "This run has not changed since 8 November 2026.", WORD, "A Bitcoin block of 8 November 2026 holds a hash of this run too.",
+        "The plan allows 100 runs, and 1 is in this file. Later runs may have been left out.", "The claim in this file matches its run."]),
+    (1, 1, "match", signed(1), None, ["The one run that this plan allows is here, and it has not changed since 8 November 2026.", WORD,
+                                      "The claim in this file matches its run."]),
+    (1, 1, "no_claim", None, block(1), ["The one run that this plan allows is here, and it has not changed since 8 November 2026.",
+                                        "The date is that of Bitcoin block 975020, which holds a hash of this run.",
+                                        "This file makes no claim."]),
+    (1, 2, "no_claim", None, None, ["1 run whose parts fit together, but with no checked time.", REWRITTEN,
+                                    "The plan allows 2 runs, and 1 is in this file. Later runs may have been left out.",
+                                    "This file makes no claim."]),
+    (1, 1, "no_claim", None, None, ["The one run that this plan allows is here, but with no checked time.", REWRITTEN,
+                                    "This file makes no claim."])])
+def test_what_opens_the_check_when_nothing_is_wrong(runs, allowed, claim, token, anchor, said):
+    assert list(render._opening(runs, allowed, claim, token, anchor).values()) == said
+
+
+def test_the_day_is_the_one_in_utc_in_every_month():
+    months = "January February March April May June July August September October November December".split()
+    for number, month in enumerate(months, 1):
+        first = render._opening(5, 5, "match", signed(5, f"2027-{number:02}-0{number % 9 + 1}T23:59:59.5Z"), None)
+        assert first["first"].endswith(f" since {number % 9 + 1} {month} 2027.")
+        assert first["time"].startswith(f"Signed at 2027-{number:02}-0{number % 9 + 1} 23:59 UTC by ")
+
+
+def shown(name, **options):
+    """What a person sees for a case of the vectors, with the test roots of its folder."""
+    case = VECTORS/name
+    report, state = receipt.verify_state(GENERATOR.materialize(case), check_proofs=True, roots=GENERATOR.roots_of(case), **options)
+    return report, render.human(report, {"figures": receipt.figures(state)}).splitlines()
+
+
+SAME = [name for name, item in RECEIPTS.items() if "/proofs-" in name or "/valid-" in name or "/claim-" in name]
+
+
+def test_every_kind_of_receipt_opens_as_the_shared_file_says():
+    kinds = {}
+    for name in SAME:
+        report, lines = shown(name)
+        said = opening(RECEIPTS[name])
+        assert lines[:len(said)] == said, name
+        kinds[RECEIPTS[name]["says"], report["time"]["state"], report["attempts_in_file"] < report["max_attempts"]] = name
+        # The line about the signature names the timestamp that the row about the time names.
+        if report["time"]["state"] == "checked" and "time" in RECEIPTS[name]:
+            row = next(line for line in lines if line.startswith("Time (RFC 3161): "))
+            at, by = re.fullmatch(r"Signed at (\S+ \S+) UTC by (.+)\. The date is that service's word\.", said[1]).groups()
+            assert re.search(rf" signed at {at.replace(' ', 'T')}:\S+Z by {re.escape(by)}\.$", row), name
+    assert {("good", state, less) for state in ("checked", "no_proof") for less in (True, False)} < set(kinds)
+    assert ("good", "older_head", False) in kinds and ("no_claim", "not_verified", False) in kinds
+
+
+@pytest.mark.parametrize("name", sorted(ONLINE))
+def test_what_an_online_check_adds(name):
+    case = VECTORS/name
+    report, lines = shown(name, online=True, observe_options=GENERATOR.recorded(case))
+    said = opening(ONLINE[name])
+    if NOT_FINISHED in lines:
+        said.insert(2, NOT_FINISHED)
+    assert lines[:len(said)] == said
+    if report["bitcoin"]["state"] == "anchored":
+        assert " holds a hash of these runs" in lines[1] + lines[2]
+    elif ONLINE[name]["says"] == "good":
+        assert not any(" holds a hash of " in line for line in lines)
+
+
+def test_runs_that_were_cut_off_are_said_to_be_missing(tmp_path, capsys):
+    """The last two runs, the worst ones, were cut from a receipt, and the check still opened with good news."""
+    doc = json.loads(SAMPLE.read_bytes())
+    path = tmp_path/"cut.json"
+    for name in ("ledger", "attempts"):
+        doc[name] = doc[name][:3]
+    path.write_text(json.dumps(doc))
+    code, lines = verify(capsys, path)
+    assert (code, lines[0]) == (2, "This file is damaged or not complete: a timestamp entry is not in the right form, or it belongs "
+                                   "to a run that is not in the file (head_invalid at heads[4]).")
+    path.write_text(json.dumps({**doc, "heads": doc["heads"][:3], "claim": None}))
+    assert verify(capsys, path) == (0, [
+        "These 3 runs have not changed since 8 November 2026.",
+        "Signed at 2026-11-08 04:14 UTC by www.freetsa.org. The date is that service's word.",
+        "The plan allows 100 runs, and 3 are in this file. Later runs may have been left out.",
+        "This file makes no claim.", *lines_after(verify(capsys, path)[1], 4)])
+
+
+def lines_after(lines, number):
+    assert lines[number].startswith("3 runs, 3 completed, 0 failed.")
+    return lines[number:]
+
+
+def test_what_the_first_lines_say_is_not_said_again(tmp_path, capsys):
+    whole, few = receipt.completeness(3, 3), receipt.completeness(5, 100)
+    _, lines = verify(capsys, vector("receipt-file/valid-full-plan"))
+    assert whole in lines and receipt.CONSISTENT not in lines
+    assert few not in verify(capsys, SAMPLE)[1]
+    # Where the first line names something wrong, both are still there.
+    _, lines = verify(capsys, vector("receipt-file/claim-mismatch"))
+    assert whole in lines and receipt.CONSISTENT in lines
+    doc = json.loads(SAMPLE.read_bytes())
+    path = tmp_path/"other.json"
+    path.write_text(json.dumps({**doc, "claim": doc["claim"].replace("0.260 best", "0.261 best")}))
+    assert few in verify(capsys, path)[1]
+
+
+def test_a_reader_is_told_that_other_plans_can_exist(capsys):
+    code, lines = verify(capsys, SAMPLE)
+    assert ("This file does not show how many other plans were tried. This one is number 3 in the record that it comes from, and a "
+            "new record starts at 1.") in lines
+    assert any("This one is number 1 in the record" in line for line in verify(capsys, vector("receipt-file/valid-full-plan"))[1])
+    assert receipt.verify_file(SAMPLE)["claim"]["note"] == receipt.PLANS_NOTE
 
 
 def test_case_results_that_do_not_follow_from_the_export_open_the_answer(capsys):
@@ -77,7 +248,9 @@ def test_what_the_line_about_the_label_says_is_so(tmp_path, capsys):
     doc = json.loads(vector("receipt-file/valid-full-plan").read_bytes())
     path.write_text(json.dumps({**doc, "label": {**doc["label"], "title": "Another title"}}))
     code, lines = verify(capsys, path)
-    assert (code, lines[0]) == (0, SENTENCES["good"]) and lines[2].startswith("Label supplied by the file, not checked: 'Another title' from ")
+    said = opening(RECEIPTS["receipt-file/valid-full-plan"])
+    assert (code, lines[:len(said)]) == (0, said)
+    assert lines[len(said) + 1].startswith("Label supplied by the file, not checked: 'Another title' from ")
 
 
 NOT_FINISHED = SHARED["bitcoin_not_finished"]
@@ -89,13 +262,15 @@ def test_the_shared_words_for_the_label_and_a_fresh_proof():
     assert NOT_FINISHED == "The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run."
 
 
-@pytest.mark.parametrize("name,key", [("claim-null", "no_claim"), ("proofs-ots-pending-on-head-m", "good")])
-def test_a_fresh_bitcoin_proof_does_not_look_like_a_failed_one(monkeypatch, tmp_path, capsys, name, key):
+@pytest.mark.parametrize("name", ["claim-null", "proofs-ots-pending-on-head-m"])
+def test_a_fresh_bitcoin_proof_does_not_look_like_a_failed_one(monkeypatch, tmp_path, capsys, name):
     monkeypatch.setattr("tallylock.headers.observe", lambda *a, **k: pytest.fail("nothing to ask for"))
     path = tmp_path/"young.json"
     path.write_bytes(GENERATOR.materialize(VECTORS/"receipt-file"/name))
     code, lines = verify(capsys, path, "--online")
-    assert (code, lines[:2]) == (3, [SENTENCES[key], NOT_FINISHED])
+    first, time, *others = opening(RECEIPTS[f"receipt-file/{name}"])
+    # It stands with the words about the time, before anything else.
+    assert (code, lines[:3 + len(others)]) == (3, [first, time, NOT_FINISHED, *others])
     assert lines[-1].startswith("Exit 3 because: the Bitcoin check you asked for did not confirm attempt ")
     # Nobody asked for it here.
     assert NOT_FINISHED not in verify(capsys, path)[1]
@@ -117,7 +292,7 @@ def test_when_the_newest_bitcoin_proof_is_not_finished(state, said):
 def test_nothing_that_is_wrong_is_called_normal(monkeypatch, capsys, name):
     monkeypatch.setattr("tallylock.headers.observe", lambda *a, **k: pytest.fail("nothing to ask for"))
     code, lines = verify(capsys, vector(name), "--online")
-    assert code in (2, 3) and lines[0] == SENTENCES[RECEIPTS[name]] and NOT_FINISHED not in lines
+    assert code in (2, 3) and lines[0] == SENTENCES[RECEIPTS[name]["says"]] and NOT_FINISHED not in lines
 
 
 def refused():
@@ -136,11 +311,43 @@ def test_a_refused_file_gets_one_plain_sentence_then_the_code_and_the_place(tmp_
     path.write_bytes(GENERATOR.materialize(case))
     report = receipt.verify_file(path)
     code, lines = verify(capsys, path)
-    opening = {"broken": "This receipt is broken: ", "unsupported": "This version of TallyLock cannot check this file: "}[integrity]
+    said = SHARED[integrity][reason]
+    what, why = (said["opening"], said["why"]) if integrity == "broken" else ("This version of TallyLock cannot check this file", said)
     place = ", ".join(part for part in (f"attempt {report['seq']}" if report["seq"] else None, report["field"]) if part)
-    assert lines == [f"{opening}{SHARED[integrity][reason]} ({reason}{' at ' + place if place else ''}).",
-                     f"Detail: {report['message']}"]
+    assert lines == [f"{what}: {why} ({reason}{' at ' + place if place else ''}).", f"Detail: {report['message']}"]
     assert code == report["code"] == (2 if integrity == "broken" else 4)
+
+
+CHANGED, DAMAGED = "This file was changed after it was made", "This file is damaged or not complete"
+
+
+def test_a_changed_file_is_called_changed_and_one_in_a_bad_form_damaged():
+    assert {reason: said["opening"] for reason, said in SHARED["broken"].items()} == {
+        "malformed": DAMAGED, "head_invalid": DAMAGED, "label_invalid": DAMAGED, "plan_invalid": CHANGED, "duplicated": CHANGED,
+        "removed": CHANGED, "reordered": CHANGED, "edited": CHANGED, "too_many": CHANGED, "receipt_invalid": CHANGED,
+        "artifact_mismatch": CHANGED}
+
+
+def in_line(doc):
+    line = json.loads(doc["ledger"][0])
+    doc["ledger"][0] = json.dumps({**line, "format": "tallylock.ledger.v9"}, sort_keys=True, separators=(",", ":"))
+
+
+@pytest.mark.parametrize("change,place", [
+    (lambda doc: doc.update(format="tallylock.receipt-file.v2"), "malformed at format"),
+    (in_line, "malformed at attempt 1, format"),
+    (lambda doc: doc.update(json.loads(vector("receipt-file/invalid-binding-attempt-format").read_bytes())),
+     "receipt_invalid at attempt 3, tallylock_attempt.format")])
+def test_nobody_is_said_to_have_changed_a_file_of_a_later_version(tmp_path, capsys, change, place):
+    doc = json.loads(vector("receipt-file/valid-full-plan").read_bytes())
+    change(doc)
+    path = tmp_path/"later.json"
+    path.write_text(json.dumps(doc))
+    said = SHARED["other_format"]
+    assert (said["opening"], said["why"]) == ("This file is damaged, or a later version of TallyLock made it",
+                                              "a format name in it is not one that this version knows")
+    code, lines = verify(capsys, path)
+    assert (code, lines[0]) == (2, f"{said['opening']}: {said['why']} ({place}).")
 
 
 def test_every_reason_has_its_sentence():
@@ -175,14 +382,17 @@ FAILS_ONCE = "import sys; seed = int(sys.argv[1]); print(f'tallylock: score=0.{s
 def test_the_numbers_are_those_of_tallylock_score(repo, tmp_path, capsys):
     path, score = exported(capsys, tmp_path, FAILS_ONCE, 4)
     code, lines = verify(capsys, path)
-    assert (code, lines[0]) == (0, SENTENCES["good"])
-    assert lines[1] == f"4 runs, 3 completed, 1 failed. {score[1]}" and score[0].endswith(": 4 runs, 3 completed, 1 failed.")
+    assert (code, lines[:4]) == (0, ["4 runs that fit together, but with no checked time.",
+                                     "A file that somebody rewrote from start to end would look the same.",
+                                     "The plan allows 100 runs, and 4 are in this file. Later runs may have been left out.",
+                                     "The claim in this file matches its runs."])
+    assert lines[4] == f"4 runs, 3 completed, 1 failed. {score[1]}" and score[0].endswith(": 4 runs, 3 completed, 1 failed.")
     assert re.fullmatch(r"Best 0\.400\. Real score 0\.267 ± [0-9.]+\. The range comes from only .+", score[1])
 
 
 def test_runs_without_a_score_are_said_to_have_none(repo, tmp_path, capsys):
     path, _ = exported(capsys, tmp_path, "print('no score here')", 2)
-    assert verify(capsys, path)[1][1] == "2 runs, 2 completed, 0 failed. No finished run has a score."
+    assert verify(capsys, path)[1][4] == "2 runs, 2 completed, 0 failed. No finished run has a score."
 
 
 def test_a_wrong_claim_is_put_next_to_what_the_runs_give(capsys):
@@ -205,10 +415,11 @@ def test_a_plan_with_a_lock_gives_the_numbers_of_its_claims(capsys, name):
     # Each claim of the set that tallylock score prints, up to the runs and the plan it belongs to.
     texts = [segment.partition(f"; {tail['runs']} runs, ")[0] for segment in claims.claim_set(data, tail).split(claims.SEPARATOR)]
     _, lines = verify(capsys, vector(name))
-    assert lines[2].startswith(f"P{texts[0][1:]}; {info['lock']['set']['case_count']} cases.")
-    assert lines[3:2 + len(texts)] == [f"{text[0].upper()}{text[1:]}." for text in texts[1:]]
-    wrong = RECEIPTS[name] == "claim"
-    assert lines[1].startswith("The runs in this file give: ") == wrong
+    said, wrong = opening(RECEIPTS[name]), RECEIPTS[name]["says"] == "claim"
+    runs, first, *others = lines[len(said):]
+    assert first.startswith(f"P{texts[0][1:]}; {info['lock']['set']['case_count']} cases.")
+    assert others[:len(texts) - 1] == [f"{text[0].upper()}{text[1:]}." for text in texts[1:]]
+    assert runs.startswith("The runs in this file give: ") == wrong
     assert any(line.startswith("The claim says instead about the pass rate: mean ") for line in lines) == wrong
 
 
@@ -267,7 +478,7 @@ def test_which_broken_file_is_a_receipt_file_at_all(tmp_path, capsys, case):
     path = tmp_path/"file.json"
     path.write_bytes(case["text"].encode("utf-8"))
     code, lines = verify(capsys, path)
-    said = lines[0].startswith("This receipt is broken: ")
+    said = lines[0].startswith("This file is damaged or not complete: ")
     assert (code, receipt.recognized(path.read_bytes()), said) == (2, case["receipt_file"], case["receipt_file"])
     if not said:
         assert re.fullmatch(rf"{NO_RECEIPT['sentence']} \(malformed.*\)\. {re.escape(NO_RECEIPT['writes_one'])}", lines[0])

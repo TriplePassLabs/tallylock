@@ -432,11 +432,9 @@ def _bad_tokens(row):
     return bad
 
 
-# The first line for a receipt file, one sentence for the whole answer. The page says the same: a test on each side
-# reads tests/vectors/display/verdict.json.
+# The first line for a receipt file, one sentence for the whole answer: one of these when something is wrong, else that of
+# _opening(). The page says the same: a test on each side reads tests/vectors/display/verdict.json.
 _VERDICTS = {
-    'good': 'The recorded runs are intact, and the claim in this file matches them.',
-    'no_claim': 'The recorded runs are intact. This file makes no claim.',
     'claim': 'The recorded runs are intact, but the claim in this file does not match them.',
     'not_a_claim': 'The recorded runs are intact, but the claim in this file is not a TallyLock claim line.',
     'timestamp': 'The recorded runs are intact, but a timestamp in this file is damaged or not genuine.',
@@ -444,19 +442,25 @@ _VERDICTS = {
     'export': 'The recorded runs are intact, but the case results do not follow from the export in this file.',
     'unchecked': 'The recorded runs are intact, but some of the proofs in this file could not be checked.',
 }
+# export checks each file before it writes it, so one that does not pass is no longer as it was. A bad form alone also comes
+# from a download that went wrong.
+_CHANGED, _DAMAGED = 'This file was changed after it was made', 'This file is damaged or not complete'
 _BROKEN = {
-    'malformed': 'it is not in the form of a receipt file',
-    'plan_invalid': 'its plan was changed or is not valid',
-    'duplicated': 'a recorded run is in it twice',
-    'removed': 'a recorded run is missing',
-    'reordered': 'its recorded runs are out of order',
-    'edited': 'a recorded result or entry was changed or is missing',
-    'too_many': 'it holds more runs than its plan allows',
-    'receipt_invalid': 'the record of a run was changed or is not valid',
-    'artifact_mismatch': 'a score file or an output file was changed or is missing',
-    'head_invalid': 'a timestamp entry is not in the right form',
-    'label_invalid': 'its label is not in the right form',
+    'malformed': (_DAMAGED, 'it is not in the form of a receipt file'),
+    'plan_invalid': (_CHANGED, 'its plan was changed or is not valid'),
+    'duplicated': (_CHANGED, 'a recorded run is in it twice'),
+    'removed': (_CHANGED, 'a recorded run is missing'),
+    'reordered': (_CHANGED, 'its recorded runs are out of order'),
+    'edited': (_CHANGED, 'a recorded result or entry was changed or is missing'),
+    'too_many': (_CHANGED, 'it holds more runs than its plan allows'),
+    'receipt_invalid': (_CHANGED, 'the record of a run was changed or is not valid'),
+    'artifact_mismatch': (_CHANGED, 'a score file or an output file was changed or is missing'),
+    'head_invalid': (_DAMAGED, 'a timestamp entry is not in the right form, or it belongs to a run that is not in the file'),
+    'label_invalid': (_DAMAGED, 'its label is not in the right form'),
 }
+# Whatever the reason: a file of a later version gets here with nobody having changed it.
+_OTHER_FORMAT = ('This file is damaged, or a later version of TallyLock made it',
+                 'a format name in it is not one that this version knows')
 _UNSUPPORTED = {
     'too_large': 'it is larger than the limit of 16 MiB',
     'unsupported': 'its plan is of a kind that this version does not know',
@@ -468,8 +472,64 @@ def _place(row):
     return f"{row['reason']} at {where}" if where else row['reason']
 
 
+def _broken(report):
+    """What a stranger needs to know about a file that did not pass, and why."""
+    return _OTHER_FORMAT if (report['field'] or '').rpartition('.')[2] == 'format' else _BROKEN[report['reason']]
+
+
+_MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+
+
+def _day(time):
+    """The day of a time like 2026-11-08T04:16:21Z, in UTC as the time is."""
+    return f"{int(time[8:10])} {_MONTHS[int(time[5:7]) - 1]} {time[:4]}"
+
+
+def _checked(report):
+    """The signature and the Bitcoin block that count: each for the newest run that it covers (seq), or None."""
+    from .receipt import _moment
+    time, bitcoin = report['time'], report['bitcoin']
+    signed = [item for item in time.get('tokens', []) if item['state'] == 'verified' and item['seq'] == time.get('seq')]
+    return (min(signed, key=_moment, default=None),
+            next((head for head in bitcoin.get('heads', []) if head['seq'] == bitcoin.get('seq')), None))
+
+
+def _opening(runs, allowed, claim, signed, block):
+    """The first line when nothing is wrong, and the lines right below it, by name. A time counts only when it was checked: without
+    one a file that was rewritten from start to end looks the same."""
+    from .headers import _timestamp
+    these, have, its = ('this run', 'it has', 'run') if runs == 1 else ('these runs', 'they have', 'runs')
+    here = None if runs < allowed else ('The one run that this plan allows is here' if runs == 1 else
+                                        f'All {runs} runs that this plan allows are here')
+    fit = here or ('1 run whose parts fit together' if runs == 1 else f'{runs} runs that fit together')
+    covered = max((item['seq'] for item in (signed, block) if item), default=0)
+    by_name = signed if signed and signed['seq'] == covered else None
+    since = f"not changed since {_day(by_name['time'] if by_name else _timestamp(block['time']))}." if covered else None
+    lines = {}
+    if covered == runs:
+        lines['first'] = (f'{here}, and {have} {since}' if here else
+                          f"{'This run has' if runs == 1 else f'These {runs} runs have'} {since}")
+        lines['time'] = (f"Signed at {by_name['time'][:10]} {by_name['time'][11:16]} UTC by {by_name['signer']}. The date is that "
+                         "service's word." if by_name else
+                         f"The date is that of Bitcoin block {block['height']}, which holds a hash of {these}.")
+        if by_name and block and block['seq'] == runs:
+            lines['block'] = f"A Bitcoin block of {_day(_timestamp(block['time']))} holds a hash of {these} too."
+    elif covered:
+        lines['first'] = f'{fit}, but the newest has no checked time.'
+        lines['time'] = (f"The first {'run has' if covered == 1 else f'{covered} runs have'} {since} If somebody rewrote what came "
+                         "later, it would look the same.")
+    else:
+        lines['first'] = f'{fit}, but with no checked time.'
+        lines['time'] = 'A file that somebody rewrote from start to end would look the same.'
+    if runs < allowed:
+        lines['left_out'] = (f"The plan allows {allowed} runs, and {runs} {'is' if runs == 1 else 'are'} in this file. Later runs may "
+                             "have been left out.")
+    lines['claim'] = 'This file makes no claim.' if claim == 'no_claim' else f'The claim in this file matches its {its}.'
+    return lines
+
+
 def _verdict(report):
-    """The key of the first sentence that is true, in the order of docs/PROTOCOL.md: the worst comes first."""
+    """What is wrong, the worst first, in the order of docs/PROTOCOL.md: a key of _VERDICTS, or good or no_claim."""
     from .receipt import damaged
     claim = report['claim']['state']
     if (report.get('import') or {}).get('state') == 'inconsistent':
@@ -545,16 +605,24 @@ def _receipt_file(report, context):
     if context.get('foreign'):
         return [f"This is not a receipt file ({_place(report)}). {WRITES_ONE}", f"Detail: {report['message']}"]
     if report['integrity'] != 'intact':
-        opening, why = (('This version of TallyLock cannot check this file', _UNSUPPORTED)
-                        if report['integrity'] == 'unsupported' else ('This receipt is broken', _BROKEN))
-        return [f"{opening}: {why[report['reason']]} ({_place(report)}).", f"Detail: {report['message']}"]
-    claim, verdict = report['claim'], _verdict(report)
-    fresh = _not_finished(report['bitcoin'], report['attempts_in_file']) if verdict in ('good', 'no_claim') else []
-    lines = [_VERDICTS[verdict], *fresh, *_figures(report, context.get('figures'), verdict), *_instead(claim),
-             *_bad_tokens(report['time']), _label_line(report), f"Plan {report['plan_id']}.", report['completeness']]
-    if report['consistency'] == CONSISTENT:
-        # Else a timestamp was checked, and its own row below says the same.
-        lines.append(CONSISTENT)
+        opening, why = (('This version of TallyLock cannot check this file', _UNSUPPORTED[report['reason']])
+                        if report['integrity'] == 'unsupported' else _broken(report))
+        return [f"{opening}: {why} ({_place(report)}).", f"Detail: {report['message']}"]
+    claim, verdict, found = report['claim'], _verdict(report), context.get('figures')
+    fine = verdict not in _VERDICTS
+    runs, allowed = report['attempts_in_file'], report['max_attempts']
+    if fine:
+        lines = [*_opening(runs, allowed, claim['state'], *_checked(report)).values()]
+        lines[2:2] = _not_finished(report['bitcoin'], runs)  # With the words about the date.
+    else:
+        lines = [_VERDICTS[verdict]]
+    lines += [*_figures(report, found, verdict), *_instead(claim), *_bad_tokens(report['time']), _label_line(report),
+              f"Plan {report['plan_id']}."]
+    # The first lines of a file with nothing wrong say these already, apart from the runs outside TallyLock.
+    if not fine or runs == allowed:
+        lines.append(report['completeness'])
+    if not fine and report['consistency'] == CONSISTENT:
+        lines.append(CONSISTENT)  # Else a timestamp was checked, and its own row below says the same.
     if report['recovered']:
         lines.append('Recovered after a crash: ' + ', '.join(f"attempt {seq}" for seq in report['recovered']) + '.')
     row = report.get('import') or {}
@@ -579,9 +647,11 @@ def _receipt_file(report, context):
                      "repeatable system or the same results imported twice; this check cannot tell which.")
     words = {'match': 'receipt fields match.', 'no_claim': 'no claim.', 'not_a_claim': 'not a TallyLock claim line.',
              'not_checked': 'not checked, because the import row is inconsistent.'}
-    if claim['state'] in words and verdict not in ('good', 'no_claim', 'not_a_claim'):
+    if claim['state'] in words and not fine and verdict != 'not_a_claim':
         lines.append(f"Claim: {words[claim['state']]}")
-    lines.append(claim['note'])
+    lines.append(claim['note'] if found is None else
+                 f"This file does not show how many other plans were tried. This one is number {found['plan']['plan_number']} in the "
+                 "record that it comes from, and a new record starts at 1.")
     for item in report.get('reimport', []):
         lines.append(f"Attempt {item['seq']}: {item['text']}.")
     if report.get('proof_mismatch'):
@@ -596,7 +666,7 @@ def _receipt_file(report, context):
     elif report.get('signed_label_file'):
         lines.append("A signed label sits next to this file and was not checked. Run: `tallylock label verify "
                      "RECEIPT LABEL --identity ... --issuer ...`")
-    if report['code'] == 3 and (report.get('signed_label') is not None or verdict in ('good', 'no_claim')):
+    if report['code'] == 3 and (report.get('signed_label') is not None or fine):
         lines.append('Exit 3 because: ' + _exit_three(report))
     return lines
 
