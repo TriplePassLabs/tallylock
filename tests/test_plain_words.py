@@ -76,7 +76,8 @@ def test_export_with_a_file_says_what_it_takes(repo, capsys):
     for typed in ("new.json", "out/new.json"):
         assert refused(capsys, "export", typed, "--format", "receipt") == (
             "export takes a plan ID, not a file. tallylock score shows the IDs")
-    assert refused(capsys, "export", "0" * 8, "--format", "receipt", code=3) == "No single plan matches '00000000'"
+    assert refused(capsys, "export", "0" * 8, "--format", "receipt", code=3) == (
+        "No record here has the ID or the commit '00000000'. To list them: tallylock score --all")
     assert text(capsys, "score")[0].startswith(f"Plan {plan[:8]}: ")
 
 

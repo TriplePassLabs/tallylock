@@ -193,7 +193,7 @@ _COMMANDS = [
     _command("score", "Show the real score and claim line for a plan.",
              {"stdout": ["tallylock.score.v1", "tallylock.plan-list.v1"]},
              {"reads": "The git repository's plans.", "network": _HEAD_NETWORK},
-             arguments=[_arg("plan_id", "The plan: its ID or the first characters of it (default: the plan that ran last)",
+             arguments=[_arg("plan_id", "The plan: its ID or the first characters of it, or the commit of a plan (default: the plan that ran last)",
                              required=False)],
              options=[_opt("--plan", "The same, as an option"),
                       _opt("--all", "List every plan of the repository with its command, commit, runs and score, the one that ran "

@@ -1047,43 +1047,6 @@ def _left(seconds):
     return lambda: None if end is None else max(0, end - time.monotonic())
 
 
-def _last_run(repo, plan_id):
-    path = repo/'.tallylock'/'plans'/plan_id/'ledger.jsonl'
-    return path.stat().st_mtime_ns if path.exists() else 0
-
-
-def _plans(repo, context):
-    """Every plan with what tells it from the others, the one that ran last first."""
-    import hashlib
-    from . import canonical, ledger, tally
-    from .imports import lock as locks
-    rows, alike, kept = [], {}, {}
-    for plan in tally.repo_summary(repo)['plans']:
-        info = kept[plan['plan_id']] = ledger.load_plan(repo, plan['plan_id'])['metadata']['tallylock_plan']
-        half = tally._fields(plan, 0)['half'] if plan.get('attempts') else None
-        rows.append({**plan, 'command': info['argv'], 'commit': info['head'],
-                     'uncommitted_changes': info['diff_sha256'] != hashlib.sha256(b'').hexdigest(),
-                     'lock': info['lock']['set']['name'] if 'lock' in info else None, 'half_display': half, 'differs': []})
-        alike.setdefault((info['head'], rows[-1]['uncommitted_changes'], *info['argv']), []).append((rows[-1]['differs'], info))
-    # Plans that look the same in the list: name what differs between them.
-    for group in alike.values():
-        for word, key in (('changes', 'diff_sha256'), ('lock', 'lock'), ('config', 'configs'), ('setup', 'setup')):
-            found = [None if not info.get(key) else canonical.digest(info[key])[:8] for _, info in group]
-            if len(set(found)) > 1:
-                for (differs, _), digest in zip(group, found):
-                    differs.append(f'no {word}' if digest is None else f'{word} {digest}')
-        if len({info['max_attempts'] for _, info in group}) > 1:
-            for differs, info in group:
-                differs.append(f"at most {info['max_attempts']} runs")
-    rows.sort(key=lambda item: _last_run(repo, item['plan_id']), reverse=True)
-    # The two plans that can be compared next, and whether compare can name their cases.
-    ready = context['ready'] = [item['plan_id'] for item in rows if item['state'] == 'valid' and item['scored'] > 1][:2]
-    held = [kept[plan_id].get('lock') for plan_id in reversed(ready)]
-    context['by_case'] = len(ready) == 2 and None not in held and locks.added_cases(*held) is not None
-    return {'format': 'tallylock.plan-list.v1', 'code': 2 if any(item['state'] != 'valid' for item in rows) else 0,
-            'plans': rows}
-
-
 def _tally(command, args, phase):
     from . import ledger, tally
     repo = _repo()
@@ -1237,16 +1200,15 @@ def _tally(command, args, phase):
     if command == 'score' and args.all:
         if args.plan or args.online:
             raise TallyLockError("--all lists every plan, so it goes without a plan ID and without --online", code=2)
-        return _plans(repo, getattr(args, 'render_context', {}))
+        from . import folder
+        report, getattr(args, 'render_context', {})['next'] = folder.listed(repo)
+        return report
     if command == 'score':
+        from . import folder
         plans = ledger.list_plans(repo)
-        if args.plan:
-            plans = [plan for plan in plans if plan.startswith(args.plan)]
-            if len(plans) != 1:
-                raise TallyLockError("No single plan matches that ID. To list the plans: tallylock score --all", code=3)
-        if not plans:
+        if not plans and not args.plan:
             raise TallyLockError("No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND", code=3)
-        plan_id = max(plans, key=lambda item: _last_run(repo, item))
+        plan_id = _plan_id(repo, args.plan) if args.plan else folder.newest_first(repo, plans)[0]
         summary = tally.plan_summary(repo, plan_id)
         overview = tally.repo_summary(repo)
         _note_open_runs(repo)
@@ -1638,12 +1600,12 @@ def _online(report, repo, plan_id):
             report['code'] = 3
 
 
-def _plan_id(repo, prefix):
-    from . import ledger
-    matches = [plan for plan in ledger.list_plans(repo) if plan.startswith(prefix)]
-    if len(matches) != 1:
-        raise TallyLockError(f"No single plan matches {prefix!r}", code=3)
-    return matches[0]
+def _plan_id(repo, text):
+    """The record that an ID or a commit names."""
+    from . import folder
+    plan_id, said = folder.find(repo, text)
+    _warn(said and f'tallylock: note: {said}\n')
+    return plan_id
 
 
 def _hub_command(command, args, phase):

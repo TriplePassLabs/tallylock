@@ -578,9 +578,10 @@ Here the new prompt, "Answer in one short sentence", broke one answer for good:
 
 ```text
 $ tallylock score --all
-2 plans, the one that ran last first:
-4d3cceae  5 runs  score 0.871 ± 0.075  commit 1f15da95  promptfoo eval --no-cache -o results.json
-350248d3  5 runs  score 0.929 ± 0.063  commit da6d965b  promptfoo eval --no-cache -o results.json
+2 records, the one that ran last first:
+4d3cceae  2026-12-22 06:31  5 runs  pass rate 87.1% ± 7.5 points  commit 1f15da95  "A new prompt"
+350248d3  2026-12-22 06:29  5 runs  pass rate 92.9% ± 6.3 points  commit da6d965b  "Lock the cases"
+All of them ran: promptfoo eval --no-cache -o results.json
 To compare two of them, the older one first: tallylock compare 350248d3 4d3cceae --claims
 $ tallylock compare 350248d3 4d3cceae --claims
 Before (the baseline): record 350248d3, commit da6d965b. Now (the candidate): record 4d3cceae, commit 1f15da95.

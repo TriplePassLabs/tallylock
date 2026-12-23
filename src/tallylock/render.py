@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from fractions import Fraction
 import re
 import shlex
 
@@ -311,31 +312,64 @@ def _one_line(command, limit=100):
     return text if len(text) <= limit else text[:limit - 3] + '...'
 
 
+def _rate(share):
+    """A recorded share in percent, as gate and compare write it."""
+    from .gatewords import rates
+    return rates(Fraction(share['numerator'], share['denominator']))[0]
+
+
+def _cases(count):
+    return f"{count} case{'' if count == 1 else 's'}"
+
+
+def _points(text):
+    """A difference between two shares, such as a range, in points: 0.075 is 7.5."""
+    return f'{Decimal(text) * 100:.1f} point{"" if Decimal(text) == Decimal("0.01") else "s"}'
+
+
+def _listed(plan):
+    """What the list says of one record: its ID, when its last run started, its runs, its score, and its commit with the title."""
+    from .local import when
+    last, title = when({'started_at': plan['last_run_at']}), plan['commit_title']
+    if plan['state'] != 'valid':
+        time, runs, score = '', 'its record fails its check', plan['error']
+    else:
+        time = '' if not plan['attempts'] else 'time not kept' if last is None else f'{last.astimezone():%Y-%m-%d %H:%M}'
+        runs = f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}" + (f", {plan['failed']} failed" if plan['failed'] else '')
+        half = plan['half_display'] if plan['scored'] > 2 else None
+        score = ('no score' if plan['mean'] is None else
+                 f"score {plan['mean_display']}{'' if half is None else f' ± {half}'}" if plan['lock8'] is None else
+                 f"pass rate {_rate(plan['mean'])}{'' if half is None else f' ± {_points(half)}'}")
+    return (plan['plan_id'][:8], time, runs, score, f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"
+            + ''.join(f', {item}' for item in plan['differs'] if not item.startswith(('lock ', 'no lock'))),
+            '' if title is None else f'"{title if len(title) <= 50 else title[:47] + "..."}"')
+
+
 def _plan_list(report, context):
-    """One line for each plan: its ID, its runs, its score and what was run."""
+    """One line for each record. Those under another lock stand in a group of their own, because their scores count other cases."""
     plans = report['plans']
     if not plans:
         return ['No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND']
-    rows = []
-    for plan in plans:
-        if plan['state'] != 'valid':
-            runs, score = 'its record fails its check', plan['error']
-        else:
-            runs = f"{plan['attempts']} {'run' if plan['attempts'] == 1 else 'runs'}" + (f", {plan['failed']} failed" if plan['failed'] else '')
-            half = f" ± {plan['half_display']}" if plan['half_display'] is not None and plan['scored'] > 2 else ''
-            score = 'no score' if plan['mean'] is None else f"score {plan['mean_display']}{half}"
-        rows.append((plan['plan_id'][:8], runs, score,
-                     f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"
-                     + ''.join(f', {item}' for item in plan['differs'])))
-    wide = [max(len(row[place]) for row in rows) for place in range(4)]
-    one = len(plans) == 1
-    lines = [f"{len(plans)} {'plan' if one else 'plans, the one that ran last first'}:"]
-    lines += ['  '.join([*(cell.ljust(width) for cell, width in zip(row, wide)), _one_line(plan['command'])])
-              for row, plan in zip(rows, plans)]
-    if len(context.get('ready', ())) == 2:
-        new, old = (plan_id[:8] for plan_id in context['ready'])
-        lines.append(f"To compare two of them, the older one first: tallylock compare {old} {new}{' --claims' if context['by_case'] else ''}")
-    return lines
+    rows, groups, one = list(map(_listed, plans)), {}, len(plans) == 1
+    wide = [max(map(len, column)) for column in zip(*rows)]
+    same = not one and len({tuple(plan['command']) for plan in plans}) == 1
+    for plan, row in zip(plans, rows):
+        cells = [cell.ljust(width) for cell, width in zip(row, wide) if width]
+        groups.setdefault(plan['lock8'], []).append('  '.join([*cells, *([] if same else [_one_line(plan['command'])])]).rstrip())
+    if len(groups) == 1:
+        lines = [f"{len(plans)} {'record' if one else 'records, the one that ran last first'}:", *next(iter(groups.values()))]
+    else:
+        lines = [f'{len(plans)} records, grouped by their lock. In each group, the one that ran last comes first:']
+        for lock, group in groups.items():
+            plan = next(plan for plan in plans if plan['lock8'] == lock)
+            lines.append('Without a lock:' if lock is None else f"Lock {lock} \"{plan['lock']}\", {_cases(plan['case_count'])}:")
+            lines += [f'  {line}' for line in group]
+    if same:
+        lines.append(f"All of them ran: {_one_line(plans[0]['command'])}")
+    if any(row[1] == 'time not kept' for row in rows):
+        lines.append('Time not kept: the last run was made before TallyLock 0.3.6, or the file with its time is not here. '
+                     + ('' if one else 'Records without a time stand last, by the time of their files.'))
+    return lines + ([context['next']] if context.get('next') else [])
 
 
 def _score(report, context):

@@ -313,26 +313,25 @@ def test_the_list_of_plans_ends_with_the_comparison_that_names_cases(locked, cap
     """With a lock, compare without --claims says only which average is higher."""
     options = ["--repeat", "2", "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py", "results.jsonl"]
     for count in ("12", "11"):
+        commit(count)
         assert run(capsys, *options, count)[0] == 0
     code, out, _ = human(capsys, "score", "--all")
     said, = [line for line in out.splitlines() if line.startswith("To compare two of them, the older one first: ")]
     assert code == 0 and re.search(r": tallylock compare [0-9a-f]{8} [0-9a-f]{8} --claims$", said)
     code, out, _ = human(capsys, *said.partition(": tallylock ")[2].split())
     assert "Pass rate: " in out
-    # A new lock with one case more has all the old ones. With one case less, nothing can be compared by its cases.
-    for cases, offered in (("13", True), ("5", False)):
+    # A new lock with one case more has all the old ones. With one case less, nothing can be compared with it, so two others are offered.
+    for cases in ("13", "5"):
         subprocess.run([sys.executable, "cases.py", "results.jsonl", cases], check=True)
         assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "demo", "--out",
                     f"lock-{cases}.json")[0] == 0
         assert run(capsys, *("--repeat", "2", "--lock", f"lock-{cases}.json", *options[4:]), cases)[0] == 0
-        assert (" --claims\n" in human(capsys, "score", "--all")[1]) == offered
-    # A plan with a score only cannot be compared by its cases, whichever of the two is the older one.
+        assert human(capsys, "score", "--all")[1].endswith("before first: tallylock compare BEFORE NOW --claims\n")
+    # Neither can a record with a score only, but two of them can, without --claims.
     assert run(capsys, "--repeat", "2", "--", sys.executable, "evals/mine.py")[0] == 0
-    out = human(capsys, "score", "--all")[1]
-    assert "To compare two of them" in out and "--claims" not in out
-    assert run(capsys, *options, "11")[0] == 0
-    out = human(capsys, "score", "--all")[1]
-    assert "To compare two of them" in out and "--claims" not in out
+    assert human(capsys, "score", "--all")[1].endswith("before first: tallylock compare BEFORE NOW --claims\n")
+    assert run(capsys, "--repeat", "2", "--new-record", "--", sys.executable, "evals/mine.py")[0] == 0
+    assert human(capsys, "score", "--all")[1].endswith("before first: tallylock compare BEFORE NOW\n")
 
 
 def test_a_failed_command_gets_no_advice_about_scores(repo, capsys):
@@ -570,7 +569,7 @@ def test_score_takes_a_plan_the_way_compare_does(repo, capsys):
     assert (code, report["plan"]["plan_id"]) == (0, new)
     for given in ("0" * 8, "deadbeef"):
         code, out, _ = human(capsys, "score", given)
-        assert code == 3 and "No single plan matches that ID. To list the plans: tallylock score --all" in out
+        assert code == 3 and f"No record here has the ID or the commit '{given}'. To list them: tallylock score --all" in out
     code, out, _ = human(capsys, "score", old[:8], "--plan", new[:8])
     assert code == 2 and "Give the plan once, as in: tallylock score PLAN_ID" in out
     code, out, _ = human(capsys, "score", old[:8], "--all")
@@ -582,12 +581,12 @@ def test_a_command_that_failed_says_why_on_standard_error_too(repo, capsys):
     for options in ([], ["--json"]):
         code, report, err = call(capsys, "score", "deadbeef", *options)
         assert (code, report["code"]) == (3, 3)
-        assert err == "tallylock: error: No single plan matches that ID. To list the plans: tallylock score --all\n"
+        assert err == "tallylock: error: No record here has the ID or the commit 'deadbeef'. To list them: tallylock score --all\n"
     code, report, err = call(capsys, "verify", "nothing.json")
     assert code != 0 and err == f"tallylock: error: {report['errors'][0]['message']}\n"
     # On a terminal it stands in the text already.
     code, out, err = human(capsys, "score", "deadbeef")
-    assert code == 3 and "No single plan matches that ID" in out and err == ""
+    assert code == 3 and "No record here has the ID or the commit 'deadbeef'" in out and err == ""
     assert call(capsys, "run", "--no-anchor", "--no-tsa", "--", sys.executable, "-c", "print('tallylock: score=1')")[2] == "tallylock: score=1\n"
     assert call(capsys, "score")[2] == ""
     # An answer is no failure, also when it is not the one that people hope for.
@@ -981,6 +980,9 @@ def test_two_long_commands_are_cut_where_they_do_not_differ():
     assert ends.endswith(" --same") and goes_on.endswith(" --same large")
 
 
+DAY = r"20[0-9]{2}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}"
+
+
 def test_score_lists_every_plan_with_what_tells_it_from_the_others(repo, capsys):
     assert call(capsys, "score", "--all", "--json")[:2] == (0, {"format": "tallylock.plan-list.v1", "code": 0, "plans": []})
     (repo/"models.py").write_text(MODELS)
@@ -994,10 +996,12 @@ def test_score_lists_every_plan_with_what_tells_it_from_the_others(repo, capsys)
     assert cli.main(["score", "--all", "--human"]) == 0
     lines = capsys.readouterr().out.splitlines()
     head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout[:8]
-    assert lines[0] == "2 plans, the one that ran last first:"
-    assert lines[1] == f"{large[:8]}  3 runs  score 0.752 ± 0.003  commit {head}  {command}"
-    assert lines[2].startswith(f"{small[:8]}  3 runs  score 0.585 ± 0.003  commit {head}  ")
-    assert lines[3] == f"To compare two of them, the older one first: tallylock compare {small[:8]} {large[:8]}"
+    assert lines[0] == "2 records, the one that ran last first:"
+    # The time is that of the computer. tests/test_folder.py looks at it.
+    assert re.fullmatch(re.escape(f"{large[:8]}  TIME  3 runs  score 0.752 ± 0.003  commit {head}  \"evals\"  {command}").replace("TIME", DAY), lines[1])
+    assert re.match(re.escape(f"{small[:8]}  TIME  3 runs  score 0.585 ± 0.003  commit {head}  \"evals\"  ").replace("TIME", DAY), lines[2])
+    # Both were made from one commit, so nobody but the person knows which one is the version before.
+    assert lines[3] == "To compare two of them, put the version from before first: tallylock compare BEFORE NOW"
     assert call(capsys, "score", "--all", "--plan", large, "--json")[0] == 2 == call(capsys, "score", "--all", "--online", "--json")[0]
     # Plans that look the same say what differs between them.
     assert all(row["differs"] == [] for row in call(capsys, "score", "--all", "--json")[1]["plans"])
@@ -1019,14 +1023,12 @@ def test_score_lists_every_plan_with_what_tells_it_from_the_others(repo, capsys)
     assert cli.main(["score", "--all", "--human"]) == 0
     out = capsys.readouterr().out
     assert f"1 run, 1 failed  no score             commit {head} and changes" in out
-    # The hint names two plans that have scores to compare.
-    assert re.search(r"tallylock compare ([0-9a-f]{8}) ([0-9a-f]{8})\n$", out).group(2) == report["plans"][1]["plan_id"][:8]
     # One damaged record does not hide the others.
     ledger = repo/".tallylock"/"plans"/small/"ledger.jsonl"
     ledger.write_text(ledger.read_text().replace('"exit_code":0', '"exit_code":7', 1))
     assert cli.main(["score", "--all", "--human"]) == 2
     out = capsys.readouterr().out
-    assert f"{small[:8]}  its record fails its check" in out and large[:8] in out
+    assert re.search(rf"^{small[:8]} +its record fails its check ", out, re.M) and large[:8] in out
 
 
 def test_an_option_behind_the_dashes_is_named_when_the_command_fails(repo, capsys):

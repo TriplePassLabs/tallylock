@@ -130,7 +130,9 @@ What to use when you have two versions:
 | Two receipt files, or a script that must stop when the new version is worse | `tallylock gate NEW.json --baseline OLD.json` |
 | A pull request on GitHub | [the Action](RELEASE_CHECK.md) |
 
-`tallylock score --all` shows the IDs. `compare` without `--claims` only informs: its exit code is 0 whatever the scores say, and it prints the `gate` command that fits the two plans. `gate` also blocks for reasons that `compare` does not look at, such as a failed run, changes that were not committed, or a missing timestamp.
+`tallylock score --all` shows the IDs, when each record last ran, and the title of its commit. Records with another lock stand in a group of their own, because their scores count other cases. It ends with a ready `compare` command when git shows which of two versions is the older one. A commit works in place of an ID too, as in `tallylock compare 1a2b3c4 5e6f7a8 --claims`, when exactly one record was made from it without changes.
+
+`compare` without `--claims` only informs: its exit code is 0 whatever the scores say, and it prints the `gate` command that fits the two plans. `gate` also blocks for reasons that `compare` does not look at, such as a failed run, changes that were not committed, or a missing timestamp.
 
 To compare two models, name the model in the command: `python eval.py --model small` and `python eval.py --model large` make two plans. The gate of plain scores blocks when the commands differ, because the two scores may not measure the same thing. If the model is the difference that you want to see, add `--on-command-change accept`.
 
