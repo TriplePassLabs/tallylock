@@ -56,7 +56,7 @@ def test_case_results_that_do_not_follow_from_the_export_open_the_answer(capsys)
     assert lines[1] == "1 run, 1 completed, 0 failed." and not any(line.startswith("Pass rate") for line in lines)
 
 
-WHOSE = " Title and submitter are the words of whoever made the file, and a change in them would not show here."
+WHOSE = f" {SHARED['label']}"
 
 
 @pytest.mark.parametrize("name,before", [
@@ -80,7 +80,13 @@ def test_what_the_line_about_the_label_says_is_so(tmp_path, capsys):
     assert (code, lines[0]) == (0, SENTENCES["good"]) and lines[2].startswith("Label supplied by the file, not checked: 'Another title' from ")
 
 
-NOT_FINISHED = "The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run."
+NOT_FINISHED = SHARED["bitcoin_not_finished"]
+
+
+def test_the_shared_words_for_the_label_and_a_fresh_proof():
+    assert SHARED["label"] == "Title and submitter are the words of whoever made the file, and a change in them would not show here."
+    assert SHARED["label_signed"] == "Title and submitter are the words of whoever made the file."
+    assert NOT_FINISHED == "The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run."
 
 
 @pytest.mark.parametrize("name,key", [("claim-null", "no_claim"), ("proofs-ots-pending-on-head-m", "good")])

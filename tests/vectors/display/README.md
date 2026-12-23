@@ -11,6 +11,8 @@ Each character is shown as `\u{` + its code point in upper case hex, at least 4 
 `verdict.json` holds the words that open the check of a receipt file, in `tallylock verify FILE` and on the page. It is written by `tests/vectors/make_verdict_vectors.py`.
 
 - `sentences`: the eight sentences for a file whose recorded runs are intact.
+- `bitcoin_not_finished`: the second sentence after an online Bitcoin check, when the first one names no problem (`good` or `no_claim`) and the proof of the newest attempt is still `pending` or has too few confirmations.
+- `label`: what stands beside the title and the submitter. `label_signed` stands there instead when a signed label was checked against the file, because the signature covers the whole file.
 - `receipts`: which of them each intact receipt file of `tests/vectors/receipt-file` and `tests/vectors/claims` gets, when it is checked offline, with the test roots in its folder if there are any. `export` is missing here, because it needs `--reimport`: `claims/reimport-cases-jsonl-differs` gets it then.
 - `broken` and `unsupported`: the reason in words, for each reason code of a file that is not intact.
 

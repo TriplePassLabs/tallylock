@@ -9,6 +9,9 @@
   "export": "The recorded runs are intact, but the case results do not follow from the export in this file.",
   "unchecked": "The recorded runs are intact, but some of the proofs in this file could not be checked."
  },
+ "bitcoin_not_finished": "The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.",
+ "label": "Title and submitter are the words of whoever made the file, and a change in them would not show here.",
+ "label_signed": "Title and submitter are the words of whoever made the file.",
  "broken": {
   "malformed": "it is not in the form of a receipt file",
   "plan_invalid": "its plan was changed or is not valid",

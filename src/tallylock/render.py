@@ -489,20 +489,23 @@ def _instead(claim):
     return lines
 
 
+# The page says these too. The second one for the label is for a file whose signed label was checked: the signature covers
+# the whole file.
+_NOT_FINISHED = 'The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.'
+_LABEL_WORDS = 'Title and submitter are the words of whoever made the file, and a change in them would not show here.'
+_LABEL_WORDS_SIGNED = 'Title and submitter are the words of whoever made the file.'
+
+
 def _not_finished(bitcoin, newest):
     """A fresh Bitcoin proof is no failed one, and exit 3 alone reads like that."""
     state = next((head['state'] for head in bitcoin['heads'] if head['seq'] == newest), None)
-    if bitcoin['checked_against'] is None or state not in ('pending', 'insufficient_confirmations'):
-        return []
-    return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.']
+    return [_NOT_FINISHED] if bitcoin['checked_against'] is not None and state in ('pending', 'insufficient_confirmations') else []
 
 
 def _label_line(report):
-    """The words that no hash in the file covers. A signature over the whole file does cover them."""
     label = report['label']
-    unseen = '' if report.get('signed_label') is not None else ', and a change in them would not show here'
     return (f"Label supplied by the file, not checked: {label['title']!r} from {label['submitted_by']!r}. "
-            f"Title and submitter are the words of whoever made the file{unseen}.")
+            f"{_LABEL_WORDS if report.get('signed_label') is None else _LABEL_WORDS_SIGNED}")
 
 
 def _receipt_file(report, context):

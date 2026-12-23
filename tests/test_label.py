@@ -488,7 +488,8 @@ def test_verify_with_a_signed_label_keeps_label_and_adds_signed_label(no_network
     label_line = text.index("Label supplied by the file, not checked")
     assert text.index("Signed label:") > label_line and f"  Signer      {SAN}" in text
     # The signature covers the whole file, so here a change in the label would show.
-    assert "whoever made the file.\n" in text[label_line:] and "would not show here.\nPlan" not in text
+    shared = json.loads((VECTORS/"display"/"verdict.json").read_text(encoding="utf-8"))
+    assert f" {shared['label_signed']}\n" in text[label_line:] and shared["label"] not in text
 
 
 @needs_extra

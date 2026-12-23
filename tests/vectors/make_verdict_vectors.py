@@ -34,7 +34,9 @@ def generate() -> str:
             expected = json.loads(path.read_text(encoding="utf-8"))
             if expected["integrity"] == "intact":
                 receipts[f"{folder}/{path.parent.name}"] = render._verdict(rows(expected))
-    value = {"sentences": render._VERDICTS, "broken": render._BROKEN, "unsupported": render._UNSUPPORTED, "receipts": receipts}
+    value = {"sentences": render._VERDICTS, "bitcoin_not_finished": render._NOT_FINISHED, "label": render._LABEL_WORDS,
+             "label_signed": render._LABEL_WORDS_SIGNED, "broken": render._BROKEN, "unsupported": render._UNSUPPORTED,
+             "receipts": receipts}
     return json.dumps(value, indent=1, ensure_ascii=False) + "\n"
 
 
