@@ -4,7 +4,7 @@ The check compares the runs of a new version with the runs of an earlier one, th
 
 On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
 
-The current release of the action is [v2.1.1](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.1), an immutable release that installs TallyLock 0.3.3. Its README has the two workflow files, ready to copy, and every option.
+The current release of the action is [v2.1.2](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.2), an immutable release that installs TallyLock 0.3.4. Its README has the two workflow files, ready to copy, and every option.
 
 ## Check every pull request
 
@@ -19,7 +19,7 @@ This is the part about your eval:
 
 ```yaml
       - run: python -m pip install -r evals/requirements.txt
-      - uses: TriplePassLabs/tallylock-action@3a830c1c219ad610a83b7a57fca693a4c7952082 # v2.1.1
+      - uses: TriplePassLabs/tallylock-action@0759a9ef032802ec9f4cc1511ea55bb8cf11aabe # v2.1.2
         with:
           lock: evals/lock.json
           command: '["python", "evals/run_eval.py"]'
@@ -49,11 +49,13 @@ The first line is the answer. Below it stand the numbers, the cases that got wor
 > - `date-outage`
 > - `date-renewal`
 >
-> What this check could see: it would usually notice if 1 of 24 cases that always passed broke.
+> What this check could see: it would usually notice if 1 of 24 cases that always passed broke. A drop of the pass rate under 0.092 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.038.
 >
-> This answers only for commit c02db9df, merged into `example` at 357e52fb. The baseline is from run 51265441338, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
+> ▸ Other cases that moved (1 passed more often). One case alone can move by chance.
+>
+> This answers only for commit 5233ea06, merged into `example` at 243a2ba7. The baseline is from run 51365395764, started by a push. The receipt was made by a job that ran this pull request's code, so it is only as honest as that code.
 
-[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. The word in brackets is the name of the check, `release` until you give it another one. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
+[This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. The line with the arrow opens when you click it. The word in brackets is the name of the check, `release` until you give it another one. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
 
 | First line | What it means | The check |
 |---|---|---|
