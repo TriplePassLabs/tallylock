@@ -1,0 +1,171 @@
+"""What the eval tool itself said, beside TallyLock's lock: where the two do not agree about a case (`run`, `score` and `gate`), and
+where DeepEval's metrics are not the same on the two sides of a comparison."""
+from __future__ import annotations
+
+from collections import Counter
+from pathlib import Path
+
+from .imports import lock as locks
+from .terminal import named
+
+
+SHOWN_CASES, SHOWN_METRICS = 5, 5
+# What the lock counts and what the tool says, in the order in which a person needs to hear it.
+_WORDS = {("fail", True): ("says fail", "says pass"), ("error", True): ("counts an error", "says pass"), ("pass", False): ("says pass", "says fail")}
+
+
+def _tool(profile: str) -> str:
+    return "your eval" if profile == "cases-jsonl-v1" else locks.PROFILES[profile]["tool"]
+
+
+def _counted(number: int, noun: str) -> str:
+    return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+def _own_verdicts(lock: dict, value: dict, files) -> list | None:
+    """The tool's word for each locked case of one run, or None when nothing here holds it."""
+    from . import imports
+    if "tool" in value:
+        return value["tool"]["success"]
+    mine = files is not None and [locks.sha256_bytes(data) for data in files] == [item["sha256"] for item in value["source"]["files"]]
+    return imports.own_verdicts(lock, files) if mine else None
+
+
+def _named(cases: Counter, of: int, runs: str, words: tuple, tool: str, show) -> str:
+    """One sentence for the cases of one kind. cases: in how many runs each was seen."""
+    always = all(count == of for count in cases.values())
+    where = ("" if of == 1 else f", in every {runs}" if always else f", in {next(iter(cases.values()))} of the {of} {runs}s" if len(cases) == 1 else
+             f", in some of the {of} {runs}s")
+    text = f"In {_counted(len(cases), 'case')} your lock {words[0]} and {tool} {words[1]}{where}"
+    if show is None:
+        return f"{text}."
+    each = [show(case) + ("" if always or len(cases) == 1 else f" ({_counted(count, 'run')})") for case, count in cases.items()]
+    more = f" and {len(each) - SHOWN_CASES} more" if len(each) > SHOWN_CASES else ""
+    return f"{text}: {', '.join(each[:SHOWN_CASES])}{more}."
+
+
+def _way_on(lock: dict, tool: str) -> str:
+    """What decides, and how to count what the tool counts."""
+    default = locks.DEFAULT_PASS_SCORE.get(lock["profile"])
+    if default is not None and lock["pass_rule"]["conditions"] == [{"name": default, "source": "any", "test": "==", "value": "1"}]:
+        # Then only an error can differ. DeepEval says pass from the start, until a metric that decides fails.
+        why = "A metric gave no answer there, or none ran that can decide. " if tool == "DeepEval" else ""
+        return f"{why}TallyLock never counts an error as a pass."
+    new = "with --profile deepeval-test-run-v2" if lock["profile"] == "deepeval-test-run-v1" else "without --pass-rule"
+    return f"The pass rule of your lock decides. A new lock {new} takes {tool}'s own verdict."
+
+
+def disagree(lock: dict, results: dict, exports: dict | None = None, runs: str = "run", plan: str | None = None, show=named) -> str | None:
+    """Where the lock and the eval tool do not agree whether a case passed, or None. results: the case results of the completed runs
+    by seq. exports: the files of a run by seq, where they are at hand; without them a receipt of most profiles holds only how many
+    cases that were. runs: the word for a run. plan: the ID of the record, to say where the names are. show: how a name is written,
+    or None for a text that holds nothing from a file."""
+    counts = [value["tool_disagreements"] for value in results.values()]
+    if not any(counts):
+        return None
+    tool, seen = _tool(lock["profile"]), {kind: Counter() for kind in _WORDS}
+    for seq, value in results.items():
+        if value["tool_disagreements"]:
+            own = _own_verdicts(lock, value, (exports or {}).get(seq))
+            if own is None:
+                return _counts_only(counts, tool, runs, plan)
+            for case, verdict, said in zip(lock["set"]["case_ids"], value["verdict"], own):
+                if (verdict, said) in seen:
+                    seen[verdict, said][case] += 1
+    text = [_named(cases, len(counts), runs, _WORDS[kind], tool, show) for kind, cases in seen.items() if cases]
+    return " ".join([*text, _way_on(lock, tool)])
+
+
+def _counts_only(counts: list[int], tool: str, runs: str, plan: str | None) -> str:
+    some = [count for count in counts if count]
+    many = f"{min(some)} to {max(some)} cases" if min(some) != max(some) else _counted(some[0], "case")
+    where = "" if len(counts) == 1 else f"In every {runs}, " if len(some) == len(counts) else f"In {len(some)} of the {len(counts)} {runs}s, "
+    text = f"{where}{'your' if where else 'Your'} lock and {tool} do not agree whether {many} passed."
+    return text + (f" To see which: tallylock score {plan[:8]}, in the repository that has the record." if plan else "")
+
+
+def in_record(repo: Path, plan_id: str) -> str | None:
+    """The same for a record in the folder, over all its completed runs. It reads the exports only when there is something to say."""
+    from . import claims, ledger
+    from .filesystem import Directory
+    entries = ledger._read(repo, plan_id)[0]
+    manifest, row, _ = claims.repo_attempts(repo, plan_id, entries)
+    exports = {}
+    for seq, value in row["case_results"].items():
+        folder = Path(repo)/".tallylock"/"plans"/plan_id/"attempts"/f"run-{seq}"
+        paths = [f"artifacts/{item['path']}" for item in value["source"]["files"]]
+        # A redacted folder has no exports.
+        if value["tool_disagreements"] and "tool" not in value and all((folder/path).is_file() for path in paths):
+            with Directory(folder) as receipt:
+                exports[seq] = [receipt.read(path, ledger._IMPORT_LIMIT) for path in paths]
+    return disagree(manifest["metadata"]["tallylock_plan"]["lock"], row["case_results"], exports, _runs(entries, "run")) if row["case_results"] else None
+
+
+def of_receipt(state: dict, runs: str = "run", show=named) -> str | None:
+    """The same for a verified receipt file: with names when the file holds them or was exported with its outputs."""
+    from . import receipt
+    lock = state["manifest"]["metadata"]["tallylock_plan"].get("lock")
+    if lock is None or state["import"]["state"] != "consistent":
+        return None
+    results = state["import"]["case_results"]
+    return disagree(lock, results, {seq: receipt.exports(state, seq) for seq, value in results.items() if value["tool_disagreements"]},
+                    _runs(state["entries"], runs), state["doc"]["plan_id"], show)
+
+
+def _runs(entries: list, word: str) -> str:
+    """The word for a run that was counted. A failed one has no results, so beside it "every run" would say too much."""
+    return word if all(entry["outcome"] == "completed" for entry in entries) else f"completed {word}"
+
+
+def _yardsticks(lock: dict, results: dict) -> dict | None:
+    """The metrics of each case over all runs of a side, each with its thresholds. () stands for a metric that is marked flaky in
+    all of them and so never decides. None: they are not recorded."""
+    found = {}
+    for value in results.values():
+        tool = value.get("tool")
+        if tool is None or tool["metrics"] is None:
+            return None
+        for case, own in zip(lock["set"]["case_ids"], tool["case_metrics"]):
+            for metric in (tool["metrics"][place] for place in own or ()):
+                limits = found.setdefault(case, {}).setdefault(metric["name"], set())
+                if not metric["flaky"]:
+                    limits.add(metric["threshold"])
+    return {case: {name: tuple(sorted(limits, key=lambda limit: (limit is None, float(limit or 0)))) for name, limits in own.items()}
+            for case, own in found.items()}
+
+
+def _limits(limits: tuple) -> str:
+    return " and ".join("no threshold" if limit is None else limit for limit in limits)
+
+
+def _change(name: str, was: tuple | None, now: tuple | None) -> str:
+    """One metric that does not decide in the same way on both sides, in words."""
+    if was and now:
+        return f"{name} {_limits(was)} before, {_limits(now)} now"
+    if was == () or now == ():
+        return f"{name} marked flaky {'now, not before' if was else 'before, not now'}"
+    return f"{name} only {'before' if was else 'now'}"
+
+
+def metrics_changed(before_lock: dict, before: dict, now_lock: dict, now: dict, show=named) -> str | None:
+    """What to say when the DeepEval metrics that decide about the cases of both sides are not the same, or None. before, now: the case
+    results of the completed runs by seq. Only locks of deepeval-test-run-v2 have the metrics on record. show: as in disagree."""
+    was, is_ = _yardsticks(before_lock, before), _yardsticks(now_lock, now)
+    if was is None or is_ is None:
+        return None
+    moved = Counter()
+    for case in (case for case in before_lock["set"]["case_ids"] if case in was and case in is_):
+        for name in sorted({*was[case], *is_[case]}, key=lambda name: name.encode("utf-8")):
+            one, other = was[case].get(name), is_[case].get(name)
+            if (one or ()) != (other or ()):
+                moved[name, one, other] += 1
+    if not moved:
+        return None
+    which = ""
+    if show is not None:
+        each = [f"{_change(show(name), one, other)} ({_counted(count, 'case')})" for (name, one, other), count in moved.most_common()]
+        more = f"; and {_counted(len(each) - SHOWN_METRICS, 'more change')}" if len(each) > SHOWN_METRICS else ""
+        which = f": {'; '.join(each[:SHOWN_METRICS])}{more}"
+    what = "The thresholds of your DeepEval metrics" if all(one and other for _, one, other in moved) else "The DeepEval metrics of your cases"
+    return (f"{what} are not the same on both sides{which}. An easier metric can look like a better version, and a harder one like a worse "
+            "version. Look at that change first.")

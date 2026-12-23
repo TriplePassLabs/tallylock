@@ -19,6 +19,8 @@ Case that passed less often (1). One case alone can also move by chance:
 
 What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of the human intervention rate under 18.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.5 points.
 
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 60b94418b14472023bdffe8eb00c02bb6df22dcae895934c8a083380d20789a8; plan 64ebf593 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
 Candidate: plan 0e90f142 at commit c0c0c0c0, set `golden set`, lock dbb2868f; 5 runs, 5 completed, 0 failed; file SHA-256 0d7538a1721855bb155e5c2e1deed8568c744c197eb22eb423694d710acb8acd.

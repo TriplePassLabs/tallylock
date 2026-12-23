@@ -1,0 +1,40 @@
+{
+ "testCases": [
+  {
+   "name": "c2",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "acc",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "score": 1
+    }
+   ],
+   "order": 0
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

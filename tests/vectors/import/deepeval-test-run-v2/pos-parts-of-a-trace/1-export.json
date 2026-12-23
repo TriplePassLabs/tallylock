@@ -1,0 +1,226 @@
+{
+ "testCases": [
+  {
+   "name": "h-part",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "baseSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": true,
+        "score": 1.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "h-part-false",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "agentSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": false,
+        "score": 0.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "h-part-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "llmSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": false,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "h-part-raised",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "toolSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "ERRORED",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": true,
+        "score": 1.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "h-part-raised-beside",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "toolSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "ERRORED",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": false,
+        "score": 0.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ],
+    "retrieverSpans": [
+     {
+      "uuid": "q",
+      "name": "q",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": true,
+        "score": 1.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "h-part-flaky",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "baseSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": false,
+        "score": 0.0,
+        "strictMode": false,
+        "flaky": true
+       }
+      ]
+     },
+     {
+      "name": "q",
+      "status": "SUCCESS"
+     }
+    ]
+   }
+  },
+  {
+   "name": "h-trace-alone",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "trace": {
+    "status": "SUCCESS",
+    "metricsData": [
+     {
+      "name": "Fits",
+      "threshold": 1.0,
+      "success": true,
+      "score": 1.0,
+      "strictMode": false,
+      "flaky": false
+     }
+    ]
+   }
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

@@ -145,6 +145,9 @@ class _Row:
         self.success = None
         self._spans, self._results, self._options = spans, results, options
 
+    def names(self):
+        return [name for name, _ in self._results if name is not None]
+
     def items(self, name, source, kind):
         return [Item(found[kind], found["error"]) for key, found in self._results if key == name]
 

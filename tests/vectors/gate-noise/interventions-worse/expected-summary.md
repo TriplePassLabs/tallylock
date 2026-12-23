@@ -41,6 +41,8 @@ Other cases that needed a human more often (11). The largest moves come first, a
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 1.7 points. A rise of the human intervention rate under 22.3 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 9.2 points.
 Five runs a side can see smaller changes than three.
 
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 456180bca699c7cf7acfb493d3918f1080edd9e315f1dafe8d996cb3aa33b3f5; plan 7fcef799 at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 
 Candidate: plan b651717f at commit c0c0c0c0, set `golden set`, lock 4bfa3ecc; 3 runs, 3 completed, 0 failed; file SHA-256 42e13487f90c1e31551c1c7c17a52a0e55346233808ca3f575d38796cc698c22.

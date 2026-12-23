@@ -30,6 +30,8 @@ Other cases that passed less often (6). The largest moves come first, and one ca
 
 What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
 
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 5b263c6a8d6c747e21f5badfdb28d77652dc24158fbbc3f02e06c16cf4a4e88a; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
 Candidate: plan 7c12aadc at commit c0c0c0c0, set `golden set`, lock 03ba6629; 5 runs, 5 completed, 0 failed; file SHA-256 aef2658017ce86e4a2081fed6b76a40bfc4251bf28a9b1cb0976e3261cc8626a.

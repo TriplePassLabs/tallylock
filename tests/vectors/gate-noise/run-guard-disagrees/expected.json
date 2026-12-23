@@ -24,7 +24,7 @@
    "code": "runs_disagree",
    "severity": "warn",
    "claim": "pass_rate",
-   "detail": "The runs disagree with each other about the pass rate, even without the candidate's worst runs. Something such as an outage may have hit some of them. Run it again."
+   "detail": "The runs disagree with each other about the pass rate, even without the candidate's worst runs. Something such as an outage may have hit some of them. They stay in the stored record when the workflow runs again, so make a new commit."
   },
   {
    "code": "too_few_runs",

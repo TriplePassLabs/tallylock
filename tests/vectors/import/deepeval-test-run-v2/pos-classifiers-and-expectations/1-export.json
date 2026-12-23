@@ -1,0 +1,173 @@
+{
+ "testCases": [
+  {
+   "name": "f-label",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "classifications": [
+    {
+     "name": "Topic",
+     "label": "refund",
+     "expectedLabel": "refund",
+     "success": true,
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "f-label-false",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0,
+   "classifications": [
+    {
+     "name": "Topic",
+     "label": "refund",
+     "expectedLabel": "refund",
+     "success": false,
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "f-label-not-expected",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "metricsData": [],
+   "order": 0,
+   "classifications": [
+    {
+     "name": "Topic",
+     "label": "refund"
+    }
+   ]
+  },
+  {
+   "name": "f-label-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [],
+   "order": 0,
+   "classifications": [
+    {
+     "name": "Topic",
+     "label": "refund",
+     "expectedLabel": "refund",
+     "success": false,
+     "evidence": [],
+     "error": "boom"
+    }
+   ]
+  },
+  {
+   "name": "f-label-error-not-expected",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0,
+   "classifications": [
+    {
+     "name": "Topic",
+     "error": "boom"
+    }
+   ]
+  },
+  {
+   "name": "g-expects",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0,
+   "expectationsData": {
+    "success": true,
+    "score": 1.0,
+    "verdicts": []
+   }
+  },
+  {
+   "name": "g-expects-false",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [],
+   "order": 0,
+   "expectationsData": {
+    "success": false,
+    "score": 0.0,
+    "verdicts": []
+   }
+  },
+  {
+   "name": "g-expects-no-score",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0,
+   "expectationsData": {
+    "success": false
+   }
+  },
+  {
+   "name": "g-expects-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [],
+   "order": 0,
+   "expectationsData": {
+    "success": false,
+    "error": "boom"
+   }
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

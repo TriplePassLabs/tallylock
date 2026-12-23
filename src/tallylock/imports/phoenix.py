@@ -84,6 +84,9 @@ class _Row:
         self.success = None
         self._record, self._traces, self._has_spans = record, traces, has_spans
 
+    def names(self):
+        return [annotation["name"] for annotation in self._record["annotations"]]
+
     def items(self, name, source, kind):
         found = []
         for annotation in self._record["annotations"]:

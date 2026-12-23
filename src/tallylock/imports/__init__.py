@@ -16,7 +16,8 @@ from .engine import Analysis, ImportFailure, analyze  # noqa: F401
 
 _MODULES = {"phoenix-experiment-v1": "phoenix", "langsmith-runs-v1": "langsmith",
             "braintrust-events-v1": "braintrust", "deepeval-test-run-v1": "deepeval", "otlp-json-v1": "otlp",
-            "cases-jsonl-v1": "cases_jsonl", "inspect-log-v1": "inspect_log", "promptfoo-results-v1": "promptfoo"}
+            "cases-jsonl-v1": "cases_jsonl", "inspect-log-v1": "inspect_log", "promptfoo-results-v1": "promptfoo",
+            "deepeval-test-run-v2": "deepeval_v2"}
 
 
 def profile(profile_id: str):
@@ -140,6 +141,18 @@ def normalized_sha256(lock: dict, data: bytes) -> str | None:
         return None
 
 
+def own_verdicts(lock: dict, files: list[bytes]) -> list | None:
+    """What the tool itself says of each locked case in an export: true, false, or None where it says nothing."""
+    from .engine import read_file
+    module = profile(lock["profile"])
+    try:
+        model = module.parse([read_file(module, data)[0] for data in files], lock)
+    except ImportFailure:
+        return None
+    found = {row.case_id: row.success for row in model.rows}
+    return [found.get(case) for case in lock["set"]["case_ids"]]
+
+
 def started(lock: dict, data: bytes) -> datetime | None:
     """When the eval of a good export began, as the export says itself. DeepEval's files and cases files do not say it, and a
     time without a time zone says nothing."""
@@ -195,24 +208,36 @@ def case_ids(profile_id: str, model) -> list[str]:
 def default_pass_rule(profile_id: str, model=None) -> dict:
     """The pass rule `lock new` writes when none is given (0.3 import profiles, 1.8), or an error that shows one."""
     from ._common import shown
-    names = None if model is None or not hasattr(profile(profile_id), "advice") else {
-        name for row in model.rows for name in row.names()}
+    names = None if model is None else {name for row in model.rows for name in row.names()}
     default = locks.DEFAULT_PASS_SCORE.get(profile_id)
     if default is not None and (names is None or default in names):
         return {"conditions": [{"name": default, "source": "any", "test": "==", "value": "1"}]}
     example = '{"conditions": [{"name": "SCORE", "source": "any", "test": ">=", "value": "1"}]}'
     why = f'no row has "{default}"' if default is not None else f"{profile_id} has no default pass rule"
     raise TallyLockError(f"{why}. Say what a pass is: write rule.json with {example} and give --pass-rule rule.json."
-                         + (f" Scores in this file: {shown(names)}." if names is not None else ""), code=2)
+                         + (f" Scores in this file: {shown(names)}." if names is not None else "")
+                         + (f" {_NO_RULE}" if profile_id == "deepeval-test-run-v1" else ""), code=2)
+
+
+_NO_RULE = "With --profile deepeval-test-run-v2 no rule is needed: a case passes when DeepEval says so, whatever metrics it has."
 
 
 def advice(lock: dict, model) -> list[str]:
-    """Warnings of `lock new` about the reference file of a 0.3 profile: what would go wrong on the first import."""
+    """Warnings of `lock new` about the reference file: what would go wrong on the first import."""
     from ._common import shown
     module = profile(lock["profile"])
-    if not hasattr(module, "advice"):
-        return []
-    names = {name for row in model.rows for name in row.names()}
-    found = [f"No row of the reference file has a score named {shown([condition['name']])}. Scores in it: {shown(names)}."
-             for condition in lock["pass_rule"]["conditions"] if condition["name"] not in names]
-    return found + [f"An import of the reference file would fail: {text}." for text in model.value_errors] + module.advice(model)
+    rows = [(row, set(row.names())) for row in model.rows if row.case_id is not None]
+    names, found = set().union(*(own for _, own in rows)), []
+    for name in dict.fromkeys(condition["name"] for condition in lock["pass_rule"]["conditions"]):
+        lacking = [row.case_id for row, own in rows if name not in own and not row.task_error]
+        if name not in names:
+            # LangSmith and OpenTelemetry can have their scores in a second file, which --cases-from does not take.
+            if names or lock["profile"] not in ("langsmith-runs-v1", "otlp-json-v1"):
+                found.append(f"No row of the reference file has a score named {shown([name])}. Scores in it: {shown(names)}.")
+        elif lacking and name != getattr(module, "VERDICT", None):
+            one = len(lacking) == 1
+            found.append(f"{len(lacking)} of {len(rows)} cases of the reference file {'has' if one else 'have'} no score named {shown([name])}{':' if one else ', such as'} "
+                         f"{example(lacking)}. A case without it counts as an error, and that is no pass."
+                         + (f" {_NO_RULE}" if lock["profile"] == "deepeval-test-run-v1" else ""))
+    return [*found, *(f"An import of the reference file would fail: {text}." for text in model.value_errors),
+            *(module.advice(model) if hasattr(module, "advice") else ())]

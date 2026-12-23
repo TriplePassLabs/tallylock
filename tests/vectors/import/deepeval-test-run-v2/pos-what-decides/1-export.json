@@ -1,0 +1,339 @@
+{
+ "testCases": [
+  {
+   "name": "a-true",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "a-false",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "b-no-verdict",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "b-null",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": null,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "c-no-metrics",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [],
+   "order": 0
+  },
+  {
+   "name": "c-metrics-absent",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": null,
+   "order": 0
+  },
+  {
+   "name": "d-only-flaky",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": true
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "d-only-scored",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "d-own-verdict",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "d-flaky-beside",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Style",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": true
+    },
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "strictMode": false,
+     "flaky": false,
+     "error": "boom"
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-no-score",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-score-null",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "strictMode": false,
+     "flaky": false,
+     "score": null
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-empty-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": false,
+     "score": 0.0,
+     "strictMode": false,
+     "flaky": false,
+     "error": ""
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-error-and-true",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false,
+     "error": "boom"
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-flaky-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    },
+    {
+     "name": "Style",
+     "threshold": 1.0,
+     "success": false,
+     "strictMode": false,
+     "flaky": true,
+     "error": "boom"
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-scored-error",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    },
+    {
+     "name": "Style",
+     "strictMode": false,
+     "flaky": false,
+     "error": "boom"
+    }
+   ],
+   "order": 0
+  },
+  {
+   "name": "e-limit-without-verdict",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    },
+    {
+     "name": "Style",
+     "threshold": 0.5,
+     "error": "boom"
+    }
+   ],
+   "order": 0
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

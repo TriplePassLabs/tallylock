@@ -1,5 +1,8 @@
 """F-3: a finished run without a score gets a clear warning, and score does not offer an empty claim."""
 import json
+from pathlib import Path
+import shlex
+import subprocess
 import sys
 
 import pytest
@@ -88,7 +91,7 @@ def test_a_score_line_that_cannot_be_read_gets_the_rule(repo, capsys, value):
 
 
 IMPORTS_PAGE = "https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#"
-PF, IN, DE = "promptfoo-results-v1", "inspect-log-v1", "deepeval-test-run-v1"
+PF, IN, DE = "promptfoo-results-v1", "inspect-log-v1", "deepeval-test-run-v2"
 LATEST = ".deepeval/.latest_run_full.json"
 
 
@@ -230,17 +233,20 @@ def test_inspect_and_deepeval_are_told_too(tool, capsys):
         "tallylock: warning: This looks like Inspect AI. TallyLock reads its log as JSON: add --import inspect-log-v1:inspect.json",
         "This run printed no score that TallyLock can read, so it cannot count toward the real score.",
         "Inspect gives every log a new name, so a short script has to leave it at that path.",
-        "First lock the cases:  tallylock lock new --profile inspect-log-v1 --cases-from inspect.json --name \"my cases\" --out lock.json",
+        "First say what a pass is, with the name of your scorer for SCORER:  echo '{\"conditions\": [{\"name\": \"SCORER\", \"source\": \"any\", "
+        "\"test\": \">=\", \"value\": \"1\"}]}' > rule.json",
+        "Then lock the cases:  tallylock lock new --profile inspect-log-v1 --cases-from inspect.json --name \"my cases\" --pass-rule rule.json "
+        "--out lock.json",
         "Then record the runs:  tallylock run --repeat 5 --lock lock.json --import inspect-log-v1:inspect.json -- YOUR COMMAND",
         f"Step by step: {IMPORTS_PAGE}inspect-ai-inspect-log-v1"]
     _, _, err = call(capsys, "run", "--json", "--no-anchor", *tool("deepeval", 1, "test", "run", "test_x.py"))
     assert told(err) == [
-        f"tallylock: warning: This looks like DeepEval. TallyLock reads its results file: add --import deepeval-test-run-v1:{LATEST}",
+        f"tallylock: warning: This looks like DeepEval. TallyLock reads its results file: add --import deepeval-test-run-v2:{LATEST}",
         "pytest and deepeval test run end with exit code 1 when a test failed. With --import, a run is finished when its results could be read, "
         "whatever the exit code.",
-        f"First lock the cases:  tallylock lock new --profile deepeval-test-run-v1 --cases-from {LATEST} --name \"my cases\" --out lock.json",
-        f"Then record the runs:  tallylock run --repeat 5 --lock lock.json --import deepeval-test-run-v1:{LATEST} -- YOUR COMMAND",
-        f"Step by step: {IMPORTS_PAGE}deepeval-deepeval-test-run-v1"]
+        f"First lock the cases:  tallylock lock new --profile deepeval-test-run-v2 --cases-from {LATEST} --name \"my cases\" --out lock.json",
+        f"Then record the runs:  tallylock run --repeat 5 --lock lock.json --import deepeval-test-run-v2:{LATEST} -- YOUR COMMAND",
+        f"Step by step: {IMPORTS_PAGE}deepeval-deepeval-test-run-v2"]
 
 
 def test_the_tool_is_named_before_the_other_runs_start_and_again_at_the_end(tool, capsys, repo, monkeypatch):
@@ -289,15 +295,37 @@ def test_score_names_the_results_file_of_a_known_tool(tool, capsys):
     ("promptfoo eval -o out/r.json", IN, "r.json", " Give --import the file that your command writes."),
     ("inspect eval x.py", IN, "logs/x.json", " Inspect gives every log a new name, so a short script has to leave it at that path. Step by step: "
      + IMPORTS_PAGE + "inspect-ai-inspect-log-v1"),
-    ("deepeval test run x.py", DE, "x.json", f" DeepEval writes {LATEST}, so give --import deepeval-test-run-v1:{LATEST}"),
+    ("deepeval test run x.py", DE, "x.json", f" DeepEval writes {LATEST}, so give --import deepeval-test-run-v2:{LATEST}"),
+    ("deepeval test run x.py", "deepeval-test-run-v1", "x.json", f" DeepEval writes {LATEST}, so give --import deepeval-test-run-v1:{LATEST}"),
     ("deepeval test run x.py", DE, LATEST, " DeepEval did not write that file."),
     ("pytest test_deep.py", DE, LATEST, " With pytest alone, DeepEval does not write that file for assert_test. Start your tests with deepeval "
-     f"test run in place of pytest. Step by step: {IMPORTS_PAGE}deepeval-deepeval-test-run-v1")])
+     f"test run in place of pytest. Step by step: {IMPORTS_PAGE}deepeval-deepeval-test-run-v2")])
 def test_an_import_without_a_file_names_the_one_that_the_tool_writes(tmp_path, monkeypatch, command, profile, path, way):
     monkeypatch.chdir(tmp_path)
     (tmp_path/"test_deep.py").write_text("import deepeval\n")
     # The same plan goes on when only --import changes, and no other advice is that.
     assert scorehint.place(command.split(), tmp_path, profile, (tmp_path/path,)) == (f"TallyLock looked for {path}.{way}", "ive --import " in way)
+
+
+@pytest.mark.parametrize("name, profile", [("DeepEval", DE), ("promptfoo", PF), ("Inspect AI", IN)])
+def test_the_printed_commands_work_as_they_are_printed(repo, capsys, monkeypatch, name, profile):
+    """With the file of the tool where the hint says that it is. Only the word SCORER has to be replaced."""
+    monkeypatch.chdir(repo)
+    export = Path(__file__).parent/"fixtures"/"imports"/{"DeepEval": "deepeval/v2/groups.json", "promptfoo": "promptfoo/one-run-1.json", "Inspect AI": "inspect/run-1.json"}[name]
+    path = repo/scorehint.TOOLS[name][1]
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(export.read_bytes())
+    lines = [line.partition(":  ")[2] for line in scorehint.how(scorehint.Tool(name, scorehint.TOOLS[name][1]), repo, 1) if ":  " in line]
+    *rule, lock, run = lines
+    for line in rule:
+        subprocess.run(["sh", "-c", line.replace("SCORER", "exact")], check=True, cwd=repo)
+    assert lock.startswith("tallylock lock new ") and run.startswith("tallylock run ") and len(rule) == (name == "Inspect AI")
+    assert cli.main([*shlex.split(lock)[1:], "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["profile"] == profile and not [text for text in report["warnings"] if "score named" in text]
+    words = [*shlex.split(run)[1:-3], "--no-anchor", "--json", "--check", "--", "true"]
+    words[words.index("--repeat"):words.index("--repeat") + 2] = []
+    assert cli.main(words) == 0 and json.loads(capsys.readouterr().out)["reason"] is None
 
 
 def test_two_files_without_one_are_both_named(tmp_path, monkeypatch):

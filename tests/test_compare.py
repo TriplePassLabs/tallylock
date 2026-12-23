@@ -9,7 +9,7 @@ import statistics
 import pytest
 
 from test_ledger import Project, SETUP, write_setup
-from tallylock import compare, gate, ledger, noisecompare, receipt, tally
+from tallylock import cli, compare, gate, ledger, noisecompare, receipt, render, share, tally
 
 
 VECTORS = Path(__file__).parent/"vectors"
@@ -33,6 +33,97 @@ def welch(a, b):
     va, vb = statistics.variance(a) / len(a), statistics.variance(b) / len(b)
     df = (va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1))
     return statistics.mean(a) - statistics.mean(b), math.sqrt(va + vb), df
+
+
+def test_what_tells_two_records_apart_that_look_the_same():
+    same = {"diff_sha256": "a", "lock": {"x": 1}, "configs": {}, "max_attempts": 100}
+    assert compare.apart([same, same]) == [[], []]
+    digest = compare.canonical.digest({"x": 2})[:8]
+    assert compare.apart([same, {**same, "lock": {"x": 2}}])[1] == [f"lock {digest}"]
+    left, right = compare.apart([{**same, "lock": None}, {**same, "diff_sha256": "b", "configs": {"x": 2}, "setup": {"x": 2}, "max_attempts": 5}])
+    assert left == [f"changes {compare.canonical.digest('a')[:8]}", "no lock", "no config", "no setup", "at most 100 runs"]
+    assert right == [f"changes {compare.canonical.digest('b')[:8]}", f"lock {compare.canonical.digest({'x': 1})[:8]}", f"config {digest}",
+                     f"setup {digest}", "at most 5 runs"]
+
+
+def test_the_two_sides_in_words(tmp_path, monkeypatch):
+    clean = {"argv": ["python", "a.py"], "max_attempts": 1, "diff_sha256": compare._NO_CHANGES, "head": "1a" * 20}
+    asked = []
+    monkeypatch.setattr(share, "comes_before", lambda folder, first, second: asked.append((folder, first, second)) or first["head"][0] < second["head"][0])
+
+    def said(before, now, one="a" * 64, two="b" * 64):
+        found = compare.sides(tmp_path, (one, {**clean, **before}), (two, {**clean, **now}), ("Then", "Later"), "THE OTHER WAY")
+        assert found["sides"].startswith("Then: record aaaaaaaa, commit 1a1a1a1a" if "head" not in before else "Then: record aaaaaaaa, commit 5e5e5e5e")
+        return found["sides"].partition(". Later: record ")[2], found["order"]
+    cannot = " Git cannot say which of the two came first."
+    late, dirty, other = {"head": "5e" * 20}, {"diff_sha256": "x"}, {"argv": ["python", "b.py"]}
+    assert said({}, late) == ("bbbbbbbb, commit 5e5e5e5e.", None) and asked == [(tmp_path, {**clean, **late}, clean)]
+    assert said(late, {}) == ("bbbbbbbb, commit 1a1a1a1a.", "The second one was recorded at commit 1a1a1a1a, which comes before commit 5e5e5e5e of the "
+                              "first one. If the two are the wrong way round, swap them: THE OTHER WAY")
+    assert said({}, {}) == ("bbbbbbbb, commit 1a1a1a1a.", None)
+    assert said({}, dirty) == (f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}", None)
+    assert said(dirty, {}) == (f"bbbbbbbb, commit 1a1a1a1a.{cannot}", None)
+    assert said(dirty, dirty) == (f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}", None)
+    assert said(dirty, {"diff_sha256": "y"})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes, changes {compare.canonical.digest('y')[:8]}.{cannot}"
+    # Two commits tell them apart already, and so do changes on one side. Nothing else needs a word.
+    assert said(dirty, {**late, "diff_sha256": "y"})[0] == "bbbbbbbb, commit 5e5e5e5e and changes."
+    assert said({"lock": {"x": 1}}, {"lock": {"x": 2}, **dirty})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}"
+    assert said({"lock": {"x": 1}}, {"lock": {"x": 2}})[0] == f"bbbbbbbb, commit 1a1a1a1a, lock {compare.canonical.digest({'x': 2})[:8]}."
+    # Another command is always worth a word.
+    assert said({}, other)[0] == "bbbbbbbb, commit 1a1a1a1a, command python b.py." and said(late, {**other, **dirty})[0] == (
+        "bbbbbbbb, commit 1a1a1a1a and changes, command python b.py.")
+    # One record twice, or its first runs and all of them.
+    assert said(dirty, dirty, two="a" * 64)[0] == "aaaaaaaa, commit 1a1a1a1a and changes."
+
+
+def test_the_command_that_swaps_two_files(tmp_path, monkeypatch, capsys):
+    """compare --claims, with git that knows the order."""
+    folders = []
+    monkeypatch.setattr(share, "comes_before", lambda folder, first, second: folders.append(folder) or True)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path/"runs").mkdir()
+    for side in ("baseline", "candidate"):
+        (tmp_path/"runs"/f"{side}.json").write_bytes((VECTORS/"compare-noise"/"worse"/f"{side}.tallylock.json").read_bytes())
+    words = ("The second one was recorded at commit c0c0c0c0, which comes before commit b0b0b0b0 of the first one. If the two are the wrong way "
+             "round, swap them: tallylock compare runs/candidate.json runs/baseline.json --claims")
+    for more in ([], ["--rule", "exact"]):
+        assert cli.main(["compare", "runs/baseline.json", "runs/candidate.json", "--claims", "--json", *more]) == 3
+        report = json.loads(capsys.readouterr().out)
+        assert report["order"] == words and report["sides"].startswith("Before (the baseline): record ")
+        assert cli.main(["compare", "runs/baseline.json", "runs/candidate.json", "--claims", "--human", *more]) == 3
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[:2] == [report["sides"], f"Warning: {words}"] and lines[2].startswith("Pass rate: worse")
+    assert set(folders) == {tmp_path/"runs"}
+    # A file that cannot be read has no plan to name.
+    (tmp_path/"broken.json").write_text("{}")
+    for sides in (("broken.json", "runs/candidate.json"), ("runs/baseline.json", "broken.json")):
+        assert cli.main(["compare", *sides, "--claims", "--json"]) == 3
+        report = json.loads(capsys.readouterr().out)
+        assert report["sides"] is report["order"] is None
+        assert cli.main(["compare", *sides, "--claims", "--human"]) == 3
+        assert capsys.readouterr().out.startswith("Not comparable: ")
+
+
+def test_the_terminal_begins_with_the_two_sides(tmp_path, monkeypatch):
+    left, right = make(tmp_path, "l", ["0.5", "0.6"], SETUP), make(tmp_path, "r", ["0.1", "0.2"], SETUP)
+    monkeypatch.setattr(share, "comes_before", lambda folder, first, second: folder == left[0])
+    report = compare.compare(left, right)
+    assert report["sides"].startswith(f"Before: record {left[1][:8]}, commit ") and f" Now: record {right[1][:8]}, commit " in report["sides"]
+    assert report["order"].endswith(f" swap them: tallylock compare {right[1][:8]} {left[1][:8]}")
+    assert render.human(report).splitlines() == [report["sides"], f"Warning: {report['order']}", *report["plain"]]
+    assert render.human({**report, "order": None}).splitlines() == [report["sides"], *report["plain"]]
+
+
+def test_a_side_without_a_commit_id_shows_none(tmp_path):
+    """The plan of a receipt file can name anything."""
+    clean = {"argv": ["a"], "max_attempts": 1, "diff_sha256": compare._NO_CHANGES}
+    plans = [("a" * 64, {**clean, "head": head}) for head in ("<b>x</b>", None, "b" * 39, "b" * 64)]
+    said = [compare.sides(tmp_path, plan, plan, ("Before", "Now"), "x") for plan in plans]
+    assert [item["sides"].partition(". Now")[0] for item in said] == ["Before: record aaaaaaaa"] * 3 + ["Before: record aaaaaaaa, commit bbbbbbbb"]
+    # Two commits that are no commit IDs are not one commit.
+    other = ("c" * 64, {**plans[0][1], "diff_sha256": "x"})
+    assert "Git cannot say" not in compare.sides(tmp_path, plans[0], other, ("Before", "Now"), "x")["sides"]
+    assert {item["order"] for item in said} == {None}
 
 
 def test_clearly_different_means_are_not_tied_and_match_hand_calculation(tmp_path):
