@@ -154,6 +154,16 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
             f"{', and the files themselves' if files else ''}.")
 
 
+def left_out(doc: dict) -> str | None:
+    """What an intact receipt file with fewer runs than its plan allows cannot show, and what to do about it."""
+    held, most = len(doc["ledger"]), json.loads(doc["plan"])["metadata"]["tallylock_plan"]["max_attempts"]
+    if held == most:
+        return None
+    return (f"This plan allows {most} runs, so nobody can tell from the file whether runs after {'this one' if held == 1 else f'these {held}'} "
+            "were left out: for a result that you publish, let the plan allow exactly the runs that you make, as in "
+            "tallylock run --repeat 5 --max-attempts 5 -- YOUR EVAL")
+
+
 def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, dict]:
     """The bytes of a receipt file that passes its own check, the text for screen readers, and what the report says of it."""
     data = receipt._read(file)
@@ -166,7 +176,8 @@ def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, d
     github, commit, path = _from_git(file, data, source, what)
     _require(github.count("/") == 1, "--github must be OWNER/REPO, as GitHub writes it")
     return data, alt, {"link": link(*github.split("/"), commit, path), "text": text, "plan_id": report["plan_id"],
-                       "file_sha256": hashlib.sha256(data).hexdigest(), "readable": readable(state["doc"], "Whoever has the link")}
+                       "file_sha256": hashlib.sha256(data).hexdigest(), "readable": readable(state["doc"], "Whoever has the link"),
+                       "left_out": left_out(state["doc"])}
 
 
 def share(file: Path, source: Source, *, badge_path: str | None = None, baseline: Path | None = None) -> tuple[dict, bytes | None]:
@@ -199,9 +210,11 @@ def human_lines(report: dict) -> list[str]:
     lines = ["Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
-    old = report["baseline"]
+    old, room = report["baseline"], report["left_out"]
     if old is None:
-        return lines + ["The link works once that commit is on GitHub in a public repository.", report["readable"], report["note"]]
-    return lines + ["The link works once both files are on GitHub in a public repository.", report["readable"],
-                    "The same is true of the baseline." if old["readable"] == report["readable"] else f"In the baseline: {old['readable']}",
-                    report["note"]]
+        lines += ["The link works once that commit is on GitHub in a public repository.", report["readable"]]
+    else:
+        lines += ["The link works once both files are on GitHub in a public repository.", report["readable"],
+                  "The same is true of the baseline." if old["readable"] == report["readable"] else f"In the baseline: {old['readable']}"]
+        room = room or (old["left_out"] and f"In the baseline: {old['left_out']}")
+    return lines + ([room] if room else []) + [report["note"]]

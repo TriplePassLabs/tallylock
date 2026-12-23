@@ -231,7 +231,8 @@ def _parser():
     run.add_argument('--outputs', type=_path)
     run.add_argument('--score-file', type=_path)
     run.add_argument('--config', type=_path, action='append', default=[])
-    run.add_argument('--max-attempts', type=_positive, default=100)
+    run.add_argument('--max-attempts', type=_positive, default=100,
+                     help='How many runs the plan allows (100). Give the number of --repeat, and a receipt shows that no run is missing')
     run.add_argument('--no-anchor', action='store_true')
     run.add_argument('--repeat', type=_positive, default=1)
     run.add_argument('--setup', type=_path)
@@ -1135,6 +1136,10 @@ def _tally(command, args, phase):
             *(f'{located(config)} may hold secrets, and a receipt holds the SHA-256 of every --config file. A short '
               'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
+        if 0 < (left := ledger.room(plan)) < args.repeat:
+            most = args.max_attempts
+            _warn(f"tallylock: note: This plan allows {most} run{'' if most == 1 else 's'}{f' and has {most - left}' if left < most else ''}, "
+                  f"so only {left} of these {args.repeat} can run. {ledger.ANOTHER_PLAN}\n")
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = _instant(args)
 
@@ -1289,10 +1294,11 @@ def _tally(command, args, phase):
             out = args.out or _path(receipt.default_name(plan_id))
             phase[0] = 'output'
             _write(out, data)
+            doc = json.loads(data)
             return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': 'receipt', 'out': str(out),
                     'bytes': info['bytes'], 'attempts_in_file': info['attempts_in_file'],
                     'max_attempts': info['max_attempts'], 'claim': info['claim'],
-                    'note': share.readable(json.loads(data))}
+                    'note': share.readable(doc), 'left_out': share.left_out(doc)}
         if labelled:
             raise TallyLockError("Label options apply only to --format receipt", code=2)
         if args.out is None:

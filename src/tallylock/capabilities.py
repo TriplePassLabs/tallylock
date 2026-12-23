@@ -141,7 +141,8 @@ _COMMANDS = [
              arguments=[_arg("argv", "The command to run, after --", required=False)],
              options=[_opt("--outputs", "Folder of output files to record"), _opt("--score-file", "File holding the score"),
                       _opt("--config", "Config file to include in the plan; repeat for more"),
-                      _opt("--max-attempts", "Plan attempt limit"),
+                      _opt("--max-attempts", "How many runs the plan allows, 100 by default. With the number of --repeat, a receipt "
+                                             "shows that no run is missing"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
                       _opt("--repeat", "Number of attempts to run"),
                       _opt("--setup", "Setup file: dataset, harness, model and decoding settings"),

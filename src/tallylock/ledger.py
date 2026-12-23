@@ -57,6 +57,7 @@ _FIELDS = {"format", "plan_id", "seq", "attempt_id", "receipt_id", "outcome", "e
            "duration_ms", "score", "argv", "prev_sha256"}
 _RUN = re.compile(r"run-[1-9][0-9]{0,4}\Z")
 OUTCOMES = ("completed", "failed", "aborted", "budget_exceeded")
+ANOTHER_PLAN = "A new commit, another command or another --max-attempts starts a new plan."
 _NOT_TREE = "TallyLock plans need a git work tree. Run this inside a git repository."
 
 
@@ -415,6 +416,11 @@ def _plan_with(repo: Path, key: str) -> str | None:
 
 def _plan_key(repo: Path, plan_id: str) -> str:
     return load_plan(repo, plan_id)["metadata"]["tallylock_plan"]["key"]
+
+
+def room(plan: Plan) -> int:
+    """How many more attempts the plan allows."""
+    return plan.max_attempts - len(_read(plan.repo, plan.plan_id)[0])
 
 
 def split_plans(repo: Path) -> list[list[str]]:
@@ -1443,9 +1449,9 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     # A crash after sealing leaves a receipt the ledger lacks; append it, marked, before running again.
     recovered = _recover(plan.plan_id, manifest, directory, entries, lines)
     seq = len(entries) + 1
-    _require(seq <= len(manifest["attempts"]),
-             f"this plan has used all {len(manifest['attempts'])} attempts. "
-             "Change the command or config to start a new plan.")
+    most = len(manifest["attempts"])
+    _require(seq <= most, f"this plan has used {f'all {most} attempts' if most > 1 else 'the 1 attempt'} that it allows. "
+                          f"{ANOTHER_PLAN}")
     outputs, score_file = _numbered(outputs, seq), _numbered(score_file, seq)
     if importing is not None and importing.mode == "run":
         importing = replace(importing, paths=tuple(_numbered(path, seq) for path in importing.paths))

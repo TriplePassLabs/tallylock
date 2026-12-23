@@ -251,6 +251,41 @@ def test_the_name_that_is_shown_is_not_a_digest(exported):
     assert f"with the names of its 3 cases (such as {digests[0]})" in exported("all", cases=digests)[1]
 
 
+ROOM = ("This plan allows {} runs, so nobody can tell from the file whether runs after {} were left out: for a result that you publish, let the "
+        "plan allow exactly the runs that you make, as in tallylock run --repeat 5 --max-attempts 5 -- YOUR EVAL")
+
+
+@pytest.mark.parametrize("options, said", [
+    ([], ROOM.format(100, "this one")), (["--repeat", "2"], ROOM.format(100, "these 2")),
+    (["--repeat", "2", "--max-attempts", "3"], ROOM.format(3, "these 2")), (["--repeat", "2", "--max-attempts", "2"], None),
+    (["--max-attempts", "1"], None)])
+def test_export_says_what_a_file_with_room_for_more_runs_cannot_show(repo, capsys, options, said):
+    """The last two runs, the worst ones, were cut from a receipt, and only the number that the plan allows told of it."""
+    from test_cli_tally import call
+    (repo/"eval.py").write_text("print('tallylock: score=0.5')")
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", *options, "--", sys.executable, "eval.py")
+    argv = ["export", report["plan_id"], "--format", "receipt", "--out"]
+    code, exported, _ = call(capsys, *argv, "plan.json", "--json")
+    assert (code, exported["left_out"]) == (0, said)
+    assert cli.main([*argv, "again.json", "--human"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[2:] == [exported["note"], *([said] if said else [])]
+    # The advice does what it says: such a file shows that nothing is missing.
+    if said is None:
+        assert cli.main(["verify", "plan.json", "--human"]) == 0
+        assert " that this plan allows " in capsys.readouterr().out.splitlines()[0]
+
+
+def test_share_says_what_a_file_with_room_for_more_runs_cannot_show(capsys):
+    sample = Path(__file__).parents[1]/"web"/"verify"/"sample.tallylock.json"
+    for file, said in ((sample, ROOM.format(100, "these 5")), (valid(), None)):
+        code, report = run(capsys, file, *HERE)
+        assert (code, report["left_out"], report["baseline"]) == (0, said, None)
+        assert cli.main(["share", str(file), *HERE, "--human"]) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[-3:] == [report["readable"], said, report["note"]] if said else lines[-2:] == [report["readable"], report["note"]]
+
+
 def test_share_says_it_too(capsys):
     file = next(GATE.glob("pass-equal/candidate*"))
     code, report = run(capsys, file, *HERE)
@@ -298,9 +333,9 @@ def test_a_link_for_two_versions_opens_their_comparison(pair, capsys):
     assert alone["old"]["text"] != alone["new"]["text"] and alone["new"]["baseline"] is None
     assert report["markdown"] == (f"[TallyLock: {alone['old']['text']} before, {alone['new']['text']} now. Open the link to compare them.]"
                                   f"({report['link']})")
-    assert {name: report[name] for name in ("text", "plan_id", "file_sha256", "readable", "badge")} == {
-        name: alone["new"][name] for name in ("text", "plan_id", "file_sha256", "readable", "badge")}
-    assert report["baseline"] == {name: alone["old"][name] for name in ("text", "plan_id", "file_sha256", "readable")}
+    assert {name: report[name] for name in ("text", "plan_id", "file_sha256", "readable", "left_out", "badge")} == {
+        name: alone["new"][name] for name in ("text", "plan_id", "file_sha256", "readable", "left_out", "badge")}
+    assert report["baseline"] == {name: alone["old"][name] for name in ("text", "plan_id", "file_sha256", "readable", "left_out")}
     # One repository for both, where it is not the origin of this one.
     git(pair.folder, "remote", "set-url", "origin", "https://example.com/x.git")
     assert run(capsys, pair.folder/"new.json", "--baseline", pair.folder/"old.json")[0] == 2
@@ -317,16 +352,22 @@ def test_a_comparison_says_what_others_can_read_in_both_files(pair, capsys, expo
     said = lines(pair.folder/"new.json", "--baseline", pair.folder/"old.json")
     assert said[4:] == ["The link works once both files are on GitHub in a public repository.",
                         run(capsys, pair.folder/"new.json")[1]["readable"], "The same is true of the baseline.",
-                        "The link loads both receipt files from GitHub, recomputes the numbers and compares them in the reader's browser. It does "
+                        ROOM.format(3, "these 2"), "The link loads both receipt files from GitHub, recomputes the numbers and compares them in the reader's browser. It does "
                         "not show that the evals ran honestly."]
     # The baseline holds everything that the eval printed, and the new file does not.
     subprocess.run(["git", "remote", "add", "origin", "https://github.com/Some-Org/evals"], cwd=repo, check=True)
     names = ["CASE-A", "CASE-B"]
     exported("before", "--with-outputs", cases=names)
     exported("after", cases=names, run=["--config", "eval.py"])
-    git(repo, "add", "before.json", "after.json")
+    exported("closed", cases=names, run=["--config", "eval.py", "--max-attempts", "1"])
+    git(repo, "add", "before.json", "after.json", "closed.json")
     git(repo, "commit", "-qm", "Receipts")
+    # The advice for a file with room for more runs stands once, and says when it is only about the baseline.
+    room = ROOM.format(100, "this one")
+    assert lines("after.json", "--baseline", "closed.json")[-2] == room and lines("closed.json", "--baseline", "after.json")[-2] == (
+        f"In the baseline: {room}")
     said = lines("after.json", "--baseline", "before.json")
+    assert said[-2] == room and "\n".join(said).count("--max-attempts") == 1
     assert said[5].startswith("Whoever has the link can read the lock with") and "what the eval printed, and the files themselves" in said[5]
     assert said[6].startswith("In the baseline: Whoever has the link can read the lock with") and "with all that the eval printed and the whole results file" in said[6]
 

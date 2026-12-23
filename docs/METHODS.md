@@ -6,7 +6,9 @@ This page explains what `tallylock run` records and what the claim line means. I
 
 A plan is one fixed setup. It is the git commit, the exact uncommitted changes to tracked files, the command and its arguments, the contents of any config files you declared, and the most attempts you allow (100 by default). TallyLock hashes all of these into a plan key. If any part changes, the next run starts a new plan. Old plans stay where they are, and every plan in the repository is counted.
 
-An attempt is one run of that setup. Each attempt gets its own sealed receipt with the command's output, its exit code and its score, if it printed one. Attempts are numbered run-1, run-2 and so on, and every one is written to the plan's ledger in order. Each ledger line carries the digest of the line before it. Removing, editing or reordering a line breaks the chain or no longer matches its receipt, and the check says which of those happened.
+An attempt is one run of that setup. Each attempt gets its own sealed receipt with the command's output, its exit code and its score, if it printed one. Attempts are numbered run-1, run-2 and so on, and every one is written to the plan's ledger in order. Each ledger line carries the digest of the line before it. Editing a line, changing the order or taking out a line in the middle breaks the chain or no longer matches a receipt, and the check says which of those happened.
+
+The last lines are different. They can be cut off together with their runs, and neither the folder nor a receipt file shows that. A receipt file says how many runs its plan allows. So for a result that you publish, let the plan allow exactly the runs that you make, as in `tallylock run --repeat 5 --max-attempts 5 -- python eval.py`. When the file holds all of them, no run of that plan is missing.
 
 You can also anchor the latest ledger line to public timestamp calendars. That gives outside evidence that the ledger already had that many lines at that time. Anchoring is on by default for `run`. If the calendars cannot be reached, the run still counts and the anchor is reported as pending.
 
@@ -118,6 +120,7 @@ Every pair is a comparison of its own. Among many equally good models, some pair
 - It cannot show that the command did what its name says, or that the score is computed correctly. TallyLock records what the command printed.
 - A lock holds the names of the cases and TallyLock's own rule for a pass. It does not hold the checks inside your eval tool, such as the `assert` lines of promptfoo. Give the file that holds them to every run with `--dataset FILE`. Then `gate` and `compare --claims` say when it differs.
 - It cannot see attempts run outside TallyLock, in another clone, or before the plan existed. The plan count covers this repository only.
+- It cannot see runs that were cut off at the end of a plan, unless the plan allows no more runs than are there.
 - It cannot stop someone from deleting a whole plan or the whole `.tallylock` folder. An anchored ledger line shows a ledger existed; it does not show what was never anchored.
 - Timing is reported by the local clock and is not evidence of when anything ran.
 - The interval assumes attempts are independent draws from the same setup. Shared caches, warm starts or a changing outside service can break that.

@@ -957,6 +957,26 @@ def test_export_says_how_many_runs_the_file_holds(repo, capsys):
     assert "It holds the 1 run recorded so far. Check" in capsys.readouterr().out
 
 
+def test_a_plan_that_will_be_full_says_so_before_the_runs_are_paid_for(repo, capsys):
+    """A plan for five runs had one that failed. The next five were started, and only after four came the word that it is full."""
+    def tried(repeat, most="3"):
+        code, out, err = run(capsys, "--repeat", str(repeat), "--max-attempts", most, "--", sys.executable, "evals/mine.py")
+        return code, out, [line for line in err.splitlines() if line.startswith("tallylock: note: This plan allows ")]
+    more = "A new commit, another command or another --max-attempts starts a new plan."
+    assert tried(1)[::2] == (0, [])
+    code, out, notes = tried(3)
+    assert (code, notes) == (2, [f"tallylock: note: This plan allows 3 runs and has 1, so only 2 of these 3 can run. {more}"])
+    full = f"Failed (exit 2). The input was invalid.\nDetail: this plan has used all 3 attempts that it allows. {more}\n"
+    assert out == "tallylock: score=0.5\n" * 2 + full
+    # Nothing is left to announce, and nothing is said when all of them fit.
+    assert tried(3) == (2, full, []) and tried(2, "5")[::2] == (0, []) and tried(3, "5")[::2] == (0, [])
+    # A plan that is new.
+    assert tried(5, "4")[2] == [f"tallylock: note: This plan allows 4 runs, so only 4 of these 5 can run. {more}"]
+    code, out, notes = tried(2, "1")
+    assert notes == [f"tallylock: note: This plan allows 1 run, so only 1 of these 2 can run. {more}"]
+    assert f"Detail: this plan has used the 1 attempt that it allows. {more}" in out
+
+
 @pytest.mark.parametrize("change, said", [
     ({"tolerance": {"pass_rate": "0.1"}}, "the tolerance changed"), ({"cost": 1, "options": 1}, "the cost rule changed, the import options changed"),
     ({"set": {"case_ids": ["a", "b"], "content_sha256": "2"}}, "the test data changed"),

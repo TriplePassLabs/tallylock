@@ -398,8 +398,7 @@ def _export(report):
         held, most = report['attempts_in_file'], report['max_attempts']
         lines.append(f"It holds {'the 1 run' if held == 1 else f'all {held} runs'} recorded so far"
                      f"{f' (this plan allows {most})' if held < most else ''}. Check it with: tallylock verify {located(report['out'])}")
-    if report.get('note'):
-        lines.append(report['note'])
+    lines += [report[name] for name in ('note', 'left_out') if report.get(name)]
     return lines
 
 

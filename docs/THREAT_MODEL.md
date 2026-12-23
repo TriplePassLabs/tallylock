@@ -13,6 +13,7 @@ The receipt author, harness, model endpoint, network transport, artifacts, proof
 | Seal a wrong score | Separate score integrity from independent recomputation | Opaque judges or private labels may prevent recomputation |
 | Substitute another result or registration | Typed cores, explicit manifest digest and attempt IDs | Author can deliberately issue another honest-looking receipt |
 | Delete/reorder/duplicate visible records | Ordered domain-separated tree, contiguous indices, bound tree size and sample reconciliation | Never-observed calls cannot be recovered |
+| Cut the last runs, the bad ones, off a plan before its receipt file is given away | The runs are numbered and chained, so none can go missing in the middle. The file carries the plan with the number of runs that it allows, and the first lines of `verify` and of the page say when there are fewer | A file with fewer runs than its plan allows cannot show whether there were more. `run --max-attempts` with the number of runs that you make closes this for one plan. Another plan or a copy of the repository stays possible |
 | Show one passing record as a complete evaluation | Scope labeled inclusion; no full-integrity verdict | Inclusion establishes only the selected leaf |
 | Supply fake matching header and Merkle root | Use verifier-owned independently validated chain cache | Compromising local trust data compromises assurance |
 | Present pending calendar acknowledgement as confirmed | Separate submission and completed Bitcoin checks | Calendar availability affects completion |

@@ -94,7 +94,7 @@ The gate names the cases that broke: they passed every run before and none now. 
 
 **What a lock does not see.** How your eval checks an answer is not in the lock. Make a check easier, such as an `assert` in promptfoo or a scorer in Inspect AI, and more cases pass with the same lock. So give the file that holds your test cases or checks to every run: `tallylock run --dataset FILE`. The gate then says when it changed.
 
-The exported file is the **receipt**: every run of one version in one file that others can check. Does your eval have a score and no cases? Then export both versions the same way, and tell the gate which way is better: `tallylock gate new.json --baseline old.json --score-direction higher`.
+The exported file is the **receipt**: the runs of one version in one file that others can check. Does your eval have a score and no cases? Then export both versions the same way, and tell the gate which way is better: `tallylock gate new.json --baseline old.json --score-direction higher`.
 
 A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human`. TallyLock reads Phoenix, LangSmith, Braintrust and OpenTelemetry results too. See [Imports](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md).
 
@@ -115,6 +115,8 @@ git add new.json && git commit -m "Receipt"
 tallylock share new.json --badge badge.svg
 ```
 
+**Show that no run is missing.** The last runs of a plan can be cut off before a receipt is given away. The file then only says how many runs the plan allows, and that is 100 if you do not set it. So for every result that you publish, let the plan allow exactly the runs that you make: `tallylock run --repeat 5 --max-attempts 5 -- python eval.py`. Its receipt opens with "All 5 runs that this plan allows are here", and one with fewer runs says that later ones may have been left out.
+
 Commit first, because the link names the commit. `share` prints the link and a badge that opens it. The link opens the [browser verifier](https://triplepasslabs.com/tallylock/verify/), which recomputes everything on the reader's own device and uploads nothing. [See results published this way](https://triplepasslabs.com/tallylock/board/). This badge is a real one, so click it to check one of our own results:
 
 [![TallyLock: score 0.246 ± 0.013 · 5 runs. Open the receipt to check it.](https://raw.githubusercontent.com/TriplePassLabs/tallylock/main/docs/images/receipt-badge.svg)](https://triplepasslabs.com/tallylock/verify/#gh=TriplePassLabs/tallylock/5aa511eb28ee13809c588365de2fedf5aeb33369/web/verify/sample.tallylock.json)
@@ -125,9 +127,9 @@ The link needs a public repository. From a private one, send the file: the reade
 
 ## What a receipt shows, and what it does not
 
-It shows that the plan, the attempts and their outputs existed by a stated time, were not changed later, and that every recorded attempt is counted, failed ones too. Others vouch for the time, not us.
+It shows that the plan and the runs in the file, with their outputs, existed by a stated time and were not changed later. A failed run counts too. Others vouch for the time, not us.
 
-It does not show that the eval ran honestly, that it measures the right thing, which model was used, or that nobody ran it somewhere else first. TallyLock records evidence. It does not certify results.
+It does not show that the eval ran honestly, that it measures the right thing, which model was used, or that nobody ran it somewhere else first. It shows that no run was cut off at the end only when the file holds all the runs that its plan allows. TallyLock records evidence. It does not certify results.
 
 ## Learn more
 

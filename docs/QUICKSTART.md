@@ -177,6 +177,22 @@ With `--check`, `import` tries the file and records nothing. `run --import` runs
 
 `lock new` freezes the case IDs, the pass rule, the cost rule and the intervention rule. The lock is part of the plan, so a new lock is a new plan. Every locked case counts: a case missing from an export is not passed, has unknown cost and counts as needing a human. `run` and `import` name such cases in a warning. A broken or replayed export is recorded as a failed attempt. `score` prints the claim set after the classic line. `compare --claims` exits 0 only when every claim is `not_worse`. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Rule files, profiles and real output for every tool: [IMPORTS.md](IMPORTS.md).
 
+## Publish a result
+
+The last runs of a plan can be cut off before a receipt is given away, and the file cannot show that. It only says how many runs the plan allows, and that is 100 if you do not set it. So for every result that you publish, let the plan allow exactly the runs that you make:
+
+```sh
+tallylock run --repeat 5 --max-attempts 5 -- python eval.py
+tallylock export PLAN_ID --format receipt --out new.json
+tallylock verify new.json
+```
+
+The answer then opens with "All 5 runs that this plan allows are here". A receipt with fewer runs says that later ones may have been left out.
+
+A failed run takes one of the five places and stays in the record. When all places are taken, `run` says so, and a new commit, another command or another `--max-attempts` starts a new plan. The receipt says which number a plan has in its record.
+
+[Share a result people can check](../README.md#share-a-result-people-can-check) has the link and the badge.
+
 ## Check timestamps, compare results and publish a board
 
 | Command | What it does |
@@ -194,7 +210,7 @@ With `--check`, `import` tries the file and records nothing. `run --import` runs
 
 Anyone can write an evidence file, so a saved one counts only the block headers it carries and only for blocks from height 840,000 on. Check a receipt someone else sent you with `--online`.
 
-`--online` checks the block that holds your timestamp and the 100 blocks after it against the real difficulty of the network, and requires two public services to agree. It does not validate full network consensus. A setup file records the dataset, harness, model and decoding settings so `compare` can tell whether two results are comparable. The board shows every run of a plan, failed ones too. A plan with a lock appears with its pass rate, next to other plans under the same lock. Plans are ranked only when they also recorded the same settings, so give a setup file to every plan you want to rank. Bundles include the full output of every run: read them before you publish. See [COMPARISON.md](COMPARISON.md) for how TallyLock relates to other tools and [RECEIPT_REQUEST.md](RECEIPT_REQUEST.md) for text reviewers can paste into a review. `tallylock capabilities` lists every command for AI assistants, and `tallylock agent-guide` prints their guide.
+`--online` checks the block that holds your timestamp and the 100 blocks after it against the real difficulty of the network, and requires two public services to agree. It does not validate full network consensus. A setup file records the dataset, harness, model and decoding settings so `compare` can tell whether two results are comparable. The board shows every run that is in the receipt, failed ones too. A plan with a lock appears with its pass rate, next to other plans under the same lock. Plans are ranked only when they also recorded the same settings, so give a setup file to every plan you want to rank. Bundles include the full output of every run: read them before you publish. See [COMPARISON.md](COMPARISON.md) for how TallyLock relates to other tools and [RECEIPT_REQUEST.md](RECEIPT_REQUEST.md) for text reviewers can paste into a review. `tallylock capabilities` lists every command for AI assistants, and `tallylock agent-guide` prints their guide.
 
 ## Install a wheel
 
