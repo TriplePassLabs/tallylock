@@ -1182,11 +1182,13 @@ def _tally(command, args, phase):
             keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
             report['repeat'] = [{key: item[key] for key in keys} for item in results]
         if len(results) < args.repeat:
-            way = None
+            # With another file the same plan goes on. The lines of a cases file are the eval's own, so there the eval changes.
+            way, same = None, results[-1]['reason'] == 'import import_wrong_shape' and importing.lock['profile'] != 'cases-jsonl-v1'
             if results[-1]['reason'] == 'import import_unreadable':
                 from . import scorehint
-                way = scorehint.place(argv, repo, importing.lock['profile'], importing.paths)
-            report['stopped'] = {'after': len(results), 'of': args.repeat, 'next': way}
+                way, same = scorehint.place(argv, repo, importing.lock['profile'], importing.paths)
+            failed = sum(item['outcome'] != 'completed' for item in ledger.verify_ledger(repo, plan.plan_id)['ledger']) if same else None
+            report['stopped'] = {'after': len(results), 'of': args.repeat, 'next': way, 'failed_runs': failed}
             if not args.human_mode:
                 from . import render
                 _warn(f"tallylock: note: {render.stopped(report)}\n")

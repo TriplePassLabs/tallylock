@@ -21,8 +21,9 @@ def named(path) -> str:
     return str(path) if _ORDINARY.fullmatch(str(path)) else repr(str(path)).replace("::", "\\x3a\\x3a")
 
 
-def example(name: str, limit: int = 60) -> str:
-    """One name out of many inside a sentence, cut when it is long."""
+def example(names: list[str], limit: int = 60) -> str:
+    """One name out of many inside a sentence, cut when it is long. A digest does not show what the others hold."""
+    name = next((name for name in names if not re.fullmatch(r"sha256-[0-9a-f]{32}", name)), names[0])
     return named(name if len(name) <= limit else name[:limit - 3] + "...")
 
 

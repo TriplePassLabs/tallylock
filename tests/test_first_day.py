@@ -111,18 +111,23 @@ NOT_LOCKED = ("import_no_rows. No row in this export names a locked case. It has
               "file? If it is, write a new lock for its names with: tallylock lock new")
 
 
-@pytest.mark.parametrize("path, script, said, way", [
-    ("results.jsonl", OTHER_NAMES, NOT_LOCKED, ""),
+STAYS = (" If only --import changes, the runs go on in this plan. Its failed run stays there, and tallylock gate then needs "
+         "--max-failed-runs 1.")
+
+
+@pytest.mark.parametrize("path, script, said, way, stays", [
+    ("results.jsonl", OTHER_NAMES, NOT_LOCKED, "", ""),
     ("nofile.jsonl", "pass", "import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link",
-     " TallyLock looked for nofile.jsonl. Give --import the file that your command writes."),
+     " TallyLock looked for nofile.jsonl. Give --import the file that your command writes.", STAYS),
     # The file of the first run by hand is still there.
     ("results.jsonl", "pass", "import_unreadable. The command did not write results.jsonl during this run",
-     " TallyLock looked for results.jsonl. Give --import the file that your command writes."),
-    ("results.jsonl", "print([{'case': 0}], file=open('results.jsonl', 'w'))", "import_malformed_json", None),
+     " TallyLock looked for results.jsonl. Give --import the file that your command writes.", STAYS),
+    ("results.jsonl", "print([{'case': 0}], file=open('results.jsonl', 'w'))", "import_malformed_json", None, ""),
+    # Here the eval has to change, and that is a new plan.
     ("results.jsonl", "print('[{\"case\": 0, \"pass\": true}]', file=open('results.jsonl', 'w'))",
-     "import_wrong_shape. This file is one JSON array. Write one JSON object a line instead", ""),
+     "import_wrong_shape. This file is one JSON array. Write one JSON object a line instead", "", ""),
 ])
-def test_a_repeat_stops_when_the_next_runs_would_fail_the_same_way(locked, capsys, path, script, said, way):
+def test_a_repeat_stops_when_the_next_runs_would_fail_the_same_way(locked, capsys, path, script, said, way, stays):
     """All five runs were paid for, and run 1 already knew that no row names a locked case."""
     argv = ["--repeat", "5", "--lock", "lock.json", "--import", f"cases-jsonl-v1:{path}", "--", sys.executable, "-c", script]
     code, out, err = run(capsys, *argv)
@@ -134,16 +139,47 @@ def test_a_repeat_stops_when_the_next_runs_would_fail_the_same_way(locked, capsy
     assert lines == ["Stopped after 1 of 5 runs: 0 finished, 1 failed.", f"Run 1: {said}",
                      f"The other 4 runs would most likely end the same way, so they were not started.{way}",
                      "This plan now has 1 recorded attempt.", "Exit code 3: the import failed.", *lines[5:-1],
-                     "Next: change that, then start the runs again."] and "not started" not in err
+                     f"Next: change that, then start the runs again.{stays}"] and "not started" not in err
     [plan] = ledger.list_plans(locked)
     assert [entry["outcome"] for entry in ledger.verify_ledger(locked, plan)["ledger"]] == ["failed"]
     # The next try: the same plan, and its report as JSON. The reason also goes to standard error, once.
     code, report, err = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", *argv)
     assert (code, report["code"], report["seq"], len(report["repeat"])) == (3, 3, 2, 1)
-    assert report["stopped"] == {"after": 1, "of": 5, "next": way.strip() or None}
+    assert report["stopped"] == {"after": 1, "of": 5, "next": way.strip() or None, "failed_runs": 2 if stays else None}
+    stays = stays.replace("Its failed run stays", "Its 2 failed runs stay").replace("-runs 1", "-runs 2")
     assert err.count("tallylock: note: Stopped after 1 of 5 runs. ") == 1 and "lasting" not in json.dumps(report)
     sentence = said.partition(". ")[2]
-    assert f"{sentence}. The other 4 runs would most likely end the same way, so they were not started.{way}\n" in err
+    assert f"{sentence}. The other 4 runs would most likely end the same way, so they were not started.{way}{stays}\n" in err
+
+
+def test_a_plan_goes_on_after_a_stop_and_the_gate_counts_its_failed_run(locked, capsys):
+    """The sentence after the stop is right: another --import is the same plan, and the gate blocks without the option it names."""
+    argv = ["--repeat", "3", "--lock", "lock.json", "--import", "cases-jsonl-v1:{}", "--", sys.executable, "cases.py", "results.jsonl", "12"]
+    for path, files in (("results.jsonl", 0), ("nofile.jsonl", 1), ("results.jsonl", 1)):
+        if path == "nofile.jsonl":
+            assert call(capsys, "export", "--json", ledger.list_plans(locked)[0], "--format", "receipt", "--out", "old.json")[0] == 0
+            argv[2:2] = ["--config", "cases.py"]  # A second plan.
+        code, out, _ = run(capsys, *[word.format(path) for word in argv])
+        assert (code, len(ledger.list_plans(locked))) == (3 if path == "nofile.jsonl" else 0, files + 1)
+        assert (STAYS in out) == (path == "nofile.jsonl")
+    assert call(capsys, "export", "--json", call(capsys, "score", "--json")[1]["plan"]["plan_id"], "--format", "receipt", "--out", "new.json")[0] == 0
+    gate = ["gate", "new.json", "--baseline", "old.json", "--no-require-timestamp", "--json"]
+    code, report, _ = call(capsys, *gate)
+    assert code == 3 and [item["code"] for item in report["reasons"] if item["severity"] == "block"] == ["too_many_failed_runs"]
+    assert call(capsys, *gate, "--max-failed-runs", "1")[0] == 0
+    # Once more, after 3 good runs: they are not counted.
+    out = run(capsys, *[word.format("nofile.jsonl") for word in argv])[1]
+    assert "Its 2 failed runs stay there, and tallylock gate then needs --max-failed-runs 2." in out
+
+
+def test_another_file_of_the_tool_is_the_same_plan(repo, capsys):
+    """DeepEval writes two files, and the wrong one of them was named."""
+    (repo/"rule.json").write_text(json.dumps({"conditions": [{"name": "exact", "source": "any", "test": ">=", "value": "1"}]}))
+    assert call(capsys, "lock", "new", "--json", "--profile", "deepeval-test-run-v1", "--cases-from", str(IMPORTS/"deepeval/test_run_llm.json"),
+                "--name", "n", "--pass-rule", "rule.json", "--out", "lock.json")[0] == 0
+    copies = f"open('out.json', 'wb').write(open({str(IMPORTS/'deepeval/latest_test_run.json')!r}, 'rb').read())"
+    code, out, _ = run(capsys, "--repeat", "2", "--lock", "lock.json", "--import", "deepeval-test-run-v1:out.json", "--", sys.executable, "-c", copies)
+    assert code == 3 and "this is .deepeval/.latest_test_run.json, a wrapper." in out.lower() and out.endswith(f"start the runs again.{STAYS}\n")
 
 
 def test_a_repeat_can_stop_later_and_names_the_runs_of_this_command(locked, capsys):

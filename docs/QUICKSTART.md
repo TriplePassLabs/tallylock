@@ -20,7 +20,7 @@ TallyLock runs on Linux and macOS (Apple silicon) with Python 3.11 to 3.14. Inte
 
 Inside a git repository, put `tallylock run --` in front of your eval command. Print a line like `tallylock: score=0.74` from your eval so TallyLock can read the score. Write `{seed}` where your command takes a seed: TallyLock fills in the attempt number and also sets `TALLYLOCK_SEED`. TallyLock's own options, such as `--repeat`, stand in front of the `--`.
 
-Your command starts in the top folder of the repository, wherever you stand, so write its paths from there: `python evals/eval.py`. If the eval must run in its own folder, let a shell go there first: `tallylock run -- sh -c 'cd evals && python eval.py'`.
+Your command starts in the top folder of the repository, wherever you stand, so write its paths from there: `python evals/eval.py`. If the eval must run in its own folder, let a shell go there first: `tallylock run -- sh -c 'cd evals && python eval.py'`. The paths in TallyLock's own options, such as `--lock` and `--import`, count from where you stand.
 
 ```sh
 tallylock run --repeat 5 --config eval.cfg -- python eval.py --seed {seed}
@@ -97,7 +97,7 @@ with open("results.jsonl", "w") as out:
         out.write(json.dumps({"case": case["id"], "pass": answer == case["expected"]}) + "\n")
 ```
 
-Run it once and lock the case names. The lock is a file that says which cases count and which value is a pass. Put `results.jsonl` in `.gitignore`, commit the lock, then record five runs. `score` shows the ID of the plan for `export`. Do the same at the next version, and compare the two receipt files:
+Run it once and lock the case names. The lock is a file that says which cases count and which value is a pass. Put `results.jsonl` in `.gitignore`, commit the lock, then record five runs. `score` shows the ID of the plan for `export`:
 
 ```sh
 python eval.py
@@ -105,7 +105,15 @@ tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "m
 git add eval.py lock.json && git commit -m "Lock the cases"
 tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 -- python eval.py
 tallylock score
-tallylock export PLAN --format receipt --with-outputs --out before.tallylock.json
+tallylock export PLAN --format receipt --out before.tallylock.json
+```
+
+After a change, commit it, record the new version the same way, and compare the two receipt files:
+
+```sh
+tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 -- python eval.py
+tallylock score
+tallylock export PLAN --format receipt --out after.tallylock.json
 tallylock gate after.tallylock.json --baseline before.tallylock.json
 ```
 

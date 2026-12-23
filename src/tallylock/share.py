@@ -135,9 +135,9 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
     found, lock, label = [], info.get("lock"), doc["label"]
     if lock is not None:
         names = lock["set"]["case_ids"]
-        found.append(f"the lock with the name of its case ({example(names[0])})" if len(names) == 1 else
-                     f"the lock with the names of its {len(names)} cases (such as {example(names[0])})")
-    found += ["every result", "the command"]
+        found.append(f"the lock with the name of its case ({example(names)})" if len(names) == 1 else
+                     f"the lock with the names of its {len(names)} cases (such as {example(names)})")
+    found += ["every result", "the command", "the commit", "the duration and exit code of each run"]
     whole = any(item["outputs"] for item in doc["attempts"])
     files = info.get("configs") or not whole and any(
         result["metadata"]["tallylock_attempt"].get("import_names") or any(item["role"] == "output" for item in result["inventory"].values())
@@ -147,7 +147,9 @@ def readable(doc: dict, who: str = "Whoever has this file") -> str:
     found += ["the setup"] if info.get("setup") else []
     found += ["the title", *(["the submitter"] if label["submitted_by"] != "not stated" else []), *(["the links"] if label["links"] else [])]
     if whole:
-        return f"{who} can read {', '.join(found)} and every output file, with all that the eval printed. Read them before you publish."
+        results_file = any(name.startswith("import/") for item in doc["attempts"] for name in item["outputs"] or ())
+        return (f"{who} can read {', '.join(found)} and every output file, with all that the eval printed"
+                f"{' and the whole results file of your eval' if results_file else ''}. Read them before you publish.")
     return (f"{who} can read {', '.join(found[:-1])} and {found[-1]}. Not in it: what the eval printed"
             f"{', and the files themselves' if files else ''}.")
 

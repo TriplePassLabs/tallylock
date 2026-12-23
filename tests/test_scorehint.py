@@ -122,9 +122,40 @@ def test_a_command_of_a_tool_that_tallylock_reads_is_known(tmp_path, argv, profi
     "python eval.py", "promptfoo view", "promptfoo", "inspect view", "inspect log dump x", "python -m inspect eval", "deepeval login",
     "python run.py --name promptfoo", "make eval", "npm run eval", "pytest tests", "python promptfoo_eval.py eval",
     "python eval.py promptfoo/eval.yaml", "sh -c", "", ["python", "-c", "promptfoo eval -o r.json"], ["sh", "-c", "echo 'promptfoo eval"],
-    ["sh", "-c", ""], ["echo", "promptfoo eval -o r.json"], ["bash", "run.sh", "x"], ["sh", "-c", "promptfoo view; make eval"]])
+    ["sh", "-c", ""], ["echo", "promptfoo eval -o r.json"], ["bash", "run.sh", "x"], ["sh", "-c", "promptfoo view; make eval"],
+    # The words are there, and another program runs.
+    "docker inspect eval", "echo promptfoo eval -o r.json", "python eval.py --tool promptfoo eval", "nice python -u eval.py deepeval test run",
+    "node run.js promptfoo eval", ["sh", "-c", "cd x && grep promptfoo eval"], "python eval.py -m inspect_ai eval", "uv run eval.py pytest ."])
 def test_other_commands_are_not(tmp_path, argv):
     assert scorehint.known(argv.split() if isinstance(argv, str) else argv, tmp_path) is None
+
+
+@pytest.mark.parametrize("before", [
+    "", "npx --yes", "pnpm dlx", "yarn", "uv run --with x", "poetry run", "conda run -n evals", "env -u A B=c", "A=b", "time -p", "nice -n 10",
+    "timeout 600", "caffeinate -s", "nohup nice", "./with-env.sh", "sh with-env.sh", "dotenv -f .env run --", "python3.12 -u", "uv run python"])
+def test_a_tool_is_known_behind_a_program_that_starts_it(tmp_path, before):
+    assert scorehint.known([*before.split(), "node_modules/.bin/promptfoo", "eval", "-o", "r.json"], tmp_path).path == "r.json"
+    assert scorehint.known([*before.split(), "inspect", "eval", "x.py"], tmp_path).name == "Inspect AI"
+
+
+@pytest.mark.parametrize("script, profile, path", [
+    ("#!/bin/sh\n# Runs promptfoo eval once, and doesn't use the cache\nset -eu\n[ $# -gt 0 ] && echo no\ncd support   # it's the config\n"
+     "promptfoo eval \\\n  --no-cache -o out.json # results\n", PF, "support/out.json"),
+    ("rm -rf inspect-logs\ninspect eval x.py --log-format json --log-dir inspect-logs\nmv inspect-logs/*.json inspect.json\n", IN, "inspect.json"),
+    ("if deepeval test run test_x.py; then\n  echo done\nfi\n", DE, LATEST),
+    ("# promptfoo eval -o r.json\npython eval.py\n", None, None), ("echo 'promptfoo eval\n", None, None), ("", None, None)])
+def test_a_shell_script_says_which_tool_it_runs(tmp_path, script, profile, path):
+    """Inspect needs a short script, so `sh eval.sh` is what people run."""
+    (tmp_path/"evals").mkdir()
+    (tmp_path/"evals"/"run.sh").write_text(script)
+    for words in ("sh evals/run.sh", "bash -e evals/run.sh now", "evals/run.sh", "nice ./evals/run.sh"):
+        tool = scorehint.known(words.split(), tmp_path)
+        assert (tool and (tool.profile, tool.path)) == (profile and (profile, path)), words
+    for words in ("python eval.py evals/run.sh", "cat evals/run.sh", "sh evals/nothere.sh", "sh evals", "sh \0.sh", "sh ."):
+        assert scorehint.known(words.split(" "), tmp_path) is None
+    (tmp_path/"folder.sh").mkdir()
+    (tmp_path/"long.sh").write_text("x" * 70000 + f"\n{script}")
+    assert scorehint.known(["sh", "folder.sh"], tmp_path) is None and scorehint.known(["sh", "long.sh"], tmp_path) is None
 
 
 def test_pytest_is_deepeval_when_a_test_file_says_so(tmp_path):
@@ -265,13 +296,14 @@ def test_score_names_the_results_file_of_a_known_tool(tool, capsys):
 def test_an_import_without_a_file_names_the_one_that_the_tool_writes(tmp_path, monkeypatch, command, profile, path, way):
     monkeypatch.chdir(tmp_path)
     (tmp_path/"test_deep.py").write_text("import deepeval\n")
-    assert scorehint.place(command.split(), tmp_path, profile, (tmp_path/path,)) == f"TallyLock looked for {path}.{way}"
+    # The same plan goes on when only --import changes, and no other advice is that.
+    assert scorehint.place(command.split(), tmp_path, profile, (tmp_path/path,)) == (f"TallyLock looked for {path}.{way}", "ive --import " in way)
 
 
 def test_two_files_without_one_are_both_named(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert scorehint.place(["make"], tmp_path, "phoenix-experiment-v1", (tmp_path/"a.json", tmp_path/"b.json")) == (
-        "TallyLock looked for a.json and b.json. Give --import the files that your command writes.")
+        "TallyLock looked for a.json and b.json. Give --import the files that your command writes.", True)
 
 
 def test_the_page_has_the_sections_that_the_hints_link_to():

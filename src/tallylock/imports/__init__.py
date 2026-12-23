@@ -75,7 +75,7 @@ def _nothing_locked(lock: dict, names: list) -> ImportFailure:
                              "this export has no results at all, so no case has one", lasting=bool(names))
 
     def one_of(these):
-        return example(these[0]) + (f" and {len(these) - 1} more" if len(these) > 1 else "")
+        return example(these) + (f" and {len(these) - 1} more" if len(these) > 1 else "")
     return ImportFailure("import_no_rows", f"no row in this export names a locked case. It has {one_of(found)}, and the lock has "
                          f"{one_of(lock['set']['case_ids'])}. Is it the right file? If it is, write a new lock for its names with: "
                          "tallylock lock new", lasting=True)

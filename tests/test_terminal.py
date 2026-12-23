@@ -161,7 +161,7 @@ def test_a_diagnostic_that_ends_at_its_first_colon_gets_a_name_without_one():
 @pytest.mark.parametrize("name, text", [
     ("short", "short"), ("x" * 60, "x" * 60), ("x" * 61, f"{'x' * 57}..."), ('{"question":"' + "a" * 60, """'{"question":"aaa""")])
 def test_an_example_name_is_cut_before_it_is_quoted(name, text):
-    shown = terminal.example(name)
+    shown = terminal.example([name])
     assert text in shown and len(shown) <= 62 and shown.count("'") in (0, 2)
 
 

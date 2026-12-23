@@ -189,6 +189,6 @@ def advice(model: Model) -> list[str]:
                        + ["the text of a prompt" if one else "the text of your prompts"] * bool(prompts))
     ways = ["give each test a short description"] * bool(tests) + ["record each prompt alone with promptfoo's --filter-prompts"] * bool(prompts)
     return [f"{len(names)} of {len(model.rows)} case names {'holds' if one else 'hold'} {held}{':' if one else ', such as'} "
-            f"{example(names[0])}. Everyone who gets the lock, a receipt file or a share link can read {'it' if one else 'them'}, and a pull "
+            f"{example(names)}. Everyone who gets the lock, a receipt file or a share link can read {'it' if one else 'them'}, and a pull "
             f"request comment can name {'it' if one else 'them'}. If that must not happen, {', '.join(ways)} and write a new lock."
             + (" A name with the text of a prompt changes with the prompt, and then nothing can be compared." if prompts else "")]

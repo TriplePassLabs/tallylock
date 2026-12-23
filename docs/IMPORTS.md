@@ -494,7 +494,7 @@ Good to know:
 
 - **Your checks are not in the lock.** The samples and the scorer stand in your task file. That is why `run` has `--dataset support.py`: when the file differs between two versions, `compare --claims` and `gate` say so. Keep your prompt in a file of its own, or every new prompt is a change of that file too.
 - **Failed samples.** `--no-fail-on-error` keeps the run going when one sample fails, so the other samples still get their scores.
-- **A task in a subfolder.** The command starts in the top folder of your repository, wherever you stand. So write the paths in `eval.sh` and in the commands from there.
+- **A task in a subfolder.** Stay in the top folder of your repository, because the command starts there wherever you stand. So write the paths in `eval.sh` from there. The paths in `--lock`, `--import` and `--dataset` count from where you stand.
 - **The record** is the folder `.tallylock/`. It holds everything that the runs printed, answers too, so it stays out of git here. To show a result to others, use `tallylock export PLAN_ID --format receipt`.
 - **The model cache.** Turn Inspect's cache off for runs you count. `inspect eval-retry` reuses finished samples of the earlier log, and TallyLock does not see that.
 - A sample without an `id` gets a number from its place in the dataset, and `lock new` warns about it.
@@ -594,7 +594,7 @@ Good to know:
 - **Exit code 100.** promptfoo ends with it when not every test passed. Such a run counts as finished, because only its results count. `tallylock run` passes the 100 on. With `PROMPTFOO_FAILED_TEST_EXIT_CODE=0` in front of `tallylock` it ends with 0.
 - **Your checks are not in the lock.** The `assert` lines stand in `promptfooconfig.yaml`. That is why `run` has `--dataset promptfooconfig.yaml`: when the file differs between two versions, `compare --claims` and `gate` say so. Keep your prompts in files of their own, such as `file://prompts/support.txt`. Otherwise every new prompt is a change of that file too.
 - **Two providers or two prompts in one config.** Record each alone, with the same lock: put `--filter-providers small` at the end of each command that runs promptfoo, and record a second plan with `--filter-providers large`. `--filter-prompts` does the same for prompts. Without a filter, each test counts once for each provider and prompt, as a case of its own.
-- **A config in a subfolder.** The command starts in the top folder of your repository, wherever you stand. So name the file: `promptfoo eval -c support/promptfooconfig.yaml --no-cache -o results.json`, and `--dataset support/promptfooconfig.yaml`.
+- **A config in a subfolder.** Stay in the top folder of your repository, because the command starts there wherever you stand, and name the file: `promptfoo eval -c support/promptfooconfig.yaml --no-cache -o results.json`, and `--dataset support/promptfooconfig.yaml`. The paths in `--lock`, `--import` and `--dataset` count from where you stand.
 - **No cache, and no `--repeat` of promptfoo.** promptfoo keeps answers on disk for 14 days. A file with such answers is refused, because it holds no new run. One attempt runs each test once; the repeats come from `tallylock run --repeat`.
 - **The record** is the folder `.tallylock/`. It holds everything that the runs printed, answers too, so it stays out of git here. To show a result to others, use `tallylock export PLAN_ID --format receipt`.
 

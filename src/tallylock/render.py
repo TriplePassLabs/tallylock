@@ -186,11 +186,18 @@ def _not_started(stopped):
             f"not started.{way}")
 
 
+def _stays(stopped):
+    """What a plan that goes on keeps. With a new lock or command there is a new plan, and nothing to say."""
+    count = stopped['failed_runs']
+    return '' if count is None else (f" If only --import changes, the runs go on in this plan. Its {'failed run stays' if count == 1 else f'{count} failed runs stay'} "
+                                     f"there, and tallylock gate then needs --max-failed-runs {count}.")
+
+
 def stopped(report):
     """Why a repeat ended early, on one line."""
     reason = _sentence(report['repeat'][-1]['import_message'])
     return (f"Stopped after {report['stopped']['after']} of {report['stopped']['of']} runs. {reason}{'' if reason.endswith(('.', '?')) else '.'} "
-            + _not_started(report['stopped']))
+            + _not_started(report['stopped']) + _stays(report['stopped']))
 
 
 def _recorded(score, cases):
@@ -225,7 +232,7 @@ def _run(report, context):
         if 'stopped' in report:
             return [f"Stopped after {ran} of {report['stopped']['of']} runs: {ended}", *_failures(report['repeat']),
                     _not_started(report['stopped']), has, *_waiting(context), *passed, *notes,
-                    'Next: change that, then start the runs again.']
+                    'Next: change that, then start the runs again.' + _stays(report['stopped'])]
         few = f' {ENOUGH} or more give a useful range.' if report['seq'] < ENOUGH else ''
         return [f"Ran {ran} times: {ended}", *_failures(report['repeat']), has + few, *_waiting(context), *passed, *notes,
                 'Next: tallylock score']

@@ -202,8 +202,10 @@ def test_export_says_what_a_reader_of_the_file_can_read(repo, exported):
     from tallylock import ledger
     text, note = exported("lock", cases=["CASE-B", "CASE-A"])
     assert note == ("Whoever has this file can read the lock with the names of its 2 cases (such as CASE-A), every result, the command, "
-                    "the names of your files and the title. Not in it: what the eval printed, and the files themselves.")
-    assert all(word in text for word in ("CASE-A", "CASE-B", "SET-NAME", "IN-COMMAND", "NAME-OF-RESULTS.jsonl"))
+                    "the commit, the duration and exit code of each run, the names of your files and the title. Not in it: what the eval "
+                    "printed, and the files themselves.")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    assert all(word in text for word in ("CASE-A", "CASE-B", "SET-NAME", "IN-COMMAND", "NAME-OF-RESULTS.jsonl", head, "duration_ms", "exit_code"))
     assert [word for word in INSIDE if word in text] == []
 
     (repo/"NAME-OF-CONFIG.yaml").write_text("INSIDE-CONFIG")
@@ -212,32 +214,41 @@ def test_export_says_what_a_reader_of_the_file_can_read(repo, exported):
     text, note = exported("score", "--label-title", "TITLE", "--label-submitted-by", "SUBMITTER", "--label-link", "https://example.com/x",
                           run=["--score-file", "half.json", "--config", "NAME-OF-CONFIG.yaml", "--setup", "setup.json", "--dataset",
                                "NAME-OF-DATASET.jsonl", "--outputs", "out"])
-    assert note == ("Whoever has this file can read every result, the command, the names of your files, the setup, the title, the submitter "
-                    "and the links. Not in it: what the eval printed, and the files themselves.")
+    assert note == ("Whoever has this file can read every result, the command, the commit, the duration and exit code of each run, the names "
+                    "of your files, the setup, the title, the submitter and the links. Not in it: what the eval printed, and the files "
+                    "themselves.")
     assert all(word in text for word in ("IN-COMMAND", "NAME-OF-CONFIG.yaml", "NAME-OF-DATASET.jsonl", "NAME-OF-OUTPUT.txt", "SETUP-NOTES",
                                          "TITLE", "SUBMITTER", "https://example.com/x"))
     assert [word for word in INSIDE if word in text] == []
 
 
 @pytest.mark.parametrize("options, listed", [
-    ([], "every result, the command and the title"), (["--outputs", "out"], "every result, the command, the names of your files and the title"),
-    (["--config", "names.json"], "every result, the command, the names of your files and the title"),
-    (["--dataset", "names.json"], "every result, the command, the setup and the title")])
+    ([], " and the title"), (["--outputs", "out"], ", the names of your files and the title"),
+    (["--config", "names.json"], ", the names of your files and the title"), (["--dataset", "names.json"], ", the setup and the title")])
 def test_each_part_is_named_only_when_the_file_has_it(exported, options, listed):
     note = exported("plan", run=options)[1]
     files = ", and the files themselves" if "your files" in listed else ""
-    assert note == f"Whoever has this file can read {listed}. Not in it: what the eval printed{files}."
+    assert note == ("Whoever has this file can read every result, the command, the commit, the duration and exit code of each run"
+                    f"{listed}. Not in it: what the eval printed{files}.")
 
 
 def test_a_receipt_with_the_outputs_says_that_they_are_in_it(exported):
     text, note = exported("whole", "--with-outputs", cases=['{"question":"I forgot my password"}'])
     assert note == ("Whoever has this file can read the lock with the name of its case ('{\"question\":\"I forgot my password\"}'), every "
-                    "result, the command, the title and every output file, with all that the eval printed. Read them before you publish.")
+                    "result, the command, the commit, the duration and exit code of each run, the title and every output file, with all that "
+                    "the eval printed and the whole results file of your eval. Read them before you publish.")
     outputs = json.loads(text)["attempts"][0]["outputs"]
     assert b64decode(outputs["stdout.log"]) == b"PRINTED\n" and b"INSIDE-RESULTS" in b64decode(outputs["import/1-export.json"])
     # The names of config files are in it, and their text is not.
     text, note = exported("config", "--with-outputs", run=["--config", "names.json"])
-    assert "the command, the names of your files, the title and every output file" in note and "names.json" in text
+    assert ", the names of your files, the title and every output file, with all that the eval printed. Read" in note and "names.json" in text
+
+
+def test_the_name_that_is_shown_is_not_a_digest(exported):
+    """promptfoo's long names are digests. Beside them stood a question, and the sentence showed the digest."""
+    digests = [f"sha256-{n:032x}" for n in range(3)]
+    assert "with the names of its 4 cases (such as '{\"question\":\"x\"}')" in exported("one", cases=[*digests, '{"question":"x"}'])[1]
+    assert f"with the names of its 3 cases (such as {digests[0]})" in exported("all", cases=digests)[1]
 
 
 def test_share_says_it_too(capsys):
@@ -317,7 +328,7 @@ def test_a_comparison_says_what_others_can_read_in_both_files(pair, capsys, expo
     git(repo, "commit", "-qm", "Receipts")
     said = lines("after.json", "--baseline", "before.json")
     assert said[5].startswith("Whoever has the link can read the lock with") and "what the eval printed, and the files themselves" in said[5]
-    assert said[6].startswith("In the baseline: Whoever has the link can read the lock with") and "with all that the eval printed" in said[6]
+    assert said[6].startswith("In the baseline: Whoever has the link can read the lock with") and "with all that the eval printed and the whole results file" in said[6]
 
 
 @needs_git

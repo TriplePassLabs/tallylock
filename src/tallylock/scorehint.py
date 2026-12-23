@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from itertools import islice
+from itertools import dropwhile, islice
 import os
 from pathlib import Path
 import re
@@ -20,6 +20,12 @@ _PAGE = "https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#"
 TOOLS = {"promptfoo": ("promptfoo-results-v1", "results.json", "promptfoo-promptfoo-results-v1"),
          "Inspect AI": ("inspect-log-v1", "inspect.json", "inspect-ai-inspect-log-v1"),
          "DeepEval": ("deepeval-test-run-v1", ".deepeval/.latest_run_full.json", "deepeval-deepeval-test-run-v1")}
+# What a program to run can stand behind, with options in between, and the endings of a script whose arguments are its own.
+_STARTERS = frozenset("if then elif else do while until ! { exec command env time nice ionice nohup timeout gtimeout caffeinate stdbuf setsid sudo "
+                      "xvfb-run sh bash zsh dash python pypy node npx npm pnpm pnpx yarn bun bunx uv uvx pipx poetry pipenv pdm hatch rye conda "
+                      "mamba micromamba pixi dotenv doppler op infisical direnv mise".split())
+_SCRIPTS = (".py", ".js", ".mjs", ".cjs", ".ts")
+_SCRIPT_LIMIT = 64 * 1024
 _TAIL = 1024 * 1024
 _COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _NAMES = (r"accuracy|acc|score|pass[ _-]?rate|success[ _-]?rate|win[ _-]?rate|f1|exact[ _-]?match|em|bleu|rouge[-\w]*|auc|"
@@ -57,16 +63,44 @@ def _shell_text(argv: list[str]) -> str | None:
     return None
 
 
-def _commands(argv: list[str]) -> list[tuple[str, list[str]]]:
-    """The words of each simple command with the folder it runs in. sh -c 'cd FOLDER && COMMAND' has its words inside one."""
-    words, inside = list(argv), _shell_text(argv)
-    if inside is not None:
-        text = shlex.shlex(inside.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars=True)
-        text.whitespace_split = True
-        try:
-            words = list(text)
-        except ValueError:  # A quote that never ends.
-            return []
+def _starts(before: list[str]) -> bool:
+    """Whether the next word is a program that runs. echo, docker or a script of the user only get it as an argument."""
+    words = list(dropwhile(re.compile(r"\w+=").match, before))
+    return not words or not any(word.endswith(_SCRIPTS) for word in words) and (
+        words[0].endswith(".sh") or re.sub(r"[0-9.]+$", "", words[0].rpartition("/")[2]) in _STARTERS)
+
+
+def _script(argv: list[str], repo: Path) -> str | None:
+    """What the shell script holds that this command starts, or the first part of it."""
+    for place, word in enumerate(argv):
+        if word.endswith(".sh") and _starts(argv[:place]):
+            try:
+                with open(repo/word, "rb") as file:
+                    return file.read(_SCRIPT_LIMIT).decode("utf-8", "replace")
+            except (OSError, ValueError):  # No such file, or no name of one.
+                break
+    return None
+
+
+def _words(text: str) -> list[str]:
+    """The words of shell text without its comments, with ; for the end of a line."""
+    text = re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", text).replace("\\\n", " ").replace("\n", " ; ")
+    words = shlex.shlex(text, posix=True, punctuation_chars=True)
+    words.whitespace_split, words.commenters = True, ""
+    try:
+        return list(words)
+    except ValueError:  # A quote that never ends.
+        return []
+
+
+def _commands(argv: list[str], repo: Path) -> list[tuple[str, list[str]]]:
+    """The simple commands behind this one, those of a short script first."""
+    script, inside = _script(argv, repo), _shell_text(argv)
+    return [*(_simple(_words(script)) if script is not None else ()), *_simple(argv if inside is None else _words(inside))]
+
+
+def _simple(words: list[str]) -> list[tuple[str, list[str]]]:
+    """The words of each simple command with the folder it runs in: cd FOLDER && COMMAND."""
     found, command, folder = [], [], ""
     for word in [*words, ";"]:
         if word and set(word) <= set(";&|()"):
@@ -109,8 +143,10 @@ def _tests_deepeval(words: list[str], folder: Path) -> bool:
 
 def known(argv: list[str], repo: Path) -> Tool | None:
     """The tool that this command runs an eval of, if TallyLock reads its results file."""
-    for folder, command in _commands(argv):
+    for folder, command in _commands(argv, repo):
         for place, word in enumerate(command):
+            if not _starts(command[:place]):
+                break
             program, rest = word.rpartition("/")[2].partition("@")[0], command[place + 1:]
             module = place > 0 and command[place - 1] == "-m"
             if word == "inspect_ai" and module or program == "inspect" and not module:
@@ -149,16 +185,16 @@ def how(tool: Tool, repo: Path, seq: int, said: tuple = ()) -> list[str]:
             f"Step by step: {_PAGE}{section}"]
 
 
-def place(argv: list[str], repo: Path, profile: str, paths: tuple) -> str:
-    """The way on when a command came to its end and left no results at the paths of --import."""
+def place(argv: list[str], repo: Path, profile: str, paths: tuple) -> tuple[str, bool]:
+    """The way on when a command came to its end and left no results at the paths of --import, and whether it is another --import."""
     looked, tool = f"TallyLock looked for {' and '.join(map(located, paths))}.", known(argv, repo)
     if tool is None or tool.profile != profile:
-        return f"{looked} Give --import the {'file' if len(paths) == 1 else 'files'} that your command writes."
+        return f"{looked} Give --import the {'file' if len(paths) == 1 else 'files'} that your command writes.", True
     if tool.needs:
-        return f"{looked} {tool.needs} Step by step: {_PAGE}{TOOLS[tool.name][2]}"
+        return f"{looked} {tool.needs} Step by step: {_PAGE}{TOOLS[tool.name][2]}", False
     if tool.path is None or located(repo/tool.path) == located(paths[0]):
-        return f"{looked} {tool.name} did not write that file." + (" It writes its results where -o says." if tool.name == "promptfoo" else "")
-    return f"{looked} {tool.name} writes {located(repo/tool.path)}, so give --import {profile}:{located(repo/tool.path)}"
+        return f"{looked} {tool.name} did not write that file." + (" It writes its results where -o says." if tool.name == "promptfoo" else ""), False
+    return f"{looked} {tool.name} writes {located(repo/tool.path)}, so give --import {profile}:{located(repo/tool.path)}", True
 
 
 def score_line(text: str) -> str | None:

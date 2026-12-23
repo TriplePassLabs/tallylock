@@ -117,8 +117,8 @@ def test_the_quickstart_gates_any_eval_and_takes_new_cases(shell):
     (repo/"eval.py").write_text(EVAL)
     (repo/".gitignore").write_text("results.jsonl\n")
     run("git add eval.py .gitignore && git commit -qm 'My eval'")
-    *lines, export, gate = commands("Gate any eval", QUICKSTART)
-    record, = [line for line in lines if line.startswith("tallylock run")]
+    (*lines, export), (record, score, again, gate) = blocks("Gate any eval", QUICKSTART)
+    assert record in lines and score in lines and again == export.replace("before.", "after.")
     for line in lines:
         run(line)
     run(export.replace("PLAN", newest(run)["plan"]["plan_id"][:8]))
@@ -127,7 +127,7 @@ def test_the_quickstart_gates_any_eval_and_takes_new_cases(shell):
         run(line)
     run("git add . && git commit -qm 'Five more cases'")
     run(record.replace("lock.json", "lock-2.json"))
-    run(export.replace("PLAN", newest(run)["plan"]["plan_id"][:8]).replace("before.", "after."))
+    run(again.replace("PLAN", newest(run)["plan"]["plan_id"][:8]))
     report = json.loads(run(gate))
     said, = [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
     assert report["verdict"] == "pass" and said.startswith("5 cases are new in the candidate's lock and passed ")
