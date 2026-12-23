@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-page="P_1492f455">
+<html lang="en" data-page="P_aa0815d5">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -19,7 +19,8 @@
   <header>
     <p class="brand"><a href="https://triplepasslabs.com/">TRIPLE<i>::</i><wbr>PASS</a><a href="https://triplepasslabs.com/tallylock/">TallyLock</a></p>
     <h1>Check a TallyLock receipt</h1>
-    <p id="late" class="offline late">This page is still loading, so its buttons do nothing yet. If this line stays, reload the page. It may have got files from two versions.</p>
+    <noscript><p id="no-js" class="offline">This page needs JavaScript, because the check runs in your browser. Turn JavaScript on and reload the page, or run <code>tallylock verify FILE</code> in a terminal.</p></noscript>
+    <p id="late" class="offline late">This page has not started yet, so its buttons do nothing. If this line stays, reload the page. Some of its files may be missing, damaged or from another version.</p>
     <p id="offline" class="offline" hidden></p>
     <p class="trust">This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded. For a check that does not depend on us, run <code>pipx install tallylock</code> and <code>tallylock verify FILE</code>, or build this page from its published source and compare its digest.</p>
   </header>
@@ -27,10 +28,10 @@
   <section id="drop" class="drop" aria-labelledby="drop-title">
     <h2 id="drop-title">Receipt file</h2>
     <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device. No file yet? Try the sample, a real receipt from the Receipts Board. Then tamper with it: the page changes one byte in a copy and checks it again.</p>
-    <p class="actions"><button type="button" id="pick">Choose a file</button> <button type="button" id="sample">Try a sample</button> <button type="button" id="tamper" class="secondary" disabled>Tamper with it</button></p>
+    <p class="actions"><button type="button" id="pick" disabled>Choose a file</button> <button type="button" id="sample" disabled>Try a sample</button> <button type="button" id="tamper" class="secondary" disabled>Tamper with it</button></p>
     <input type="file" id="file" accept=".json,application/json" hidden>
     <label for="link">Or paste a share link, or the text of a receipt</label>
-    <p class="actions"><input type="text" id="link" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"> <button type="button" id="open" class="secondary">Open</button></p>
+    <p class="actions"><input type="text" id="link" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" disabled> <button type="button" id="open" class="secondary" disabled>Open</button></p>
     <p class="note">A share link makes this page load that one file from GitHub. A file you choose, drop or paste stays on your device.</p>
     <progress id="progress" max="1" aria-label="Checking" hidden></progress>
     <p id="status" class="status" role="status" aria-live="polite">The code of this page has not started. If this line stays, reload the page.</p>
@@ -81,13 +82,13 @@
     <div class="slots">
       <div id="slot-base" class="drop slot">
         <h3>Baseline</h3>
-        <p class="actions"><button type="button" id="pick-base">Choose baseline file</button> <button type="button" id="use-base" class="secondary" disabled aria-label="Use the receipt above as the baseline">Use the receipt above</button></p>
+        <p class="actions"><button type="button" id="pick-base" disabled>Choose baseline file</button> <button type="button" id="use-base" class="secondary" disabled aria-label="Use the receipt above as the baseline">Use the receipt above</button></p>
         <input type="file" id="file-base" accept=".json,application/json" hidden>
         <p id="state-base" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>
       <div id="slot-cand" class="drop slot">
         <h3>Candidate</h3>
-        <p class="actions"><button type="button" id="pick-cand">Choose candidate file</button> <button type="button" id="use-cand" class="secondary" disabled aria-label="Use the receipt above as the candidate">Use the receipt above</button></p>
+        <p class="actions"><button type="button" id="pick-cand" disabled>Choose candidate file</button> <button type="button" id="use-cand" class="secondary" disabled aria-label="Use the receipt above as the candidate">Use the receipt above</button></p>
         <input type="file" id="file-cand" accept=".json,application/json" hidden>
         <p id="state-cand" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>

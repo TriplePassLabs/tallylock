@@ -22,7 +22,7 @@ Page shell and 1A checks:
 - `canonical.js`: RFC 8785 canonical form for integer-only JSON.
 - `base64.js`: canonical RFC 4648 base64.
 - `text.js`: the receipt-file text rule.
-- `casefold.js`: Unicode 15.0.0 case folding and unassigned code points, packed as steps. Generated.
+- `casefold.js`: Unicode 15.0.0 case folding and unassigned code points, packed as steps, with a check sum over both tables. Generated.
 - `claim.js`: the claim math, in exact BigInt arithmetic. Since step 2 also the pass rate, cost per finished task and human intervention rate grammars, the ` | ` claim set and its comparison.
 - `sha256.js`: SHA-256 through WebCrypto, and the RFC 9162 tree.
 - `tamper.js`: "Tamper with it".
@@ -67,11 +67,11 @@ node tests/js/gen/make_sw.mjs                 # the stamps, version.js, and the 
 
 **After any change to a file in this folder, run `make_sw.mjs`, last of all.** The Node tests fail until you do, and a stale list would leave readers without an offline copy. It also changes one line in every other module, so two branches that both changed the page always conflict there. Take either side of those lines and run it again.
 
-Add `--check` to any of the Node commands to compare the file with the generator without writing. The Node tests do the same check. The page also checks each pinned root's SHA-256 at load. If one differs, the time row says "The page's pinned roots are damaged. Reload the page."
+Add `--check` to any of the Node commands to compare the file with the generator without writing. The Node tests do the same check. The page also checks each pinned root's SHA-256 at load. If one differs, the time row says "The page's pinned roots are damaged. Reload the page." With a wrong number in the tables of `casefold.js` the page does not start at all, because it could then accept a file that the rules refuse.
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 295,437 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 296,509 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -117,11 +117,20 @@ What the page leaves out: plain scores without a lock (Part 2.1; the page says s
 
 A checker made of files from two versions could give a wrong verdict. A browser can end up with such a mix when it kept some files from an earlier visit, or when a new version goes online while the page loads. So every version has a stamp, a name such as `P_1a2b3c4d`:
 
-1. Every module exports the stamp, and `version.js` asks each of them for it. When one file comes from another version, that name is missing. A browser then runs none of the modules, and the page keeps its first line: "The code of this page has not started. If this line stays, reload the page." After five seconds the top of the page says that it is still loading, or that it may have got files from two versions. That box goes away when the code starts.
+1. Every module exports the stamp, and `version.js` asks each of them for it. When one file comes from another version, that name is missing. A browser then runs none of the modules (see "When the page does not start").
 2. `index.html` carries the stamp too. When it is not the one of the code, the page says "This page got files from two versions, so it checks nothing. Reload the page."
 3. The worker sends its stamp first. When it is another one, the page checks the file itself.
 
 `make_sw.mjs` makes the stamp from the contents of all code files except `verify.css`, with the stamps left out. The style sheet cannot change a verdict, so a new look leaves every module as it was.
+
+## When the page does not start
+
+No code runs when a module is missing, cannot be read or comes from another version, or when a number in the Unicode tables is wrong. Then the reader sees what `index.html` and the style sheet hold:
+
+- Every button and field is off. `ui.js` turns them on once it runs.
+- The status line says "The code of this page has not started. If this line stays, reload the page."
+- After five seconds a box at the top says the same and names the possible reasons. On a slow line it goes away when the code starts.
+- Without JavaScript a `noscript` line at the top says that the page needs it, and names `tallylock verify`. The other two lines stay away then.
 
 ## The offline copy
 

@@ -83,6 +83,9 @@ async function layout(page, name) {
 
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const verdict = async (page) => text(page, '#result-title');
+// The buttons and fields that are off, in the order of the page. Before the code runs that is each of them.
+const off = (page) => page.locator('button:disabled, input:disabled').evaluateAll((all) => all.map((e) => e.id).join(' '));
+const ALL = 'pick sample tamper link open pick-base use-base pick-cand use-cand';
 const checked = (page, words = 'Checked') => page.waitForFunction((w) => document.getElementById('status').textContent.startsWith(w), words, { timeout: 20000 });
 const compared = (page) => page.waitForFunction(() => !document.getElementById('comparison').hidden && document.getElementById('comparison-title').textContent !== 'Comparing…', null, { timeout: 60000 });
 
@@ -404,26 +407,26 @@ async function run(engine) {
     for (const name of Object.keys(server.edit)) delete server.edit[name];
     Object.assign(server.edit, edit);
   };
+  // No code of the page runs: every button is off, the first line stays, and after five seconds the top says it too.
+  const stands = async (name) => {
+    await page.locator('#late').waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await text(page, '#late'), 'This page has not started yet, so its buttons do nothing. If this line stays, reload the page. Some of its files may be missing, damaged or from another version.');
+    assert.deepEqual([await text(page, '#status'), await off(page)], ['The code of this page has not started. If this line stays, reload the page.', ALL]);
+    await page.screenshot({ path: join(OUT, `${engine}-${name}.png`) });
+  };
   let returning;
   await part('files of two versions', async () => {
-    // One module is of the other version: nothing runs, and the page keeps its first line.
+    // One module is of the other version. Playwright's Firefox does not pass this error on.
     problems.length = 0;
     serve({ 'noise.js': other('noise.js') });
     page = await open();
-    // Playwright's Firefox does not pass this error on.
-    for (let i = 0; engine !== 'firefox' && i < 100 && !problems.length; i++) await new Promise((r) => { setTimeout(r, 50); });
-    if (engine !== 'firefox') assert.ok(problems.some((p) => p.includes(PAGE)), problems.join('\n'));
-    await page.click('#sample');
-    assert.deepEqual([await text(page, '#status'), await page.isHidden('#result')], ['The code of this page has not started. If this line stays, reload the page.', true]);
-    // After five seconds the top of the page says it too.
-    await page.locator('#late').waitFor({ state: 'visible', timeout: 10000 });
-    assert.equal(await text(page, '#late'), 'This page is still loading, so its buttons do nothing yet. If this line stays, reload the page. It may have got files from two versions.');
-    await page.screenshot({ path: join(OUT, `${engine}-not-started.png`) });
+    await stands('not-started');
+    assert.ok(engine === 'firefox' || problems.some((p) => p.includes(PAGE)), problems.join('\n'));
     // Only index.html is: the code runs and says so.
     serve({ '': other('index.html') });
     await page.goto(server.url());
     await checked(page, TWO);
-    assert.deepEqual([await text(page, '#offline'), await page.locator('#late').count(), await page.isDisabled('#sample')], [TWO, 0, true]);
+    assert.deepEqual([await text(page, '#offline'), await page.locator('#late').count(), await off(page)], [TWO, 0, ALL]);
     await page.screenshot({ path: join(OUT, `${engine}-two-versions.png`) });
     // A worker that would answer, and one whose own files do not fit together: the page checks the file itself.
     for (const worker of ["self.postMessage({ ready: 'P_00000000' }); self.onmessage = ({ data: { id } }) => self.postMessage({ id, error: 'old' });", other('worker.js')]) {
@@ -450,6 +453,29 @@ async function run(engine) {
   });
   console.log(`${engine}: files of two versions; ${returning}`);
 
+  // One wrong number in the Unicode tables could change a verdict, so the page does not start with it.
+  await part('a damaged table', async () => {
+    problems.length = 0;
+    serve({ 'casefold.js': readFileSync(join(ROOT, 'web', 'verify', 'casefold.js'), 'utf8').replace('65,26,1,32,', '65,26,1,31,') });
+    page = await open();
+    await stands('damaged');
+    assert.ok(problems.some((p) => p.includes("This page's Unicode tables are damaged.")), problems.join('\n'));
+    await page.context().close();
+  });
+
+  // Without JavaScript the page says what it needs. The two lines about a page that does not start stay away.
+  await part('no JavaScript', async () => {
+    serve();
+    page = await open({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
+    await page.waitForTimeout(5500);
+    assert.equal(await text(page, '#no-js'), 'This page needs JavaScript, because the check runs in your browser. Turn JavaScript on and reload the page, or run tallylock verify FILE in a terminal.');
+    assert.deepEqual([await page.isVisible('#late'), await page.isVisible('#status'), await off(page)], [false, false, ALL]);
+    await layout(page, `${engine} without JavaScript`);
+    await page.screenshot({ path: join(OUT, `${engine}-no-javascript.png`), fullPage: true });
+    await page.context().close();
+  });
+  console.log(`${engine}: a damaged table, no JavaScript`);
+
   // A slow line: one script is still on its way after five seconds. The box at the top goes away when the code starts.
   await part('a slow line', async () => {
     serve();
@@ -460,7 +486,7 @@ async function run(engine) {
     await page.locator('#late').waitFor({ state: 'visible', timeout: 10000 });
     server.release();
     await page.waitForFunction(() => document.getElementById('status').textContent === '');
-    assert.equal(await page.locator('#late').count(), 0);
+    assert.deepEqual([await page.locator('#late').count(), await off(page)], [0, 'tamper use-base use-cand']);
     await works(page);
     await context.close();
   });

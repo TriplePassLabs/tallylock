@@ -43,6 +43,9 @@ code { font-size: 0.92em; }
 @keyframes late {
   to { height: auto; margin: 0 0 10px; padding: 12px 16px; border-width: 1px; visibility: visible; }
 }
+
+/* Without JavaScript the line in noscript says it all, and reloading would not help. */
+:root:has(#no-js) :is(#late, #status) { display: none; }
 .drop { margin-top: 28px; padding: 20px; border: 1.5px dashed var(--edge); }
 .drop h2, .drop h3 { margin-top: 0; }
 .drop.over { border-color: var(--ok); }

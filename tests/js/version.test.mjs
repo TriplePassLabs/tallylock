@@ -58,6 +58,12 @@ test('one file of another version: neither the page nor the worker starts', asyn
   }
 });
 
+test('one wrong number in the Unicode tables: neither starts', async (t) => {
+  const start = starter(t);
+  const dir = copy(t, { 'casefold.js': read('casefold.js').replace('65,26,1,32,', '65,26,1,31,') });
+  for (const first of ['ui.js', 'worker.js']) assert.equal(await start(dir, first), "Error: This page's Unicode tables are damaged.");
+});
+
 test('the stamp changes with every code file but the style sheet, and a new module gets one', (t) => {
   const stamp = (files) => /data-page="(P_[0-9a-f]{8})"/.exec(files['index.html'])[1];
   assert.equal(stamp(render()), PAGE);

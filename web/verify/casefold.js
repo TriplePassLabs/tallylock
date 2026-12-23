@@ -81,4 +81,15 @@ export const UNASSIGNED = [
   13,7,153,985,3,18,2,14,2,120,3,96,5,13,3,2,14,13,3,57,7,11,5,41,7,31,1,3,77,341,11,15,1,14,2,10,6,47,0,8,7,15,3,10,6,10,6,148,0,56,36,11,
   1029,42721,31,4155,5,223,1,5763,13,7474,3102,543,1505,4940,4,4193,711760,2,29,97,127,241,65039,65535,1,65535,1,
 ].map((step) => (last += step));
-export const P_1492f455 = true; // see version.js
+
+// With one wrong number this page could accept a file that the rules refuse. So a damaged copy of this file
+// fails here, and then no code of the page runs.
+let sum = 0;
+const add = (number) => { sum = (sum * 31 + number) % 4294967291; };
+for (const [code, text] of FOLD) {
+  add(code);
+  for (const c of text) add(c.codePointAt(0));
+}
+UNASSIGNED.forEach(add);
+if (sum !== 413382882) throw new Error("This page's Unicode tables are damaged.");
+export const P_aa0815d5 = true; // see version.js

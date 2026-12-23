@@ -57,17 +57,25 @@ test('index.html: no inline script, handlers or style attributes', () => {
     + `worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"`));
 });
 
-test('index.html has the sample and tamper buttons, tamper disabled at first', () => {
+test('index.html has the sample and tamper buttons, and every button and field is off until the code runs', () => {
   const html = read('index.html');
-  assert.match(html, /<button type="button" id="pick">Choose a file<\/button>/);
-  assert.match(html, /<button type="button" id="sample">Try a sample<\/button>/);
+  assert.match(html, /<button type="button" id="pick" disabled>Choose a file<\/button>/);
+  assert.match(html, /<button type="button" id="sample" disabled>Try a sample<\/button>/);
   assert.match(html, /<button type="button" id="tamper" class="secondary" disabled>Tamper with it<\/button>/);
+  const shown = html.match(/<(button|input)\b[^>]*>/g).filter((tag) => !/\bhidden\b/.test(tag));
+  assert.equal(shown.length, 9);
+  for (const tag of shown) assert.match(tag, /\bdisabled\b/);
 });
 
 test('a page whose code takes long or does not start says so at its top, without any code', () => {
-  assert.match(read('index.html'), /<p id="late" class="offline late">This page is still loading, so its buttons do nothing yet\. If this line stays, reload the page\. It may have got files from two versions\.<\/p>/);
+  assert.match(read('index.html'), /<p id="late" class="offline late">This page has not started yet, so its buttons do nothing\. If this line stays, reload the page\. Some of its files may be missing, damaged or from another version\.<\/p>/);
   assert.match(read('verify.css'), /\.late \{[^}]*visibility: hidden; animation: late 0s 5s forwards; \}/);
   assert.ok(read('ui.js').includes("function setup() {\n  $('late')?.remove();\n"));
+});
+
+test('without JavaScript the page says what it needs, and nothing that is not true then', () => {
+  assert.ok(read('index.html').includes('<noscript><p id="no-js" class="offline">This page needs JavaScript, because the check runs in your browser. Turn JavaScript on and reload the page, or run <code>tallylock verify FILE</code> in a terminal.</p></noscript>'));
+  assert.ok(read('verify.css').includes('\n:root:has(#no-js) :is(#late, #status) { display: none; }\n'));
 });
 
 test('index.html carries the required wording', () => {

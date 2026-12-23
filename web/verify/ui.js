@@ -10,7 +10,7 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
-import { P_1492f455 as PAGE } from './version.js';
+import { P_aa0815d5 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -613,12 +613,17 @@ function offline() {
   $('offline').hidden = false;
 }
 
-// Where this page cannot check anything, it says why, at the top too, and its buttons are off.
+// index.html has these off, so that none looks alive before this code runs.
+function controls(on) {
+  for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = !on;
+}
+
+// Where this page cannot check anything, it says why, at the top too, and its buttons are off, also those of an older index.html.
 function refuse(why) {
   say(why);
   $('offline').textContent = why;
   $('offline').hidden = false;
-  for (const id of ['pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) $(id).disabled = true;
+  controls(false);
 }
 
 function setup() {
@@ -656,6 +661,7 @@ function setup() {
   link.addEventListener('keydown', (e) => { if (e.key === 'Enter') openText(link.value); });
   document.addEventListener('paste', paste);
   window.addEventListener('hashchange', openAddress);
+  controls(true);
   openAddress();
 }
 

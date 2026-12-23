@@ -47,6 +47,9 @@ const ids = ['drop', 'file', 'pick', 'sample', 'tamper', 'status', 'result', 'fi
   ...['base', 'cand'].flatMap((side) => ['slot', 'pick', 'use', 'file', 'state'].map((part) => `${part}-${side}`))];
 const nodes = Object.fromEntries(ids.map((id) => [id, Object.assign(new Node('div'), { id })]));
 nodes.stop.hidden = true;
+// Off at first, as index.html has them.
+for (const [, id] of readFileSync(join(WEB, 'index.html'), 'utf8').matchAll(/<(?:button|input)\b[^>]*\bid="([^"]+)"[^>]*\bdisabled\b/g)) nodes[id].disabled = true;
+const off = () => ids.filter((id) => nodes[id].disabled);
 nodes.attempts.tBodies = [new Node('tbody')];
 const doc = {
   documentElement: { dataset: { page: Object.values(version)[0] } },
@@ -76,7 +79,9 @@ async function until(fn) {
 }
 
 test('ui.js: sample, rows, button, online failure, Stop', async () => {
+  assert.equal(off().length, 9);
   await import('../../web/verify/ui.js');
+  assert.deepEqual(off(), ['tamper', 'use-base', 'use-cand'], 'what needs a file on show stays off');
   await nodes.sample.click();
   await until(() => nodes.status.textContent.startsWith('Checked the sample'));
   assert.deepEqual(fetches, ['sample.tallylock.json']);
@@ -582,6 +587,7 @@ test('I-5: any address under saved/ says that this is the saved copy', async () 
 test('an index.html of another version: the page says so, starts no worker and turns its buttons off', async () => {
   for (const page of ['P_00000000', undefined]) {
     doc.documentElement.dataset.page = page;
+    // The buttons of 0.3.1 are on from the start.
     for (const id of ['status', 'pick', 'sample', 'link', 'open', 'pick-base', 'pick-cand']) Object.assign(nodes[id], { text: '', disabled: false });
     Object.assign(nodes.offline, { text: '', hidden: true });
     globalThis.Worker = class { constructor() { assert.fail('a worker'); } };

@@ -3,31 +3,31 @@
 // it. When a file comes from another version, the name is missing there, and then the browser runs no code of this page: a
 // checker made of two versions could give a wrong verdict. ui.js and worker.js, which start everything, ask this module.
 
-import { P_1492f455 as base64 } from './base64.js';
-import { P_1492f455 as canonical } from './canonical.js';
-import { P_1492f455 as casefold } from './casefold.js';
-import { P_1492f455 as check } from './check.js';
-import { P_1492f455 as claim } from './claim.js';
-import { P_1492f455 as der } from './der.js';
-import { P_1492f455 as difficulty } from './difficulty.js';
-import { P_1492f455 as headers } from './headers.js';
-import { P_1492f455 as imports } from './imports.js';
-import { P_1492f455 as jobs } from './jobs.js';
-import { P_1492f455 as label } from './label.js';
-import { P_1492f455 as noise } from './noise.js';
-import { P_1492f455 as ots_hash } from './ots-hash.js';
-import { P_1492f455 as ots } from './ots.js';
-import { P_1492f455 as proofs } from './proofs.js';
-import { P_1492f455 as protocol } from './protocol.js';
-import { P_1492f455 as reimport } from './reimport.js';
-import { P_1492f455 as rfc3161 } from './rfc3161.js';
-import { P_1492f455 as sha256 } from './sha256.js';
-import { P_1492f455 as share } from './share.js';
-import { P_1492f455 as strict_json } from './strict-json.js';
-import { P_1492f455 as tamper } from './tamper.js';
-import { P_1492f455 as text } from './text.js';
-import { P_1492f455 as tsa_roots } from './tsa-roots.js';
-import { P_1492f455 as verify } from './verify.js';
-import { P_1492f455 as words } from './words.js';
+import { P_aa0815d5 as base64 } from './base64.js';
+import { P_aa0815d5 as canonical } from './canonical.js';
+import { P_aa0815d5 as casefold } from './casefold.js';
+import { P_aa0815d5 as check } from './check.js';
+import { P_aa0815d5 as claim } from './claim.js';
+import { P_aa0815d5 as der } from './der.js';
+import { P_aa0815d5 as difficulty } from './difficulty.js';
+import { P_aa0815d5 as headers } from './headers.js';
+import { P_aa0815d5 as imports } from './imports.js';
+import { P_aa0815d5 as jobs } from './jobs.js';
+import { P_aa0815d5 as label } from './label.js';
+import { P_aa0815d5 as noise } from './noise.js';
+import { P_aa0815d5 as ots_hash } from './ots-hash.js';
+import { P_aa0815d5 as ots } from './ots.js';
+import { P_aa0815d5 as proofs } from './proofs.js';
+import { P_aa0815d5 as protocol } from './protocol.js';
+import { P_aa0815d5 as reimport } from './reimport.js';
+import { P_aa0815d5 as rfc3161 } from './rfc3161.js';
+import { P_aa0815d5 as sha256 } from './sha256.js';
+import { P_aa0815d5 as share } from './share.js';
+import { P_aa0815d5 as strict_json } from './strict-json.js';
+import { P_aa0815d5 as tamper } from './tamper.js';
+import { P_aa0815d5 as text } from './text.js';
+import { P_aa0815d5 as tsa_roots } from './tsa-roots.js';
+import { P_aa0815d5 as verify } from './verify.js';
+import { P_aa0815d5 as words } from './words.js';
 
-export const P_1492f455 = 'P_1492f455';
+export const P_aa0815d5 = 'P_aa0815d5';
