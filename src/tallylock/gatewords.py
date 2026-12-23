@@ -498,10 +498,8 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     lead = list(dict.fromkeys(item["detail"] for item in main)) + good
     if not lead and tested and "unknown" not in report["claims"].values():
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
-        # One case can get worse while another gets better, and a run can fail.
-        single = (compare["candidate"]["failed"] > compare["baseline"]["failed"]
-                  or any(item["broken"]["count"] or item["fell"]["count"] for name, item in tested if name in _BROKE))
-        lead = [f"{'No average' if single else 'Nothing'} got worse{' by more than its tolerance' if moved else ''}."]
+        # Not "nothing": a case or a run can get worse while the others make up for it.
+        lead = [f"No average got worse{' by more than its tolerance' if moved else ''}."]
     for text in lead:
         out += [text, ""]
     if tested:

@@ -481,32 +481,16 @@ def test_only_a_changed_lock_of_the_noise_rule_holds_case_names(tmp_path):
     assert reason["code"] == "lock_changed" and reason["detail"].endswith("so no claim was compared.")
 
 
-def test_the_comment_says_that_nothing_got_worse(tmp_path):
-    """The word claim is explained nowhere in a comment. An average is, by the table under this line."""
+def test_the_comment_says_that_no_average_got_worse(tmp_path):
+    """The word claim is explained nowhere in a comment. An average is, by the table under this line. "Nothing got worse" could
+    be false: a case or a run can get worse while the others make up for it."""
     report, _ = GATES.run(CASES/"not-worse", tmp_path, "noise")
 
     def said():
         return gate.comment(report, {}).splitlines()[2]
-    counted, moved = [report["compare"][name] for name in ("pass_rate", "interventions")], report["compare"]["cost"]["observed"]
-    for claim in counted:
-        claim.update(fell={"count": 0, "cases": [], "left_out": 0})
-    assert said() == "Nothing got worse."
-    moved["worse_by"] = "0.001"
-    assert said() == "Nothing got worse by more than its tolerance."
-    # A case can break, or pass less often, while another one makes up for it. Then "nothing" is not true.
-    for claim in counted:
-        for list_name in ("broken", "fell"):
-            claim[list_name].update(count=1)
-            assert said() == "No average got worse by more than its tolerance."
-            moved["worse_by"] = "0"
-            assert said() == "No average got worse."
-            claim[list_name].update(count=0)
-            moved["worse_by"] = "0.001"
-            assert said() == "Nothing got worse by more than its tolerance."
-    moved["worse_by"] = "0"
-    for baseline, candidate, words in ((0, 1, "No average"), (1, 1, "Nothing"), (1, 0, "Nothing")):
-        report["compare"]["baseline"]["failed"], report["compare"]["candidate"]["failed"] = baseline, candidate
-        assert said() == f"{words} got worse."
+    assert said() == "No average got worse."
+    report["compare"]["cost"]["observed"]["worse_by"] = "0.001"
+    assert said() == "No average got worse by more than its tolerance."
 
 
 def test_a_case_that_fell_beside_one_that_rose_is_not_nothing():

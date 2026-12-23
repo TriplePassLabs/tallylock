@@ -1,6 +1,6 @@
 ### TallyLock (release): no clear change, check passed
 
-Nothing got worse.
+No average got worse.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
