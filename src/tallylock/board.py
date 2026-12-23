@@ -40,6 +40,7 @@ code { font-size: 0.92em; }
 h1 { font-size: clamp(3rem, 11vw, 8rem); line-height: 0.88; letter-spacing: -0.05em; font-weight: 900; margin: 0 0 20px -0.04em; }
 h2 { font-size: 1.05rem; font-weight: 700; color: var(--accent); margin: 0 0 6px; }
 p.lead { color: var(--ink); max-width: 44em; margin: 0 0 28px; font-size: 1.06rem; }
+p.asks { max-width: 44em; margin: 0 0 14px; }
 p.note { color: var(--faint); font-size: 0.88rem; margin: 10px 0; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; }
 .stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
@@ -286,7 +287,8 @@ def _row(item: dict, root: Path) -> dict:
             "instant_timestamps": facts["instant_timestamps"], "bitcoin": facts["bitcoin"],
             **(boardlock.details(entry["claim"], info, item["kind"]) if locked else {}),
             "_kind": item.get("kind", "folder"), "_number": registry_module.place_in_repo(entry["claim"])[0],
-            "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None]}
+            "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None],
+            "_raw": (raw := [e["score"] for e in facts["ledger"] if e["outcome"] == "completed"]), "_of": _counted_of(raw), "_check": "../verify/"}
 
 
 def _cell(text):
@@ -447,7 +449,7 @@ def _timeline(row):
 
 def _origin(row):
     """Who gave the entry, and what they say about it."""
-    return [("Trust", f'<span class="tag">{_cell(row["trust"])}</span> <span class="by">(as the submitter declared it)</span>'),
+    return [("Times", f'“{_cell(row["trust"])}” <span class="by">is the submitter\'s own word. What was checked stands under Record.</span>'),
             ("Source", f'{_cell(row["source"])}, by {_cell(row["submitted_by"])}')]
 
 
@@ -466,7 +468,7 @@ def _to_check(row, name):
              f'{" Links: " + links if links else ""}</p></div>']
     if row["_receipt"]:
         parts.append(f'<p class="note"><a href="receipts/{row["_receipt"]}" download>Receipt file</a> · '
-                     '<a href="../verify/">Check it in your browser</a></p>')
+                     f'<a href="{_cell(row["_check"])}">Check it in your browser</a></p>')
     return parts
 
 
@@ -538,7 +540,35 @@ def _setup_chips(setup):
     return '<div class="setup">' + "".join(f'<span class="chip">{_cell(k)} <b>{_cell(v)}</b></span>' for k, v in chips) + '</div>'
 
 
-def _html(rows, excluded, groups) -> str:
+def _dataset_digest(setup):
+    dataset = setup.get("dataset") if isinstance(setup, dict) else None
+    return dataset.get("sha256") if isinstance(dataset, dict) else None
+
+
+def _asked(asks, digest) -> str:
+    """What a benchmark asks, in the words of whoever keeps the registry."""
+    return f'<p class="asks">The owner of this board says: “{_cell(asks[digest])}”</p>\n' if digest in asks else ""
+
+
+def _as_percent(section) -> str:
+    """0.294 means 29.4%, where every run counted right answers, such as 107 of 400. Nobody knows that of a plain decimal."""
+    if not all(row["_of"] and row["score"] is not None for row in section):
+        return ""
+    row = section[0]
+    first = next(score for score in row["_raw"] if score is not None)
+    percent = Fraction(Decimal(row["score"])) * 100
+    return (f'<p class="note">{row["score"]} means {float(percent):.1f}%. The runs recorded counts, such as '
+            f'{first["numerator"]} of {first["denominator"]}.</p>\n')
+
+
+def _counted_of(scores) -> int | None:
+    """The number that every score is a share of, when a plan recorded counts. A decimal is stored over a power of ten."""
+    found = {score["denominator"] for score in scores if score is not None}
+    number = found.pop() if len(found) == 1 else None
+    return number if number is not None and not re.fullmatch("10*", str(number)) else None
+
+
+def _html(rows, excluded, groups, asks) -> str:
     from . import boardlock
     titles = {row["plan_id"]: row["title"] for row in rows}
     sections = _sections(rows)
@@ -558,7 +588,7 @@ def _html(rows, excluded, groups) -> str:
              '<dl class="stats">'
              f'<div><dt>Entries</dt><dd class="num">{len(rows)}</dd></div>'
              f'<div><dt>Runs recorded</dt><dd class="num">{sum(row["runs"] for row in rows)}</dd></div>'
-             f'<div><dt>Failed runs counted</dt><dd class="num">{sum(row["failed"] for row in rows)}</dd></div>'
+             f'<div><dt>Failed runs</dt><dd class="num">{sum(row["failed"] for row in rows)}</dd></div>'
              f'<div><dt>Benchmarks</dt><dd class="num">{len(sections)}</dd></div></dl>\n'
              '<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span>'
              + ('<span><i class="key k-tick"></i>best single run</span>' if plain else "")
@@ -570,12 +600,12 @@ def _html(rows, excluded, groups) -> str:
     used, short_names = set(), {}
     for index, (section, remark) in enumerate(zip(sections, remarks), 1):
         if "lock" in section[0]:
-            parts.append(boardlock.section(index, section, used, remark))
+            parts.append(boardlock.section(index, section, used, _asked(asks, section[0]["lock"]["sha256"]) + remark))
             continue
         setup = section[0]["setup"]
         axis = _axis(section)
         parts.append(f'<section class="bench">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_cell(_benchmark_name(setup))}</p>\n'
-                     f'{remark}{_setup_chips(setup)}\n')
+                     f'{_asked(asks, _dataset_digest(setup))}{remark}{_setup_chips(setup)}\n{_as_percent(section)}')
         if axis is not None:
             low, high = axis
             parts.append(f'<div class="axis" aria-hidden="true"><span class="scale num"><span>{low:.3f}</span>'
@@ -618,10 +648,22 @@ def _html(rows, excluded, groups) -> str:
     return "".join(parts)
 
 
+def _check_link(file: Path, data: bytes) -> str:
+    """The check page with this receipt already open, when the registry is a clone from GitHub that holds these bytes in a commit.
+    Else the page alone."""
+    from . import share
+    try:
+        github, commit, path = share._from_git(file, data, share.Source(), "the receipt")
+        return "../verify/#" + share.link(*github.split("/"), commit, path).partition("#")[2]
+    except TallyLockError:
+        return "../verify/"
+
+
 def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) -> dict:
     """Write index.html, entries.json and receipts/; groups overrides the tie groups and warnings from compare."""
     from . import boardlock
     registry = Path(registry)
+    asks = registry_module.benchmarks(registry)
     report = registry_module.verify_registry(registry)
     rows = sorted((_row(item, registry) for item in report["entries"] if item["ok"]), key=_sort_key)
     excluded = [{"plan_id": item["plan_id"], "reason": item["reason"]} for item in report["entries"] if not item["ok"]]
@@ -637,8 +679,10 @@ def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) ->
         if row["_kind"] == "receipt":
             # A receipt-file entry is copied unchanged.
             row["_receipt"] = receipt.default_name(row["plan_id"])
-            data = (registry/"entries"/row["plan_id"]/registry_module.RECEIPT_FILE).read_bytes()
+            file = registry/"entries"/row["plan_id"]/registry_module.RECEIPT_FILE
+            data = file.read_bytes()
             (out_dir/"receipts"/row["_receipt"]).write_bytes(data)
+            row["_check"] = _check_link(file, data)
             continue
         # A plan that is unsupported or too large for one file gets no receipt file and no link.
         try:
@@ -656,6 +700,6 @@ def build(registry: Path, out_dir: Path, *, groups: list[dict] | None = None) ->
     public = [{key: value for key, value in row.items() if not key.startswith("_")} for row in rows]
     data = {"format": BOARD_FORMAT, "rows": public, "could_not_verify": excluded, "groups": groups}
     (out_dir/"entries.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-    (out_dir/"index.html").write_text(_html(rows, excluded, groups))
+    (out_dir/"index.html").write_text(_html(rows, excluded, groups, asks))
     return {"format": BOARD_FORMAT, "rows": len(rows), "excluded": len(excluded),
             "receipts": sum(1 for row in rows if row["_receipt"]), "out": str(out_dir)}

@@ -7,7 +7,9 @@ import shutil
 import pytest
 
 from test_ledger import three_runs, edit_line
+from test_share import git, needs_git
 from tallylock import __version__, board, receipt, registry, tally
+from tallylock.errors import TallyLockError
 
 META = {"source": "tallylock", "trust": "anchored", "title": "Demo model", "submitted_by": "alice",
         "links": ["https://example.org/paper"]}
@@ -151,6 +153,75 @@ def test_each_entry_gets_a_receipt_file_that_verifies(tmp_path):
     # The receipt carries the entry's own label and its registered claim, not the one-plan folder's count.
     assert doc["label"]["title"] == entry["title"] and doc["label"]["submitted_by"] == entry["submitted_by"]
     assert doc["claim"] == entry["claim"]
+
+
+@needs_git
+def test_the_check_page_opens_the_receipt_when_the_registry_is_a_clone_from_github(tmp_path):
+    reg, plan = make_registry(tmp_path)
+    alone = '<a href="../verify/">Check it in your browser</a>'
+
+    def page():
+        board.build(reg, tmp_path / "site")
+        return (tmp_path / "site" / "index.html").read_text()
+
+    def save(word):
+        git(reg, "add", ".")
+        git(reg, "commit", "-qm", word)
+        return git(reg, "rev-parse", "HEAD")
+    git(reg, "init", "-q")
+    first = save("one")
+    assert alone in page(), "no address at GitHub"
+    git(reg, "remote", "add", "origin", "https://github.com/Some-Org/board.git")
+    link = f'../verify/#gh=Some-Org/board/{first}/entries/{plan.plan_id}/receipt.tallylock.json'
+    assert f'<a href="{link}">Check it in your browser</a>' in page()
+    # It names the commit that last changed the file, so the page stays the same when others are added.
+    (reg / "other").write_text("x")
+    save("two")
+    assert link in page()
+    # A file that is in no commit gets no link, because the link would show another one.
+    path = reg / "entries" / plan.plan_id / "receipt.tallylock.json"
+    path.write_bytes(path.read_bytes() + b"\n")
+    assert alone in page()
+
+
+def test_what_a_benchmark_asks_stands_under_its_title_as_the_words_of_the_owner(tmp_path):
+    from test_ledger import SETUP
+    reg, _ = three_entries(tmp_path)
+    path = reg / "benchmarks.json"
+
+    def page(asks, **more):
+        path.write_text(json.dumps({"format": "tallylock.registry-benchmarks.v1", "asks": asks, **more}))
+        board.build(reg, tmp_path / "site")
+        return (tmp_path / "site" / "index.html").read_text()
+    said = page({SETUP["dataset"]["sha256"]: "Ten sums <b>& more</b>.", "ab" * 31 + "cd": "Of another board."})
+    line = '<p class="asks">The owner of this board says: “Ten sums &lt;b&gt;&amp; more&lt;/b&gt;.”</p>'
+    assert said.count('class="asks"') == said.count(line) == 1 and "Of another board" not in said
+    assert [part.index(line) < 200 for part in said.split('class="bench-title">')[1:] if line in part] == [True]
+    # No file is fine. A wrong one stops the build, so that nobody wonders where the words are.
+    key = "ab" * 32
+    for asks, more in (({"ab": "x"}, {}), ({key: ""}, {}), ({key: " x"}, {}), ({key: "x\u202e"}, {}), ({key: "x\ny"}, {}), ({key: "x" * 401}, {}),
+                       ({key: 1}, {}), ([], {}), ({}, {"other": 1}), ({}, {"format": "v2"})):
+        with pytest.raises(TallyLockError, match="benchmarks.json is not in the right form"):
+            page(asks, **more)
+    assert 'class="asks"' in page({key: "x" * 400})
+    path.write_text("{")
+    with pytest.raises(TallyLockError, match="benchmarks.json is not in the right form"):
+        board.build(reg, tmp_path / "site")
+    path.unlink()
+    board.build(reg, tmp_path / "site")
+    assert 'class="asks"' not in (tmp_path / "site" / "index.html").read_text()
+
+
+@pytest.mark.parametrize("scores,of", [((107, 120), 400), ((3, 4), 7), ((74, 80), 100), ((1, 1), 1), ((None, 5), 6), ((None, None), None)])
+def test_a_score_is_said_as_a_percentage_only_when_the_runs_recorded_counts(scores, of):
+    raw = [None if number is None else {"numerator": number, "denominator": of} for number in scores]
+    row = {"_raw": raw, "_of": board._counted_of(raw), "score": "0.294"}
+    counts = of not in (None, 1, 100)
+    assert board._as_percent([row, row]) == (
+        f'<p class="note">0.294 means 29.4%. The runs recorded counts, such as {scores[0] or scores[1]} of {of}.</p>\n' if counts else "")
+    # One plan with decimals or without a score, and nothing is said for the benchmark.
+    assert board._as_percent([row, {**row, "_of": None}]) == board._as_percent([row, {**row, "score": None}]) == ""
+    assert board._counted_of([*raw, {"numerator": 1, "denominator": 9}]) == (9 if of is None else None)
 
 
 def test_a_plan_too_large_for_one_file_gets_no_receipt_link(tmp_path, monkeypatch):
@@ -308,8 +379,9 @@ def test_record_counts_tsa_services_by_signer_and_does_not_claim_unchecked_block
     board.build(reg, out)
     page = (out / "index.html").read_text()
     assert "2 of 2 verified from 1 public service " in page
-    # The registry cannot check the trust label, so the page says whose word it is.
-    assert '<span class="tag">anchored</span> <span class="by">(as the submitter declared it)</span>' in page
+    # The registry cannot check the trust label, so the page quotes it as the submitter's word, and it looks like no seal.
+    assert ('<dt>Times</dt><dd>“anchored” <span class="by">is the submitter\'s own word. What was checked stands under Record.</span></dd>') in page
+    assert "Trust" not in page and 'class="tag"' not in page
     assert "naming Bitcoin block 974,785" in page and "This page did not check the blocks" in page
     # A proof of an older head only covers the runs before it.
     (folder / "ledger-head-3.ots").rename(folder / "ledger-head-1.ots")
@@ -371,9 +443,12 @@ def plain_vectors(reg):
 
 @pytest.mark.parametrize("name", ["live", "vectors"])
 def test_a_board_of_plain_plans_is_byte_for_byte_what_it_was_before_plans_with_a_lock(tmp_path, name):
-    reg = FIXTURE / "registry"
+    # Outside of this repository: in a clone from GitHub every card links to its own file there.
+    reg = tmp_path / "reg"
     if name == "vectors":
-        plain_vectors(reg := tmp_path / "reg")
+        plain_vectors(reg)
+    else:
+        shutil.copytree(FIXTURE / "registry", reg)
     out = tmp_path / "site"
     result = board.build(reg, out)
     assert result["excluded"] == 0 and result["rows"] == {"live": 4, "vectors": 8}[name]

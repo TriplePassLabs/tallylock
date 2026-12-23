@@ -291,7 +291,7 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     lock8 = doc["claim"].split("lock ")[1][:8]
     parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', "Every run", "Cost per finished task",
              "0.002927 USD as declared", "Human intervention rate", "0.067", "The lock", lock8, "deepeval-test-run-v1",
-             "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "Record",
+             "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "<h3>Record</h3>",
              "Plan locked", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",
              f"tallylock verify REGISTRY/entries/{doc['plan_id']}/receipt.tallylock.json", "Receipt file</a>", '<a href="../verify/">']
     places = [card.index(part) for part in parts]
@@ -339,7 +339,7 @@ def test_every_run_has_its_mark_and_failed_and_aborted_runs_are_named(tmp_path):
     assert items == ["1 0.600", "2 ✕ failed", "3 0.850", "4 0.700", "5 ✕ aborted", "6 0.700", "7 ✕ failed"]
     assert "3 runs without a result: counted in the claim as failed, never averaged in." in card
     assert [data["rows"][0][name] for name in ("runs", "completed", "failed")] == [7, 4, 3]
-    assert '<dd class="num">3</dd>' in page.split("Failed runs counted")[1][:40]
+    assert '<dd class="num">3</dd>' in page.split("<dt>Failed runs</dt>")[1][:40]
 
 
 # True claims that no export writes: a part of the set, a classic line, leading zeros, another plan count in one line.
@@ -491,7 +491,8 @@ def test_settings_that_all_plans_of_a_lock_share_stand_once_above_them(tmp_path)
     found, = sections(built(reg, tmp_path/"site")[1])
     head, *_ = found.split('<p class="setting">')
     assert text_of(head) == ("Benchmark 1 golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:16]
-                             + " Cases 20 Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100")
+                             + " Cases 20 Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100"
+                             + " A pass rate of 0.650 means 65.0%.")
     assert sorted(settings(found)) == ["Settings: temperature 0", "Settings: temperature 0.7"]
     put(tmp_path/"one", plan(lock, runs(12, 14)))
     found, = sections(built(tmp_path/"one", tmp_path/"site-one")[1])

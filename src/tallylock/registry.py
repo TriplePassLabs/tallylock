@@ -20,6 +20,9 @@ ENTRY_FORMAT = "tallylock.registry-entry.v1"
 REPORT_FORMAT = "tallylock.registry-verification.v1"
 MIGRATION_FORMAT = "tallylock.registry-migration.v1"
 RECEIPT_FILE = "receipt.tallylock.json"
+BENCHMARKS_FILE = "benchmarks.json"
+BENCHMARKS_FORMAT = "tallylock.registry-benchmarks.v1"
+ASKS_LIMIT = 400
 TRUSTS = ("anchored", "signed", "declared")
 MAX_BUNDLE_BYTES = 512 * 1024 * 1024
 MAX_BUNDLE_FILES = 100000
@@ -316,6 +319,28 @@ def _leftovers(root: Path) -> list[str]:
     if not root.is_dir():
         return []
     return sorted(path.name for path in root.iterdir() if path.name.startswith((".migrating-", ".retired-")))
+
+
+def benchmarks(registry: Path) -> dict[str, str]:
+    """One plain sentence for each benchmark, by the SHA-256 of its dataset file or of its lock. The file is optional, and it
+    holds the words of whoever keeps the registry: nothing checks them."""
+    path = Path(registry)/BENCHMARKS_FILE
+    if not path.is_file():
+        return {}
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        value = None
+    asks = value.get("asks") if isinstance(value, dict) and set(value) == {"format", "asks"} and value["format"] == BENCHMARKS_FORMAT else None
+    _require(isinstance(asks, dict) and all(_HEX.fullmatch(key) and isinstance(text, str) and _plain(text) for key, text in asks.items()),
+             f"{BENCHMARKS_FILE} is not in the right form: it needs format {BENCHMARKS_FORMAT}, and in asks one sentence of at most "
+             f"{ASKS_LIMIT} characters for the SHA-256 of a dataset file or of a lock", code=2)
+    return asks
+
+
+def _plain(text: str) -> bool:
+    from . import gatewords
+    return 0 < len(text) <= ASKS_LIMIT and text == text.strip() and gatewords.visible(text) == text
 
 
 def verify_registry(registry: Path) -> dict:

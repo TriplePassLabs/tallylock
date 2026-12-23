@@ -201,6 +201,11 @@ def _scale(axis) -> str:
     return f'<div class="axis" aria-hidden="true"><span class="scale ticks num">{ticks}</span></div>\n'
 
 
+def _as_percent(rows: list[dict]) -> str:
+    score = next((row["score"] for row in rows if row["score"] is not None), None)
+    return "" if score is None else f'<p class="note">A pass rate of {score} means {float(score) * 100:.1f}%.</p>\n'
+
+
 def section(index: int, rows: list[dict], used: set, remark: str) -> str:
     """One lock: its cases and pass rule, and on one axis a ladder for each group of equal recorded settings."""
     lock, axis, groups = rows[0]["lock"], _axis(rows), _groups(rows)
@@ -208,7 +213,7 @@ def section(index: int, rows: list[dict], used: set, remark: str) -> str:
     common = [fact for fact in facts[0] if all(fact in other for other in facts)]
     parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n{remark}'
              f'<p class="rule">{passes_when(lock)}</p>\n<div class="setup">'
-             + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}"), *common]) + '</div>\n'
+             + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}"), *common]) + '</div>\n' + _as_percent(rows)
              + (COMPARED if any(len(group) > 1 for group in groups) else "")]
     for group, own in zip(groups, facts):
         if len(groups) > 1:
