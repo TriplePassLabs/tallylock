@@ -56,12 +56,25 @@ class _Parser(argparse.ArgumentParser):
         return super().format_help()
 
 
+def _nearest(typed, choices):
+    """The choice that was probably meant, or None. People type the name of a tool, and an import profile has more behind it."""
+    import difflib
+    word, tools = re.sub(r"[^a-z0-9]", "", typed.lower()), {choice.partition("-")[0]: choice for choice in choices}
+    found = [choice for tool, choice in tools.items() if word.startswith(tool) or word in choice.replace("-", "")]
+    if len(found) != 1:
+        found = (difflib.get_close_matches(typed.lower(), choices, 1)
+                 or [tools[tool] for tool in difflib.get_close_matches(word, tools, 1, cutoff=0.75)])
+    return found[0] if found else None
+
+
 def _mistake(parser, message, prog):
     """What was wrong with the arguments, in this program's own names only.
 
     argparse repeats what was typed, and that can be a secret. The words here come from the parser."""
     import difflib
     options = parser._option_string_actions
+    lists = {"/".join(action.option_strings) or action.dest: action.choices for action in parser._actions
+             if isinstance(action.choices, (list, tuple))}
     commands = next((action.choices for action in parser._actions if isinstance(action.choices, dict)), {})
     own = {name for action in parser._actions for name in (*action.option_strings, action.dest, action.metavar)}
     kind, _, rest = message.partition(": ")
@@ -81,6 +94,10 @@ def _mistake(parser, message, prog):
         text = f"Unknown command. Did you mean {prog} {near[0]}?" if near else "Unknown command"
     elif kind.startswith("argument ") and set(kind[len("argument "):].split("/")) <= own:
         text = f"The value of {kind[len('argument '):]} is missing or cannot be used"
+        if (names := lists.get(kind[len("argument "):])) is not None:
+            typed = re.match(r"invalid choice: (['\"])(.*?)\1 \(", rest)
+            near = _nearest(typed[2], names) if typed else None
+            text = f"The value of {kind[len('argument '):]} must be one of {', '.join(names)}" + (f". Did you mean {near}?" if near else "")
     return f"{text}{'' if text.endswith('?') else '.'} See: {prog} --help"
 
 
@@ -949,7 +966,7 @@ def _no_result(repo, results, lock):
     the eval looks like one that broke."""
     from . import ledger
     done = [item for item in results if item['outcome'] == 'completed']
-    columns = [ledger.case_verdicts(repo, item) for item in done]
+    columns = [ledger.case_results(repo, item)['verdict'] for item in done]
     missed = {case: sum(column[place] == 'missing' for column in columns) for place, case in enumerate(lock['set']['case_ids'])}
     runs = f"{len(done)} {'completed ' if len(done) < len(results) else ''}runs"
 
@@ -968,6 +985,47 @@ def _no_result(repo, results, lock):
         tell(sometimes, f'{missed[sometimes[0]]} of the {runs}', ' there')
     elif sometimes:
         tell(sometimes, f'some of the {runs}', ' there', lambda case: f" ({missed[case]} run{'s' if missed[case] > 1 else ''})")
+
+
+def _errors(results, details):
+    """What to say when a tenth of the results or more are errors. Each counts as failed, so a wrong key looks like a bad version."""
+    codes = [code for item in results for code in item['error'] if code is not None]
+    total = sum(verdict != 'missing' for item in results for verdict in item['verdict'])
+    if not codes or total > 10 * len(codes):
+        return None
+    one = len(codes) == 1
+    check = ('the key, the service and its limits before you look at the cases' if {'task_error', 'metric_error'} & set(codes) else
+             'that your eval still writes the scores that the pass rule of the lock names')
+    return (f"tallylock: warning: {len(codes)} of {total} results {'is an error' if one else 'are errors'}: the eval got no answer or no score "
+            f"there. {'It counts' if one else 'They count'} as failed. Check {check}. {details} has the details.\n")
+
+
+def _run_errors(repo, results, path):
+    """The same for finished runs. The file at path is that of the last one; every run's own is in its receipt."""
+    from . import ledger
+    done = [(item, ledger.case_results(repo, item)) for item in results if item['outcome'] == 'completed']
+    seen = [item for item, found in done if any(found['error'])]
+    if not seen:
+        return None
+    return _errors([found for _, found in done], located(ledger._numbered(path, seen[-1]['seq']) if seen[-1] is results[-1] else
+                                                         repo/seen[-1]['receipt']/'artifacts'/'import'/'1-export.json'))
+
+
+def _before_commit(repo, lock, path, data, how='is'):
+    """Results that were kept from an older version look like results of this one once they are recorded for its commit."""
+    from datetime import datetime, timezone
+    from . import imports, ledger
+    try:
+        committed = datetime.fromtimestamp(int(ledger._git(repo, ['log', '-1', '--no-show-signature', '--format=%ct', 'HEAD'])), timezone.utc)
+        what, when = 'this eval started', imports.started(lock, data)
+        if when is None:
+            what, when = f'{named(path.name)} was last changed', datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    except (OSError, OverflowError, ValueError, TallyLockError):
+        return
+    if when < committed:
+        shown = '%Y-%m-%d %H:%M' if when.replace(second=0, microsecond=0) < committed.replace(second=0) else '%Y-%m-%d %H:%M:%S'
+        _warn(f"tallylock: note: {what} on {when:{shown}} UTC, before the commit that it {how} recorded for ({committed:{shown}} UTC). Is it "
+              "of this version?\n")
 
 
 def _instant(args):
@@ -1068,25 +1126,32 @@ def _tally(command, args, phase):
         stdout = None if args.human_mode else sys.stderr.buffer
         tsa = _instant(args)
 
-        def early(report):
-            if report['outcome'] != 'completed' or report['score'] is not None or importing is not None:
-                return
-            from . import scorehint
-            left = args.repeat - 1
-            _warn(scorehint.warning([report], repo, args.score_file)
-                  + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. Ctrl-C stops {'them' if left > 1 else 'it'}; "
-                    "what ran stays on record.\n")
+        def between(reports, lasting):
+            """After the first run without a score, say so before the others cost time and money. Stop where they can only fail."""
+            if len(reports) == 1 and not lasting:
+                from . import scorehint
+                left = args.repeat - 1
+                said = (scorehint.warning(reports, repo, args.score_file, argv) if importing is None else
+                        _run_errors(repo, reports, importing.paths[0]))
+                if said is not None:
+                    _warn(said + f"The other {f'{left} runs start' if left > 1 else 'run starts'} now. Ctrl-C stops "
+                                 f"{'them' if left > 1 else 'it'}; what ran stays on record.\n")
+            # A run that went well shows that the path, the form and the names are right. A file that is only added to fails from
+            # run 2 on, and so do answers from a cache.
+            grows = reports[-1]['reason'] in ('import import_duplicate_case', 'import import_bad_value')
+            return lasting and (grows or not any(item['outcome'] == 'completed' for item in reports))
         results = ledger.run_attempts(plan, args.repeat, outputs=args.outputs, score_file=args.score_file,
                                       stdout=stdout, anchor=not args.no_anchor, tsa=tsa, tsas=args.tsa or None,
-                                      importing=importing, dataset=args.dataset, first=early if args.repeat > 1 else None,
+                                      importing=importing, dataset=args.dataset, between=between,
                                       wait=args.wait)
         _note_pending(args, [plan.directory])
         if importing is None:
             from . import scorehint
-            _warn(scorehint.warning(results, repo, args.score_file))
+            _warn(scorehint.warning(results, repo, args.score_file, argv))
         else:
             _not_locked(max(item['extra_rows'] for item in results))
             _no_result(repo, results, importing.lock)
+            getattr(args, 'render_context', {})['after'] = _run_errors(repo, results, importing.paths[0])
         if any(item.get('outputs') == 'missing' for item in results):
             _warn(f"tallylock: warning: there was no folder {named(args.outputs.name)} after the run, so no output files were "
                   "stored.\n")
@@ -1097,10 +1162,22 @@ def _tally(command, args, phase):
         code = 0 if not failed else 128 - failed[0] if failed[0] < 0 else failed[0]
         if code == 0 and any(item['outcome'] != 'completed' for item in results):
             code = 3
+        if importing is not None and any(item['outcome'] == 'completed' and item['exit_code'] == code for item in results):
+            from . import scorehint
+            getattr(args, 'render_context', {})['why'] = scorehint.exit_code(importing.lock['profile'], code)
         report = {**results[-1], 'code': code, 'unversioned': found}
         if args.repeat > 1:
             keys = ('seq', 'outcome', 'reason', 'import_message', 'exit_code', 'score')
             report['repeat'] = [{key: item[key] for key in keys} for item in results]
+        if len(results) < args.repeat:
+            way = None
+            if results[-1]['reason'] == 'import import_unreadable':
+                from . import scorehint
+                way = scorehint.place(argv, repo, importing.lock['profile'], importing.paths)
+            report['stopped'] = {'after': len(results), 'of': args.repeat, 'next': way}
+            if not args.human_mode:
+                from . import render
+                _warn(f"tallylock: note: {render.stopped(report)}\n")
         return report
     if command == 'import':
         lock = _read_lock(args.lock)
@@ -1109,14 +1186,19 @@ def _tally(command, args, phase):
         _check_count(lock, paths)
         argv = ['tallylock', 'import', profile]
         if args.check:
-            return _import_check(repo, argv, lock, paths, args.max_attempts)
+            report = _import_check(repo, argv, lock, paths, args.max_attempts)
+            getattr(args, 'render_context', {})['after'] = _errors([report['case_results'] or {'error': (), 'verdict': ()}], located(paths[0]))
+            return report
         plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
         result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=_instant(args),
                                     tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'),
                                     wait=args.wait)
         _note_pending(args, [plan.directory])
+        if result['outcome'] == 'completed':
+            _before_commit(repo, lock, paths[0], (repo/result['receipt']/'artifacts'/'import'/'1-export.json').read_bytes())
         _not_locked(result['extra_rows'])
         _no_result(repo, [result], lock)
+        getattr(args, 'render_context', {})['after'] = _run_errors(repo, [result], paths[0])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score' and args.plan_id is not None:
         if args.plan is not None:
@@ -1144,6 +1226,10 @@ def _tally(command, args, phase):
                   'plans_in_repo': overview['count'], 'claim': claim, 'aborted': ledger.aborted(repo, plan_id)}
         manifest = ledger.load_plan(repo, plan_id)
         report['command'] = manifest['metadata']['tallylock_plan']['argv']
+        if summary['best'] is None and summary['attempts']:
+            from . import scorehint
+            tool = scorehint.known(report['command'], repo)
+            getattr(args, 'render_context', {})['tool'] = scorehint.how(tool, repo, summary['attempts']) if tool is not None else None
         if 'lock' in manifest['metadata']['tallylock_plan']:
             from . import claims, importrow, receipt
             entries = ledger.verify_ledger(repo, plan_id)['ledger']
@@ -1440,8 +1526,9 @@ def _paths(text):
 def _import_spec(text):
     profile, colon, rest = text.partition(':')
     if not colon or profile not in PROFILES:
+        near = _nearest(profile, PROFILES) if colon else f"{profile}:PATH" if profile in PROFILES else None
         raise TallyLockError("--import takes PROFILE:PATH[,PATH2] with one of the import profiles: "
-                             + ', '.join(PROFILES), code=2)
+                             + ', '.join(PROFILES) + (f". Did you mean {near}?" if near else ""), code=2)
     return profile, _paths(rest)
 
 
@@ -1477,6 +1564,8 @@ def _import_check(repo, argv, lock, paths, max_attempts, configs=(), setup=None,
     if run:
         files[0] = imports.name_run(lock, files[0], ledger.new_run_name())
     outcome = imports.run(lock, files, prior)
+    if outcome.reason is None and not run:
+        _before_commit(repo, lock, paths[0], files[0], 'would be')
     return {'format': 'tallylock.import-check.v1', 'code': 0 if outcome.reason is None else 2,
             'reason': outcome.reason, 'message': outcome.message,
             'case_results': None if outcome.case_results is None else canonical.loads(outcome.case_results),
@@ -1756,7 +1845,9 @@ def main(argv=None) -> int:
         context = {'receipt': None if selected is None else str(selected)}
         args.render_context = context
         phase[0] = 'input'
-        return _emit(_dispatch(args, report, phase), human, context)
+        code = _emit(_dispatch(args, report, phase), human, context)
+        _warn(context.get('after'))
+        return code
     except KeyboardInterrupt as error:
         # A signal that TallyLock handles itself keeps the exit code a shell gives it.
         report['code'] = 128 + getattr(error, 'signum', 2)

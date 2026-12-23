@@ -97,12 +97,147 @@ def test_a_check_of_one_export_wants_its_real_name(locked, capsys):
 
 
 def test_a_repeat_says_why_its_runs_failed(locked, capsys):
+    # The eval broke. That can be different in the next run, so all three ran.
     code, out, _ = run(capsys, "--repeat", "3", "--lock", "lock.json", "--import", "cases-jsonl-v1:nofile.jsonl", "--",
-                       sys.executable, "cases.py", "results.jsonl", "12")
-    assert code == 3 and "Ran 3 times: 0 finished, 3 failed." in out
+                       sys.executable, "-c", "raise SystemExit(4)")
+    assert code == 4 and "Ran 3 times: 0 finished, 3 failed." in out
     assert "Runs 1, 2 and 3: import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link" in out
     code, out, _ = run(capsys, "--repeat", "2", "--", sys.executable, "-c", "raise SystemExit(4 if '{seed}' == '2' else 0)")
     assert code == 4 and "Run 2: exit code 4." in out
+
+
+OTHER_NAMES = "import json; print(chr(10).join(json.dumps({'case': f'new-{n}', 'pass': True}) for n in range(12)), file=open('results.jsonl', 'w'))"
+NOT_LOCKED = ("import_no_rows. No row in this export names a locked case. It has new-0 and 11 more, and the lock has 0 and 11 more. Is it the right "
+              "file? If it is, write a new lock for its names with: tallylock lock new")
+
+
+@pytest.mark.parametrize("path, script, said, way", [
+    ("results.jsonl", OTHER_NAMES, NOT_LOCKED, ""),
+    ("nofile.jsonl", "pass", "import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link",
+     " TallyLock looked for nofile.jsonl. Give --import the file that your command writes."),
+    # The file of the first run by hand is still there.
+    ("results.jsonl", "pass", "import_unreadable. The command did not write results.jsonl during this run",
+     " TallyLock looked for results.jsonl. Give --import the file that your command writes."),
+    ("results.jsonl", "print([{'case': 0}], file=open('results.jsonl', 'w'))", "import_malformed_json", None),
+    ("results.jsonl", "print('[{\"case\": 0, \"pass\": true}]', file=open('results.jsonl', 'w'))",
+     "import_wrong_shape. This file is one JSON array. Write one JSON object a line instead", ""),
+])
+def test_a_repeat_stops_when_the_next_runs_would_fail_the_same_way(locked, capsys, path, script, said, way):
+    """All five runs were paid for, and run 1 already knew that no row names a locked case."""
+    argv = ["--repeat", "5", "--lock", "lock.json", "--import", f"cases-jsonl-v1:{path}", "--", sys.executable, "-c", script]
+    code, out, err = run(capsys, *argv)
+    lines = out.splitlines()
+    assert code == 3 and "Traceback" not in err
+    if way is None:  # A broken line can be different next time.
+        assert lines[0] == "Ran 5 times: 0 finished, 5 failed." and "not started" not in out + err
+        return
+    assert lines == ["Stopped after 1 of 5 runs: 0 finished, 1 failed.", f"Run 1: {said}",
+                     f"The other 4 runs would most likely end the same way, so they were not started.{way}",
+                     "This plan now has 1 recorded attempt.", "Exit code 3: the import failed.", *lines[5:-1],
+                     "Next: change that, then start the runs again."] and "not started" not in err
+    [plan] = ledger.list_plans(locked)
+    assert [entry["outcome"] for entry in ledger.verify_ledger(locked, plan)["ledger"]] == ["failed"]
+    # The next try: the same plan, and its report as JSON. The reason also goes to standard error, once.
+    code, report, err = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", *argv)
+    assert (code, report["code"], report["seq"], len(report["repeat"])) == (3, 3, 2, 1)
+    assert report["stopped"] == {"after": 1, "of": 5, "next": way.strip() or None}
+    assert err.count("tallylock: note: Stopped after 1 of 5 runs. ") == 1 and "lasting" not in json.dumps(report)
+    sentence = said.partition(". ")[2]
+    assert f"{sentence}. The other 4 runs would most likely end the same way, so they were not started.{way}\n" in err
+
+
+def test_a_repeat_can_stop_later_and_names_the_runs_of_this_command(locked, capsys):
+    """Run 1 imports. From run 2 on the eval adds to its old file, so each case is in it twice."""
+    adds = "import json; print(chr(10).join(json.dumps({'case': n, 'pass': True}) for n in range(12)), file=open('adds.jsonl', 'a'))"
+    argv = ["--lock", "lock.json", "--import", "cases-jsonl-v1:adds.jsonl", "--", sys.executable, "-c", adds]
+    code, out, _ = run(capsys, "--repeat", "4", *argv)
+    lines = out.splitlines()
+    assert code == 3 and lines[0] == "Stopped after 2 of 4 runs: 1 finished, 1 failed."
+    assert lines[1].startswith("Run 2: import_duplicate_case. Two rows share a case ID") and "Write a new file for each run" in lines[1]
+    assert lines[2] == "The other 2 runs would most likely end the same way, so they were not started."
+    assert lines[3] == "This plan now has 2 recorded attempts."
+    code, out, _ = run(capsys, "--repeat", "2", *argv)
+    assert out.splitlines()[0:2] == ["Stopped after 1 of 2 runs: 0 finished, 1 failed.", lines[1].replace("Run 2", "Run 3")]
+    assert "The other run would most likely end the same way, so it was not started." in out
+
+
+def test_a_run_that_went_well_shows_that_the_path_and_the_names_are_right(locked, capsys):
+    """Run 2 leaves no file, run 3 writes other names, and run 4 is as good as run 1."""
+    script = (f"import sys\nseed, sys.argv[1:] = sys.argv[1], ['results.jsonl', '12']\nif seed == '3':\n    exec({OTHER_NAMES!r})\n"
+              f"elif seed != '2':\n    exec({CASES!r})")
+    code, out, _ = run(capsys, "--repeat", "4", "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable,
+                       "-c", script, "{seed}")
+    assert code == 3 and out.startswith("Ran 4 times: 2 finished, 2 failed.\nRun 2: import_unreadable. ") and "\nRun 3: import_no_rows. " in out
+
+
+def test_the_last_run_has_nothing_to_stop(locked, capsys):
+    options = ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--"]
+    code, out, _ = run(capsys, *options, sys.executable, "-c", OTHER_NAMES)
+    assert code == 3 and "Import failed: " + NOT_LOCKED in out and "Stopped" not in out and "not started" not in out
+    fails_last = f"import sys\nif sys.argv[1] == '2':\n    exec({OTHER_NAMES!r})\nelse:\n    sys.argv = ['x', 'results.jsonl', '12']; exec({CASES!r})"
+    code, out, _ = run(capsys, "--repeat", "2", *options, sys.executable, "-c", fails_last, "{seed}")
+    assert code == 3 and "Ran 2 times: 1 finished, 1 failed." in out and "not started" not in out
+
+
+@pytest.mark.parametrize("code", [1, 3, 124])
+def test_a_command_that_failed_is_never_a_reason_to_stop(locked, capsys, code):
+    """It names no locked case either, but it says itself that it broke or ran out of time."""
+    ended, out, _ = run(capsys, "--repeat", "3", "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--",
+                        sys.executable, "-c", f"{OTHER_NAMES}; raise SystemExit({code})")
+    assert ended == code and "Ran 3 times: 0 finished, 3 failed." in out and "not started" not in out
+
+
+IMPORTS = Path(__file__).parent/"fixtures"/"imports"
+
+
+@pytest.mark.parametrize("profile, fixture, code, path, cases, stops", [
+    # promptfoo ends with 100 when a test failed. Its file is written by then.
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 100, "other.json", ["arith-1"], True),
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 100, "out.json", ["else"], True),
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 1, "other.json", ["arith-1"], False),
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 1, "out.json", ["else"], False),
+    # pytest ends with 1 when a test failed, and so does Python when it crashed. Only the new file tells them apart.
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 1, "out.json", ["else"], True),
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 1, "other.json", ["arith-1"], False),
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 1, "old.json", ["arith-1"], False),
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 100, "old.json", ["arith-1"], True),
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 0, "other.json", ["arith-1"], True),
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 2, "out.json", ["else"], False),
+    ("inspect-log-v1", "inspect/run-1.json", 1, "out.json", ["else"], False),
+])
+def test_a_tool_that_ends_with_a_code_for_a_failed_test_came_to_its_end(repo, capsys, profile, fixture, code, path, cases, stops):
+    (repo/"rule.json").write_text(json.dumps({"conditions": [{"name": "exact", "source": "any", "test": ">=", "value": "1"}]}))
+    (repo/"cases.json").write_text(json.dumps(cases))
+    assert call(capsys, "lock", "new", "--json", "--profile", profile, "--cases", "cases.json", "--name", "n", "--pass-rule", "rule.json",
+                "--out", "lock.json")[0] == 0
+    (repo/"old.json").write_bytes((IMPORTS/fixture).read_bytes())  # Of an earlier run by hand.
+    copies = f"open('out.json', 'wb').write(open({str(IMPORTS/fixture)!r}, 'rb').read()); raise SystemExit({code})"
+    ended, out, _ = run(capsys, "--repeat", "2", "--lock", "lock.json", "--import", f"{profile}:{path}", "--", sys.executable, "-c", copies)
+    assert ended == (code or 3) and ("not started" in out) is stops, out
+
+
+@pytest.mark.parametrize("profile, fixture, code, said", [
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 100, "Exit code 100, from your command: promptfoo ends with it when not every test "
+     "passed. To end with 0, put PROMPTFOO_FAILED_TEST_EXIT_CODE=0 in front of tallylock."),
+    ("deepeval-test-run-v1", "deepeval/test_run_llm.json", 1, "Exit code 1, from your command: deepeval test run ends with it when a test failed."),
+    ("promptfoo-results-v1", "promptfoo/one-run-1.json", 1, "Exit code 1, from your command."),
+    ("inspect-log-v1", "inspect/run-1.json", 1, "Exit code 1, from your command.")])
+def test_a_finished_run_says_why_its_command_ended_with_a_code(repo, capsys, profile, fixture, code, said):
+    (repo/"rule.json").write_text(json.dumps({"conditions": [{"name": "exact", "source": "any", "test": ">=", "value": "1"}]}))
+    assert call(capsys, "lock", "new", "--json", "--profile", profile, "--cases-from", str(IMPORTS/fixture), "--name", "n", "--pass-rule",
+                "rule.json", "--out", "lock.json")[0] == 0
+    copies = f"open('out.json', 'wb').write(open({str(IMPORTS/fixture)!r}, 'rb').read()); raise SystemExit({code})"
+    ended, out, _ = run(capsys, "--lock", "lock.json", "--import", f"{profile}:out.json", "--", sys.executable, "-c", copies)
+    assert ended == code and out.startswith("Run 1 finished. ") and said in out.splitlines()
+
+
+def test_the_place_that_was_looked_at_is_named_as_the_user_sees_it(locked, capsys, monkeypatch):
+    monkeypatch.chdir(locked/"evals")
+    options = ["--repeat", "2", "--lock", "../lock.json", "--import"]
+    _, out, _ = run(capsys, *options, "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py", "results.jsonl", "12")
+    assert "started. TallyLock looked for results.jsonl. Give --import the file that your command writes." in out
+    _, out, _ = run(capsys, *options, "cases-jsonl-v1:../nofile.jsonl", "--", sys.executable, "cases.py", "results.jsonl", "12")
+    assert "started. TallyLock looked for ../nofile.jsonl. Give" in out
 
 
 def test_a_failed_command_gets_no_advice_about_scores(repo, capsys):

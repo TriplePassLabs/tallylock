@@ -81,6 +81,198 @@ def test_a_score_line_that_cannot_be_read_gets_the_rule(repo, capsys, value):
     assert "printed no score that TallyLock can read" in err and "A score is 0 or more" in err
 
 
+IMPORTS_PAGE = "https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#"
+PF, IN, DE = "promptfoo-results-v1", "inspect-log-v1", "deepeval-test-run-v1"
+LATEST = ".deepeval/.latest_run_full.json"
+
+
+@pytest.mark.parametrize("argv, profile, path", [
+    ("promptfoo eval -o results.json", PF, "results.json"),
+    ("npx promptfoo@latest eval -c conf.yaml --output=out/r.json --no-cache", PF, "out/r.json"),
+    ("npx --yes promptfoo eval --output page.html r-{seed}.JSON --no-cache", PF, "r-{seed}.JSON"),
+    ("pf/node_modules/.bin/promptfoo --verbose eval -o ./a/../r.json", PF, "r.json"),
+    ("node node_modules/promptfoo/dist/src/main.js eval -o /tmp/r.json", PF, "/tmp/r.json"),
+    ("pf eval -o r.json", PF, "r.json"),
+    # Not one that TallyLock can read, or not one that it can name.
+    ("promptfoo eval -c conf.json -o page.html", PF, None), ("promptfoo eval", PF, None), ("promptfoo eval -o", PF, None),
+    ("promptfoo eval -o r.csv --config r.json", PF, None),
+    (["sh", "-c", "promptfoo eval -o $OUT/r.json"], PF, None), (["sh", "-c", "promptfoo eval -o `date`.json"], PF, None),
+    (["sh", "-c", "cd support && npx promptfoo eval -o r.json; echo done"], PF, "support/r.json"),
+    (["bash", "-euo", "pipefail", "-c", "cd a\ncd b\nNODE_ENV=x promptfoo eval \\\n  --no-cache -o r.json 2>&1 | tee log.json"], PF, "a/b/r.json"),
+    (["nice", "/bin/zsh", "-lc", "(promptfoo eval -o 'my results.json')"], PF, "my results.json"),
+    (["bash", "-c", "cd \"$HOME/x\" && promptfoo eval -o r.json"], PF, None),
+    ("inspect eval task.py --log-dir logs", IN, "inspect.json"), ("uv run inspect eval-set a.py b.py", IN, "inspect.json"),
+    (".venv/bin/python -m inspect_ai eval task.py", IN, "inspect.json"),
+    (["nice", "sh", "with-env.sh", "promptfoo", "eval", "-c", "conf.yaml", "-o", "r.json"], PF, "r.json"),
+    (["sh", "-c", "promptfoo eval -o page.html > log.json"], PF, None),
+    ("deepeval test run test_x.py", DE, LATEST), (["sh", "-c", "cd evals && deepeval test run test_x.py"], DE, "evals/" + LATEST),
+])
+def test_a_command_of_a_tool_that_tallylock_reads_is_known(tmp_path, argv, profile, path):
+    tool = scorehint.known(argv.split() if isinstance(argv, str) else argv, tmp_path)
+    assert (tool.profile, tool.path) == (profile, path)
+
+
+@pytest.mark.parametrize("argv", [
+    "python eval.py", "promptfoo view", "promptfoo", "inspect view", "inspect log dump x", "python -m inspect eval", "deepeval login",
+    "python run.py --name promptfoo", "make eval", "npm run eval", "pytest tests", "python promptfoo_eval.py eval",
+    "python eval.py promptfoo/eval.yaml", "sh -c", "", ["python", "-c", "promptfoo eval -o r.json"], ["sh", "-c", "echo 'promptfoo eval"],
+    ["sh", "-c", ""], ["echo", "promptfoo eval -o r.json"], ["bash", "run.sh", "x"], ["sh", "-c", "promptfoo view; make eval"]])
+def test_other_commands_are_not(tmp_path, argv):
+    assert scorehint.known(argv.split() if isinstance(argv, str) else argv, tmp_path) is None
+
+
+def test_pytest_is_deepeval_when_a_test_file_says_so(tmp_path):
+    (tmp_path/"evals"/"deep").mkdir(parents=True)
+    (tmp_path/"evals"/"test_unit.py").write_text("# from deepeval import nothing\nimport json\n")
+    (tmp_path/"evals"/"deep"/"test_llm.py").write_text("import json\nfrom deepeval import assert_test\n")
+    for words, folder in (("pytest evals/deep/test_llm.py::test_one -q", ""), ("python -m pytest -x evals", ""), ("pytest .", ""),
+                          (["sh", "-c", "cd evals && pytest deep"], "evals/")):
+        tool = scorehint.known(words.split() if isinstance(words, str) else words, tmp_path)
+        assert (tool.name, tool.path) == ("DeepEval", folder + LATEST) and "deepeval test run in place of pytest" in tool.needs
+    for words in ("pytest evals/test_unit.py", "pytest nothere.py", "pytest", "python evals/deep/test_llm.py", "pytest -k " + "x" * 5000,
+                  "pytest \0.py"):
+        assert scorehint.known(words.split(" "), tmp_path) is None
+
+
+FAKE = """
+import json, sys
+print("Results: 13 passed, 1 failed (92.86%)")
+raise SystemExit(int(sys.argv[2]))
+"""
+
+
+@pytest.fixture
+def tool(repo, monkeypatch):
+    """A program with the name of an eval tool that prints a pass rate and ends with the given code."""
+    monkeypatch.chdir(repo)
+    (repo/"fake.py").write_text(FAKE)
+
+    def make(name, code, *words):
+        program = repo/name
+        program.write_text(f"#!/bin/sh\nexec {sys.executable} {repo/'fake.py'} x {code}\n")
+        program.chmod(0o755)
+        return ["--", f"./{name}", *words]
+    return make
+
+
+def told(err):
+    return err[err.index("tallylock: warning:"):].splitlines()
+
+
+def test_promptfoo_is_told_of_its_results_file_and_never_of_a_score_line(tool, capsys):
+    """All five runs of a good eval were called failed, and with the exit code turned off the advice was to print score=13."""
+    lines = [
+        "tallylock: warning: This looks like promptfoo. TallyLock reads its results file: add --import promptfoo-results-v1:out/r.json",
+        "promptfoo ends with exit code 100 when not every test passed. With --import, a run is finished when its results could be read, "
+        "whatever the exit code.",
+        "First lock the cases:  tallylock lock new --profile promptfoo-results-v1 --cases-from out/r.json --name \"my cases\" --out lock.json",
+        "Then record the runs:  tallylock run --repeat 5 --lock lock.json --import promptfoo-results-v1:out/r.json -- YOUR COMMAND",
+        f"Step by step: {IMPORTS_PAGE}promptfoo-promptfoo-results-v1"]
+    code, report, err = call(capsys, "run", "--json", "--no-anchor", *tool("promptfoo", 100, "eval", "--no-cache", "-o", "out/r.json"))
+    assert (code, report["outcome"], told(err)) == (100, "failed", lines)
+    code, report, err = call(capsys, "run", "--json", "--no-anchor", *tool("promptfoo", 0, "eval", "-o", "out/r.json"))
+    assert (code, report["outcome"]) == (0, "completed") and told(err) == [
+        lines[0], "This run printed no score that TallyLock can read, so it cannot count toward the real score.",
+        "Add --no-cache to the command as well. TallyLock refuses answers from promptfoo's cache, because they are not from a new run.",
+        *lines[2:]]
+    # A real failure is not a question of the results file.
+    code, _, err = call(capsys, "run", "--json", "--no-anchor", *tool("promptfoo", 1, "eval", "-o", "out/r.json"))
+    assert code == 1 and "tallylock: warning" not in err
+
+
+def test_promptfoo_without_a_results_file_is_told_how_to_write_one(tool, capsys):
+    _, _, err = call(capsys, "run", "--json", "--no-anchor", *tool("promptfoo", 100, "eval", "--no-cache"))
+    assert told(err)[0] == ("tallylock: warning: This looks like promptfoo. TallyLock reads the file that promptfoo writes with -o results.json: "
+                            "add --import promptfoo-results-v1:results.json")
+    assert "--cases-from results.json" in err
+
+
+def test_inspect_and_deepeval_are_told_too(tool, capsys):
+    _, _, err = call(capsys, "run", "--json", "--no-anchor", *tool("inspect", 0, "eval", "task.py"))
+    assert told(err) == [
+        "tallylock: warning: This looks like Inspect AI. TallyLock reads its log as JSON: add --import inspect-log-v1:inspect.json",
+        "This run printed no score that TallyLock can read, so it cannot count toward the real score.",
+        "Inspect gives every log a new name, so a short script has to leave it at that path.",
+        "First lock the cases:  tallylock lock new --profile inspect-log-v1 --cases-from inspect.json --name \"my cases\" --out lock.json",
+        "Then record the runs:  tallylock run --repeat 5 --lock lock.json --import inspect-log-v1:inspect.json -- YOUR COMMAND",
+        f"Step by step: {IMPORTS_PAGE}inspect-ai-inspect-log-v1"]
+    _, _, err = call(capsys, "run", "--json", "--no-anchor", *tool("deepeval", 1, "test", "run", "test_x.py"))
+    assert told(err) == [
+        f"tallylock: warning: This looks like DeepEval. TallyLock reads its results file: add --import deepeval-test-run-v1:{LATEST}",
+        "deepeval test run ends with exit code 1 when a test failed. With --import, a run is finished when its results could be read, "
+        "whatever the exit code.",
+        f"First lock the cases:  tallylock lock new --profile deepeval-test-run-v1 --cases-from {LATEST} --name \"my cases\" --out lock.json",
+        f"Then record the runs:  tallylock run --repeat 5 --lock lock.json --import deepeval-test-run-v1:{LATEST} -- YOUR COMMAND",
+        f"Step by step: {IMPORTS_PAGE}deepeval-deepeval-test-run-v1"]
+
+
+def test_the_tool_is_named_before_the_other_runs_start_and_again_at_the_end(tool, capsys, repo, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "_warn", lambda text: seen.append((len(list(repo.glob(".tallylock/plans/*/attempts/*"))), text)))
+    call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", *tool("promptfoo", 100, "eval", "--no-cache", "-o", "r-{seed}.json"))
+    said = [(runs, text) for runs, text in seen if text and "This looks like promptfoo" in text]
+    assert [runs for runs, _ in said] == [1, 3]
+    assert said[0][1].endswith("The other 2 runs start now. Ctrl-C stops them; what ran stays on record.\n") and "Ctrl-C" not in said[1][1]
+    # The lock is made from one file, and each run has its own.
+    assert "--cases-from r-3.json" in said[1][1] and "--import promptfoo-results-v1:'r-{seed}.json'" in said[1][1]
+
+
+def test_a_tool_whose_wrapper_prints_a_score_needs_no_results_file(repo, capsys, monkeypatch):
+    monkeypatch.chdir(repo)
+    (repo/"promptfoo").write_text("#!/bin/sh\n[ $2 = 2 ] || echo 'tallylock: score=0.5'\n")
+    (repo/"promptfoo").chmod(0o755)
+    code, _, err = call(capsys, "run", "--json", "--no-anchor", "--repeat", "3", "--", "./promptfoo", "eval", "{seed}")
+    assert code == 0 and "1 of 3 finished runs printed no score" in err and "This looks like" not in err
+
+
+def test_the_path_is_the_one_to_type_from_where_the_user_stands(tool, capsys, repo, monkeypatch):
+    command = tool("promptfoo", 100, "eval", "--no-cache", "-o", "evals/r.json")
+    (repo/"evals").mkdir()
+    monkeypatch.chdir(repo/"evals")
+    monkeypatch.setattr(cli, "_from_top", lambda *_: None)
+    assert "add --import promptfoo-results-v1:r.json\n" in call(capsys, "run", "--json", "--no-anchor", *command)[2]
+
+
+def test_score_names_the_results_file_of_a_known_tool(tool, capsys):
+    call(capsys, "run", "--json", "--no-anchor", *tool("promptfoo", 100, "eval", "--no-cache", "-o", "r.json"))
+    assert cli.main(["score", "--human"]) == 0
+    text = capsys.readouterr().out
+    assert ("No finished run of this plan has a score, so there is no claim line to paste yet.\nThis looks like promptfoo. TallyLock reads its "
+            "results file: add --import promptfoo-results-v1:r.json\nFirst lock the cases:  ") in text
+    assert "score=" not in text and "whatever the exit code" not in text
+
+
+@pytest.mark.parametrize("command, profile, path, way", [
+    ("make eval", PF, "r.json", " Give --import the file that your command writes."),
+    ("promptfoo eval -o out/r.json", PF, "r.json", " promptfoo writes out/r.json, so give --import promptfoo-results-v1:out/r.json"),
+    ("promptfoo eval -o r-{seed}.json", PF, "r.json",
+     " promptfoo writes 'r-{seed}.json', so give --import promptfoo-results-v1:'r-{seed}.json'"),
+    ("promptfoo eval -o ./r.json", PF, "r.json", " promptfoo did not write that file. It writes its results where -o says."),
+    ("promptfoo eval", PF, "r.json", " promptfoo did not write that file. It writes its results where -o says."),
+    ("promptfoo eval -o out/r.json", IN, "r.json", " Give --import the file that your command writes."),
+    ("inspect eval x.py", IN, "logs/x.json", " Inspect gives every log a new name, so a short script has to leave it at that path. Step by step: "
+     + IMPORTS_PAGE + "inspect-ai-inspect-log-v1"),
+    ("deepeval test run x.py", DE, "x.json", f" DeepEval writes {LATEST}, so give --import deepeval-test-run-v1:{LATEST}"),
+    ("deepeval test run x.py", DE, LATEST, " DeepEval did not write that file."),
+    ("pytest test_deep.py", DE, LATEST, " With pytest alone, DeepEval does not write that file for assert_test. Start your tests with deepeval "
+     f"test run in place of pytest. Step by step: {IMPORTS_PAGE}deepeval-deepeval-test-run-v1")])
+def test_an_import_without_a_file_names_the_one_that_the_tool_writes(tmp_path, monkeypatch, command, profile, path, way):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path/"test_deep.py").write_text("import deepeval\n")
+    assert scorehint.place(command.split(), tmp_path, profile, (tmp_path/path,)) == f"TallyLock looked for {path}.{way}"
+
+
+def test_two_files_without_one_are_both_named(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert scorehint.place(["make"], tmp_path, "phoenix-experiment-v1", (tmp_path/"a.json", tmp_path/"b.json")) == (
+        "TallyLock looked for a.json and b.json. Give --import the files that your command writes.")
+
+
+def test_the_page_has_the_sections_that_the_hints_link_to():
+    from test_docs import ROOT, _anchors
+    assert {section for *_, section in scorehint.TOOLS.values()} <= _anchors(ROOT/"docs"/"IMPORTS.md")
+
+
 def test_no_warning_for_a_score_a_failure_or_an_import(repo, capsys):
     for script in ("print('tallylock: score=0.5')", "print('accuracy: 0.8'); raise SystemExit(3)"):
         _, _, err = call(capsys, "run", "--json", "--no-anchor", "--", sys.executable, "-c", script)

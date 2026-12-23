@@ -1,13 +1,14 @@
 """deepeval-test-run-v1: one DeepEval 4.3.7 TestRun JSON object with camelCase aliases (spec 2.4)."""
 from __future__ import annotations
 
-from ._common import Item, count, fail, metadata_hit, shape, tag_hit
+from ._common import Item, count, fail, kind, metadata_hit, shape, tag_hit
 from .engine import Model, cost_sum, cost_value
 
 
 JSON_LINES = False
 BOOLEANS = False
 RUN_REF = False
+FAILED_TEST = 1  # pytest's exit code when a test failed, and that of a Python program that crashed.
 # LLMApiTestCase and ConversationalApiTestCase aliases in test_run/api.py; anything else is listed in ignored_keys.
 _KNOWN = ("expectationsData", "name", "input", "actualOutput", "expectedOutput", "context", "retrievalContext",
           "toolsCalled", "expectedTools", "tokenCost", "inputTokenCount", "outputTokenCount", "completionTime", "tags",
@@ -54,10 +55,10 @@ class _Row:
 
 def parse(values: list, lock: dict) -> Model:
     run = values[0][0]
-    shape(isinstance(run, dict), "a DeepEval test run is one JSON object")
+    kind(isinstance(run, dict), "a DeepEval test run is one JSON object")
     if "testRunData" in run:
         fail("import_wrong_shape", "this is .deepeval/.latest_test_run.json, a wrapper. Import the results-folder "
-             "file test_run_<date>.json or .deepeval/.latest_run_full.json instead.")
+             "file test_run_<date>.json or .deepeval/.latest_run_full.json instead.", lasting=True)
     snake = any(key in run for key in _SNAKE) or any(
         isinstance(case, dict) and "metrics_data" in case
         for name in ("testCases", "conversationalTestCases", "test_cases") if isinstance(run.get(name), list)
@@ -65,7 +66,7 @@ def parse(values: list, lock: dict) -> Model:
     if snake:
         fail("import_unknown_version", "this file uses Python field names (test_cases, metrics_data); DeepEval "
              "writes camelCase aliases. Import the file DeepEval wrote itself.")
-    shape("testCases" in run or "conversationalTestCases" in run, "the test run has no testCases")
+    kind("testCases" in run or "conversationalTestCases" in run, "the test run has no testCases")
     cases, strings = [], []
     for name in ("testCases", "conversationalTestCases"):
         if name in run:

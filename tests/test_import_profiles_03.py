@@ -136,6 +136,88 @@ def test_a_refusal_names_the_way_out(name, files, expected):
     assert outcome.reason is not None and expected in outcome.message
 
 
+def _json_with(source, change):
+    value = json.loads((FIXTURES/source).read_bytes())
+    return json.dumps(change(value) or value).encode()
+
+
+def _status(value):
+    return lambda log: log.update(status=value)
+
+
+@pytest.mark.parametrize("name, data, reason, lasting", [
+    # The command or the tests are the cause, so the next run gives the same.
+    ("promptfoo-results-v1", b'{"testCases": []}', "import_wrong_shape", True),
+    ("promptfoo-results-v1", b"[]", "import_wrong_shape", True),
+    ("promptfoo-results-v1", "promptfoo/repeat-2.json", "import_wrong_shape", True),
+    ("promptfoo-results-v1", "promptfoo/cached.json", "import_bad_value", True),
+    ("promptfoo-results-v1", _json_with("promptfoo/one-run-1.json", lambda top: top["results"].update(version=4)), "import_unknown_version", True),
+    ("promptfoo-results-v1", _json_with("promptfoo/one-run-1.json", lambda top: top["results"].update(results=None)), "import_wrong_shape", True),
+    ("inspect-log-v1", b"PK\x03\x04rest", "import_malformed_json", True),
+    ("inspect-log-v1", b"{}", "import_wrong_shape", True),
+    ("inspect-log-v1", b'{"version": 1}', "import_unknown_version", True),
+    ("inspect-log-v1", b'{"version": 2}', "import_wrong_shape", True),
+    ("inspect-log-v1", "inspect/two-epochs.json", "import_wrong_shape", True),
+    ("inspect-log-v1", "inspect/no-samples.json", "import_wrong_shape", True),
+    ("cases-jsonl-v1", b'[{"case": "a", "pass": true}]', "import_wrong_shape", True),
+    ("cases-jsonl-v1", b'{"id": "a", "pass": true}\n{"id": "b", "pass": true}', "import_wrong_shape", True),
+    ("cases-jsonl-v1", b'{"case": "a", "pass": true}\n{"case": "a", "pass": true}', "import_duplicate_case", True),
+    ("cases-jsonl-v1", b'{"run": "1"}\n{"case": "a", "pass": true}\n{"case": "b", "pass": true, "run": "2"}', "import_bad_value", True),
+    ("cases-jsonl-v1", b'{"case": "", "pass": true}', "import_bad_case_id", True),
+    ("cases-jsonl-v1", b'{"case": "x", "pass": true}', "import_no_rows", True),
+    ("deepeval-test-run-v1", b"[]", "import_wrong_shape", True),
+    ("deepeval-test-run-v1", "deepeval/latest_test_run.json", "import_wrong_shape", True),
+    ("deepeval-test-run-v1", b'{"test_cases": []}', "import_unknown_version", True),
+    ("deepeval-test-run-v1", b'{"results": []}', "import_wrong_shape", True),
+    ("phoenix-experiment-v1", b"{}", "import_wrong_shape", True),
+    ("phoenix-experiment-v1", b'[{"experiment_id": "x"}]', "import_unknown_version", True),
+    ("langsmith-runs-v1", b"{}", "import_wrong_shape", True),
+    ("braintrust-events-v1", b"{}", "import_wrong_shape", True),
+    ("braintrust-events-v1", b'{"events": {}}', "import_wrong_shape", True),
+    ("otlp-json-v1", b'{"resource_spans": []}', "import_unknown_version", True),
+    # The next run can be different.
+    ("promptfoo-results-v1", b'{"results": {"version": 3, "results": [', "import_malformed_json", False),
+    ("promptfoo-results-v1", b"", "import_malformed_json", False),
+    ("promptfoo-results-v1", b"<!DOCTYPE html><html>502 Bad Gateway</html>", "import_malformed_json", False),
+    ("promptfoo-results-v1", _json_with("promptfoo/one-run-1.json", lambda top: top["results"].update(results=[])), "import_no_rows", False),
+    ("promptfoo-results-v1", _json_with("promptfoo/one-run-1.json", lambda top: top["results"]["results"][0].update(success=None)),
+     "import_wrong_shape", False),
+    ("inspect-log-v1", _json_with("inspect/no-samples.json", _status("error")), "import_wrong_shape", False),
+    ("inspect-log-v1", _json_with("inspect/run-1.json", _status("started")), "import_bad_value", False),
+    ("inspect-log-v1", _json_with("inspect/run-1.json", lambda log: log.update(samples=[])), "import_no_rows", False),
+    ("cases-jsonl-v1", b'{"case": "a", "pass": true}\n{"case": "b", "pa', "import_malformed_json", False),
+    ("cases-jsonl-v1", b'{"case": "a", "pass": true}\n{"id": "b", "pass": true}', "import_wrong_shape", False),
+    ("cases-jsonl-v1", b'{"case": "a"}', "import_wrong_shape", False),
+    ("deepeval-test-run-v1", b'{"testCases": []}', "import_no_rows", False),
+    ("deepeval-test-run-v1", b'{"testCases": [{"name": "a"}]}', "import_wrong_shape", False),
+])
+def test_what_the_next_run_would_give_again_is_told_from_what_can_change(name, data, reason, lasting):
+    options = {"case_id_attribute": "id", "cost_attribute": None} if name == "otlp-json-v1" else None
+    lock = locks.build(name, ["a", "b"], "set", PASS, options=options)
+    outcome = run(lock, [data if isinstance(data, bytes) else (FIXTURES/data).read_bytes()])
+    assert (outcome.reason, outcome.lasting) == (reason, lasting), outcome.message
+
+
+def test_no_locked_case_names_one_of_each_side():
+    """A second prompt renames every case, and so does a description. Both sides show how."""
+    lock = locks.build("promptfoo-results-v1", ['{"question":"2+2"}', '{"question":"3*3"}'], "set", PASS)
+    outcome = run(lock, [(FIXTURES/"promptfoo"/"grid.json").read_bytes()])
+    assert outcome.message == (
+        "no row in this export names a locked case. It has '[{\"question\":\"2+2\"},\"table-b\",\"short\"]' and 7 more, and the lock has "
+        "'{\"question\":\"2+2\"}' and 1 more. Is it the right file? If it is, write a new lock for its names with: tallylock lock new. With more "
+        "than one provider or prompt in the file, each name holds them too: --filter-providers and --filter-prompts of promptfoo pick one.")
+    one = locks.build("cases-jsonl-v1", ["a"], "set", PASS)
+    assert run(one, [b'{"case": "x", "pass": true}']).message == (
+        "no row in this export names a locked case. It has x, and the lock has a. Is it the right file? If it is, write a new lock for its names "
+        "with: tallylock lock new")
+    # A trace without the attribute that the lock asks for has no name at all, and a file without rows has none either.
+    spans = {"resourceSpans": [{"scopeSpans": [{"spans": [{"traceId": "a" * 32, "spanId": "b" * 16, "name": "run"}]}]}]}
+    traces = locks.build("otlp-json-v1", ["a"], "set", PASS, options={"case_id_attribute": "id", "cost_attribute": None})
+    outcome = run(traces, [json.dumps(spans).encode()])
+    assert (outcome.reason, outcome.lasting) == ("import_no_rows", True) and outcome.message == "no row in this export names a case. Is it the right file?"
+    assert run(traces, [b'{"resourceSpans": []}']).message == "this export has no results at all, so no case has one"
+
+
 def test_the_older_declared_only_inspect_reader_still_reads_a_current_log():
     records = import_inspect(FIXTURES/"inspect"/"first-two.json", scorer="exact")
     assert records[0]["trust"] == "declared" and records[0]["score"] == {"numerator": 1, "denominator": 1}

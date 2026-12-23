@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .engine import Item, fail, is_number, shape, value_text
+from .engine import Item, fail, is_number, kind, shape, value_text
 
 
 def count(matchers: list, spans) -> int:
@@ -56,5 +56,5 @@ def shown(names, limit: int = 8) -> str:
     return ", ".join(texts) + (f" and {len(names) - limit} more" if len(names) > limit else "") if texts else "none"
 
 
-__all__ = ["Item", "count", "declare", "fail", "id_text", "is_integer", "is_number", "metadata_hit", "shape", "shown",
+__all__ = ["Item", "count", "declare", "fail", "id_text", "is_integer", "is_number", "kind", "metadata_hit", "shape", "shown",
            "tag_hit", "text_equals", "value_text"]

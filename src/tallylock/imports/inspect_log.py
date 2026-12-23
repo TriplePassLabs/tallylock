@@ -6,7 +6,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from ..adapters._json import Constant
-from ._common import Item, count, declare, fail, id_text, is_integer, is_number, metadata_hit, shape, text_equals
+from ._common import Item, count, declare, fail, id_text, is_integer, is_number, kind, metadata_hit, shape, text_equals
 from .engine import Model, cost_sum, cost_value
 
 
@@ -107,23 +107,28 @@ def _check(sample) -> None:
               for score in (sample.get("scores") or {}).values()), "a score's history is not an array")
 
 
+def started(values: list) -> list:
+    return [values[0]["eval"].get("created")]
+
+
 def parse(values: list, lock: dict) -> Model:
     log = values[0][0]
-    shape(isinstance(log, dict) and is_integer(log.get("version")), "an Inspect AI log is one JSON object with a version")
+    kind(isinstance(log, dict) and is_integer(log.get("version")), "an Inspect AI log is one JSON object with a version")
     if log["version"] != 2:
         fail("import_unknown_version", "this Inspect AI log is not format version 2. Convert it with a current Inspect: "
              f"{_CONVERT} LOG")
     spec, samples = log.get("eval"), log.get("samples")
-    shape(isinstance(spec, dict) and isinstance(log.get("status"), str), "the log has no eval section or no status")
-    shape(samples is not None, "this log holds no samples. Run the eval again without --no-log-samples")
+    kind(isinstance(spec, dict) and isinstance(log.get("status"), str), "the log has no eval section or no status")
+    # An eval that broke before its first sample has none either.
+    shape(samples is not None, "this log holds no samples. Run the eval again without --no-log-samples", lasting=log["status"] == "success")
     shape(isinstance(samples, list), "the log's samples are not an array")
     for sample in samples:
         _check(sample)
     config = spec.get("config")
     epochs = config.get("epochs") if isinstance(config, dict) else None
-    shape(not (is_number(epochs) and epochs != 1) and all(sample["epoch"] == 1 for sample in samples),
-          "this log holds more than one epoch. One attempt is one epoch: run inspect eval TASK --epochs 1 --log-format "
-          "json once for each attempt (tallylock run --repeat N)")
+    kind(not (is_number(epochs) and epochs != 1) and all(sample["epoch"] == 1 for sample in samples),
+         "this log holds more than one epoch. One attempt is one epoch: run inspect eval TASK --epochs 1 --log-format "
+         "json once for each attempt (tallylock run --repeat N)")
     strings = [text for sample in samples for text in (sample["id"], *(sample.get("scores") or ()))]
     model = Model([_Row(sample) for sample in samples],
                   len(samples) + sum(len(sample.get("events") or ()) for sample in samples), strings,

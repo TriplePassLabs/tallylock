@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
 from importlib import import_module
 
 from .. import canonical
 from ..adapters import _json
 from ..errors import TallyLockError
+from ..terminal import example
 from . import lock as locks
 from .engine import Analysis, ImportFailure, analyze  # noqa: F401
 
@@ -41,6 +43,7 @@ class Outcome:
     message: str | None
     json_lines: list
     normalized_sha256: str | None = None
+    lasting: bool = False  # The next run would most likely fail in the same way.
 
 
 def check_files(lock: dict, count: int) -> None:
@@ -50,10 +53,32 @@ def check_files(lock: dict, count: int) -> None:
         raise TallyLockError(f"{lock['profile']} takes {'one or two files' if second else 'one file'}", code=2)
 
 
+def ended(profile_id: str, exit_code: int, wrote: bool) -> bool:
+    """Whether a command that writes exports of this profile came to its end, so that its next run would do the same. Some tools
+    end with a code of their own when a test failed. DeepEval's is also that of a Python program that crashed, and only a new
+    file tells the two apart."""
+    failed_test = getattr(profile(profile_id), "FAILED_TEST", 0)
+    return exit_code == 0 or exit_code == failed_test and (wrote or failed_test != 1)
+
+
 def _message(module, failure: ImportFailure, data: bytes) -> str:
     """The failure's message, with the profile's own way out where it has one."""
     found = getattr(module, "hint", lambda reason, data: "")(failure.reason, data)
     return f"{failure.message}{'' if failure.message.endswith(('.', '?')) else '.'} {found}" if found else failure.message
+
+
+def _nothing_locked(lock: dict, names: list) -> ImportFailure:
+    """Check 13, with one name of each side: people see at once that a description or a second prompt renamed the cases."""
+    found = [name for name in names if name is not None]
+    if not found:
+        return ImportFailure("import_no_rows", "no row in this export names a case. Is it the right file?" if names else
+                             "this export has no results at all, so no case has one", lasting=bool(names))
+
+    def one_of(these):
+        return example(these[0]) + (f" and {len(these) - 1} more" if len(these) > 1 else "")
+    return ImportFailure("import_no_rows", f"no row in this export names a locked case. It has {one_of(found)}, and the lock has "
+                         f"{one_of(lock['set']['case_ids'])}. Is it the right file? If it is, write a new lock for its names with: "
+                         "tallylock lock new", lasting=True)
 
 
 def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
@@ -78,9 +103,9 @@ def run(lock: dict, files: list[bytes], prior: list[Prior] = ()) -> Outcome:
             if analysis.run_ref is not None and item.run_ref == analysis.run_ref:
                 raise ImportFailure("import_duplicate_export", module.replay_message(item.seq))
         if analysis.no_rows:
-            raise ImportFailure("import_no_rows", "no row in this export names a locked case. Is it the right file?")
+            raise _nothing_locked(lock, analysis.names)
     except ImportFailure as failure:
-        return Outcome(None, failure.reason, _message(module, failure, files[0]), [])
+        return Outcome(None, failure.reason, _message(module, failure, files[0]), [], lasting=failure.lasting)
     return Outcome(analysis.case_results, None, None, analysis.json_lines, analysis.normalized_sha256)
 
 
@@ -106,6 +131,21 @@ def normalized_sha256(lock: dict, data: bytes) -> str | None:
         return _json.normalized_sha256(read_file(module, data)[0], exact=rules_03(module))
     except ImportFailure:
         return None
+
+
+def started(lock: dict, data: bytes) -> datetime | None:
+    """When the eval of a good export began, as the export says itself. DeepEval's files and cases files do not say it, and a
+    time without a time zone says nothing."""
+    from .engine import read_file
+    module, found = profile(lock["profile"]), []
+    for value in module.started(read_file(module, data)[0]) if hasattr(module, "started") else ():
+        try:
+            when = datetime.fromtimestamp(value, timezone.utc) if type(value) is int else datetime.fromisoformat(value)
+            if when.tzinfo is not None and when.year > 2000:
+                found.append(when.astimezone(timezone.utc))
+        except (TypeError, ValueError, OverflowError, OSError):
+            continue
+    return min(found, default=None)
 
 
 def reference(profile_id: str, data: bytes, options=None):

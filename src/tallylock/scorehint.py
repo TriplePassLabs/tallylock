@@ -1,12 +1,25 @@
-"""Help for a run that finished without a score line: find the line that looks like one and say what to print (F-3)."""
+"""Help for a run without a score: how to import the results file of a tool that TallyLock reads, or else the line of the
+output that looks like a score and what to print in its place (F-3)."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
+from itertools import islice
+import os
 from pathlib import Path
 import re
+import shlex
+
+from . import imports
+from .terminal import located
 
 
 EXAMPLE = "tallylock: score=0.74"
+_PAGE = "https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#"
+# Name: import profile, the results file when the command does not name it, and the section of docs/IMPORTS.md.
+TOOLS = {"promptfoo": ("promptfoo-results-v1", "results.json", "promptfoo-promptfoo-results-v1"),
+         "Inspect AI": ("inspect-log-v1", "inspect.json", "inspect-ai-inspect-log-v1"),
+         "DeepEval": ("deepeval-test-run-v1", ".deepeval/.latest_run_full.json", "deepeval-deepeval-test-run-v1")}
 _TAIL = 1024 * 1024
 _COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _NAMES = (r"accuracy|acc|score|pass[ _-]?rate|success[ _-]?rate|win[ _-]?rate|f1|exact[ _-]?match|em|bleu|rouge[-\w]*|auc|"
@@ -17,6 +30,135 @@ _OF = r"(?:\s*(?P<percent>%)|\s*(?:/|of|out of)\s*(?P<whole>[0-9]{1,15})(?![0-9]
 _PATTERNS = (re.compile(rf"(?<![\w-])(?:{_NAMES})(?:@\w+)?[\"'`*]*\s*(?:\([^()]*\)\s*)?(?::|=|\bis\b|\s)\s*[\"'`*]*{_NUMBER}{_OF}",
                         re.IGNORECASE),
              re.compile(rf"(?<![\w.-]){_NUMBER}{_OF}\s*(?:\w+\s+){{0,2}}(?:{_NAMES})(?![\w-])", re.IGNORECASE))
+
+
+@dataclass(frozen=True)
+class Tool:
+    """An eval tool whose results file TallyLock reads, as one command uses it."""
+    name: str
+    path: str | None      # The results file as seen from the top folder of the repository, or None: the command does not name one.
+    needs: str = ""       # What it takes before that file is there.
+    cached: bool = False  # The command may repeat old answers, which the import refuses.
+
+    @property
+    def profile(self) -> str:
+        return TOOLS[self.name][0]
+
+
+def _shell_text(argv: list[str]) -> str | None:
+    """COMMAND of sh -c COMMAND, also behind options such as -euo pipefail."""
+    for place, word in enumerate(argv):
+        if Path(word).name in ("sh", "bash", "zsh", "dash"):
+            for before, option, text in zip(argv[place:], argv[place + 1:], argv[place + 2:]):
+                if re.fullmatch(r"-[a-z]*c", option):
+                    return text
+                if not (option.startswith("-") or before.startswith("-") and before.endswith("o")):
+                    break
+    return None
+
+
+def _commands(argv: list[str]) -> list[tuple[str, list[str]]]:
+    """The words of each simple command with the folder it runs in. sh -c 'cd FOLDER && COMMAND' has its words inside one."""
+    words, inside = list(argv), _shell_text(argv)
+    if inside is not None:
+        text = shlex.shlex(inside.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars=True)
+        text.whitespace_split = True
+        try:
+            words = list(text)
+        except ValueError:  # A quote that never ends.
+            return []
+    found, command, folder = [], [], ""
+    for word in [*words, ";"]:
+        if word and set(word) <= set(";&|()"):
+            if command[:1] == ["cd"]:
+                folder = os.path.join(folder, *command[1:2])
+            elif command:
+                found.append((folder, command))
+            command = []
+        else:
+            command.append(word)
+    return found
+
+
+def _json_output(words: list[str]) -> str | None:
+    """The first JSON file that -o or --output of promptfoo names. It takes several files."""
+    taking = False
+    for word in words:
+        if word and set(word) <= set("<>&"):  # What follows is a file of the shell.
+            break
+        option, given, value = word.partition("=")
+        taking = option in ("-o", "--output") or taking and not word.startswith("-")
+        path = value if given and option in ("-o", "--output") else word
+        if taking and path.lower().endswith(".json") and not path.startswith("-"):
+            return path
+    return None
+
+
+def _tests_deepeval(words: list[str], folder: Path) -> bool:
+    """Whether a test file that this pytest command names imports DeepEval, itself or as one of a folder."""
+    for word in words:
+        path = folder/word.partition("::")[0]
+        for file in islice(path.rglob("test_*.py"), 200) if os.path.isdir(path) else [path] if path.suffix == ".py" else []:
+            try:
+                if re.search(r"^\s*(?:from|import)\s+deepeval\b", file.read_text("utf-8", "replace"), re.MULTILINE):
+                    return True
+            except (OSError, ValueError):  # No such file, or no name of one.
+                continue
+    return False
+
+
+def known(argv: list[str], repo: Path) -> Tool | None:
+    """The tool that this command runs an eval of, if TallyLock reads its results file."""
+    for folder, command in _commands(argv):
+        for place, word in enumerate(command):
+            program, rest = word.rpartition("/")[2].partition("@")[0], command[place + 1:]
+            module = place > 0 and command[place - 1] == "-m"
+            if word == "inspect_ai" and module or program == "inspect" and not module:
+                if "eval" in rest or "eval-set" in rest:
+                    return Tool("Inspect AI", TOOLS["Inspect AI"][1],
+                                "Inspect gives every log a new name, so a short script has to leave it at that path.")
+                continue
+            name, path, needs = "DeepEval", TOOLS["DeepEval"][1], ""
+            if (program in ("promptfoo", "pf") or "/promptfoo/dist/" in word) and "eval" in rest:
+                name, path = "promptfoo", _json_output(rest)
+            elif program in ("pytest", "py.test") and _tests_deepeval(rest, repo/folder):
+                needs = ("With pytest alone, DeepEval does not write that file for assert_test. Start your tests with deepeval test run "
+                         "in place of pytest.")
+            elif program != "deepeval" or "test" not in rest:
+                continue
+            if path is not None:  # Only the shell knows what $OUT is.
+                path = None if re.search(r"[$`*?~]", folder + path) else os.path.normpath(os.path.join(folder, path))
+            return Tool(name, path, needs, name == "promptfoo" and "--no-cache" not in rest)
+    return None
+
+
+def how(tool: Tool, repo: Path, seq: int, said: tuple = ()) -> list[str]:
+    """What to tell someone who runs a known tool without an import. seq is the run whose file is there, and said stands behind
+    the first line."""
+    profile, usual, section = TOOLS[tool.name]
+    path = first = usual
+    if tool.path is not None:
+        path, first = located(repo/tool.path), located(repo/tool.path.replace("{seed}", str(seq)))
+    what = ("its log as JSON" if tool.name == "Inspect AI" else "its results file" if tool.path is not None else
+            f"the file that {tool.name} writes with -o {usual}")
+    fresh = ("Add --no-cache to the command as well. TallyLock refuses answers from promptfoo's cache, because they are not from a new "
+             "run." if tool.cached else "")
+    return [f"This looks like {tool.name}. TallyLock reads {what}: add --import {profile}:{path}", *said, *filter(None, (tool.needs, fresh)),
+            f"First lock the cases:  tallylock lock new --profile {profile} --cases-from {first} --name \"my cases\" --out lock.json",
+            f"Then record the runs:  tallylock run --repeat 5 --lock lock.json --import {profile}:{path} -- YOUR COMMAND",
+            f"Step by step: {_PAGE}{section}"]
+
+
+def place(argv: list[str], repo: Path, profile: str, paths: tuple) -> str:
+    """The way on when a command came to its end and left no results at the paths of --import."""
+    looked, tool = f"TallyLock looked for {' and '.join(map(located, paths))}.", known(argv, repo)
+    if tool is None or tool.profile != profile:
+        return f"{looked} Give --import the {'file' if len(paths) == 1 else 'files'} that your command writes."
+    if tool.needs:
+        return f"{looked} {tool.needs} Step by step: {_PAGE}{TOOLS[tool.name][2]}"
+    if tool.path is None or located(repo/tool.path) == located(paths[0]):
+        return f"{looked} {tool.name} did not write that file." + (" It writes its results where -o says." if tool.name == "promptfoo" else "")
+    return f"{looked} {tool.name} writes {located(repo/tool.path)}, so give --import {profile}:{located(repo/tool.path)}"
 
 
 def score_line(text: str) -> str | None:
@@ -55,16 +197,38 @@ def likely(folder: Path) -> tuple[str, str] | None:
     return None
 
 
-def warning(reports: list[dict], repo: Path, score_file: Path | None = None) -> str | None:
-    """What to tell someone whose completed runs have no score, or None when there is nothing to say."""
+# Tools that end with a code of their own when a test failed: who, with what, and when.
+_FAILED_TEST = {"promptfoo": ("promptfoo ends with", "exit code 100", "when not every test passed."),
+                "DeepEval": ("deepeval test run ends with", "exit code 1", "when a test failed.")}
+
+
+def exit_code(profile: str, code: int) -> str:
+    """Why the command of a finished import ended with this code, where its tool says so."""
+    name = next((name for name, item in TOOLS.items() if item[0] == profile), None)
+    if name not in _FAILED_TEST or _FAILED_TEST[name][1] != f"exit code {code}":
+        return "."
+    who, _, when = _FAILED_TEST[name]
+    return f": {who} it {when}" + (" To end with 0, put PROMPTFOO_FAILED_TEST_EXIT_CODE=0 in front of tallylock." if name == "promptfoo" else "")
+
+
+def warning(reports: list[dict], repo: Path, score_file: Path | None = None, argv: list[str] = ()) -> str | None:
+    """What to tell someone whose completed runs have no score, or None when there is nothing to say. A run that a known tool
+    ended with its code for a failed test is one of them: only an import makes it a completed one."""
     missing = [item for item in reports if item["outcome"] == "completed" and item["score"] is None]
-    if not missing:
+    tool = known(argv, repo) if score_file is None and all(item["score"] is None for item in reports) else None
+    ended = [item for item in reports if tool is not None and item["exit_code"] and imports.ended(tool.profile, item["exit_code"], True)]
+    if not missing and not ended:
         return None
     done = sum(item["outcome"] == "completed" for item in reports)
     who = "This run" if len(reports) == 1 else f"{len(missing)} of {done} finished runs"
     what = "printed no score that TallyLock can read" if score_file is None else "left no usable score file"
-    lines = [f"tallylock: warning: {who} {what}, so {'it' if len(missing) == 1 else 'they'} cannot count toward the "
-             "real score."]
+    lines = [f"{who} {what}, so {'it' if len(missing) == 1 else 'they'} cannot count toward the real score."] if missing else []
+    if tool is not None:
+        if ended:
+            lines.append(f"{' '.join(_FAILED_TEST[tool.name])} With --import, a run is finished when its results could be read, whatever the "
+                         "exit code.")
+        return "tallylock: warning: " + "\n".join(how(tool, repo, reports[-1]["seq"], tuple(lines))) + "\n"
+    lines = [f"tallylock: warning: {lines[0]}"]
     if score_file is not None:
         return "\n".join(lines + ["The file named by --score-file must hold exactly this shape: "
                                   '{"numerator": 74, "denominator": 100}']) + "\n"

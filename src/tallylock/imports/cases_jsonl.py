@@ -6,7 +6,7 @@ import io
 from ..adapters import _json
 from ..errors import TallyLockError
 from . import engine
-from ._common import Item, count, fail, id_text, is_integer, metadata_hit, shape, tag_hit
+from ._common import Item, count, fail, id_text, is_integer, kind, metadata_hit, shape, tag_hit
 from .engine import Model, cost_sum, cost_value
 
 
@@ -115,9 +115,9 @@ class _Row:
         return total
 
 
-def _check(line, row: int) -> None:
+def _check(line, row: int, other: bool) -> None:
     shape(isinstance(line.get("case"), str) or is_integer(line.get("case")),
-          f'row {row} has no "case": every line needs a case ID, as text or a whole number')
+          f'row {row} has no "case": every line needs a case ID, as text or a whole number', lasting=other)
     for name, kind, words in _TYPES:
         shape(line.get(name) is None or isinstance(line[name], kind), f'row {row}: "{name}" is not {words}')
     human = line.get("human")
@@ -131,10 +131,11 @@ def parse(values: list, lock: dict) -> Model:
     found = list(values[0])
     runs = {found.pop(0)["run"]} if isinstance(found[0], Header) else set()
     rows = []
-    shape(not isinstance(found[0], list), "this file is one JSON array. Write one JSON object a line instead")
+    kind(not isinstance(found[0], list), "this file is one JSON array. Write one JSON object a line instead")
+    other = not any(isinstance(line, dict) and "case" in line for line in found)  # No row is one of ours.
     for index, line in enumerate(found, 1):
-        shape(isinstance(line, dict), f"row {index} is not a JSON object")
-        _check(line, index)
+        shape(isinstance(line, dict), f"row {index} is not a JSON object", lasting=other)
+        _check(line, index, other)
         if line.get("run"):
             runs.add(line["run"])
         rows.append(_Row(line))
@@ -142,6 +143,7 @@ def parse(values: list, lock: dict) -> Model:
     if len(runs) > 1:
         model.value_errors.append('this file holds lines with different "run" values. Write a new file for each run; '
                                   "do not add to the old one")
+        model.lasting = True
     model.declared["run_ref"] = next(iter(runs), None)
     return model
 

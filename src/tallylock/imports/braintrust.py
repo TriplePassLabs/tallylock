@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from ..adapters import _json
-from ._common import Item, count, fail, metadata_hit, shape, tag_hit
+from ._common import Item, count, fail, kind, metadata_hit, shape, tag_hit
 from .engine import Model, cost_sum, cost_value
 
 
@@ -72,12 +72,16 @@ class _Row:
                                 for span in spans))
 
 
+def started(values: list) -> list:
+    return [event.get("created") for event in (values[0]["events"] if isinstance(values[0], dict) else values[0])]
+
+
 def parse(values: list, lock: dict) -> Model:
     top = values[0][0]
     if isinstance(top, dict):
-        shape("events" in top, "a Braintrust fetch response is an object with events")
+        kind("events" in top, "a Braintrust fetch response is an object with events")
         top = top["events"]
-    shape(isinstance(top, list), "Braintrust events are a fetch response or a JSON array of ExperimentEvent objects")
+    kind(isinstance(top, list), "Braintrust events are a fetch response or a JSON array of ExperimentEvent objects")
     shape(all(isinstance(event, dict) for event in top), "every event must be an object")
     strings, problems = [], []
     for event in top:

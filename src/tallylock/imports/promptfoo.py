@@ -8,7 +8,7 @@ import re
 from ..adapters import _json
 from ..terminal import example
 from . import lock as locks
-from ._common import Item, count, declare, fail, is_integer, metadata_hit, shape
+from ._common import Item, count, declare, fail, is_integer, kind, metadata_hit, shape
 from .engine import Model, cost_sum, cost_value
 
 
@@ -16,6 +16,7 @@ JSON_LINES = False
 BOOLEANS = True
 RUN_REF = True
 RULES_03 = True
+FAILED_TEST = 100  # The exit code of an eval that ran to its end while not every test passed.
 # EvaluateResult fields in dist/src/index.d.ts; anything else is listed in ignored_keys.
 _KNOWN = ("id", "description", "promptIdx", "testIdx", "testCase", "promptId", "provider", "prompt", "vars", "response",
           "error", "failureReason", "success", "score", "latencyMs", "gradingResult", "namedScores", "cost",
@@ -28,8 +29,9 @@ def replay_message(seq: int) -> str:
 
 
 def hint(reason: str, data: bytes) -> str:
-    return ("Give each test its own short description, and each provider and prompt its own label."
-            if reason == "import_duplicate_case" else "")
+    return {"import_duplicate_case": "Give each test its own short description, and each provider and prompt its own label.",
+            "import_no_rows": "With more than one provider or prompt in the file, each name holds them too: --filter-providers and "
+                              "--filter-prompts of promptfoo pick one."}.get(reason, "")
 
 
 def _provider(row) -> str:
@@ -135,18 +137,18 @@ def _case_ids(rows: list) -> list[str]:
 
 def parse(values: list, lock: dict) -> Model:
     top = values[0][0]
-    shape(isinstance(top, dict) and isinstance(top.get("results"), dict) and is_integer(top["results"].get("version")),
-          "a promptfoo file is one JSON object with results. Write it with: promptfoo eval --no-cache -o results.json")
+    kind(isinstance(top, dict) and isinstance(top.get("results"), dict) and is_integer(top["results"].get("version")),
+         "a promptfoo file is one JSON object with results. Write it with: promptfoo eval --no-cache -o results.json")
     if top["results"]["version"] != 3:
         fail("import_unknown_version", "this file's results are not version 3. Export it with a current promptfoo: "
              "promptfoo export eval EVAL_ID -o results.json")
     rows = top["results"].get("results")
-    shape(isinstance(rows, list), "the file's results.results is not an array")
+    kind(isinstance(rows, list), "the file's results.results is not an array")
     for row in rows:
         _check(row)
-    shape(not any(is_integer(row.get("repeatIndex")) and row["repeatIndex"] > 0 for row in rows),
-          "this file repeats its tests. One attempt runs each test once: run promptfoo eval --repeat 1 --no-cache "
-          "-o results.json once for each attempt (tallylock run --repeat N)")
+    kind(not any(is_integer(row.get("repeatIndex")) and row["repeatIndex"] > 0 for row in rows),
+         "this file repeats its tests. One attempt runs each test once: run promptfoo eval --repeat 1 --no-cache "
+         "-o results.json once for each attempt (tallylock run --repeat N)")
     strings = [name for row in rows for name in row.get("namedScores") or ()]
     model = Model([_Row(row, case_id) for row, case_id in zip(rows, _case_ids(rows))], len(rows), strings,
                   known_keys=frozenset(_KNOWN))
@@ -156,6 +158,7 @@ def parse(values: list, lock: dict) -> Model:
     if cached:
         model.value_errors.append(f"{cached} of {len(rows)} answers came from promptfoo's cache, not from this run. Run "
                                   "again with: promptfoo eval --no-cache -o results.json")
+        model.lasting = True
     metadata = top.get("metadata")
     declare(model, "tool_version", metadata.get("promptfooVersion") if isinstance(metadata, dict) else None)
     declare(model, "run_ref", top.get("evalId"))
@@ -167,6 +170,10 @@ def _own_text(prompts) -> frozenset:
     return frozenset(prompt["label"] for prompt in (prompts if isinstance(prompts, list) else ())
                      if isinstance(prompt, dict) and isinstance(prompt.get("label"), str) and isinstance(prompt.get("raw"), str)
                      and prompt["raw"].strip() and prompt["raw"].strip()[:40] in prompt["label"])
+
+
+def started(values: list) -> list:
+    return [values[0]["results"].get("timestamp")]
 
 
 def advice(model: Model) -> list[str]:

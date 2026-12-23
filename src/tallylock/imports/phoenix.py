@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from ._common import Item, count, fail, is_number, shape, text_equals
+from ._common import Item, count, fail, is_number, kind, shape, text_equals
 from .engine import Model, cost_sum, cost_value
 
 
@@ -127,9 +127,13 @@ class _Row:
                                   and text_equals(s.attributes[m["key"]], m)}, span.events) for span in spans))
 
 
+def started(values: list) -> list:
+    return [record["start_time"] for record in values[0]]
+
+
 def parse(values: list, lock: dict) -> Model:
     records = values[0][0]
-    shape(isinstance(records, list), "a Phoenix experiment download is a JSON array of records")
+    kind(isinstance(records, list), "a Phoenix experiment download is a JSON array of records")
     shape(all(isinstance(record, dict) for record in records), "every record must be an object")
     for record in records:
         if "dataset_example_id" in record or "experiment_id" in record:

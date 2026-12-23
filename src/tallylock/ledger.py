@@ -1086,11 +1086,11 @@ def new_run_name() -> str:
     return f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%f}Z-{secrets.token_hex(8)}"
 
 
-def case_verdicts(repo: Path, report: dict) -> list[str]:
-    """The verdicts of a completed import attempt, in the order of the lock; report is what run_attempts said of it."""
+def case_results(repo: Path, report: dict) -> dict:
+    """The case results of a completed import attempt; report is what run_attempts said of it."""
     from .filesystem import Directory
     with Directory(Path(repo)/report["receipt"]) as receipt:
-        return canonical.loads(receipt.read("artifacts/case-results.json", 1024 * 1024))["verdict"]
+        return canonical.loads(receipt.read("artifacts/case-results.json", 1024 * 1024))
 
 
 def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
@@ -1128,7 +1128,7 @@ def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | 
     from . import imports
     from .imports import engine
     names = engine.paths(request.lock["profile"], len(request.paths))
-    files, reason, message = [], None, None
+    files, reason, message, lasting = [], None, None, False
     for index, (name, path) in enumerate(zip(names, request.paths)):
         missed = start.missed(index, path) if start is not None else None
         data, problem = _read_export(Path(path))
@@ -1145,16 +1145,17 @@ def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | 
             message = missed if missed is not None else f"{named(Path(path).name)}: " + (
                 "the export file is missing, unreadable or a link" if problem == "import_unreadable"
                 else "the export file is over 64 MiB")
+            lasting = problem == "import_unreadable"  # A command that came to its end does not write there.
         files.append(data)
     if reason is None:
         outcome = imports.run(request.lock, files, prior)
-        reason, message = outcome.reason, outcome.message
+        reason, message, lasting = outcome.reason, outcome.message, outcome.lasting
     media = {}
     for index, name in enumerate(names):
         if (staging/name).exists():
             lines = reason is None and outcome.json_lines[index]
             media[name] = "application/x-ndjson" if lines else "application/json"
-    result = {"reason": reason, "message": message, "media": media, "score": None, "case_results": None,
+    result = {"reason": reason, "message": message, "lasting": lasting, "media": media, "score": None, "case_results": None,
               "normalized_sha256": None, "extra_rows": 0}
     if reason is None:
         (staging/"case-results.json").write_bytes(outcome.case_results)
@@ -1172,10 +1173,11 @@ def run_attempt(plan: Plan, **options) -> dict:
 def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_file: Path | None = None,
                  stdout=None, stderr=None, cwd: Path | None = None, anchor: bool = True,
                  calendar_submit=None, tsa: bool | None = None, tsas=None, tsa_post=None,
-                 importing: ImportRequest | None = None, dataset=None, first=None,
+                 importing: ImportRequest | None = None, dataset=None, between=None,
                  wait: float | None = None) -> list[dict]:
     """Run the caller's command count times; seal each receipt and append its ledger entry before the next one starts.
-    first gets the report of the first attempt before the second one starts.
+    Before each next attempt, between gets the reports so far and whether that attempt would most likely fail as the last one
+    did. It stops the rest by returning True.
 
     The dataset file, when given, is hashed again before every attempt and after the last one.
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
@@ -1212,12 +1214,13 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                         with signals.hold():
                             report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd,
                                               importing, signals)
+                            lasting = report.pop("lasting")
                             reports.append(report)
                             if anchor or services:
                                 stamper.ask(report["seq"], report["ledger_head"],
                                             origins=DEFAULT_AGGREGATORS if anchor else (), services=services)
-                        if first is not None and len(reports) == 1:
-                            first(report)
+                        if between is not None and len(reports) < count and between(reports, lasting):
+                            break
             finally:
                 pending.settle()
     except command.Interrupted as error:
@@ -1295,6 +1298,7 @@ class _Record:
     import_message: str | None = None
     extra_rows: int = 0
     normalized: str | None = None
+    lasting: bool = False              # The import failed, and the next run's would most likely fail in the same way.
 
 
 def _ended(exit_code: int, stopped: int | None, runs: bool) -> _Record:
@@ -1316,9 +1320,12 @@ def _keep_score(record: _Record, staging: Path, score: dict | None, data: bytes 
 
 
 def _keep_import(record: _Record, staging: Path, importing: "ImportRequest", prior: list,
-                 start: _Start | None, run_name: str | None) -> None:
+                 start: _Start | None, run_name: str | None, exit_code: int) -> None:
     """The import alone decides the outcome, whatever the command's exit code (R-8)."""
+    from . import imports
     imported = _import(importing, prior, staging, start, run_name)
+    record.lasting = imported["lasting"] and imports.ended(importing.lock["profile"], exit_code,
+                                                           imported["reason"] != "import_unreadable")
     record.outcome = "completed" if imported["reason"] is None else "failed"
     record.reason = None if imported["reason"] is None else f"import {imported['reason']}"
     record.import_message, record.normalized = imported["message"], imported["normalized_sha256"]
@@ -1504,7 +1511,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
         record = _ended(exit_code, stopped, runs)
         try:
             if importing is not None and stopped is None:
-                _keep_import(record, staging, importing, prior, start, run_name)
+                _keep_import(record, staging, importing, prior, start, run_name, exit_code)
             elif importing is None and score_file is not None and stopped is None:
                 _keep_score(record, staging, *_score_file(Path(score_file)), "score_file")
             elif importing is None and scanner.score is not None and score_file is None:
@@ -1541,7 +1548,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
               "exit_code": exit_code, "duration_ms": duration_ms, "score": record.score,
               "ledger_head": hashlib.sha256(line).hexdigest(), "anchor": {"state": "not_requested"},
               "instant": {"state": "not_requested"},
-              "recovered": recovered}
+              "recovered": recovered, "lasting": record.lasting}
     if importing is not None:
         report["extra_rows"] = record.extra_rows
     if outputs is not None:

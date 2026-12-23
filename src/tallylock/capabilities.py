@@ -158,6 +158,8 @@ _COMMANDS = [
                   "When your command fails, TallyLock records it and then exits with the command's own exit code, "
                   "or 128 plus the signal number if a signal stopped it. With --repeat, every attempt runs and the "
                   "exit code is the first failing attempt's. TallyLock's own errors keep the codes listed above. "
+                  "Only an import that would most likely fail in every further attempt too stops them, such as a file that names "
+                  "no locked case, is not at PATH or is not of this format. Then stopped in the report says how many ran. "
                   "With --lock and --import the attempt is completed exactly when the import succeeds, whatever the "
                   "exit code; a failed import is recorded as a failed attempt and exits 3 when the command exited 0. "
                   "The command must write the export file: one it left untouched fails. A cases-jsonl-v1 file that names "

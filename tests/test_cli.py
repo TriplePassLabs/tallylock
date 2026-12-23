@@ -87,7 +87,30 @@ def test_argument_reports_scrub_unknown_values(args, command):
     assert value['errors'][0]['stage'] == 'arguments'
 
 
+FORMATS = ('phoenix-experiment-v1, langsmith-runs-v1, braintrust-events-v1, deepeval-test-run-v1, otlp-json-v1, cases-jsonl-v1, inspect-log-v1, '
+           'promptfoo-results-v1')
+
+
+def lock_new(name):
+    return 'lock', 'new', '--name', 'x', '--out', 'y', '--profile', *([name] if name else [])
+
+
 @pytest.mark.parametrize('args,message', [
+    (lock_new('promptfoo'), f'The value of --profile must be one of {FORMATS}. Did you mean promptfoo-results-v1? See: tallylock lock new --help'),
+    (lock_new('Deep-Eval'), f'The value of --profile must be one of {FORMATS}. Did you mean deepeval-test-run-v1? See: tallylock lock new --help'),
+    (lock_new('inspect_ai'), f'The value of --profile must be one of {FORMATS}. Did you mean inspect-log-v1? See: tallylock lock new --help'),
+    (lock_new('jsonl'), f'The value of --profile must be one of {FORMATS}. Did you mean cases-jsonl-v1? See: tallylock lock new --help'),
+    (lock_new('phoenix-experiment-v2'), f'The value of --profile must be one of {FORMATS}. Did you mean phoenix-experiment-v1? See: tallylock lock new --help'),
+    (lock_new('json'), f'The value of --profile must be one of {FORMATS}. See: tallylock lock new --help'),
+    (lock_new("promptfoo's"), f'The value of --profile must be one of {FORMATS}. Did you mean promptfoo-results-v1? See: tallylock lock new --help'),
+    (lock_new('secret'), f'The value of --profile must be one of {FORMATS}. See: tallylock lock new --help'),
+    (lock_new('v1'), f'The value of --profile must be one of {FORMATS}. See: tallylock lock new --help'),
+    (lock_new(''), f'The value of --profile must be one of {FORMATS}. See: tallylock lock new --help'),
+    (('import', "it's secret", 'x.json', '--lock', 'y'), f'The value of profile must be one of {FORMATS}. See: tallylock import --help'),
+    (('import', 'promptfo', 'x.json', '--lock', 'y'),
+     f'The value of profile must be one of {FORMATS}. Did you mean promptfoo-results-v1? See: tallylock import --help'),
+    (('export', 'x', '--format', 'reciept'), 'The value of --format must be one of bundle, intoto, receipt. Did you mean receipt? See: '
+     'tallylock export --help'),
     (('scor',), 'Unknown command. Did you mean tallylock score? See: tallylock --help'),
     (('zzzzzz',), 'Unknown command. See: tallylock --help'),
     (('label', 'sing', 'x'), 'Unknown command. Did you mean tallylock label sign? See: tallylock label --help'),

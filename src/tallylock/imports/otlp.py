@@ -179,6 +179,11 @@ def _walk(values, outer, inner, items, what):
     return found
 
 
+def started(values: list) -> list:
+    found = [str(span.get("startTimeUnixNano")) for span in _walk(values, "resourceSpans", "scopeSpans", "spans", "traces")]
+    return [int(value) // 10**9 for value in found if re.fullmatch(r"[0-9]{1,19}", value)]
+
+
 def parse(values: list, lock: dict) -> Model:
     if any(_snake(value) for file_values in values for value in file_values):
         fail("import_unknown_version", "snake_case field names: this is not OTLP JSON (use the Collector's "

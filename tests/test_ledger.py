@@ -46,8 +46,8 @@ def api():
 
 
 class FakeGit:
-    def __init__(self, head=HEAD, diff=b""):
-        self.head, self.diff, self.calls = head, diff, []
+    def __init__(self, head=HEAD, diff=b"", committed=0):
+        self.head, self.diff, self.committed, self.calls = head, diff, committed, []
 
     def __call__(self, repo, args):
         self.calls.append(list(args))
@@ -57,6 +57,8 @@ class FakeGit:
             return (self.head + "\n").encode()
         if args[0] == "diff":
             return self.diff
+        if args == ["log", "-1", "--no-show-signature", "--format=%ct", "HEAD"]:
+            return b"%d\n" % self.committed
         raise AssertionError(args)
 
 

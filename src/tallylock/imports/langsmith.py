@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from ._common import Item, count, fail, metadata_hit, shape, tag_hit
+from ._common import Item, count, fail, kind, metadata_hit, shape, tag_hit
 from .engine import Model, cost_value
 
 
@@ -64,9 +64,13 @@ class _Row:
                                   "metadata": lambda m, r=run: metadata_hit(_metadata(r), m)}, ()) for run in runs))
 
 
+def started(values: list) -> list:
+    return [run.get("start_time") for run in values[0]]
+
+
 def parse(values: list, lock: dict) -> Model:
     runs = values[0][0]
-    shape(isinstance(runs, list), "LangSmith runs are a JSON array of Run objects")
+    kind(isinstance(runs, list), "LangSmith runs are a JSON array of Run objects")
     shape(all(isinstance(run, dict) for run in runs), "every run must be an object")
     for run in runs:
         if isinstance(run.get("run_type"), str) and run["run_type"] != run["run_type"].lower() \

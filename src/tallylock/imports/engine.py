@@ -28,21 +28,31 @@ REASONS = ("import_unreadable", "import_too_large", "import_duplicate_export", "
            "import_bad_value", "import_bad_cost", "import_no_rows")
 
 
+# The names of the tests or the version of the tool, so always what the next run would give again.
+_LASTING = ("import_unknown_version", "import_bad_case_id", "import_duplicate_case")
+
+
 class ImportFailure(Exception):
-    """One of the reason codes of 1.10; the first failing check in table order is the import's reason."""
+    """One of the reason codes of 1.10; the first failing check in table order is the import's reason. lasting: the cause is the
+    command or the tests and not this one run, so the next run would most likely fail in the same way."""
 
-    def __init__(self, reason: str, message: str):
+    def __init__(self, reason: str, message: str, lasting: bool = False):
         super().__init__(message)
-        self.reason, self.message = reason, message
+        self.reason, self.message, self.lasting = reason, message, lasting or reason in _LASTING
 
 
-def fail(reason: str, message: str):
-    raise ImportFailure(reason, message)
+def fail(reason: str, message: str, lasting: bool = False):
+    raise ImportFailure(reason, message, lasting)
 
 
-def shape(condition, message: str) -> None:
+def shape(condition, message: str, lasting: bool = False) -> None:
     if not condition:
-        fail("import_wrong_shape", message)
+        fail("import_wrong_shape", message, lasting)
+
+
+def kind(condition, message: str) -> None:
+    """The file as a whole. One that fails here is of another tool or in another form, and the next run writes it again."""
+    shape(condition, message, lasting=True)
 
 
 @dataclass
@@ -60,6 +70,7 @@ class Model:
     count: int
     strings: list = field(default_factory=list)
     value_errors: list = field(default_factory=list)
+    lasting: bool = False  # The value errors come from the command, not from this one run.
     declared: dict = field(default_factory=lambda: {"tool_version": None, "run_ref": None, "dataset_ref": None})
     known_keys: frozenset = frozenset()
     own_text: frozenset = frozenset()  # promptfoo: labels in the case names that hold the text of a prompt, for advice only.
@@ -112,11 +123,11 @@ def cost_sum(values) -> Decimal | None:
     return total
 
 
-def not_json(error: TallyLockError, above: int = 0):
+def not_json(error: TallyLockError, above: int = 0, lasting: bool = False):
     """What check 4 found. In a file with lines it names the line, and above is how many lines stand before the first one
     that was read."""
     if error.line is None:
-        fail("import_malformed_json", f"not strict JSON: {error.message}")
+        fail("import_malformed_json", f"not strict JSON: {error.message}", lasting)
     what = "valid JSON" if error.message == "invalid JSON" else f"strict JSON: {error.message}"
     fail("import_malformed_json", f"line {error.line + above} is not {what}")
 
@@ -134,7 +145,8 @@ def parse_file(data: bytes, *, lines: bool, constants: bool = False) -> tuple[li
             return _json.loads_whole_or_lines(data)
         return _json.loads_lines(data), False
     except TallyLockError as error:
-        not_json(error)
+        # A zip archive, such as a .eval log, is another form and no broken file.
+        not_json(error, lasting=data.startswith(b"PK"))
 
 
 def rules_03(profile) -> bool:
@@ -197,6 +209,7 @@ class Analysis:
     """The pure result for one lock and one set of export bytes; replay checks 3 and 12 and check 13 come after."""
     case_results: bytes | None
     no_rows: bool
+    names: list  # The case ID of every row, None for a row without one.
     normalized_sha256: str
     run_ref: str | None
     json_lines: list
@@ -224,7 +237,7 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
                 fail("import_duplicate_case", "two rows share a case ID; run repeated cases as separate attempts")
             seen.add(row.case_id)
     if model.value_errors:
-        fail("import_bad_value", model.value_errors[0])
+        fail("import_bad_value", model.value_errors[0], model.lasting)
     for name, value in model.declared.items():
         if value is not None and not locks._text(value, 256):
             fail("import_bad_value", f"the export's {name} is not text of 1 to 256 characters")
@@ -270,7 +283,7 @@ def analyze(profile, lock: dict, files: list[bytes]) -> Analysis:
         "tool_disagreements": disagreements,
         "aggregate": {"numerator": verdicts.count("pass"), "denominator": len(case_ids)}}
     return Analysis(canonical.dumps(results), not any(row is not None for row in present),
-                    normalized_sha256, model.declared.get("run_ref") if profile.RUN_REF else None,
+                    [row.case_id for row in model.rows], normalized_sha256, model.declared.get("run_ref") if profile.RUN_REF else None,
                     [json_lines for _, json_lines in parsed])
 
 
