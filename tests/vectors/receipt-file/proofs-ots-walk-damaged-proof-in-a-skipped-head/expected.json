@@ -1,0 +1,58 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds 5 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.",
+  "attempts_in_file": 5,
+  "max_attempts": 100,
+  "recovered": [],
+  "proofs": {
+    "code": 2,
+    "time": {
+      "state": "mismatch",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "not_checked",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": "ots_digest",
+    "proof_mismatch_seq": 2,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 20,
+      "other_checked": 0
+    }
+  },
+  "proofs_online": {
+    "code": 2,
+    "time": {
+      "state": "mismatch",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "not_checked",
+      "seq": null,
+      "checked_against": null,
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": "ots_digest",
+    "proof_mismatch_seq": 2,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 20,
+      "other_checked": 0
+    }
+  }
+}

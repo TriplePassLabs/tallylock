@@ -1,0 +1,94 @@
+{
+  "integrity": "intact",
+  "reason": null,
+  "stage": null,
+  "exit_code": 0,
+  "claim": "match",
+  "claim_fields": [],
+  "completeness": "This file holds 5 of the 100 attempts this plan allows. It cannot rule out later attempts left out of the file.",
+  "attempts_in_file": 5,
+  "max_attempts": 100,
+  "recovered": [],
+  "proofs": {
+    "code": 0,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "insufficient_chain",
+      "seq": null,
+      "checked_against": null,
+      "heads": [
+        {
+          "seq": 1,
+          "state": "insufficient_chain",
+          "height": null,
+          "confirmations": null,
+          "time": null
+        },
+        {
+          "seq": 2,
+          "state": "insufficient_chain",
+          "height": null,
+          "confirmations": null,
+          "time": null
+        },
+        {
+          "seq": 3,
+          "state": "insufficient_chain",
+          "height": null,
+          "confirmations": null,
+          "time": null
+        },
+        {
+          "seq": 4,
+          "state": "insufficient_chain",
+          "height": null,
+          "confirmations": null,
+          "time": null
+        },
+        {
+          "seq": 5,
+          "state": "insufficient_chain",
+          "height": null,
+          "confirmations": null,
+          "time": null
+        }
+      ],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 20,
+      "other_checked": 0
+    }
+  },
+  "proofs_online": {
+    "code": 3,
+    "time": {
+      "state": "no_proof",
+      "seq": null,
+      "tokens": []
+    },
+    "bitcoin": {
+      "state": "failed",
+      "seq": null,
+      "checked_against": "online",
+      "heads": [],
+      "providers": null
+    },
+    "proof_mismatch_kind": null,
+    "proof_mismatch_seq": null,
+    "artifacts": {
+      "score": "checked",
+      "other": "committed, bytes not included",
+      "other_count": 20,
+      "other_checked": 0
+    }
+  }
+}

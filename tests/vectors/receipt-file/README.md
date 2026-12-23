@@ -76,6 +76,11 @@ Row texts are never compared. Optional files in a case folder:
 0.2.0a1 board build) with the provider replies recorded on 2026-12-16
 (`tests/fixtures/headers/sample-replies.json`).
 
+Since 0.3.2 an online check that would need too many blocks leaves older heads out (PROTOCOL.md, "The online Bitcoin
+check"). `proofs-ots-walk-...` are the five heads of that sample without their RFC 3161 tokens. Made-up blocks stand beside
+the real ones in some proofs. They are above the recorded tip, so they count against the limits and nothing asks for them,
+and a real proof still decides its head. `replies.json` is `{}` where the check fails or stops before the first request.
+
 Since 0.3 a token that is damaged or not genuine makes `code` at least 3, also beside a good one:
 `proofs-time-malformed-beside-a-good-token`, `proofs-time-digest-beside-a-good-token` and the two older
 cases with a broken signature. `untrusted` and `unsupported` do not count

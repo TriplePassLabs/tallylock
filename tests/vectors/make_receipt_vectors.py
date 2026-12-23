@@ -27,7 +27,7 @@ import rfc8785  # noqa: E402
 
 from opentimestamps.core.notary import BitcoinBlockHeaderAttestation, PendingAttestation, UnknownAttestation  # noqa: E402
 from opentimestamps.core.op import OpSHA256  # noqa: E402
-from opentimestamps.core.serialize import BytesSerializationContext  # noqa: E402
+from opentimestamps.core.serialize import BytesDeserializationContext, BytesSerializationContext  # noqa: E402
 from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp  # noqa: E402
 
 from tallylock import canonical, ledger, receipt, records, tally, timestamping  # noqa: E402
@@ -648,6 +648,62 @@ def budget_tokens(build, label: str, digests: list[str], count: int) -> list[lis
     return heads
 
 
+def _walk_cases(case, now, sample):
+    """0.3.2: more blocks than one online check can ask for. These are the heads of the real sample with made-up blocks beside
+    the real ones. Every real proof names 975020, 975023 and 975026, and the first of them decides its head. The made-up blocks
+    are above the recorded tip, so they count and nothing asks for them."""
+    import make_header_vectors
+    base = json.loads(SAMPLE.read_bytes())
+    replies = make_header_vectors.script(sample["providers"], sample["heights"], 100)
+    far, farther = 1_000_000, 2_000_000
+
+    def proof(head, blocks, real=True):
+        file = DetachedTimestampFile.deserialize(BytesDeserializationContext(base64.b64decode(head["ots"])))
+        stamp = file.timestamp if real else Timestamp(file.timestamp.msg)
+        stamp.attestations.update(BitcoinBlockHeaderAttestation(height) for height in blocks)
+        ctx = BytesSerializationContext()
+        DetachedTimestampFile(OpSHA256(), stamp).serialize(ctx)
+        return b64(ctx.getbytes())
+
+    def walk(name, blocks, wanted, heads=(), change=None):
+        """blocks: the made-up blocks of head 5, 4 and so on. heads: the states of head 1 to 5; without them nothing may be sent."""
+        doc = copy.deepcopy(base)
+        for head, more in zip(reversed(doc["heads"]), [*blocks, *[()] * 5]):
+            head.update(tsr=[], ots=proof(head, more))
+        if change is not None:
+            change({head["seq"]: head for head in doc["heads"]})
+        wanted = {**wanted, **{f"bitcoin.heads.{index}.state": state for index, state in enumerate(heads)}}
+        return case(f"proofs-ots-walk-{name}", doc, {"online": {"now": now, "replies": replies if heads else {}}},
+                    proofs_online=wanted)
+
+    def some(first, count):
+        return range(first, first + count)
+
+    def newest_pending(heads):
+        digest = sha(base["ledger"][4].encode())
+        heads[5].update(ots=b64(_detached(digest, [PendingAttestation("https://calendar.example")])))
+
+    good, held = {"bitcoin.state": "anchored", "bitcoin.seq": 5, "code": 0}, "anchored"
+    # 6, 10 and 16 blocks. The next head brings the 17th, and the last one names only blocks that are asked for already.
+    yield walk("17-blocks", [some(far, 3), some(far + 3, 4), some(far + 7, 6), [far + 13]], good,
+               [held, "skipped", held, held, held])
+    # The real blocks need 107 headers, so this is 208, then 304, which is one too many, then 303. The last two heads name a
+    # block far from all others. Head 1 has no real proof: next to the header of 975020 it would be a mismatch.
+    yield walk("304-headers", [[far], [far + 96], [far + 95], [farther]], good, ["skipped", "skipped", held, "skipped", held],
+               lambda heads: heads[1].update(ots=proof(heads[1], [975020, farther], real=False)))
+    yield walk("newest-pending", [[], some(far, 13), [far + 13]], {"bitcoin.state": "older_head", "bitcoin.seq": 4, "code": 3},
+               [held, held, "skipped", held, "pending"], newest_pending)
+    # The newest head that names a block has too many of its own, or too far apart.
+    failed = {"bitcoin.state": "failed", "code": 3}
+    yield walk("newest-alone-17-blocks", [some(far, 14)], failed)
+    yield walk("newest-alone-309-headers", [[far, farther]], failed)
+    yield walk("newest-pending-next-alone-17-blocks", [[], some(far, 14)], failed, change=newest_pending)
+    # Every proof is read before the walk.
+    yield walk("damaged-proof-in-a-skipped-head", [some(far, 13)],
+               {"proof_mismatch_kind": "ots_digest", "proof_mismatch_seq": 2, "code": 2},
+               change=lambda heads: heads[2].update(ots=proof(heads[1], [far + 13])))
+
+
 def cases_1b(build: Builder):
     """Yield (name, data, intent, extras) for the 1B receipt-file additions (spec 8.5)."""
     forge = build.forge
@@ -707,6 +763,8 @@ def cases_1b(build: Builder):
                {"online": {"now": now, "replies": make_header_vectors.script(sample["providers"], [975020, 975026], 100)}},
                proofs={"bitcoin.state": "insufficient_chain"},
                proofs_online={"proof_mismatch_kind": "ots_unreadable", "proof_mismatch_seq": 3, "code": 2})
+
+    yield from _walk_cases(case, now, sample)
 
     # Outputs (Part 5).
     every = build.doc(three, outputs=(1, 2, 3))
@@ -869,13 +927,17 @@ def verdict(case_dir: Path) -> dict:
     roots = roots_of(case_dir)
     result["proofs"] = proofs(receipt.verify_data(data, check_proofs=True, roots=roots))
     if (case_dir/"replies.json").exists():
-        import make_header_vectors
-        replay = make_header_vectors.Replay(json.loads((case_dir/"replies.json").read_text()))
-        now = json.loads((case_dir/"request.json").read_text())["now"]
-        options = {"fetch": replay.fetch, "sleep": replay.sleep, "clock": replay.clock, "now": lambda: now}
         result["proofs_online"] = proofs(receipt.verify_data(data, check_proofs=True, online=True, roots=roots,
-                                                             observe_options=options))
+                                                             observe_options=recorded(case_dir)))
     return result
+
+
+def recorded(case_dir: Path) -> dict:
+    """What an online check of this case sees in place of the two providers and the clock."""
+    import make_header_vectors
+    replay = make_header_vectors.Replay(json.loads((case_dir/"replies.json").read_text()))
+    now = json.loads((case_dir/"request.json").read_text())["now"]
+    return {"fetch": replay.fetch, "sleep": replay.sleep, "clock": replay.clock, "now": lambda: now}
 
 
 def generate(out: Path = OUT) -> list[str]:

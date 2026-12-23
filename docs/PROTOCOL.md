@@ -561,8 +561,10 @@ Offline, neither verifier sends anything. `tallylock verify FILE --online` check
 
 Before any request:
 
-- The heights are the union of Bitcoin heights from every proof, older heads included. More than 16 fails with kind `too_many_heights`.
-- The ranges are built with no tip, each top = height + 100, and `top - start + 1` is summed over them. More than 303 headers fails with kind `too_many_headers` and sends nothing. Within that limit a run makes at most 319 requests. Directory verification keeps only the 16-height rule.
+- The heads are walked from the newest to the oldest, and the Bitcoin heights of their proofs are collected. A head is taken when the separate heights, its own included, are at most 16, and the ranges for them hold at most 303 headers. The ranges are built with no tip, each top = height + 100, and `top - start + 1` is summed over them.
+- A head that does not fit is skipped, none of its heights is collected, and the walk goes on: an older head can name heights that are collected already. A proof that names no Bitcoin block takes nothing and is never skipped.
+- The first head in the walk that names a block is always taken. When it does not fit alone, the check fails and sends nothing: more than 16 heights with kind `too_many_heights`, else more than 303 headers with kind `too_many_headers`.
+- Within these limits a run makes at most 319 requests. Directory verification keeps only the 16-height rule, and it skips nothing. `--chain-cache` has no limit and skips nothing.
 
 Requests (spec 4.2). Providers in order: `https://blockstream.info/api` (primary), then `https://mempool.space/api`. Requests are sent one at a time:
 
@@ -588,7 +590,9 @@ The bundled table is `src/tallylock/data/difficulty.json` (`tallylock.difficulty
 
 Online kinds: `deadline`, `unreadable`, `malformed_reply`, `http_status`, `still_failing`, `wait_too_long`, `header_mismatch`, `invalid_tip`, `work`, `link`, `difficulty`, `table_too_old`, `disagree`, `tips_apart`, `too_many_heights` and `too_many_headers`. The spec lists a code and message for each. Any one fails the whole check. There is no partial result and no fallback to one provider. In a receipt-file report the row is then `failed`, with "The online check failed: <message>", and the exit is at least 3. After a successful check, `providers` holds the acceptance summary, else it is null.
 
-After a successful online check, every positive Bitcoin row text ends with this sentence: "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+After a successful online check, every positive Bitcoin row text holds this sentence: "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+
+A skipped head (since 0.3.2) is not compared with the fetched headers at all, also when one of its blocks was fetched for another head. Its state is `skipped`, and its `height`, `confirmations` and `time` are null. It is neither a success nor a failure, so it changes neither the state of the row nor the exit code. Its proof was still read and evaluated before any request, so a damaged one is a mismatch as always. The row text then goes on: "3 older proofs were not checked, because one check can ask only for a limited number of blocks." With one: "1 older proof was not checked, because one check can ask only for a limited number of blocks." When the row is `anchored`, and only then, this follows: "The newest proof covers every run." The page uses the same words.
 
 #### Bitcoin row (spec 1 and 7.4)
 

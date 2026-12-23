@@ -589,6 +589,54 @@ def test_online_check_refuses_more_than_303_headers_before_any_request(stamped, 
     assert "too many separate blocks" in report["bitcoin"]["text"] and len(calls) == 1
 
 
+YOURSELF = "Two public servers agreed on this block. That is not the same as checking the chain yourself."
+LIMITED = "because one check can ask only for a limited number of blocks."
+
+
+def walked(name, **options):
+    """The Bitcoin row of one shared case with too many blocks, checked online against recorded answers."""
+    case = CASES/f"proofs-ots-walk-{name}"
+    return receipt.verify_file(case/"receipt.tallylock.json", check_proofs=True, online=True,
+                               observe_options=GENERATOR.recorded(case), **options)["bitcoin"]
+
+
+@pytest.mark.parametrize("name, text", [
+    ("17-blocks", f"Attempts 1 to 5 are in Bitcoin block 975020. {YOURSELF} 1 older proof was not checked, {LIMITED} The newest "
+                  "proof covers every run."),
+    ("304-headers", f"Attempts 1 to 5 are in Bitcoin block 975020. {YOURSELF} 3 older proofs were not checked, {LIMITED} The "
+                    "newest proof covers every run."),
+    ("newest-pending", "Attempts 1 to 4 are in Bitcoin block 975020. Attempts 5 to 5 have no proof in this file. "
+                       f"{YOURSELF} 1 older proof was not checked, {LIMITED}"),
+    ("newest-alone-17-blocks", "The online check failed: too many separate blocks to check at once"),
+    ("newest-alone-309-headers", f"The online check failed: {receipt.TOO_MANY_HEADERS}"),
+    ("newest-pending-next-alone-17-blocks", "The online check failed: too many separate blocks to check at once")])
+def test_a_check_that_leaves_older_proofs_out_says_so(name, text):
+    assert walked(name)["text"] == text
+
+
+def test_the_newest_proof_covers_nothing_before_it_counts():
+    """The recorded block has 5,482 confirmations, and here a proof needs more. Then the last run is not shown to be in Bitcoin."""
+    row = walked("17-blocks", minimum_confirmations=5483)
+    assert row["state"] == "insufficient_confirmations" and row["text"] == (
+        f"The proof on head 5 is not anchored yet (insufficient_confirmations). 1 older proof was not checked, {LIMITED}")
+
+
+def test_a_skipped_head_names_its_blocks_and_nothing_else():
+    head = walked("17-blocks")["heads"][1]
+    assert head == {"seq": 2, "state": "skipped", "height": None, "confirmations": None, "time": None,
+                    "required_heights": [975020, 975023, 975026, 1000013]}
+
+
+def test_a_chain_cache_takes_every_proof():
+    replies = json.loads((CASES/"proofs-ots-walk-17-blocks"/"replies.json").read_text())
+    first = next(items[0]["body"] for url, items in replies.items() if url.endswith("/block-height/975020"))
+    header = bytes.fromhex(next(items[0]["body"] for url, items in replies.items() if url.endswith(f"/block/{first}/header")))
+    row = receipt.verify_file(CASES/"proofs-ots-walk-17-blocks"/"receipt.tallylock.json", check_proofs=True,
+                              chain_cache=cache_for({975020: header}, tip_height=975030))["bitcoin"]
+    assert [head["state"] for head in row["heads"]] == ["anchored"] * 5
+    assert row["text"] == "Attempts 1 to 5 are in Bitcoin block 975020."
+
+
 # 1B outputs (Part 5).
 
 def test_export_with_outputs_round_trips_and_every_output_is_checked(tmp_path):

@@ -535,22 +535,44 @@ def damaged(time: dict) -> bool:
     return any(item["reason"] not in (None, "untrusted", "unsupported") for item in time.get("tokens", []))
 
 
+def _too_much(heights, blocks_on_top: int) -> tuple[str, str] | None:
+    """Why one online check cannot ask for all these blocks, as (kind, message); None when it can."""
+    from . import headers
+    heights = sorted(set(heights))
+    if len(heights) > headers.MAX_HEIGHTS:
+        return "too_many_heights", "too many separate blocks to check at once"
+    # Request limit: with no tip every range runs to height + blocks on top; more headers than three full ranges
+    # cannot be fetched serially within the deadline.
+    ranges = headers._ranges(heights, blocks_on_top, heights[-1] + blocks_on_top)
+    if sum(top - start + 1 for start, top in ranges) > MAX_ONLINE_HEADERS:
+        return "too_many_headers", TOO_MANY_HEADERS
+    return None
+
+
+def _one_check(stamps: dict, blocks_on_top: int) -> tuple[set, set]:
+    """The blocks one online check asks for, and the heads it leaves out. The newest head covers every run before it, so the
+    walk starts there. After a head that did not fit an older one still can: its blocks may be asked for already. The first
+    head that names a block is always taken, so what is too much for it alone fails the check."""
+    asked, skipped = set(), set()
+    for seq in sorted(stamps, reverse=True):
+        wanted = asked.union(anchors.heights(stamps[seq]))
+        if asked and _too_much(wanted, blocks_on_top) is not None:
+            skipped.add(seq)
+        else:
+            asked = wanted
+    return asked, skipped
+
+
 def observe_online(heights, **options):
-    """The online header check of a receipt file: the height and request limits, then observe and check.
+    """The online header check of a receipt file: the height and request limits, then observe and check. Beyond a limit
+    nothing is sent.
 
     options go to headers.observe (blocks_on_top, fetch, sleep, clock, now); the page uses the defaults.
     """
     from . import headers
-    heights = sorted(set(heights))
-    blocks_on_top = options.get("blocks_on_top", headers.BLOCKS_ON_TOP)
-    _require(len(heights) <= headers.MAX_HEIGHTS, "too many separate blocks to check at once", code=3,
-             kind="too_many_heights")
-    # Request limit: with no tip every range runs to height + blocks on top; more headers than three full ranges
-    # cannot be fetched serially within the deadline, so nothing is sent.
-    ranges = headers._ranges(heights, blocks_on_top, heights[-1] + blocks_on_top)
-    _require(sum(top - start + 1 for start, top in ranges) <= MAX_ONLINE_HEADERS, TOO_MANY_HEADERS, code=3,
-             kind="too_many_headers")
-    return headers.check(headers.observe(heights, **options))
+    kind, message = _too_much(heights, options.get("blocks_on_top", headers.BLOCKS_ON_TOP)) or (None, None)
+    _require(kind is None, message, code=3, kind=kind)
+    return headers.check(headers.observe(sorted(set(heights)), **options))
 
 
 def _unchecked(count: int, m: int, state: str) -> str:
@@ -564,7 +586,8 @@ def _unchecked(count: int, m: int, state: str) -> str:
 
 def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_confirmations: int,
                  observe_options: dict | None = None) -> dict:
-    """OpenTimestamps proofs checked as directory verification does; positive only for head M."""
+    """OpenTimestamps proofs checked as directory verification does; positive only for head M. An online check leaves out
+    older heads that are too much for it."""
     proofs = [head for head in heads if head["ots"] is not None]
     checked_against = "chain_cache" if chain_cache is not None else "online" if online else None
     row = {"state": "no_proof", "checked_against": checked_against, "providers": None, "heads": [],
@@ -581,8 +604,10 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
             raise _ots_problem(head["seq"], error) from None
         except anchors.BudgetExceeded:
             return {**row, "state": "unsupported", "reason": "ots_budget", "text": OTS_BUDGET_TEXT}
+    skipped = set()
     if online:
-        heights = sorted({height for stamp in stamps.values() for height in anchors.heights(stamp)})
+        from .headers import BLOCKS_ON_TOP
+        heights, skipped = _one_check(stamps, (observe_options or {}).get("blocks_on_top", BLOCKS_ON_TOP))
         try:
             if heights:
                 observed = observe_online(heights, **(observe_options or {}))
@@ -591,6 +616,11 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
             return {**row, "state": "failed", "text": f"The online check failed: {error.message}"}
     results = {}
     for head in proofs:
+        if head["seq"] in skipped:
+            # Not compared at all, also when another head asked for one of its blocks.
+            row["heads"].append({"seq": head["seq"], "state": "skipped", "height": None, "confirmations": None, "time": None,
+                                 "required_heights": anchors.heights(stamps[head["seq"]])})
+            continue
         try:
             result = anchors.verify_evaluated(stamps[head["seq"]], view, minimum_confirmations=minimum_confirmations)
         except TallyLockError as error:
@@ -602,14 +632,17 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
     anchored = [seq for seq, result in results.items() if result["state"] == "anchored"]
     online_note = (" Two public servers agreed on this block. That is not the same as checking the chain yourself."
                    if checked_against == "online" else "")
+    left_out = (f" {len(skipped)} older {'proof was' if len(skipped) == 1 else 'proofs were'} not checked, because one check "
+                "can ask only for a limited number of blocks.") if skipped else ""
     if m in anchored:
+        covers = " The newest proof covers every run." if skipped else ""
         return {**row, "state": "anchored", "seq": m,
-                "text": f"Attempts 1 to {m} are in Bitcoin block {results[m]['height']}.{online_note}"}
+                "text": f"Attempts 1 to {m} are in Bitcoin block {results[m]['height']}.{online_note}{left_out}{covers}"}
     if anchored:
         k = max(anchored)
         return {**row, "state": "older_head", "seq": k,
                 "text": f"Attempts 1 to {k} are in Bitcoin block {results[k]['height']}. "
-                        f"Attempts {k + 1} to {m} have no proof in this file.{online_note}"}
+                        f"Attempts {k + 1} to {m} have no proof in this file.{online_note}{left_out}"}
     latest = results.get(m)
     state = latest["state"] if latest is not None else "not_anchored"
     if checked_against is None:
@@ -619,7 +652,7 @@ def _bitcoin_row(heads: list[dict], m: int, chain_cache, online: bool, minimum_c
             f"The proof on head {m} is not in a Bitcoin block yet (pending). This is normal for some hours after a run. Later, "
             "run tallylock refresh in the repository of the runs and export the file again." if state == "pending" else
             f"The proof on head {m} is not anchored yet ({state}).")
-    return {**row, "state": state, "text": text}
+    return {**row, "state": state, "text": text + left_out}
 
 
 def _require(condition, message, code=2, kind=None):
