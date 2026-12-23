@@ -138,8 +138,20 @@ def _waiting(context):
     count = context.get('stamps_pending') or 0
     if not count:
         return []
+    services = context.get('stamps_named')
+    how = f", with --tsa URL for each of these services: {', '.join(services)}" if services else ''
     return [f"{count} recorded {'run still waits' if count == 1 else 'runs still wait'} for a timestamp. "
-            'Finish it with: tallylock refresh']
+            f'Finish it with: tallylock refresh{how}']
+
+
+def _asked(report, what):
+    """OpenTimestamps and the RFC 3161 services in one line. _waiting says what has not arrived."""
+    anchor, instant = report['anchor'], report['instant']
+    if anchor.get('submitted') or instant['state'] not in ('not_requested', 'failed'):
+        return 'Timestamp: requested.'
+    if anchor['state'] == instant['state'] == 'not_requested':
+        return 'Timestamp: not requested.'
+    return f'Timestamp: could not be requested now. The {what} is still recorded.'
 
 
 def _sentence(text):
@@ -198,10 +210,7 @@ def _run(report, context):
         code = report['reason'][len('import '):]
         lines = [f"Import failed: {code}. {_sentence(report.get('import_message') or 'No further detail.')}",
                  f"The export was committed as failed attempt {report['seq']} of this plan, so it still counts."]
-        state = report['anchor']['state']
-        lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
-                     'Timestamp: not requested.' if state == 'not_requested' else
-                     'Timestamp: could not be requested now. The attempt is still recorded.')
+        lines.append(_asked(report, 'attempt'))
         return lines + _waiting(context) + passed + notes + ['Next: tallylock score']
     lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan."]
     if score:
@@ -211,10 +220,7 @@ def _run(report, context):
     if report.get('message'):
         lines.insert(1, f"{'The outputs were' if 'outputs' in str(report['reason']) else 'Something was'} not stored: "
                         f"{report['message']}.")
-    state = report['anchor']['state']
-    lines.append('Timestamp: requested.' if report['anchor'].get('submitted') else
-                 'Timestamp: not requested.' if state == 'not_requested' else
-                 'Timestamp: could not be requested now. The run is still recorded.')
+    lines.append(_asked(report, 'run'))
     lines += _waiting(context) + passed + notes
     lines.append('Next: tallylock score')
     return lines

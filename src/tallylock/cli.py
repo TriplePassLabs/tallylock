@@ -1203,9 +1203,14 @@ def _note_open_runs(repo):
 
 
 def _note_pending(args, directories):
-    """Tell the human summary how many recorded runs still wait for a timestamp; the JSON report does not change."""
+    """Tell the human summary how many recorded runs still wait for a timestamp, and for which services when a plain
+    refresh would not ask them all; the JSON report does not change."""
+    from .ledger import _services
     from .stamps import Pending
-    getattr(args, 'render_context', {})['stamps_pending'] = sum(len(Pending(path).heads) for path in directories)
+    heads = [head for path in directories for head in Pending(path).heads.values()]
+    hosts = {host for _, services in heads for host in services}
+    getattr(args, 'render_context', {}).update(
+        stamps_pending=len(heads), stamps_named=sorted(hosts) if hosts - {host for _, host in _services(None)} else [])
 
 
 def _claims_compare(args, phase):

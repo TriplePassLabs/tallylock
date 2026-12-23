@@ -463,13 +463,13 @@ def test_cancel_ends_a_request_and_a_pause_at_once(service):
 
 
 CHILD = r'''
-import base64, sys
+import base64, os, sys
 from pathlib import Path
 from tallylock import cli, ledger, rfc3161, stamps, _http
 from test_transport import reply
 port, root, repo = int(sys.argv[1]), base64.b64decode(sys.argv[2]), Path(sys.argv[3])
 rfc3161.trusted_roots = lambda: (root,)
-rfc3161.DEFAULT_TSAS = tuple(f"http://{host}:{port}/{name}" for name, host in (("one", "127.0.0.1"), ("two", "localhost")))
+rfc3161.DEFAULT_TSAS = tuple(f"http://{host}:{port}/{name}" for name, host in (("one", "127.0.0.1"), ("two", "localhost")))[:int(os.environ.get("TEST_DEFAULT_TSAS", 2))]
 ledger.transport.submit = lambda origin, commitment, **_: reply(commitment, origin)
 ledger.transport.upgrade = lambda *_, **__: None  # Or refresh would ask the real calendars.
 # No test can wait that long: a run that ends beside a silent service did not wait for it, and no answer is late.
@@ -557,3 +557,29 @@ def test_the_human_summary_names_what_is_missing_and_how_to_finish_it(program, s
     child = start("refresh", "--human")
     out, _ = child.communicate(timeout=HANG)
     assert child.returncode == 0 and b"still wait" not in out
+
+
+def test_the_human_summary_knows_a_service_of_the_users_own(program, service, monkeypatch):
+    """After --no-anchor --tsa URL it once said "not requested", and named a refresh that asks two other services."""
+    monkeypatch.setenv("TEST_DEFAULT_TSAS", "1")  # So "localhost" is not one of TallyLock's own services.
+    _, start = program
+    named = ("--tsa", service.url("two", "localhost"))
+
+    def said(*argv):
+        child = start(*argv)
+        out, err = child.communicate(timeout=HANG)
+        assert child.returncode == 0, (out, err)
+        return out.decode().splitlines()
+
+    run = ("run", "--human", "--no-anchor", *named, "--", sys.executable, "-c", "print('tallylock: score=0.5')")
+    waits = ("1 recorded run still waits for a timestamp. Finish it with: tallylock refresh, with --tsa URL for each of these "
+             "services: localhost")
+    service.behavior.update(one="ok", two="refuse")
+    out = said(*run)
+    assert "Timestamp: could not be requested now. The run is still recorded." in out and waits in out
+    assert set(service.calls) == {"two"}
+    assert waits in said("refresh", "--human")  # It asks the other service, and cannot finish this one.
+    service.behavior.update(two="ok")
+    assert not [line for line in said("refresh", "--human", *named) if "still wait" in line]
+    out = said(*run)
+    assert "Timestamp: requested." in out and not [line for line in out if "still wait" in line]

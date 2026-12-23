@@ -8,7 +8,7 @@ The current release of the action is [v2.0.0](https://github.com/TriplePassLabs/
 
 ## Check every pull request
 
-The action runs your eval 5 times when a pull request opens or changes, compares the runs with those of your main branch, and writes one comment.
+The action runs your eval 5 times when a pull request opens or changes, also when only its title or text does. It compares the runs with those of your main branch, and writes one comment.
 
 1. Let your eval write `results.jsonl`, one line for each case. Lock the cases once, and commit the lock as `evals/lock.json`: [how to do both](IMPORTS.md#any-eval-cases-jsonl-v1). The files of DeepEval, Inspect AI, promptfoo and other tools [work too](IMPORTS.md). An eval that prints only a score needs no lock and [other options](https://github.com/TriplePassLabs/tallylock-action#an-eval-that-prints-one-number).
 2. Copy [the workflow file](https://github.com/TriplePassLabs/tallylock-action#check-every-pull-request) to `.github/workflows/tallylock.yml`, and change the lines that install and run your eval.
@@ -152,7 +152,7 @@ What this check could see: it would usually notice if 2 of 30 cases that always 
 Exit code 3: blocked.
 ```
 
-An eval without a lock can be gated by its plain score. Let it print the score on a line of its own, in Python `print(f"tallylock: score={passed / total}")`. For each version, use `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` and `tallylock export`. Then run `tallylock gate` with `--score-direction higher` or `lower`.
+An eval without a lock can be gated by its plain score. Let it print the score on a line of its own, in Python `print(f"tallylock: score={passed / total}")`. For each version, use `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` and `tallylock export PLAN --format receipt`; `tallylock score` shows the plan's ID. Then run `tallylock gate` with `--score-direction higher` or `lower`.
 
 `--rule exact` brings back the 0.2 rule, where any drop blocks.
 

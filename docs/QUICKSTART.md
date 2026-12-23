@@ -46,9 +46,9 @@ In the JSON report of `run` this is `unversioned`. `command` and `changed` hold 
 
 Every ledger head gets its own stamps: a token from each of two RFC 3161 services, and one OpenTimestamps proof from four calendars. Each service is asked in the background while the next run works, one request at a time, newest head first. Every token is checked before it is written. After the last run, `run` waits for the stamps still on the way, 30 seconds at most in all. Press Ctrl-C to stop waiting at once: every finished run is already recorded.
 
-A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record.
+A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. Text output says which ones are missing. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record.
 
-`--no-anchor` asks nobody, except a service that you name with `--tsa URL`. The run stays checkable, but nothing outside your computer shows when it happened.
+`--no-anchor` asks nobody. The run stays checkable, but nothing outside your computer shows when it happened. A service that you name with `--tsa URL` is still asked.
 
 ### Stopping a run
 

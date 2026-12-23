@@ -136,7 +136,8 @@ _COMMANDS = [
              {"reads": "The git repository, config files and score file.",
               "writes": ".tallylock/plans in the repository, plus whatever your command writes.",
               "network": "OpenTimestamps calendars and two RFC 3161 timestamp services, in the background, unless "
-                         "--no-anchor is given; your command may use the network."},
+                         "--no-anchor is given. Services given with --tsa take the place of the two, and are asked also with "
+                         "--no-anchor. Your command may use the network."},
              arguments=[_arg("argv", "The command to run, after --", required=False)],
              options=[_opt("--outputs", "Folder of output files to record"), _opt("--score-file", "File holding the score"),
                       _opt("--config", "Config file to include in the plan; repeat for more"),
@@ -145,7 +146,7 @@ _COMMANDS = [
                       _opt("--repeat", "Number of attempts to run"),
                       _opt("--setup", "Setup file: dataset, harness, model and decoding settings"),
                       _opt("--dataset", "Test set file: its name and SHA-256 are recorded in the plan's setup"),
-                      _opt("--no-tsa", "Skip the instant timestamp services", value=False),
+                      _opt("--no-tsa", "Skip the instant timestamp services, also those given with --tsa", value=False),
                       _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more"),
                       _opt("--lock", "Lock file of an import plan (tallylock lock new)"),
                       _opt("--import", "Import the export the command writes: PROFILE:PATH[,PATH2]"),
@@ -168,13 +169,14 @@ _COMMANDS = [
               "files": [".tallylock/plans/<id>/ledger.jsonl", ".tallylock/plans/<id>/attempts/<n>/"]},
              {"reads": "The git repository, the lock and the export files.",
               "writes": ".tallylock/plans in the repository, unless --check.",
-              "network": "OpenTimestamps calendars unless --no-anchor or --check is given."},
+              "network": "OpenTimestamps calendars and two RFC 3161 timestamp services, unless --no-anchor or --check is given. "
+                         "Services given with --tsa take the place of the two, and are asked also with --no-anchor."},
              arguments=[_arg("profile", "Import profile"), _arg("paths", "Export file, or two files separated by a comma")],
              options=[_opt("--lock", "Lock file (tallylock lock new)", required=True),
                       _opt("--check", "Parse and print the case results, record nothing", value=False),
                       _opt("--max-attempts", "Plan attempt limit"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
-                      _opt("--no-tsa", "Skip the instant timestamp services", value=False),
+                      _opt("--no-tsa", "Skip the instant timestamp services, also those given with --tsa", value=False),
                       _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more")],
              note="Imported scores, costs and human-intervention records are declared by the export, never checked. "
                   "Exit 0 when the import succeeded, 3 when it was recorded as a failed attempt; with --check, "

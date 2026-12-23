@@ -4,10 +4,12 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 
 ## 0.3.1 (2026-12-23)
 
-- **A timestamp service that you name is asked.** `tallylock run --no-anchor --tsa URL` asked nobody, and did not say so. Now it asks that service, and nothing goes to OpenTimestamps.
+- **A timestamp service that you name is asked.** `tallylock run --no-anchor --tsa URL` and `tallylock import` with these options asked nobody, and did not say so. Now they ask that service, and nothing goes to OpenTimestamps. When a stamp of your own service is missing, the text says which one, because a plain `tallylock refresh` does not ask it.
+- The line `Timestamp:` now covers both kinds of timestamp. It said "could not be requested" when OpenTimestamps did not answer, also when the other services had.
 - **The receipt check page and the Receipts Board look like the rest of the site.** Both are dark for everyone now. They are light on paper, and for a reader whose system asks for light with more contrast. The checks, their words and the file formats did not change.
 - The check page has two links back to the site at the top. The installed app does not show them, because it has no Back button.
 - On the Receipts Board, the entries next to an open one stay readable, "Copy" and the two receipt links are large enough for a finger, and the charts keep their marks when the system shows its own high-contrast colours.
+- [How to check a pull request or a release](docs/RELEASE_CHECK.md) is written again, for version 2 of the action.
 
 ## 0.3.0 (2026-12-23)
 
