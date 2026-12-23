@@ -6,8 +6,8 @@ Run the same AI eval twice and you get two scores. So when a score drops, is the
 
 ```text
 TallyLock release check: blocked, worse.
-The pass rate fell from 0.907 to 0.673. That is more than run-to-run noise: with nothing
-changed, a drop this large shows up at most 0.01% of the time.
+The pass rate fell from 90.7% to 67.3%. That is more than run-to-run noise: with nothing
+changed, a drop this large shows up at most 1 time in 10,000.
 Broken cases (4). They passed every baseline run and no candidate run: ...
 ```
 
