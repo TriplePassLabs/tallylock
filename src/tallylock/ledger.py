@@ -23,7 +23,8 @@ from urllib.parse import urlsplit
 
 from opentimestamps.calendar import DEFAULT_AGGREGATORS
 
-from . import anchors, canonical, chain, command, rfc3161, schema, stamps, started, store, timestamping, transport, unicode15, verify
+from . import (anchors, canonical, chain, command, local, rfc3161, schema, stamps, started, store, timestamping, transport, unicode15,
+               verify)
 from .errors import TallyLockError
 from .filesystem import FINDER_FILE, Directory, recover_lock, sync_folder, write_file as _write
 from .terminal import named
@@ -472,6 +473,7 @@ def _new_plan(repo: Path, argv, max_attempts: int, identity: dict) -> Plan:
         sync_folder(folder)
     _require(store.register(manifest, first) == plan_id, "plan registration ID differs", code=5)
     _write(plan.directory/"manifest.json", (first/"manifest.json").read_bytes(), replace=False)
+    local.begin(repo, plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], False)
     return plan
 
 
@@ -593,6 +595,9 @@ def _recover(plan_id: str, manifest: dict, directory: Path, entries: list, lines
         recovered.append(seq)
     if recovered:
         _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines))
+        if note is not None and note["seq"] in recovered:
+            asked = stamps.Pending(directory).heads.get(note["seq"], (False, ()))
+            local.add(directory.parents[2], plan_id, info["plan_number"], entries[note["seq"] - 1], note["started_at"], asked, None)
     if note is not None:
         if note["seq"] > len(entries):
             raise started.ahead(directory, note["seq"], len(entries))
@@ -1185,7 +1190,7 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                  stdout=None, stderr=None, cwd: Path | None = None, anchor: bool = True,
                  calendar_submit=None, tsa: bool | None = None, tsas=None, tsa_post=None,
                  importing: ImportRequest | None = None, dataset=None, between=None,
-                 wait: float | None = None) -> list[dict]:
+                 wait: float | None = None, environment: dict | None = None) -> list[dict]:
     """Run the caller's command count times; seal each receipt and append its ledger entry before the next one starts.
     Before each next attempt, between gets the reports so far and whether that attempt would most likely fail as the last one
     did. It stops the rest by returning True. A plan that is full ends the row too, and what ran is the result. With no attempt
@@ -1195,7 +1200,7 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
     Each new head goes to the timestamp services in the background. After the last attempt the run waits for the rest,
     at most wait seconds, stamps.FINAL_WAIT by default; what is missing then stays pending for refresh.
     With importing, the attempt is an import attempt (0.2 step 2): its outcome is completed exactly when the import
-    succeeds (R-8), and in file mode no command runs at all.
+    succeeds (R-8), and in file mode no command runs at all. environment is for the local file beside the record.
 
     SIGINT, SIGTERM and SIGHUP stop the command too. Its attempt is recorded as aborted, then Interrupted is raised."""
     if outputs is not None:
@@ -1215,8 +1220,13 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
         with command.Signals() as signals, _lock(plan.directory):
             pending = stamps.Pending(plan.directory)
 
+            asked = bool(anchor), [host for _, host in services]
+
             def want(seq):
-                pending.want(seq, bool(anchor), [host for _, host in services])
+                pending.want(seq, *asked)
+
+            def keep(entry, moment):
+                local.add(plan.repo, plan.plan_id, manifest["metadata"]["tallylock_plan"]["plan_number"], entry, moment, asked, environment)
 
             try:
                 with stamps.Stamper(plan.directory, submit=calendar_submit, post=tsa_post, **_limit(wait)) as stamper:
@@ -1225,7 +1235,7 @@ def run_attempts(plan: Plan, count: int, *, outputs: Path | None = None, score_f
                             _same_dataset(manifest, dataset)
                         with signals.hold():
                             try:
-                                report = _attempt(plan, manifest, want, outputs, score_file, stdout, stderr, cwd,
+                                report = _attempt(plan, manifest, want, keep, outputs, score_file, stdout, stderr, cwd,
                                                   importing, signals)
                             except PlanFull:
                                 if not reports:
@@ -1453,8 +1463,9 @@ def _salvage(error: Exception, record: _Record, receipt: Path, staging: Path, ou
                              "plan counts it as aborted", code=5) from last
 
 
-def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stderr, cwd, importing, signals) -> dict:
-    """Run, seal and record one attempt. The caller holds the run lock; want notes the stamps this head needs."""
+def _attempt(plan: Plan, manifest: dict, want, keep, outputs, score_file, stdout, stderr, cwd, importing, signals) -> dict:
+    """Run, seal and record one attempt. The caller holds the run lock; want notes the stamps this head needs, and keep when the
+    attempt began."""
     directory = plan.directory
     entries, lines = _read(plan.repo, plan.plan_id)
     # A crash after sealing leaves a receipt the ledger lacks; append it, marked, before running again.
@@ -1482,7 +1493,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
     scanner, runs = _Scanner(), importing is None or importing.mode == "run"
     streams = {name: {"bytes": 0, "captured": 0, "truncated": False} for name in ("stdout", "stderr")}
     exit_code, stopped, duration_ms, clock = 0, None, None, time.monotonic_ns()
-    start, run_name = None, None
+    start, run_name, moment = None, None, local.now()
 
     def seal(artifacts):
         attempt = {"format": ATTEMPT_FORMAT, "argv": list(plan.argv), "executed_argv": executed, "seed": seq,
@@ -1557,6 +1568,7 @@ def _attempt(plan: Plan, manifest: dict, want, outputs, score_file, stdout, stde
         _write(directory/"ledger.jsonl", b"".join(item + b"\n" for item in lines) + line + b"\n")
     except OSError as error:
         raise _unfinished(error) from error
+    keep(entry, moment)
     started.clear(directory)
     report = {"format": "tallylock.run.v1", "plan_id": plan.plan_id, "seq": seq, "attempt_id": attempt_id,
               "executed_argv": executed,

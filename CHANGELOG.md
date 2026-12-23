@@ -2,6 +2,10 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.6 (not released yet)
+
+- **TallyLock keeps when a run started.** Beside each record stands a small file in `.tallylock/local/` with the start of each run by this computer's clock, and whether timestamps were asked for. It is not in a receipt, nothing checks it, and no command needs it.
+
 ## 0.3.5 (2026-12-23)
 
 - **The pull request comment is written for whoever gets it.** On a phone it began with "worse, check blocked", used words such as "candidate run", and cut off the last column of its table, which held the answer. Now the first line says "worse, so the check fails". Under it stand the loss, the cases that broke and what to do next, and then a table that fits a phone. All that can wait is in one fold, "More". What fails the check, and every warning, stands above it. The fold says how to get the receipt file from a run on GitHub. The comment says "before" and "now", and the terminal and the job summary keep "baseline" and "candidate". A program that reads the first line finds its form in [the protocol](docs/PROTOCOL.md#the-pull-request-comment).

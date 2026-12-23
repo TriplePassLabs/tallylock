@@ -988,6 +988,18 @@ With the noise rule `--context` also takes `receipt_url` and `baseline_branch`. 
 
 A redacted store keeps, for each attempt, `manifest.json`, `result.json`, `records.jsonl` and the score file, and leaves out every other artifact (stdout, stderr, export files). `merge-ledger --redact` writes `attempts/<id>/redacted.json`, `{format: "tallylock.redacted.v1", attempt_id, paths}`, once, when the attempt is first stored; a full plan merged into a redacted store stays redacted, and a redacted plan is never merged over the same plan in full. The ledger check accepts a redacted attempt when each listed path is in its committed inventory and is not the score file, and every unlisted inventory file is present. `export --format receipt` gives the same bytes as from the full plan; `export --with-outputs` refuses with exit 4, `redacted`. An import into a restored redacted plan uses each earlier attempt's stored normalized digest for the replay check, and without it refuses with exit 5, `replay_prior_unavailable`, recording nothing.
 
+#### The local file beside a record (0.3.6)
+
+`.tallylock/local/PLAN_ID.json` holds what only this folder knows about a record: `{"format": "tallylock.local.v1", "plan_id": ID, "plan_number": N, "new_record": BOOL, "runs": {"SEQ": RUN}}`. `new_record` says whether the record was begun with `--new-record`. RUN is `{"receipt_id": ID, "started_at": TIME, "asked": {"calendars": BOOL, "services": [HOST]}, "environment": NAMES}`:
+
+- `started_at` is the start of the run in UTC, by the clock of the computer that ran it. Nothing checks this time.
+- `asked` says which timestamps were asked for: the OpenTimestamps calendars, and the hosts of the timestamp services.
+- `environment` has a fingerprint for each environment variable that the eval seems to read and that looks like a choice of version, or null for one that was not set. It is null as a whole when nobody looked. The fingerprint is the first 16 hex digits of the SHA-256 of the format name, the plan ID, the name and the value, with a zero byte between them. It is not the value, but whoever has the file can test a guess.
+
+The file is no evidence, and no check reads it. No command needs it. When it is missing or damaged, or for a run that has no entry, the record works as before and these facts are not known. An entry counts only for the run whose `receipt_id` it names. Readers ignore fields that they do not know.
+
+It stands outside `.tallylock/plans/`, because the merge and the history check of a ledger store refuse files there that they do not know. A receipt, a bundle and a registry entry never hold it. `merge-ledger` takes along the entries of the runs that it adds, and what INTO knows already stays; with `--redact` or `--check` it leaves these files alone. In a repository that has `.tallylock` in git it is committed with the rest, so a clone shows the times of the computer that made the runs.
+
 ### Signed labels (step 5)
 
 Added for TallyLock 0.2.0b3. Source: docs/roadmap/V0.2_STEP5_SIGNED_LABELS.md (Part 1 the label file, Part 3 `label verify`). This section is the short form; code a third implementation from the spec. Protocol v1, the receipt file v1, the claim grammars, the comparison and `tallylock gate` are unchanged. A signed label is a separate file; old readers never see it.
