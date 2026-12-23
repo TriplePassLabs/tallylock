@@ -546,6 +546,9 @@ def compare_pairs(files: Files):
     yield "cases-without-a-result-among-others", *pair(rows(
         "11111/mmmmm", "10110/mmmmm", "00000/mmmmm", "11111/m0m00", *["11111/00000"] * 2, "11011/01m01", *["11111/11111"] * 23))
     yield "case-without-a-result-hidden", *pair(rows("11111/mmmmm", "00000/11111", *["11111/11111"] * 18), human=False)
+    # The other way round: these did not fail in the baseline, they were not run.
+    yield "cases-without-a-result-before", *pair(rows("mmmmm/11111", "mmmmm/11111", "00000/11111", "m0m00/11111", "mmmmm/mmmmm",
+                                                      *["11111/11111"] * 25))
     files.builder.forge.serial = serial
 
 
@@ -696,7 +699,8 @@ def gate_cases(files: Files):
         files.imports(before, b, extra=pairs.failed(1)), files.imports(after, c, tag="c"), both), "pass"
     for name in ("case-without-a-result", "cases-without-a-result-among-others"):
         yield name, *case(*found[name], both), "blocked"
-    yield "case-without-a-result-hidden", *case(*found["case-without-a-result-hidden"], [*both, "--allow-unknown", "cost"]), "pass"
+    for name in ("case-without-a-result-hidden", "cases-without-a-result-before"):
+        yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
 
 
 def expected_gate(report: dict) -> dict:

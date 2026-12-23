@@ -737,11 +737,40 @@ def test_the_missing_result_is_said_once_and_behind_a_claim_it_explains(capsys):
     assert warning.endswith("Look at these cases." + NOT_RUN)
 
 
+def test_a_case_that_the_baseline_never_ran_did_not_fail_there():
+    name = "cases-without-a-result-before"
+    compare = expected(name)["compare"]
+    assert compare["pass_rate"]["fixed"] == {"count": 4, "cases": ["case-001", "case-002", "case-003", "case-004"], "left_out": 0,
+                                             "no_result": {"count": 2, "cases": ["case-001", "case-002"]}}
+    assert compare["interventions"]["fixed"]["no_result"] == {"count": 2, "cases": ["case-001", "case-002"]}
+    # One case has no result on either side. No list names it, and the claims do not call it broken.
+    assert compare["pass_rate"]["no_result"] == {"count": 1, "broken": 0, "cases": []}
+    comment, summary = ((CASES/name/f"expected-{text}.md").read_text() for text in ("comment", "summary"))
+    ran, not_run = ("2 cases failed every baseline run and passed every candidate run",
+                    "2 cases had no result in any baseline run and passed every candidate run")
+    assert f"\n{ran}.\n\n{not_run}.\n" in comment
+    assert f"\n{ran}:\n- `case-003`\n- `case-004`\n\n{not_run}:\n- `case-001`\n- `case-002`\n" in summary
+    assert "\n2 cases had no result in any baseline run and needed a human in no candidate run.\n" in comment
+    assert "needed a human in every baseline run" not in comment
+
+    def said(count, absent, cases, limit=10):
+        item = {"count": count, "cases": cases, "left_out": 0, **({} if absent is None else {"no_result": absent})}
+        evidence = {**compare["pass_rate"], "fixed": item}
+        return [block for block in gatewords.evidence_lines({**compare, "pass_rate": evidence, "interventions": None}, str, limit)
+                if "passed every candidate run:" in block[0]]
+    assert said(1, None, ["a"]) == [["1 case failed every baseline run and passed every candidate run:", "- a"]]
+    assert said(1, {"count": 1, "cases": ["a"]}, ["a"]) == [["1 case had no result in any baseline run and passed every candidate run:", "- a"]]
+    assert said(5, {"count": 2, "cases": ["a", "b"]}, ["a", "b", "c", "d", "e"], 1) == [
+        ["3 cases failed every baseline run and passed every candidate run:", "- c", "- and 2 more"],
+        ["2 cases had no result in any baseline run and passed every candidate run:", "- a", "- and 1 more"]]
+
+
 def test_only_a_comparison_with_such_a_case_has_the_new_field():
     """The older reports and vectors stay byte for byte as they were."""
     found = sorted({path.parent.name for folder in ("compare-noise", "gate-noise") for path in (VECTORS/folder).glob("*/expected.json")
                     if '"no_result"' in path.read_text()})
-    assert found == ["case-without-a-result", "case-without-a-result-hidden", "cases-without-a-result-among-others"]
+    assert found == ["case-without-a-result", "case-without-a-result-hidden", "cases-without-a-result-among-others",
+                     "cases-without-a-result-before"]
 
 
 def test_no_case_broke_is_said_only_where_it_answers_the_question():

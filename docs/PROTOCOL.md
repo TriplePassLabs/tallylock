@@ -851,7 +851,7 @@ A case that is gone or renamed, and any other difference, stays `different_lock`
 
 #### A case without a result
 
-A case of the lock that a run has no result for has the verdict `missing`. It counts as not passed and as needing a human, so a case that was taken out of the eval looks like one that broke. When no compared candidate run has a result for some cases, the claims `pass_rate` and `interventions` have one more key, `no_result`: `{count, broken, cases}`. `count` is the number of these cases, `broken` is how many of them are among the broken cases of the claim, and `cases` lists those that `broken` and `fell` name. The texts say so beside each of these names, and once behind the first claim that looks worse. It decides nothing.
+A case of the lock that a run has no result for has the verdict `missing`. It counts as not passed and as needing a human, so a case that was taken out of the eval looks like one that broke. When no compared candidate run has a result for some cases, the claims `pass_rate` and `interventions` have one more key, `no_result`: `{count, broken, cases}`. `count` is the number of these cases, `broken` is how many of them are among the broken cases of the claim, and `cases` lists those that `broken` and `fell` name. The texts say so beside each of these names, and once behind the first claim that looks worse. The other way round, `fixed` has the key `no_result`, `{count, cases}`, for its cases that no compared baseline run has a result for: they were not fixed, they were not run before. It decides nothing.
 
 #### Plain scores
 

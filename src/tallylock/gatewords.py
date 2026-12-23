@@ -81,6 +81,8 @@ _BROKE = {"pass_rate": "passed every {side} run and no candidate run",
           "interventions": "needed a human in no {side} run and in every candidate run"}
 _FIXED = {"pass_rate": "failed every baseline run and passed every candidate run",
           "interventions": "needed a human in every baseline run and in no candidate run"}
+_NEVER_RAN = {"pass_rate": "had no result in any baseline run and passed every candidate run",
+              "interventions": "had no result in any baseline run and needed a human in no candidate run"}
 _BREAK = {"pass_rate": "always passed broke", "interventions": "never needed a human now always needed one"}
 
 
@@ -408,9 +410,13 @@ def evidence_lines(compare: dict | None, code, limit: int, *, brief: bool = Fals
         # One screen: the comment names the cases that got worse when none broke for sure.
         if evidence["fell"]["count"] and evidence["state"] in fell and not (brief and evidence["broken"]["significant"]):
             blocks.append(_fell_lines(name, evidence, 5 if brief else limit, code))
-        if evidence["fixed"]["count"]:
-            title = f"{counted(evidence['fixed']['count'], 'case')} {_FIXED[name]}"
-            blocks.append(_case_lines(f"{title}:", evidence["fixed"], limit, code) if not brief else [f"{title}."])
+        fixed = evidence["fixed"]
+        new = fixed.get("no_result", {"count": 0, "cases": []})
+        old = {"count": fixed["count"] - new["count"], "cases": [case for case in fixed["cases"] if case not in new["cases"]]}
+        for item, words in ((old, _FIXED[name]), (new, _NEVER_RAN[name])):
+            if item["count"]:
+                title = f"{counted(item['count'], 'case')} {words}"
+                blocks.append(_case_lines(f"{title}:", item, limit, code) if not brief else [f"{title}."])
     seen = [text for text in (could_see(tested), advice(compare) if tested else None) if text]
     return [*blocks, seen] if seen else blocks
 

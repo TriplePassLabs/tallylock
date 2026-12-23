@@ -88,14 +88,26 @@ def _by_attempt(claim: dict, completed: list[int]) -> dict:
         **found, "runs": [completed[place - 1] for place in found["runs"]]}}
 
 
-def _not_run(claim: dict, good: list, absent: list[int], names: list[str]) -> dict:
-    """A case without a result in any candidate run counts as failed and as needing a human, so it looks like one that
-    broke: how many there are, how many of them are broken cases, and which ones the lists of this claim name."""
-    if not absent or claim["broken"] is None:
+def _absent(data) -> list[int]:
+    """The places of the cases that have no result in any of these runs."""
+    return [place for place, seen in enumerate(zip(*data.columns("verdict"))) if set(seen) == {"missing"}]
+
+
+def _not_run(claim: dict, before: list, after: list, new: list[int], gone: list[int], names: list[str]) -> dict:
+    """A case without a result in any run of a side counts as failed there and as needing a human, so it looks like one
+    that broke, or like one that was fixed. before and after say in which runs a case was good, new and gone are the
+    cases without a result in the baseline and in the candidate."""
+    if claim["broken"] is None:
         return claim
-    listed = {*claim["broken"]["cases"], *(row["case"] for row in claim["fell"]["cases"])}
-    return {**claim, "no_result": {"count": len(absent), "broken": sum(all(run[place] for run in good) for place in absent),
-                                   "cases": [names[place] for place in absent if names[place] in listed]}}
+    out, fixed = dict(claim), [names[place] for place in new if all(run[place] for run in after)]
+    if gone:
+        listed = {*claim["broken"]["cases"], *(row["case"] for row in claim["fell"]["cases"])}
+        out["no_result"] = {"count": len(gone), "broken": sum(all(run[place] for run in before) for place in gone),
+                            "cases": [names[place] for place in gone if names[place] in listed]}
+    if fixed:
+        out["fixed"] = {**claim["fixed"], "no_result": {
+            "count": len(fixed), "cases": [name for name in fixed if name in claim["fixed"]["cases"]]}}
+    return out
 
 
 def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
@@ -123,18 +135,20 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     def money(data):
         return [(Fraction(total, claims.UNIT), finished, unknown) for total, unknown, finished in claims.spent(data)]
 
-    names = lock["set"]["case_ids"]
-    absent = [place for place, seen in enumerate(zip(*right.columns("verdict"))) if set(seen) == {"missing"}]
+    def without(data):
+        return [[not flag for flag in run] for run in needed(data)]
+
+    names, absent = lock["set"]["case_ids"], (_absent(left), _absent(right))
     out["min_detectable"] = min_detectable
     out["pass_rate"] = _not_run(_by_attempt(noise.pass_rate(
         passes(left), passes(right), tolerance["pass_rate"], names, min_detectable), left.completed),
-        passes(left), absent, names)
+        passes(left), passes(right), *absent, names)
     if lock["cost"] is not None:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
         out["interventions"] = _not_run(_by_attempt(noise.interventions(
             needed(left), needed(right), tolerance["intervention_rate"], names, min_detectable), left.completed),
-            [[not flag for flag in run] for run in needed(left)], absent, names)
+            without(left), without(right), *absent, names)
     return out
 
 

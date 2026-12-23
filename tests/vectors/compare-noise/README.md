@@ -13,6 +13,7 @@ Each case folder holds `baseline.tallylock.json`, `candidate.tallylock.json` and
 | `pass_rate`, `cost`, `interventions` | the claim objects of `tests/vectors/noise/README.md`; null when the lock does not enable the claim; `{state: not_comparable}` when a precondition failed |
 | `runs_disagree` in a claim | as there, but `runs` holds attempt numbers: `baseline-run-far-below-after-a-failed-run` names attempt 3, the second completed run |
 | `no_result` in `pass_rate` and `interventions` | only when no candidate run has a result for some cases of the lock: `count` of them, `broken`, how many are among the broken cases, and `cases`, those that `broken` and `fell` name. The texts of the gate and of `compare --claims` mark these names |
+| `no_result` in `fixed` | only when no baseline run has a result for some of the fixed cases: `count` of them, and `cases`, those that `fixed` names. The texts list them apart |
 | `score`, `setup` | null here; the gate fills them for plans without a lock |
 
 The command exits 3 when a claim is `worse`, `unknown` or `not_comparable`, else 0.
