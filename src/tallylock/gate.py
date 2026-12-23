@@ -16,10 +16,10 @@ import hashlib
 from pathlib import Path
 import re
 
-from . import __version__, claimcompare, claims, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt, tally
+from . import __version__, claimcompare, claims, evaltool, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt, tally
 from .errors import TallyLockError
 from .imports import lock as locks
-from .terminal import no_command
+from .terminal import named, no_command
 
 
 FORMAT = "tallylock.release-gate.v1"
@@ -330,6 +330,8 @@ def _detail(code: str, values: dict) -> str:
         "drop_within_tolerance": "{text}",
         "errors": "{text}",
         "dataset_changed": "{text}",
+        "metrics_changed": "{text}",
+        "tool_disagrees": "{text}",
         "unscored_runs": "{text}",
         "command_changed": "The candidate ran a different command than the {side}, so the two scores may not measure "
                            "the same thing. If the command names what you compare, such as the model, pass "
@@ -347,7 +349,7 @@ def _detail(code: str, values: dict) -> str:
     if base == "unscored_runs":
         text = (f"{gatewords.counted(values['base'], f'completed {side} run')} and "
                 f"{gatewords.counted(values['cand'], 'completed candidate run')} carry no score, so an average would "
-                "leave them out.")
+                f"leave them out.{values.get('stays', '')}")
     if values.get("text") is not None:
         text = "{text}"
     if base == "setup_changed" and values.get("dropped"):
@@ -456,10 +458,12 @@ class _Reasons:
     def __init__(self) -> None:
         self.items: list[dict] = []
 
-    def add(self, code: str, severity: str, claim: str | None = None, *, cases: dict | None = None, **values) -> None:
+    def add(self, code: str, severity: str, claim: str | None = None, *, cases: dict | None = None, parts: list | None = None,
+            **values) -> None:
+        """cases and parts hold names from a file, and detail never does (see gatewords.with_names)."""
         self.items.append({"code": code, "severity": severity, "claim": claim,
                            "detail": _detail(code, {"claim": claim, **values}),
-                           **({} if cases is None else {"cases": cases})})
+                           **({} if cases is None else {"cases": cases}), **({} if parts is None else {"parts": parts})})
 
     def blocked(self) -> bool:
         return any(item["severity"] == "block" for item in self.items)
@@ -597,6 +601,9 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("cases_added", "note", text=_cases_added(other.lock, cand, prefix.rstrip("_") or "baseline"))
     if compare.get("dataset_changed"):  # In an anchor nobody can do anything about it before the next release.
         add("dataset_changed", "note" if prefix else "warn", text=gatewords.dataset_changed(prefix.rstrip("_") or "baseline"))
+    if noisy and (moved := metrics_changed(other.lock, dict(other.completed_results()), cand.lock, dict(cand.completed_results()), own)):
+        moved = gatewords.since_the_anchor(moved) if prefix else moved
+        add("metrics_changed", "note" if prefix else "warn", text=moved["detail"], parts=moved["parts"])
     # G-13
     tolerance = {"baseline": dict(other.lock["tolerance"]), "candidate": dict(cand.lock["tolerance"]),
                  "widened": [], "narrowed": []}
@@ -651,6 +658,14 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     return out
 
 
+def metrics_changed(old: dict, before: dict, new: dict, now: dict, same_plan: bool = False) -> dict | None:
+    """The warning that DeepEval's metrics are not the same on both sides, in the form of gatewords.with_names. old, new: the locks;
+    before, now: the case results of the completed runs by seq."""
+    if same_plan:  # Its later copy holds the runs of the earlier one too.
+        now = {seq: value for seq, value in now.items() if seq not in before}
+    return gatewords.with_names(lambda show: evaltool.metrics_changed(old, before, new, now, show))
+
+
 def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
     return noisecompare.compare_sides(base, cand, options.score_direction, options.score_tolerance,
                                       options.min_detectable, options.on_command_change == "accept")
@@ -671,7 +686,7 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
     for side, count in sides:
         if gatewords.many_errors(count):
             reasons.add("anchor_errors" if side == "anchor" else "errors", "warn",
-                        text=gatewords.errors_first(side, count, new=gatewords.as_new(gatewords.place(report.get("context")))))
+                        text=gatewords.errors_first(side, count, where=gatewords.place(report.get("context"))))
 
 
 def _noise_reasons(compare: dict, options: Options, add, side: str, where: str = "here") -> None:
@@ -723,8 +738,10 @@ def _against_scores(compare: dict, options: Options, add, side: str, where: str 
         return
     unscored = compare["score"]["unscored"]
     if any(unscored.values()):
-        add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"])
-    _noise_reasons(compare, options, add, side, where)
+        # A new commit does nothing for the runs of an old version.
+        stays = gatewords.stays("Such a run stays", where) if unscored["candidate"] or where == "here" else ""
+        add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"], stays=stays)
+    _noise_reasons(compare, options, add, side)
 
 
 def _policy_changed(store: Path, options: Options) -> dict | None:
@@ -903,6 +920,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
               "trust": []}
     if noisy:
         report["earlier_verdicts"] = earlier_verdicts or []
+        report["candidate"]["plan_number"] = cand.info["plan_number"] if cand.info else None
     base_side = None
     compared = False
     checks = None
@@ -951,6 +969,10 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("cases_not_locked", "warn", count=rows, text=(
             f"{gatewords.counted(rows, 'case')} in the candidate's results {'is' if rows == 1 else 'are'} not in the lock, so "
             f"{'it was' if rows == 1 else 'they were'} not compared. To count {'it' if rows == 1 else 'them'}, write a new lock."))
+    # What a workflow recorded is gone with its machine, or stored without the exports.
+    told = gatewords.with_names(lambda show: evaltool.of_receipt(cand.state, "candidate run", show, where == "here")) if noisy else None
+    if told:
+        reasons.add("tool_disagrees", "note", text=told["detail"], parts=told["parts"])
     # G-5
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
@@ -1153,7 +1175,8 @@ def _lines(report: dict, numbers: dict, text) -> dict:
             out["base"] = f"{lead}; file SHA-256 {base['file_sha256']}."
     if cand["plan_id"] is not None:
         lock = f", set {text(cand['set_name'])}, lock {cand['lock8']}" if cand["lock8"] else ", no lock"
-        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]} at commit {commit(cand)}{lock}; "
+        number = gatewords.number(cand)
+        out["cand"] = (f"Candidate: plan {cand['plan_id'][:8]}{number}{',' if number else ''} at commit {commit(cand)}{lock}; "
                        f"{runs(cand)}, {cand['completed']} completed, {cand['failed']} failed; file SHA-256 "
                        f"{cand['file_sha256']}.")
     else:
@@ -1227,7 +1250,7 @@ def summary(report: dict, figures: dict) -> str:
     split = 3 if report["baseline"] is not None else 2
     out = [f"## {_first_line(report)}", ""]
     for item in gatewords.first(report["reasons"]):
-        out += [f"{_SEVERITY[item['severity']]}: `{item['code']}`. {escape(item['detail'], 10000)}", ""]
+        out += [f"{_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, lambda text: escape(text, 10000))}", ""]
     out += [*[f"{escape(line, 10000)}" for line in trust[:split]], ""]
     out += ["| Claim | State | Candidate | Baseline | Baseline tolerance |", "|---|---|---|---|---|"]
     for name, state, own, other, tolerance in parts["rows"]:
@@ -1236,9 +1259,9 @@ def summary(report: dict, figures: dict) -> str:
         out.append("| " + " | ".join(escape(cell, 10000) for cell in cells) + " |")
     out.append("")
     if listed := _listed(report):
-        details = [(item, escape(item["detail"], 10000)) for item in listed]
-        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.unlinked(text) if noisy else text}"
-                for item, text in details]
+        def text(value):
+            return gatewords.unlinked(escape(value, 10000)) if noisy else escape(value, 10000)
+        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, text)}" for item in listed]
         out.append("")
     if noisy:
         for block in [*gatewords.lock_lines(report["reasons"], code),
@@ -1288,7 +1311,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     parts, new = _lines(report, figures, plain), gatewords.as_new(gatewords.place(report["context"]))
 
     def said(items):
-        return [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in items]
+        return [f"{_SEVERITY[item['severity']]} ({item['code']}): {gatewords.told(item, named)}" for item in items]
 
     out = [_first_line(report), *said(gatewords.first(report["reasons"]))]
     for name, state, own, other, tolerance in parts["rows"]:

@@ -1,6 +1,7 @@
 """Compare two plans: setup fields, a Welch interval for the difference and plain verdicts."""
 from __future__ import annotations
 
+import base64
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
 import hashlib
@@ -137,9 +138,13 @@ def sides(folder: Path, before: tuple[str, dict], now: tuple[str, dict], names: 
     one_commit = heads[0] is not None and heads[0] == heads[1]
     words = (_commands(infos) if infos[0]["argv"] != infos[1]["argv"] else
              apart(infos) if one_commit and changed(infos[0]) == changed(infos[1]) else [[], []])
-    text = " ".join(f"{name}: record {plan_id[:8]}" + ("" if head is None else f", commit {head[:8]}{' and changes' if changed(info) else ''}")
-                    + "".join(f", {word}" for word in more) + "."
-                    for name, (plan_id, info), head, more in zip(names, (before, now), heads, words))
+
+    def side(name, plan, head, more):
+        own = next((word for word in more if word.startswith("changes ")), None)  # Two sets of changes at one commit.
+        which = "" if own is None else f" ({own.removeprefix('changes ')})"
+        commit = "" if head is None else f", commit {head[:8]}{f' and changes{which}' if changed(plan[1]) else ''}"
+        return f"{name}: record {plan[0][:8]}{commit}{''.join(f', {word}' for word in more if word != own)}."
+    text = " ".join(map(side, names, (before, now), heads, words))
     if one_commit and before[0] != now[0] and any(map(changed, infos)):
         text += " Git cannot say which of the two came first."
     order = None
@@ -153,6 +158,22 @@ def plan_in(data: bytes) -> tuple[str, dict]:
     """The ID and the plan of a receipt file that passed its check."""
     doc = json.loads(data)
     return doc["plan_id"], json.loads(doc["plan"])["metadata"]["tallylock_plan"]
+
+
+def results_in(data: bytes) -> dict[int, dict]:
+    """The case results of the completed runs by seq, from a receipt file of a plan with a lock that passed its check."""
+    doc = json.loads(data)
+    done = [json.loads(line)["outcome"] == "completed" for line in doc["ledger"]]
+    return {seq: json.loads(base64.b64decode(item["score_artifact"])) for seq, (item, ok) in enumerate(zip(doc["attempts"], done), 1) if ok}
+
+
+def _metrics_changed(sides: tuple, infos: tuple) -> dict | None:
+    """What tallylock gate warns of too, for two plans of this repository."""
+    from . import gate
+    rows = [_as_the_gate_reads(side)["import"] for side in sides]
+    if any(row["state"] != "consistent" for row in rows):  # A plan without a lock has no import at all.
+        return None
+    return gate.metrics_changed(infos[0]["lock"], rows[0]["case_results"], infos[1]["lock"], rows[1]["case_results"])
 
 
 def _side(side):
@@ -246,8 +267,8 @@ def _blocking_command(old: str, new: str, info_a: dict, info_b: dict, other_comm
             more.append("--on-command-change accept says that the command may differ, because it names what you compare, such as the "
                         "model.")
     elif locks.added_cases(*held) is None:
-        return ["The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases. Which cases "
-                f"changed, and how to compare all the same: tallylock compare {old[:8]} {new[:8]} --claims"]
+        return ["The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases. To see what "
+                f"changed and how to compare them all the same: tallylock compare {old[:8]} {new[:8]} --claims"]
     else:
         more = [f"To see which cases moved: tallylock compare {old[:8]} {new[:8]} --claims"]
     return ["compare only informs, and its exit code is 0 either way. To block a release on this, write a receipt file of each "
@@ -305,6 +326,8 @@ def compare(left, right) -> dict:
     if difference is not None:
         plain += _blocking_command(left[1], right[1], info_a, info_b, "command" in soft)
     told = sides(Path(left[0]), (left[1], info_a), (right[1], info_b), ("Before", "Now"), f"tallylock compare {new} {old}")
+    moved = _metrics_changed((left, right), (info_a, info_b))
+    told |= {} if moved is None else {"metrics_changed": moved}
     return {"format": FORMAT, **told, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
             "difference": difference, "verdict": verdict, "plain": plain}
 

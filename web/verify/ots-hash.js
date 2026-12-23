@@ -208,4 +208,4 @@ export function keccak(msg, domain) {
 }
 
 export const keccak256 = (msg) => keccak(msg, 0x01);
-export const P_88a7660a = true; // see version.js
+export const P_36f26eab = true; // see version.js

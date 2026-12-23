@@ -44,7 +44,7 @@ Import checks, added in step 2:
 
 Added in 0.3:
 
-- `reimport.js`: reads the exports of `cases-jsonl-v1`, `inspect-log-v1` and `promptfoo-results-v1` again and compares the result with the committed case results, byte for byte. It is written from the profile document, apart from the Python importers, so the two check each other. For the five profiles of 0.2 the page still says "Not re-derived in this page".
+- `reimport.js`: reads the exports of `cases-jsonl-v1`, `inspect-log-v1`, `promptfoo-results-v1` and `deepeval-test-run-v2` again and compares the result with the committed case results, byte for byte. It is written from the profile documents, apart from the Python importers, so the two check each other. For the five profiles of 0.2 the page still says "Not re-derived in this page".
 - `noise.js`: the noise rule, and which two receipts can be compared. Exact BigInt integers and fractions only, written from the spec apart from `src/tallylock/noise.py`.
 - `words.js`: the answer about a receipt (its first line and the lines below it), the number, and the sentences of a comparison. The first lines are those of `tallylock verify`, in `tests/vectors/display/verdict.json`.
 - `share.js`: the share link grammar, the other links that the link field takes, and the one request it allows.
@@ -72,7 +72,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 352 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0 and 320 KB until 0.3.4. What came in 0.3.5 takes 39 KB: the sentences about a receipt and a comparison (22 KB), the view (11 KB), the `.zip` (5 KB) and the links (1 KB). Measured on this branch: 351,964 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 364 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4 and 352 KB in 0.3.5. What came in 0.3.6 takes 11 KB: `deepeval-test-run-v2` read again from its export (8 KB), and what a comparison says when the metrics of DeepEval are not the same on both sides (3 KB). Measured on this branch: 362,690 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The largest files are the sentences (`words.js`, 45 KB), the view (`ui.js`, 37 KB), the noise rule (`noise.js`, 28 KB), the checks (`verify.js`, 23 KB) and the readers of three profiles (`reimport.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 

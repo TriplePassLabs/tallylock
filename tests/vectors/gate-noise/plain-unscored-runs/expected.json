@@ -12,7 +12,7 @@
    "code": "unscored_runs",
    "severity": "block",
    "claim": "score",
-   "detail": "0 completed baseline runs and 1 completed candidate run carry no score, so an average would leave them out."
+   "detail": "0 completed baseline runs and 1 completed candidate run carry no score, so an average would leave them out. Such a run stays in the stored record when the workflow runs again, so make a new commit."
   }
  ],
  "claims": {

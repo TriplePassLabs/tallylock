@@ -13,7 +13,7 @@ Broken cases (4). They passed all 5 runs before and none of the 5 runs now:
 
 6 other cases passed less often than before.
 
-Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself. By their timestamps, the baseline's runs are 45 days older, so any such change since then is in this comparison too. To leave that out, record the baseline again now.
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself. The baseline's runs were timestamped 45 days before the new ones, so any such change since then can be in this comparison too. To leave that out, record the baseline again now.
 
 | | Result | Before | Now |
 |---|---|---|---|

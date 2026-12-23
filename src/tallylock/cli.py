@@ -1436,6 +1436,10 @@ def _claims_compare(args, phase):
                               f"tallylock compare {names[1]} {names[0]} --claims")
         if result['reason'] in ('different_lock', 'no_lock') and (moved := gate.new_lock(*(info.get('lock') for _, info in plans))):
             found['lock_changed'] = moved
+        if result['reason'] is None:
+            old, new = ((info['lock'], compare.results_in(data)) for (_, info), data in zip(plans, sides))
+            if moved := gate.metrics_changed(*old, *new, plans[0][0] == plans[1][0]):
+                found['metrics_changed'] = moved
         return found
     if args.rule == 'exact':
         if args.min_detectable is not None:

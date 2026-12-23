@@ -873,8 +873,8 @@ def test_the_gate_command_for_plans_with_a_lock(locked, capsys):
                 "--out", "fewer.json")[0] == 0
     fewer = record(capsys, "models.py", "small", "{seed}", options=["--lock", "fewer.json", *with_lock[2:]])
     text, ran = typed(capsys, small, fewer)
-    assert ran is None and ("The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases. Which cases "
-                            f"changed, and how to compare all the same: tallylock compare {small[:8]} {fewer[:8]} --claims\n") in text
+    assert ran is None and ("The two plans have different locks, so tallylock gate would not compare them. A new lock may only add cases. To see what "
+                            f"changed and how to compare them all the same: tallylock compare {small[:8]} {fewer[:8]} --claims\n") in text
     out = human(capsys, "compare", small[:8], fewer[:8], "--claims")[1]
     assert "\nThe lock changed since the baseline (7 cases are gone), so nothing was compared. To compare, record the old version again with" in out
     # More cases than before are fine.

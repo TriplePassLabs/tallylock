@@ -16,7 +16,7 @@ A drop of the pass rate of less than 8.0 points can look like noise when it is s
 
 5 runs before and 5 now, with 30 cases each.
 
-By their timestamps, the baseline's runs are 45 days older. A change outside the code since then, such as the model behind an API, is in this comparison too. To leave that out, record the baseline again now.
+The baseline's runs were timestamped 45 days before the new ones. A change outside the code since then, such as the model behind an API, can be in this comparison too. To leave that out, record the baseline again now.
 
 This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
 

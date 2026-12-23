@@ -208,11 +208,16 @@ def as_new(where: str) -> str:
     return f", as a new record ({_NEW_RECORD})" if where == "here" else ""
 
 
-def _anew(one: bool, where: str) -> tuple[str, str]:
-    """How to get rid of bad runs of the candidate: (what running again does not change, what does)."""
-    stay = "It stays" if one else "They stay"
+def _anew(stay: str, where: str) -> tuple[str, str]:
+    """How to get rid of bad runs of the candidate: (what running again does not change, what does). stay: such as "They stay"."""
     return {"here": (f"{stay} in the record when you run again", f"start a new record with {_NEW_RECORD}"), "workflow": ("", "run the workflow again"),
             "store": (f"{stay} in the stored record when the workflow runs again", "make a new commit")}[where]
+
+
+def stays(stay: str, where: str) -> str:
+    """A sentence about bad runs where running again does not take them away. stay: see _anew."""
+    kept, way = _anew(stay, where)
+    return f" {kept}, so {way}." if kept else ""
 
 
 def failed_runs(failed: int, limit: int, where: str | None) -> str:
@@ -220,7 +225,7 @@ def failed_runs(failed: int, limit: int, where: str | None) -> str:
     text = f"The candidate plan holds {counted(failed, 'failed attempt')}; at most {limit} are allowed."
     if where is None:
         return text
-    kept, way = _anew(failed == 1, where)
+    kept, way = _anew("It stays" if failed == 1 else "They stay", where)
     option = f"--max-failed-runs {failed}"
     option = f"pass {option}" if where == "here" else f"set max-failed-runs: {failed} (on the command line, {option})"
     return (f"{text}{f' {kept}.' if kept else ''} If {'it' if failed == 1 else 'they'} failed for a reason outside the version, such as an outage, "
@@ -335,13 +340,14 @@ def _errors_are(results: str, count: dict) -> str:
     return f"{count['errors']} of {count['results']} {results} {'is an error' if count['errors'] == 1 else 'are errors'}"
 
 
-def errors_first(side: str, count: dict, results: str | None = None, whose: str | None = None, new: str = "") -> str:
+def errors_first(side: str, count: dict, results: str | None = None, whose: str | None = None, where: str = "workflow") -> str:
     """The warning right under the answer. An error is no answer, but it counts as failed, and nothing else says so. results
-    and whose are the words for that side's results and for the side. new: see as_new."""
+    and whose are the words for that side's results and for the side. where: see place."""
     one, start = count["errors"] == 1, _errors_are(results or f"{side} results", count)
     if side == "candidate":
         return (f"{start}: the eval got no answer or no score there. {'It counts' if one else 'They count'} as "
-                "failed. Check the key, the service and its limits before you look at the cases.")
+                f"failed. Check the key, the service and its limits before you look at the cases.{stays('These runs stay', where)}")
+    new = as_new(where)
     # An anchor is an old release.
     again = f" Record it again{new}{',' if new else ''} before you trust this answer." if side == "baseline" else ""
     return f"{start} and {'counts' if one else 'count'} as failed, so {whose or f'the {side}'} may look worse than it was.{again}"
@@ -405,9 +411,8 @@ def notes(name: str, evidence: dict, side: str, where: str = "here") -> list[tup
     if disagree(evidence) == "baseline":
         out.append(("runs_disagree", _look_at(name, evidence, side, new=as_new(where))))
     if disagree(evidence) == "candidate":
-        kept, way = _anew(False, where)
         out.append(("runs_disagree", f"The runs disagree with each other about the {TITLES[name]}, even without the candidate's worst runs. "
-                    f"Something such as an outage may have hit some of them. {f'{kept}, so {way}.' if kept else 'Run it again.'}"))
+                    f"Something such as an outage may have hit some of them.{stays('They stay', where) or ' Run it again.'}"))
     if name in _BROKE and evidence["broken"]["significant"]:
         out.append(("cases_broken", broken_hidden(name, evidence, side)))
     if _held(name, evidence):
@@ -577,6 +582,35 @@ def twins(report: dict) -> bool:
 def equal_runs(some: str, other: str) -> str:
     return (f"{some} gave the same results as {other}, case by case. That is normal when most cases give the same answer every time. "
             "If it surprises you, check that the new version really ran and wrote a new results file.")
+
+
+def with_names(say) -> dict | None:
+    """What a reason holds of a sentence about names from a file, or None when there is nothing to say: in detail the sentence
+    without them, and in parts the one with them, where text and name take turns. say(show) makes the sentence; show writes a
+    name, and with None it has none."""
+    names = []
+
+    def mark(name):
+        names.append(name)
+        return f"\0{len(names) - 1}\0"
+    if (detail := say(None)) is None:
+        return None
+    parts = [names[int(part)] if place % 2 else part for place, part in enumerate(say(mark).split("\0"))]
+    return {"detail": detail, "parts": parts if names else None}
+
+
+def told(reason: dict, name, text=str) -> str:
+    """The sentence of a reason, with its names. name and text write a name and what stands around it."""
+    return "".join((name if place % 2 else text)(part) for place, part in enumerate(reason.get("parts") or [reason["detail"]]))
+
+
+def since_the_anchor(found: dict) -> dict:
+    """A sentence of with_names about the anchor. Nobody can do anything about it before the next release."""
+    def fits(text):
+        return f"Compared with the anchor: {text}".removesuffix(" Look at that change first.")
+    parts = found["parts"]
+    return {"detail": fits(found["detail"]), "parts": [f"Compared with the anchor: {parts[0]}", *parts[1:-1],
+                                                       parts[-1].removesuffix(" Look at that change first.")]}
 
 
 def lock_lines(reasons: list[dict], code) -> list[list[str]]:
@@ -767,15 +801,15 @@ def next_step(report: dict, code, again: str = "") -> str | None:
         if changes(was):
             since = f"the {side} ({since} and uncommitted changes)"
         text = f"Next: look for the cause in what changed since {since}, or in something outside the code, such as the model itself."
-    old = _older(report, ", so any such change since then is in this comparison too.", again) if side == "baseline" else None
+    old = _older(report, ", so any such change since then can be in this comparison too.", again) if side == "baseline" else None
     return f"{text} {old}" if old else text
 
 
 def _older(report: dict, means: str, again: str) -> str | None:
-    """By timestamps: a run can be signed later than it was made, but not before."""
+    """No more than the timestamps say: a run can be signed later than it was made, but not before."""
     if (days := report.get("baseline_days_older")) is None:
         return None
-    text = f"By their timestamps, the baseline's runs are {days} days older{means}"
+    text = f"The baseline's runs were timestamped {days} days before the new ones{means}"
     # With one plan on both sides, the baseline is its first runs, and nobody can make those again.
     return text if report["compare"]["same_plan"] else f"{text} To leave that out, record the baseline again now{again}."
 
@@ -785,7 +819,7 @@ def old_baseline(report: dict, again: str = "") -> str | None:
     the baseline so that its old runs are not in the new record (see as_new)."""
     if headline(report) == "worse" and next_step(report, str) is not None:
         return None
-    return _older(report, ". A change outside the code since then, such as the model behind an API, is in this comparison too.", again)
+    return _older(report, ". A change outside the code since then, such as the model behind an API, can be in this comparison too.", again)
 
 
 # The code points a reader cannot see, or that show text in another order: tests/vectors/display/invisible.json and
@@ -823,13 +857,18 @@ def own_run(branch: str, side: dict, show) -> str:
     return f"the receipt recorded by this repository's own run on {show(branch)}{where}"
 
 
+def number(side: dict) -> str:
+    """What to say behind the ID of a record when others were made in its folder before it, such as one of the same version."""
+    return f", number {side['plan_number']} in its folder" if (side.get("plan_number") or 1) > 1 else ""
+
+
 def changes(side: dict) -> str:
     """What to say behind the commit of a side when it was recorded with changes that were in no commit."""
-    return " and changes" if side["head"] is not None and side["diff_clean"] is False else ""
+    return " and changes" if side["head"] is not None and not side["diff_clean"] else ""
 
 
 # Said right under the answer, in this order, so nobody reads the cases first.
-FIRST = ("errors", "anchor_errors", "dataset_changed")
+FIRST = ("errors", "anchor_errors", "dataset_changed", "metrics_changed")
 
 
 _REASONS = {"not_valid": "a receipt file is broken, or its import rows are inconsistent",
@@ -858,7 +897,7 @@ def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     if report["reason"] is not None:
         why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."
         return [f"Not comparable: {why}", *new_lock_lines(report, plain), f"Exit code {report['code']}: nothing was compared."]
-    lines, absent = [f"Warning: {errors_first(side, count, new=as_new('here'))}" for side, count in report.get("error_results", {}).items()
+    lines, absent = [f"Warning: {errors_first(side, count, where='here')}" for side, count in report.get("error_results", {}).items()
                      if many_errors(count)], not_run(report)
     if report.get("dataset_changed"):
         lines.append(f"Warning: {dataset_changed('baseline')}")

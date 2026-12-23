@@ -1,6 +1,6 @@
 ### TallyLock: recorded, not compared, so the check passes
 
-Warning: 42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.
+Warning: 42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases. These runs stay in the stored record when the workflow runs again, so make a new commit.
 
 <details><summary>More: the commits and the receipt</summary>
 

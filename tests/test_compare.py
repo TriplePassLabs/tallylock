@@ -8,7 +8,8 @@ import statistics
 
 import pytest
 
-from test_ledger import Project, SETUP, write_setup
+from test_evaltool import FITS, OWN, V1, V2, export, metric, recorded
+from test_ledger import FakeGit, Project, SETUP, write_setup
 from tallylock import cli, compare, gate, ledger, noisecompare, receipt, render, share, tally
 
 
@@ -64,7 +65,7 @@ def test_the_two_sides_in_words(tmp_path, monkeypatch):
     assert said({}, dirty) == (f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}", None)
     assert said(dirty, {}) == (f"bbbbbbbb, commit 1a1a1a1a.{cannot}", None)
     assert said(dirty, dirty) == (f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}", None)
-    assert said(dirty, {"diff_sha256": "y"})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes, changes {compare.canonical.digest('y')[:8]}.{cannot}"
+    assert said(dirty, {"diff_sha256": "y"})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes ({compare.canonical.digest('y')[:8]}).{cannot}"
     # Two commits tell them apart already, and so do changes on one side. Nothing else needs a word.
     assert said(dirty, {**late, "diff_sha256": "y"})[0] == "bbbbbbbb, commit 5e5e5e5e and changes."
     assert said({"lock": {"x": 1}}, {"lock": {"x": 2}, **dirty})[0] == f"bbbbbbbb, commit 1a1a1a1a and changes.{cannot}"
@@ -72,8 +73,39 @@ def test_the_two_sides_in_words(tmp_path, monkeypatch):
     # Another command is always worth a word.
     assert said({}, other)[0] == "bbbbbbbb, commit 1a1a1a1a, command python b.py." and said(late, {**other, **dirty})[0] == (
         "bbbbbbbb, commit 1a1a1a1a and changes, command python b.py.")
+    # A command that is not long stands there whole, wherever it differs from the other one.
+    long = {"argv": ["python", "evals/run_the_support_cases.py", "--model", "small", "--seed", "1"]}
+    assert said(long, {"argv": [*long["argv"][:-1], "2"]})[0] == (
+        "bbbbbbbb, commit 1a1a1a1a, command python evals/run_the_support_cases.py --model small --seed 2.")
     # One record twice, or its first runs and all of them.
     assert said(dirty, dirty, two="a" * 64)[0] == "aaaaaaaa, commit 1a1a1a1a and changes."
+
+
+def test_the_metrics_of_two_records_are_compared_before_their_scores(tmp_path, monkeypatch, capsys):
+    """Without --claims too: whoever compares two scores can have made the test easier."""
+    monkeypatch.setattr(cli, "_repo", lambda: tmp_path/"repo")
+    monkeypatch.setattr(ledger, "_git", FakeGit())
+    (tmp_path/"repo").mkdir()
+
+    def record(profile, rule, limit, *names):
+        """Two runs, and the ID of their record."""
+        return recorded(tmp_path, profile, rule, *(export({name: [metric("Fits", 1.0, limit)] for name in names}, f"{limit} {names} {number}")
+                                                   for number in range(2)))[1]
+    strict, easy, other = record(V2, OWN, 0.7, "a", "b"), record(V2, OWN, 0.5, "a", "b", "c"), record(V1, FITS, 0.5, "a", "b")
+    text = ("The thresholds of your DeepEval metrics are not the same on both sides{}. An easier metric can look like a better version, and a harder one "
+            "like a worse version. Look at that change first.")
+    both = [["compare", strict[:8], easy[:8]], ["compare", strict[:8], easy[:8], "--claims"]]
+    for args in both:
+        assert cli.main(args + ["--json"]) in (0, 3)
+        found = json.loads(capsys.readouterr().out)["metrics_changed"]
+        assert found == {"detail": text.format(""), "parts": [text.partition("{}")[0] + ": ", "Fits", " 0.7 before, 0.5 now (2 cases)" + text.partition("{}")[2]]}
+        cli.main(args + ["--human"])
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0].startswith("Before") and lines[1] == f"Warning: {text.format(': Fits 0.7 before, 0.5 now (2 cases)')}"
+    # Nothing is known of the metrics behind the older profile, and one record twice has one kind of metric.
+    for pair in ((strict, strict), (strict, other), (other, other)):
+        cli.main(["compare", pair[0][:8], pair[1][:8], "--json"])
+        assert "metrics_changed" not in json.loads(capsys.readouterr().out)
 
 
 def test_the_command_that_swaps_two_files(tmp_path, monkeypatch, capsys):

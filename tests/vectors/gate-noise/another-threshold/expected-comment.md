@@ -1,0 +1,33 @@
+### TallyLock: better, so the check passes
+
+Warning: The thresholds of the DeepEval metrics are not the same on both sides: `Correctness [GEval]` 0.7 before, 0.5 now (30 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.
+
+The pass rate rose from 77.3% to 90.7%, more than noise explains.
+
+The cost per finished task fell from 0.001293 to 0.001103 USD, more than noise explains.
+
+No case broke. 20 of 30 cases passed every run before, and each of them passed every run now.
+
+A drop of the pass rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.9 points. A rise of the cost per finished task of less than 0.000146 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | better | 77.3% | 90.7% |
+| cost per finished task | better | 0.001293 | 0.001103 |
+| human help | not worse | 0.0% | 0.0% |
+
+<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
+
+5 runs before and 5 now, with 30 cases each.
+
+4 cases failed all 5 runs before and passed all 5 runs now.
+
+This check would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+
+Before (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan 0e67c68c at commit c0c0c0c0.
+
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
+
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
+
+</details>

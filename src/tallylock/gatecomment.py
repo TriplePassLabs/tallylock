@@ -184,16 +184,20 @@ def _speaks_against(report: dict) -> bool:
 
 # What else to know before the cases, and what else stops the check.
 
-def _warnings(report: dict, was: str) -> list[str]:
+def _warnings(report: dict, was: str, code) -> list[str]:
     """What can make the whole answer worthless, right under it."""
     first = gatewords.first(report["reasons"])
     if not _tested(report["compare"]):  # There is no "before" and no "now".
         return [f"Warning: {item['detail']}" for item in first]
+
+    def told(item):  # Whoever reads this need not be the one who chose the metrics.
+        return gatewords.told(item, code, lambda text: text.replace("your DeepEval", "the DeepEval").replace("of your cases", "of the cases")
+                              .replace(" before", f" {was}"))
     main, old = (((compare or {}).get("error_results", {})) for compare in (report["compare"], (report["anchor"] or {}).get("compare")))
     sides = (("candidate", main.get("candidate"), "now"), ("baseline", main.get("baseline"), was), ("anchor", old.get("baseline"), "in the anchor"))
     return [f"Warning: {text}" for text in (
         *(gatewords.errors_first(side, count, f"results {when}", "that side") for side, count, when in sides if count and gatewords.many_errors(count)),
-        *(item["detail"] for item in first if item["code"] == "dataset_changed"))]
+        *(told(item) for item in first if item["code"] in ("dataset_changed", "metrics_changed")))]
 
 
 def _listed(report: dict, escape, code) -> list[str]:
@@ -404,9 +408,10 @@ def _origins(report: dict, code) -> list[str]:
     for side, name in names.items():
         info, tag, branch = report[side], context.get(f"{side}_tag"), context.get("baseline_branch") if side == "baseline" else None
         if info is not None and info["plan_id"] is not None:
-            where = f" at commit {info['head'][:8]}{gatewords.changes(info)}" if info["head"] is not None else ""
+            number = gatewords.number(info)
+            where = f"{',' if number else ''} at commit {info['head'][:8]}{gatewords.changes(info)}" if info["head"] is not None else ""
             found = (gatewords.own_run(branch, info, code) if branch else
-                     f"{f'release {code(tag)}' if tag else 'plan ' + info['plan_id'][:8]}{where}")
+                     f"{f'release {code(tag)}' if tag else 'plan ' + info['plan_id'][:8]}{number}{where}")
             out.append(f"{name}: {found}.")
     return [" ".join(out)] if out else []
 
@@ -469,6 +474,6 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     if anchor is not None:
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True)
     seen = _joined(_open(compare, tested)) if tested and not worse else []
-    out = [line, *_warnings(report, was), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *seen,
+    out = [line, *_warnings(report, was, code), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *seen,
            *([] if early else listed), *_table(tested, was), *_notes(report, was), *_earlier(report), *_fold(report, runs, code, worse)]
     return "\n\n".join(out) + "\n"

@@ -6,6 +6,8 @@
 // the exact result is rounded once to 40 significant digits, half to even.
 // Square root is correctly rounded half-even, as Python's Decimal.sqrt is.
 
+import { PROFILES } from './imports.js';
+
 const PREC = 40;
 const TEN = 10n;
 const LOW = TEN ** BigInt(PREC - 1);
@@ -229,8 +231,7 @@ const N = (g) => `(?<${g}>[0-9]{1,16})`;
 const RATE = '[0-9]\\.[0-9]{3}';
 const USD = '[0-9]{1,18}\\.[0-9]{6}';
 const CUR = (g) => `(?<${g}>USD|USD as declared)`;
-const TAIL = `; ${N('runs')} runs, ${N('completed')} completed, ${N('failed')} failed; via (?<profile>phoenix-experiment-v1|`
-  + `langsmith-runs-v1|braintrust-events-v1|deepeval-test-run-v1|otlp-json-v1|cases-jsonl-v1|inspect-log-v1|promptfoo-results-v1); lock (?<lock>[0-9a-f]{8}) \\(${N('cases')} cases\\); `
+const TAIL = `; ${N('runs')} runs, ${N('completed')} completed, ${N('failed')} failed; via (?<profile>${Object.keys(PROFILES).join('|')}); lock (?<lock>[0-9a-f]{8}) \\(${N('cases')} cases\\); `
   + `plan (?<plan>[0-9a-f]{8}) \\(${N('plan_number')} of ${N('plans')} in repo\\); ledger (?<ledger>[0-9a-f]{8}); tallylock check$`;
 const re = (head) => new RegExp(`^${head}${TAIL}`);
 export const CLAIM_TYPES = [
@@ -382,4 +383,4 @@ export function compareClaimSet(claim, x) {
   const fields = segments.length === 1 ? segments[0].fields : segments.flatMap((s, i) => s.fields.map((f) => `${i + 1}.${f}`));
   return { status: fields.length ? 'mismatch' : 'match', fields, segments };
 }
-export const P_88a7660a = true; // see version.js
+export const P_36f26eab = true; // see version.js
