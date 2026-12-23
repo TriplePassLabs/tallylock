@@ -4,7 +4,7 @@ Warning: 18 of 145 candidate results are errors: the eval got no answer or no sc
 
 The pass rate fell from 0.947 to 0.747. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 0.01% of the time. 7 of 30 cases passed less often than before. 5 of them passed every baseline run and no candidate run. 1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 
-The cost per finished task rose from 0.001056 to at least 0.001295 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time.
+The cost per finished task rose from 0.001056 to at least 0.001294 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time.
 
 The human intervention rate rose from 0.027 to 0.087. That is more than run-to-run noise: with nothing changed, a rise this large shows up at most 0.49% of the time. 3 of 30 cases needed a human more often than before. 2 of them needed a human in no baseline run and in every candidate run.
 

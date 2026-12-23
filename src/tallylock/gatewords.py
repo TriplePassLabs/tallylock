@@ -37,12 +37,16 @@ def _places(name: str) -> int:
 
 
 def between(name: str, evidence: dict) -> tuple[str, str]:
-    """The two headline values with enough decimals to tell them apart."""
+    """The two headline values with enough decimals to tell them apart. A cost that is only a lower bound is rounded down."""
     left, right = (Fraction(evidence["observed"][side]) for side in ("baseline", "candidate"))
+    least = name == "cost" and evidence["at_least"]["candidate"]
+
+    def shown(places):
+        return _fixed(left, places), _fixed(Fraction(right * 10**places // 1, 10**places) if least else right, places)
     places = _places(name)
-    while left != right and places < 9 and _fixed(left, places) == _fixed(right, places):
+    while left != right and places < 9 and len(set(shown(places))) == 1:
         places += 1
-    return _fixed(left, places), _fixed(right, places)
+    return shown(places)
 
 
 def _percent(value: Decimal) -> str:

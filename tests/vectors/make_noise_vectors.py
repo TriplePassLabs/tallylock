@@ -741,6 +741,10 @@ def gate_cases(files: Files):
     # A run of the base branch is only recorded, and it is the baseline of the next pull request.
     yield "errors-in-a-recorded-run", {CAND: found["errors-in-every-result"][1], "context.json": {**branch, "event": "push"}}, [
         "./candidate.tallylock.json", "--candidate-commit", c, "--record-only", "--context", "./context.json", *both], "recorded"
+    before, after = rows(*["1e1e1/11111"] * 7, *["11111/11111"] * 7)
+    yield "errors-in-the-anchor", *case(files.imports(after, b), files.imports(after, c, tag="c"), [
+        *both, "--allow-unknown", "cost", "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD, "--anchor-ancestor"],
+        **{"anchor.tallylock.json": files.imports(before, gates.ANCHOR_HEAD, tag="a")}), "pass"
 
 
 def expected_gate(report: dict) -> dict:

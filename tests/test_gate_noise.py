@@ -929,6 +929,178 @@ def test_the_cases_that_passed_more_often_are_in_the_report():
     assert human["rose"] == {"count": 1, "left_out": 0, "cases": [{"case": "case-010", "baseline": 4, "candidate": 1}]}
 
 
+WRONG_KEY = ("{} candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service "
+             "and its limits before you look at the cases.")
+
+
+def texts(name):
+    """The comment and the summary of a case, without the backslashes of the summary."""
+    return [(CASES/name/f"expected-{kind}.md").read_text().replace("\\", "") for kind in ("comment", "summary")]
+
+
+@pytest.mark.parametrize("name, side, words", [
+    ("errors-in-every-result", "candidate", WRONG_KEY.format("42 of 42")),
+    ("errors-among-others", "candidate", WRONG_KEY.format("18 of 145")),
+    ("errors-in-a-recorded-run", "candidate", WRONG_KEY.format("42 of 42")),
+    ("errors-in-half-of-the-baseline", "baseline", "35 of 70 baseline results are errors and count as failed, so the baseline may look worse than "
+                                                   "it was. Record it again before you trust this answer."),
+    # An old release cannot be recorded again.
+    ("errors-in-the-anchor", "anchor", "14 of 70 anchor results are errors and count as failed, so the anchor may look worse than it was.")])
+def test_errors_stand_right_under_the_answer(name, side, words, whole):
+    """A wrong key gave nine broken cases, and errors in the baseline gave "better", and no word said why."""
+    comment, summary = texts(name)
+    lines, code = shown(whole(name)), "anchor_errors" if side == "anchor" else "errors"
+    assert comment.splitlines()[1:4] == ["", f"Warning: {words}", ""]
+    assert summary.splitlines()[1:4] == ["", f"Warning: `{code}`. {words}", ""]
+    assert lines[1] == f"Warning ({code}): {words}"
+    for text in (comment, summary, "\n".join(lines)):
+        assert text.count(words) == 1 and "counts as failed" not in text
+    [reason] = [item for item in expected(name)["reasons"] if item["code"] == code]
+    assert reason["severity"] == "warn" and reason["detail"] == words
+
+
+def test_each_side_is_judged_by_its_own_errors(whole):
+    # 5 of 50 is a tenth, 4 of 50 is not.
+    said = [line.split(" results")[0] for line in shown(whole("errors-in-one-of-ten")) if "are errors" in line]
+    assert said == ["Warning (errors): 5 of 50 baseline", "4 of 50 candidate"]
+    many = {"errors": 9, "results": 50}
+    for candidate, baseline, sides in ((many, many, ["candidate", "baseline"]), (many, {"errors": 0, "results": 50}, ["candidate"])):
+        reasons = gate._Reasons()
+        gate._error_reasons({"compare": {"reason": None, "error_results": {"baseline": baseline, "candidate": candidate}}, "anchor": None}, None, reasons)
+        assert [item["detail"].split(" results")[0] for item in reasons.items] == [f"9 of 50 {side}" for side in sides]
+
+
+def test_a_cost_that_is_a_lower_bound_is_rounded_down():
+    """29/22400 is 0.00129464..., so "at least 0.001295" is not true."""
+    reason = next(item["detail"] for item in expected("errors-among-others")["reasons"] if item["claim"] == "cost")
+    assert reason.startswith("The cost per finished task rose from 0.001056 to at least 0.001294 USD.")
+    cost = {"observed": {"baseline": "1/1000", "candidate": "10009/10000000"}, "at_least": {"baseline": False, "candidate": True}}
+    assert gatewords.between("cost", cost) == ("0.0010000", "0.0010009")
+    cost["at_least"]["candidate"] = False
+    assert gatewords.between("cost", cost) == ("0.001000", "0.001001")
+
+
+def test_a_warning_about_errors_takes_a_tenth_of_the_results(whole):
+    """One error in 70 is no reason to doubt the answer. It gets a quiet line with the evidence."""
+    for errors, results, many in ((0, 0, False), (0, 70, False), (1, 11, False), (1, 10, True), (7, 70, True), (6, 70, False), (69, 691, False)):
+        assert gatewords.many_errors({"errors": errors, "results": results}) is many, (errors, results)
+    quiet = "1 of 70 baseline results is an error and counts as failed. 3 of 70 candidate results are errors and count as failed."
+    for text in (*texts("few-errors"), " ".join(shown(whole("few-errors")))):
+        assert "Check the key" not in text and "(errors)" not in text and "`errors`" not in text
+        assert quiet in " ".join(text.split()) and text.index("1 of 70 baseline") < text.index("What this check")
+    one = {"errors": 1, "results": 5}
+    assert gatewords.errors_first("candidate", one) == (
+        "1 of 5 candidate results is an error: the eval got no answer or no score there. It counts as failed. Check the key, the service and its "
+        "limits before you look at the cases.")
+    assert gatewords.errors_first("baseline", one).startswith("1 of 5 baseline results is an error and counts as failed, so the baseline may")
+    # compare --claims says the same, first.
+    assert claim_lines("errors-in-every-result")[0] == f"Warning: {WRONG_KEY.format('42 of 42')}"
+    assert not any("rror" in line for line in claim_lines("worse"))
+
+
+def claim_lines(name):
+    """What compare --claims prints for a pair."""
+    return gatewords.compare_lines({**json.loads((VECTORS/"compare-noise"/name/"expected.json").read_text()), "code": 0}, str)
+
+
+def test_the_lists_say_which_cases_gave_only_errors():
+    for text in ("\n".join(claim_lines("errors-among-others")), *texts("errors-among-others")):
+        text = text.replace("`", "")
+        for line in ("- case-001: an error in every candidate run", "- case-003\n", "- case-009: no result in any candidate run",
+                     "- case-002: 3 of 5 runs before, 0 of 5 now (only errors)", "- case-006: 4 of 5 runs before, 2 of 5 now\n",
+                     "- case-002: 0 of 5 runs before, 2 of 5 now (only errors)"):
+            assert line in text, line
+    # The headline too, when nothing else broke.
+    assert "### TallyLock (release): no clear change overall, but 1 case gave only errors, check passed" in texts("errors-hidden")[0]
+
+
+FOLD = "<details><summary>{} that moved ({}). One case alone can move by chance.</summary>"
+
+
+def folded(**claims):
+    """The fold for claims given as (fell, rose): how many cases moved each way, with 5 runs a side."""
+    def evidence(fell, rose, state="unclear", broken=0, fixed=0, significant=False):
+        def side(letter, count, before, now):
+            return {"count": count, "left_out": max(0, count - 50),
+                    "cases": [{"case": f"{letter}{place}", "baseline": before, "candidate": now} for place in range(min(count, 50))]}
+        return {"state": state, "runs": {"baseline": 5, "candidate": 4}, "broken": {"count": broken, "significant": significant}, "fixed": {"count": fixed},
+                "fell": side("f", fell, 5, 3), "rose": side("r", rose, 1, 2)}
+    compare = {"reason": None, **{name: None for name in ("pass_rate", "cost", "interventions", "score")}}
+    return gatewords.fold({**compare, **{name: evidence(*values[:2], **(values[2] if len(values) > 2 else {})) for name, values in claims.items()}},
+                          gatewords.code_span)
+
+
+def test_the_comment_folds_the_cases_that_moved():
+    assert folded(pass_rate=(1, 2)) == [
+        FOLD.format("Cases", "1 passed less often, 2 more often"), "", "Passed less often:", "", "- `f0`: 5 of 5 runs before, 3 of 4 now", "",
+        "Passed more often:", "", "- `r0`: 1 of 5 runs before, 2 of 4 now", "- `r1`: 1 of 5 runs before, 2 of 4 now", "", "</details>", ""]
+    for claims, words, heads in (
+            ({"pass_rate": (3, 0)}, "3 passed less often", ["Passed less often:"]),
+            ({"pass_rate": (0, 1)}, "1 passed more often", ["Passed more often:"]),
+            ({"interventions": (1, 2)}, "1 needed a human more often, 2 less often", ["Needed a human more often:", "Needed a human less often:"]),
+            ({"interventions": (0, 2)}, "2 needed a human less often", ["Needed a human less often:"]),
+            ({"pass_rate": (3, 2), "interventions": (0, 1)}, "3 passed less often, 2 more often; 1 needed a human less often",
+             ["Passed less often:", "Passed more often:", "Needed a human less often:"])):
+        lines = folded(**claims)
+        assert lines[0] == FOLD.format("Cases", words) and [line for line in lines if line.endswith(":")] == heads
+        assert lines.count("</details>") == 1 and "" == lines[1] == lines[-1] == lines[-3]
+    # At most ten names each, and how many more there are.
+    lines = folded(pass_rate=(11, 70))
+    assert sum(line.startswith("- `f") for line in lines) == sum(line.startswith("- `r") for line in lines) == 10
+    assert "- and 1 more" in lines and "- and 60 more" in lines
+    assert folded(pass_rate=(0, 0), interventions=(0, 0)) == folded() == gatewords.fold(None, str) == []
+
+
+def test_the_fold_leaves_out_what_the_comment_names_above():
+    # Worse, and no case broke for sure: the cases that fell stand open above.
+    assert folded(pass_rate=(3, 0, {"state": "worse"})) == []
+    assert folded(pass_rate=(3, 1, {"state": "worse"}))[0] == FOLD.format("Other cases", "1 passed more often")
+    # With broken cases they do not, but the broken ones do.
+    assert folded(pass_rate=(3, 1, {"state": "worse", "broken": 2, "significant": True}))[0] == FOLD.format(
+        "Other cases", "3 passed less often, 1 more often")
+    assert folded(pass_rate=(3, 1, {"fixed": 1}))[0].startswith("<details><summary>Other cases that moved")
+    text = texts("errors-among-others")[0]
+    assert text.count("<details>") == text.count("</details>") == 1
+    assert text.index("What this check could see") < text.index("<details>") < text.index("[Receipt]")
+    # A case that broke or was fixed is no other case.
+    assert "`case-001`" not in text[text.index("<details>"):]
+
+
+def test_a_case_name_cannot_leave_the_fold(whole):
+    report = whole("many-cases-that-moved")
+    report["compare"]["pass_rate"]["fell"]["cases"][0]["case"] = "x</details>`<b>@all\n### y"
+    text = gate.comment(report, {})
+    [line] = [line for line in text.splitlines() if "@all" in line]
+    assert line == "- ``x</details>`<b>@all\\u{000A}### y``: 5 of 5 runs before, 4 of 5 now"
+    assert text.count("\n</details>\n") == 1
+
+
+def test_better_names_the_cases_that_passed_more_often(whole):
+    """"Better" named the cases that fell and not one that went from 0 of 10 to 3 of 5."""
+    rose = ["Other cases that passed more often (2). The largest moves come first, and one case alone can also move by chance:",
+            "- case-005: 0 of 10 runs before, 3 of 5 now", "- case-007: 9 of 10 runs before, 5 of 5 now"]
+    for lines in (shown(whole("better-with-cases-that-moved")), claim_lines("better-with-cases-that-moved")):
+        place = lines.index(rose[0])
+        assert lines[place:place + 3] == rose and lines[place - 1] == "- case-004"
+    assert not any("passed more often" in line for line in shown(whole("many-cases-that-moved")))
+    # Without a fixed case above them they are no other cases.
+    found = blocks("better-with-cases-that-moved", pass_rate__fixed__count=0, pass_rate__fixed__cases=[])
+    assert ["Cases that passed more often (2). The largest moves come first, and one case alone can also move by chance:", *rose[1:]] in (
+        gatewords.evidence_lines(found, str, 10))
+
+
+def test_equal_runs_of_one_plan_are_counted_from_the_later_runs(whole):
+    """Both files hold one plan: runs 1 to 5 are the baseline's own, and each of them can equal another one."""
+    report = whole("eight-cases-and-five-runs")
+    note = "Note (identical_to_baseline): "
+    assert any(line.startswith(note) for line in shown(report))
+    def later(seqs):
+        same = [{"seq": seq, "same_as": {"side": "baseline", "seq": 1}} for seq in seqs]
+        return shown({**report, "identical_to_baseline": same, "compare": {**report["compare"], "same_plan": True}})
+    assert any(line.startswith(note) for line in later(range(1, 11)))
+    assert not any(line.startswith(note) for line in later(range(1, 10))) and not any(line.startswith(note) for line in later(range(1, 6)))
+
+
 def test_no_case_broke_is_said_only_where_it_answers_the_question():
     def said(compare, **options):
         return " ".join(line for block in gatewords.evidence_lines(compare, str, 10, **options) for line in block)

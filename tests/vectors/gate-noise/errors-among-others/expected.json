@@ -12,7 +12,7 @@
    "code": "claim_worse",
    "severity": "block",
    "claim": "cost",
-   "detail": "The cost per finished task rose from 0.001056 to at least 0.001295 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time."
+   "detail": "The cost per finished task rose from 0.001056 to at least 0.001294 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 0.01% of the time."
   },
   {
    "code": "claim_worse",
