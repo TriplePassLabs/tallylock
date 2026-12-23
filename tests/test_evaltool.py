@@ -1,6 +1,7 @@
 """What the eval tool itself said, beside the lock: tallylock.evaltool and the profile deepeval-test-run-v2 around it."""
 import json
 from pathlib import Path
+import re
 
 import pytest
 
@@ -81,6 +82,19 @@ def test_the_word_for_a_run_and_the_names_can_be_given():
     assert evaltool.disagree(lock, results, runs="candidate run").startswith("In 2 of the 3 candidate runs, your lock and DeepEval")
 
 
+def test_a_text_can_be_had_that_holds_nothing_from_a_file():
+    """The reasons of a gate go into logs and into Markdown, and a case can have the name ::error:: or @org/team."""
+    silent = [metric("Style", 1.0)]
+    files = [export({"@org/team": good, "::error::": silent, "c": GOOD}, f"run {number}") for number, good in enumerate((HALF, HALF, GOOD))]
+    lock, results, exports = runs_of(V1, FITS, *files)
+    assert evaltool.disagree(lock, results, exports, "candidate run", show=None) == (
+        "In 1 case your lock says fail and DeepEval says pass, in 2 of the 3 candidate runs. "
+        "In 1 case your lock counts an error and DeepEval says pass, in every candidate run." + NEW_LOCK)
+    lock, results, exports = runs_of(V1, FITS, export({"a": HALF, "b": GOOD}), export({"a": HALF, "b": HALF}, "2"))
+    assert evaltool.disagree(lock, results, exports, show=None) == (
+        "In 2 cases your lock says fail and DeepEval says pass, in some of the 2 runs." + NEW_LOCK)
+
+
 def test_a_lock_of_the_second_profile_names_the_cases_without_any_export():
     lock, results, _ = runs_of(V2, FITS, export({"refund-1": GOOD, "refund-2": HALF}))
     assert evaltool.disagree(lock, results) == ("In 1 case your lock says fail and DeepEval says pass: refund-2. The pass rule of your lock decides. "
@@ -115,6 +129,17 @@ def _side(side):
 @pytest.mark.parametrize("vector", VECTORS, ids=lambda vector: vector["name"])
 def test_metrics_that_are_not_the_same_on_both_sides(vector):
     assert evaltool.metrics_changed(*_side(vector["before"]), *_side(vector["now"])) == vector["text"]
+
+
+SAME = (" are not the same on both sides. An easier metric can look like a better version, and a harder one like a worse version. "
+        "Look at that change first.")
+
+
+@pytest.mark.parametrize("vector", VECTORS, ids=lambda vector: vector["name"])
+def test_metrics_that_are_not_the_same_without_their_names(vector):
+    said = vector["text"] and re.sub("(?<= on both sides): .*(?=[.] An easier metric)", "", vector["text"])
+    assert evaltool.metrics_changed(*_side(vector["before"]), *_side(vector["now"]), show=None) == said
+    assert said is None or said in ("The thresholds of your DeepEval metrics" + SAME, "The DeepEval metrics of your cases" + SAME)
 
 
 def test_only_a_lock_of_the_second_profile_has_the_metrics_and_names_are_shown_with_care():
@@ -218,4 +243,6 @@ def test_a_receipt_file_names_the_cases_when_it_holds_the_exports(repo):
         _, state = receipt.verify_state(receipt.build(root, plan, with_outputs=outputs)[0])
         assert evaltool.of_receipt(state) == said
     assert evaltool.of_receipt(state, "candidate run").startswith("In every candidate run, your lock")
+    _, state = receipt.verify_state(receipt.build(root, plan, with_outputs=True)[0])
+    assert evaltool.of_receipt(state, show=None) == SAID.replace(": refund-2.", ".")
     assert [len(receipt.exports(receipt.verify_state(receipt.build(root, plan, with_outputs=True)[0])[1], seq)) for seq in (1, 2)] == [1, 1]

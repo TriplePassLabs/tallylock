@@ -36,9 +36,12 @@ def _named(cases: Counter, of: int, runs: str, words: tuple, tool: str, show) ->
     always = all(count == of for count in cases.values())
     where = ("" if of == 1 else f", in every {runs}" if always else f", in {next(iter(cases.values()))} of the {of} {runs}s" if len(cases) == 1 else
              f", in some of the {of} {runs}s")
+    text = f"In {_counted(len(cases), 'case')} your lock {words[0]} and {tool} {words[1]}{where}"
+    if show is None:
+        return f"{text}."
     each = [show(case) + ("" if always or len(cases) == 1 else f" ({_counted(count, 'run')})") for case, count in cases.items()]
     more = f" and {len(each) - SHOWN_CASES} more" if len(each) > SHOWN_CASES else ""
-    return f"In {_counted(len(cases), 'case')} your lock {words[0]} and {tool} {words[1]}{where}: {', '.join(each[:SHOWN_CASES])}{more}."
+    return f"{text}: {', '.join(each[:SHOWN_CASES])}{more}."
 
 
 def _way_on(lock: dict, tool: str) -> str:
@@ -55,7 +58,8 @@ def _way_on(lock: dict, tool: str) -> str:
 def disagree(lock: dict, results: dict, exports: dict | None = None, runs: str = "run", plan: str | None = None, show=named) -> str | None:
     """Where the lock and the eval tool do not agree whether a case passed, or None. results: the case results of the completed runs
     by seq. exports: the files of a run by seq, where they are at hand; without them a receipt of most profiles holds only how many
-    cases that were. runs: the word for a run. plan: the ID of the record, to say where the names are. show: how a name is written."""
+    cases that were. runs: the word for a run. plan: the ID of the record, to say where the names are. show: how a name is written,
+    or None for a text that holds nothing from a file."""
     counts = [value["tool_disagreements"] for value in results.values()]
     if not any(counts):
         return None
@@ -145,7 +149,7 @@ def _change(name: str, was: tuple | None, now: tuple | None) -> str:
 
 def metrics_changed(before_lock: dict, before: dict, now_lock: dict, now: dict, show=named) -> str | None:
     """What to say when the DeepEval metrics that decide about the cases of both sides are not the same, or None. before, now: the case
-    results of the completed runs by seq. Only locks of deepeval-test-run-v2 have the metrics on record."""
+    results of the completed runs by seq. Only locks of deepeval-test-run-v2 have the metrics on record. show: as in disagree."""
     was, is_ = _yardsticks(before_lock, before), _yardsticks(now_lock, now)
     if was is None or is_ is None:
         return None
@@ -157,8 +161,11 @@ def metrics_changed(before_lock: dict, before: dict, now_lock: dict, now: dict, 
                 moved[name, one, other] += 1
     if not moved:
         return None
-    each = [f"{_change(show(name), one, other)} ({_counted(count, 'case')})" for (name, one, other), count in moved.most_common()]
-    more = f"; and {_counted(len(each) - SHOWN_METRICS, 'more change')}" if len(each) > SHOWN_METRICS else ""
+    which = ""
+    if show is not None:
+        each = [f"{_change(show(name), one, other)} ({_counted(count, 'case')})" for (name, one, other), count in moved.most_common()]
+        more = f"; and {_counted(len(each) - SHOWN_METRICS, 'more change')}" if len(each) > SHOWN_METRICS else ""
+        which = f": {'; '.join(each[:SHOWN_METRICS])}{more}"
     what = "The thresholds of your DeepEval metrics" if all(one and other for _, one, other in moved) else "The DeepEval metrics of your cases"
-    return (f"{what} are not the same on both sides: {'; '.join(each[:SHOWN_METRICS])}{more}. An easier metric can look like a better version, "
-            "and a harder one like a worse version. Look at that change first.")
+    return (f"{what} are not the same on both sides{which}. An easier metric can look like a better version, and a harder one like a worse "
+            "version. Look at that change first.")
