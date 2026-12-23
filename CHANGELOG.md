@@ -2,6 +2,10 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.1 (not released yet)
+
+- **A timestamp service that you name is asked.** `tallylock run --no-anchor --tsa URL` asked nobody, and did not say so. Now it asks that service, and nothing goes to OpenTimestamps.
+
 ## 0.3.0 (2026-12-23)
 
 - **The gate understands noise.** `tallylock gate` and `tallylock compare --claims` now ask whether a drop is more than run-to-run noise, name the cases that broke and those that passed less often, say when no case broke, and say how small a drop they could have seen. A very bad baseline run that hides a drop is named too. The old rule is still there as `--rule exact`.

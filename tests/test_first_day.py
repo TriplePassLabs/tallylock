@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tallylock import cli, gate
+from tallylock import cli, gate, ledger
 from tallylock.errors import Exists
 from test_cli_tally import call
 
@@ -551,3 +551,25 @@ def test_an_output_file_that_is_there_already_is_named_and_kept(repo, capsys):
 def test_nobody_is_told_to_delete_a_file_of_the_store():
     """Only an output file is the user's to delete."""
     assert cli._diagnostic(Exists("ledger.jsonl exists already"), "local") == "ledger.jsonl exists already"
+
+
+@pytest.mark.parametrize("options,asked", [
+    ([], None), (["--no-anchor"], None), (["--no-tsa"], False), (["--tsa", "https://tsa.example"], True),
+    (["--no-anchor", "--tsa", "https://tsa.example"], True), (["--no-tsa", "--tsa", "https://tsa.example"], False)])
+def test_a_timestamp_service_that_is_named_is_asked(locked, monkeypatch, capsys, options, asked):
+    """--no-anchor --tsa URL once asked nobody, without a word."""
+    seen = []
+
+    class Asked(Exception):
+        pass
+
+    def noted(plan, *count, **given):
+        seen.append((given["anchor"], given["tsa"], given["tsas"]))
+        raise Asked
+
+    monkeypatch.setattr(ledger, "run_attempts", noted)
+    for argv in (["run", *options, "--", sys.executable, "evals/mine.py"],
+                 ["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", *options]):
+        cli.main([*argv, "--json"])
+    named = ["https://tsa.example"] if "--tsa" in options else None
+    assert seen == [("--no-anchor" not in options, asked, named)]*2

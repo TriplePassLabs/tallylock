@@ -146,7 +146,7 @@ _COMMANDS = [
                       _opt("--setup", "Setup file: dataset, harness, model and decoding settings"),
                       _opt("--dataset", "Test set file: its name and SHA-256 are recorded in the plan's setup"),
                       _opt("--no-tsa", "Skip the instant timestamp services", value=False),
-                      _opt("--tsa", "Timestamp service URL; repeat for more"),
+                      _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more"),
                       _opt("--lock", "Lock file of an import plan (tallylock lock new)"),
                       _opt("--import", "Import the export the command writes: PROFILE:PATH[,PATH2]"),
                       _opt("--check", "With --lock and --import: check the export already at PATH against this "
@@ -175,7 +175,7 @@ _COMMANDS = [
                       _opt("--max-attempts", "Plan attempt limit"),
                       _opt("--no-anchor", "Skip the timestamp request", value=False),
                       _opt("--no-tsa", "Skip the instant timestamp services", value=False),
-                      _opt("--tsa", "Timestamp service URL; repeat for more")],
+                      _opt("--tsa", "Timestamp service URL, asked also with --no-anchor; repeat for more")],
              note="Imported scores, costs and human-intervention records are declared by the export, never checked. "
                   "Exit 0 when the import succeeded, 3 when it was recorded as a failed attempt; with --check, "
                   "0 when the import would succeed and 2 when it would fail."),

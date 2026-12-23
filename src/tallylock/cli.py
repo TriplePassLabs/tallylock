@@ -929,6 +929,11 @@ def _not_locked(rows):
               "write a new lock with tallylock lock new. A gate still compares the old cases then.\n")
 
 
+def _instant(args):
+    """Whether to ask the RFC 3161 services. None: as for OpenTimestamps. A service that is named is asked, --no-anchor or not."""
+    return False if args.no_tsa else True if args.tsa else None
+
+
 def _last_run(repo, plan_id):
     path = repo/'.tallylock'/'plans'/plan_id/'ledger.jsonl'
     return path.stat().st_mtime_ns if path.exists() else 0
@@ -1014,7 +1019,7 @@ def _tally(command, args, phase):
               'secret can be guessed from it. Keep the setting that your eval reads in a file of its own, and give that one.'
               for config in args.config if unseen.holds_secrets(config)), *unseen.sentences(found, args.repeat, top=repo)]))
         stdout = None if args.human_mode else sys.stderr.buffer
-        tsa = False if args.no_tsa else None
+        tsa = _instant(args)
 
         def early(report):
             if report['outcome'] != 'completed' or report['score'] is not None or importing is not None:
@@ -1057,7 +1062,7 @@ def _tally(command, args, phase):
         if args.check:
             return _import_check(repo, argv, lock, paths, args.max_attempts)
         plan = ledger.start_plan(repo, argv, max_attempts=args.max_attempts, lock=lock)
-        result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=False if args.no_tsa else None,
+        result = ledger.run_attempt(plan, anchor=not args.no_anchor, tsa=_instant(args),
                                     tsas=args.tsa or None, importing=ledger.ImportRequest(lock, paths, 'file'))
         _note_pending(args, [plan.directory])
         _not_locked(result['extra_rows'])

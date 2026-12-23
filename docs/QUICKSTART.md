@@ -48,7 +48,7 @@ Every ledger head gets its own stamps: a token from each of two RFC 3161 service
 
 A stamp that did not arrive is pending. The JSON report says `pending`, and the plan folder holds a small list, `stamps-pending.json`, of the service names still missing. `tallylock refresh` asks those again and removes the list when it is done. If you named your own services with `run --tsa URL`, name them again: `tallylock refresh --tsa URL`. The list never holds an address, because it may be committed with the plan. A newer head covers every head before it, so one missing stamp does not break the record.
 
-`--no-anchor` asks nobody. The run stays checkable, but nothing outside your computer shows when it happened.
+`--no-anchor` asks nobody, except a service that you name with `--tsa URL`. The run stays checkable, but nothing outside your computer shows when it happened.
 
 ### Stopping a run
 
