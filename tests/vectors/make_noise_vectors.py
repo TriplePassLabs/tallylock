@@ -790,6 +790,7 @@ def gate_cases(files: Files):
     yield "a-baseline-with-uncommitted-changes", case(
         files.imports(WORSE[0], c, diff=hashlib.sha256(b"diff --git a/prompt.txt b/prompt.txt\n").hexdigest()),
         files.imports(WORSE[1], c, tag="c"), **pull)[0], [*same, *both], "blocked"
+    yield "a-failed-run", *case(files.imports(QUIET[0], b), files.imports(QUIET[1], c, tag="c", extra=pairs.failed(1)), both, **pull), "blocked"
 
 
 def expected_gate(report: dict) -> dict:

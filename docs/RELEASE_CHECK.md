@@ -160,6 +160,8 @@ What this check could see: it would usually notice if 2 of 30 cases that always 
 Exit code 3: blocked.
 ```
 
+A run that failed stays in its record, and so does a finished one that an outage hit. So when you run again with the same line, the check gives the same answer. If the cause was not your version, begin a new record: `tallylock run --new-record` with the rest of the line as before. For a failed run there is a second way, `--max-failed-runs 1`. The run is then left out of the numbers, and the answer says that it was. A pull request check begins a new record each time, so there you run the workflow again.
+
 An eval without a lock can be gated by its plain score. Let it print the score on a line of its own, in Python `print(f"tallylock: score={passed / total}")`. For each version, use `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` and `tallylock export PLAN --format receipt`; `tallylock score` shows the plan's ID. Then run `tallylock gate` with `--score-direction higher` or `lower`.
 
 `--rule exact` brings back the 0.2 rule, where any drop blocks.

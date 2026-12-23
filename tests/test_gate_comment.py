@@ -180,7 +180,7 @@ def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
     unknown = {name for name in plain if "unknown" in expected(name)["claims"].values()}
     assert unknown == {"cost-baseline-lower-bound-allowed", "nothing-can-get-worse", "errors-in-one-of-ten", "many-cases-that-moved"}
     warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown"}
-    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run"}
+    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run", "a-failed-run"}
     assert said < plain and plain - said == unknown | warned | failed
     assert all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") and "Warning: " not in COMMENTS[name].replace("Warning: The cost", "") for name in said)
 
