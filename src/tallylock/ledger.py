@@ -419,8 +419,9 @@ def _plan_key(repo: Path, plan_id: str) -> str:
 
 
 def room(plan: Plan) -> int:
-    """How many more attempts the plan allows."""
-    return plan.max_attempts - len(_read(plan.repo, plan.plan_id)[0])
+    """How many more attempts the plan allows. One that was started and never recorded has its place: the next run records it."""
+    lost = started.unrecorded(plan.directory)
+    return plan.max_attempts - (len(_read(plan.repo, plan.plan_id)[0]) if lost is None else lost[0])
 
 
 def split_plans(repo: Path) -> list[list[str]]:

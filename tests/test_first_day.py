@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tallylock import cli, gate, ledger
+from tallylock import cli, gate, ledger, started
 from tallylock.capabilities import capabilities
 from tallylock.errors import Exists
 from test_cli_tally import call
@@ -987,6 +987,13 @@ def test_a_plan_that_will_be_full_says_so_before_the_runs_are_paid_for(repo, cap
     code, out, notes = tried(2, "1")
     assert notes == [f"tallylock: note: This plan allows 1 run, so only 1 of these 2 can run. {more}"]
     assert f"Detail: this plan has used the 1 attempt that it allows. {more}" in out
+    # A run that was killed before it could be recorded takes a place too: the next run records it first.
+    assert tried(1, "6")[0] == 0
+    [directory] = [path for path in (repo/".tallylock/plans").iterdir() if len(ledger.load_plan(repo, path.name)["attempts"]) == 6]
+    started.mark(directory, 2)
+    code, out, notes = tried(5, "6")
+    assert notes == [f"tallylock: note: This plan allows 6 runs and has 2, so only 4 of these 5 can run. {more}"]
+    assert [entry["outcome"] for entry in ledger.verify_ledger(repo, directory.name)["ledger"]] == ["completed", "aborted"] + ["completed"] * 4
 
 
 @pytest.mark.parametrize("change, said", [
