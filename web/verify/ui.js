@@ -8,19 +8,23 @@ import { escapeForDisplay } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
+import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
-import { P_5b44bb55 as PAGE } from './version.js';
+import { headline, belowHeadline, theNumber, saidToBe, outputLine, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
+import { readSetup } from './protocol.js';
+import { P_30957806 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
 const LINK_SECONDS = 120;
+// The maker's own title is a quote, so it stays short. All of it stands under "Every detail".
+const QUOTE_MAX = 160;
 // The browser's fetch, handed to headers.js for "Check Bitcoin online" and to share.js for a share link.
 const NET = {
   fetch: (url, opts) => fetch(url, opts),
 };
-// The page's one request of its own: a real board receipt next to the page, and only when
-// "Try a sample" is pressed.
+// The page's own requests go to its own site: the sample next to the page when "Try a sample" is pressed, and a receipt of the
+// Receipts Board when a reader pastes its address.
 const SAMPLE_URL = 'sample.tallylock.json';
 // The last file checked, sample or chosen; "Tamper with it" always starts from it.
 let original = null;
@@ -42,11 +46,11 @@ function begin(part) {
 
 // File text for display: escaped, cut short when very long, and between two marks for put(). escapeForDisplay
 // leaves neither mark in the text itself.
-const shown = (value) => `\u2068${cut(value)}\u2069`;
-function cut(value) {
+const shown = (value, max = SHOW_MAX) => `\u2068${cut(value, max)}\u2069`;
+function cut(value, max) {
   const s = String(value);
   // A character is one or two units, so the start of a long text is enough.
-  const head = [...s.slice(0, 2 * SHOW_MAX)].slice(0, SHOW_MAX).join('');
+  const head = [...s.slice(0, 2 * max)].slice(0, max).join('');
   if (head.length === s.length) return escapeForDisplay(s);
   let left = 0;
   for (const _ of s.slice(head.length)) left += 1;
@@ -154,6 +158,25 @@ function reimportLines(all) {
   return [[`Re-derived: this page read the export of ${done === 1 ? '1 attempt' : `${done} attempts`} itself and got the same case results.${left ? ' The other exports are not in this file, only their hashes.' : ''}`, 'state-ok']];
 }
 
+// The answer, in the order of a person who was given the file. All the rest stands under "Every detail".
+function renderAnswer(res) {
+  [$('result-title').textContent, $('result-title').className] = headline(res);
+  $('lines').replaceChildren(...belowHeadline(res).map(([text, cls]) => el('p', shown(text), cls)));
+  const n = theNumber(res);
+  $('number').hidden = n === null;
+  if (n !== null) $('number').replaceChildren(...(n.name ? [el('p', n.name, 'note')] : []), el('b', n.value), ...[n.about, n.runs, ...n.notes].filter(Boolean).map((text, i) => el('p', text, i === 0 ? null : 'note')));
+  $('about').hidden = $('limits').hidden = res.integrity !== 'intact';
+  if ($('about').hidden) return;
+  const { title, submitter, fixed } = saidToBe(res);
+  const quote = (text) => `“${shown(text, QUOTE_MAX)}”`;
+  const said = title && submitter ? `The maker says: ${quote(title)}, submitted by ${quote(submitter)}.` : title ? `The maker says: ${quote(title)}.` : submitter ? `The maker says that ${quote(submitter)} submitted it.` : null;
+  $('said').replaceChildren(...(said ? [el('p', said), el('p', 'Anyone can change these words, and no check would show it.', 'note')] : []));
+  $('named').replaceChildren();
+  for (const [name, text] of fixed) fact($('named'), name, shown(text), false, 'row');
+  $('named-note').textContent = fixed.length ? `${fixed.map(([name]) => name).join(' and ').replace(' and T', ' and t')}: the maker's words too, but fixed together with the runs.` : '';
+  $('plans').textContent = `How many other plans were tried. This one is number ${res.plan.plan_number} in the record that it comes from, and a new record starts at 1.`;
+}
+
 // The color of a row, by what its check found. Any other state has none.
 const COLORS = { intact: 'state-ok', match: 'state-ok', checked: 'state-ok', anchored: 'state-ok',
   broken: 'state-bad', mismatch: 'state-bad', failed: 'state-bad', unsupported: 'state-warn', roots_damaged: 'state-warn' };
@@ -190,6 +213,7 @@ function renderRows(res) {
   renderLabel(res.label);
 
   const M = res.attempts_in_file;
+  $('bitcoin').replaceChildren();
   lines($('row-time'), timeLines(res.proofs, M), COLORS[res.proofs?.time.state]);
   $('row-time').prepend(...badTokenLines(res.proofs).map((text) => el('p', shown(text), 'state-warn')));
   const [bitcoin, ...more] = bitcoinLines(res.proofs, M);
@@ -232,7 +256,7 @@ function onlineBox(res) {
   button.id = 'online';
   button.addEventListener('click', checkOnline);
   box.append(button, el('p', '', 'note progress'));
-  $('row-bitcoin').append(box);
+  $('bitcoin').append(el('p', 'This file also holds Bitcoin proofs, and this page has not checked them.'), box);
 }
 
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
@@ -253,7 +277,7 @@ async function checkOnline() {
   running = ctrl;
   const now = shownNow;
   $('online').textContent = 'Stop';
-  const progress = $('row-bitcoin').querySelector('.progress');
+  const progress = $('bitcoin').querySelector('.progress');
   progress.textContent = 'Checking: 0 requests so far.';
   const deps = {
     ...NET,
@@ -291,6 +315,20 @@ function contradicted(bytes, res) {
   for (const side of ['base', 'cand']) if (slots[side] === bytes) empty(side, headline(res)[0]);
 }
 
+// The parts of a plan that TallyLock writes itself, in words.
+const PLAN_WORDS = { configs: 'Files named with --config', diff_sha256: 'Changes that were not committed', head: 'Commit', key: 'Key of command, commit and files' };
+const NOTHING = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+// Its text, as one line. The SHA-256 of nothing means that there were no changes.
+function planField(name, value) {
+  if (name === 'diff_sha256') return value === NOTHING ? 'none, everything was committed' : shown(`SHA-256 ${value}`);
+  if (name === 'configs' && isEmpty(value)) return 'none';
+  return shown(typeof value === 'string' && Object.hasOwn(PLAN_WORDS, name) ? value : json(value));
+}
+const isEmpty = (v) => v !== null && typeof v === 'object' && Object.keys(v).length === 0;
+const SETUP_WORDS = { dataset: 'Dataset', harness: 'Harness', model: 'Model', name: '', version: ' version', sha256: ' SHA-256', revision: ' revision' };
+const setupRows = (setup) => Object.entries(setup).filter(([k]) => k !== 'format').flatMap(([k, v]) => (k === 'prompt_template_sha256' ? [['Prompt template SHA-256', v]] : k === 'notes' ? [['Notes', v]]
+  : k === 'decoding' ? Object.entries(v).map(([name, x]) => [`Decoding: ${name}`, x]) : Object.entries(v).map(([part, x]) => [SETUP_WORDS[k] + SETUP_WORDS[part], x])));
+
 function renderDetails(res) {
   $('details').hidden = res.integrity !== 'intact';
   if ($('details').hidden) return;
@@ -300,12 +338,16 @@ function renderDetails(res) {
   fact(facts, 'Plan name', shown(p.name), false);
   fact(facts, 'Plan ID', p.plan_id);
   fact(facts, 'Plan number', String(p.plan_number));
-  fact(facts, 'Attempts allowed', String(p.max_attempts));
-  fact(facts, 'Command (argv)', shown(json(p.argv)));
-  fact(facts, 'Model', `${shown(p.model.id)} (${shown(p.model.evidence)})${p.model.sha256 ? `, sha256 ${shown(p.model.sha256)}` : ''}`);
-  fact(facts, 'Dataset', `${shown(p.dataset.name)}${p.dataset.sha256 ? `, sha256 ${shown(p.dataset.sha256)}` : ', no digest'}`);
-  const fields = Object.entries(p.plan_fields);
-  for (const [k, v] of fields.slice(0, ROWS_MAX)) fact(facts, shown(k), shown(json(v)));
+  fact(facts, 'Runs allowed', String(p.max_attempts));
+  fact(facts, 'Command', shown(json(p.argv)));
+  const sum = (hex) => (hex ? `, SHA-256 ${shown(hex)}` : '');
+  if (p.model.id !== 'unspecified' || p.model.sha256) fact(facts, 'Model', `${shown(p.model.id)} (${shown(p.model.evidence)})${sum(p.model.sha256)}`);
+  if (p.dataset.name !== 'unspecified' || p.dataset.sha256) fact(facts, 'Dataset', `${shown(p.dataset.name)}${sum(p.dataset.sha256)}`);
+  // A setup in the known form is shown whole, one row for each part: its format limits its length.
+  const setup = readSetup(p.plan_fields.setup);
+  if (setup) for (const [name, value] of setupRows(setup)) fact(facts, shown(name), shown(value, Infinity));
+  const fields = Object.entries(p.plan_fields).filter(([k]) => !(setup && k === 'setup'));
+  for (const [k, v] of fields.slice(0, ROWS_MAX)) fact(facts, shown(Object.hasOwn(PLAN_WORDS, k) ? PLAN_WORDS[k] : k), planField(k, v));
   if (fields.length > ROWS_MAX) fact(facts, 'More fields', `and ${fields.length - ROWS_MAX} more, not shown here`, false);
   const l = res.lock;
   if (l) {
@@ -317,7 +359,7 @@ function renderDetails(res) {
     fact(facts, 'Dataset digest', l.content_sha256 === null ? 'none' : `${l.content_sha256} (declared)`);
   }
 
-  $('output-line').textContent = res.output_line;
+  $('output-line').textContent = outputLine(res.artifacts);
   const body = $('attempts').tBodies[0];
   body.replaceChildren();
   for (const a of res.attempts.slice(0, ROWS_MAX)) {
@@ -326,9 +368,9 @@ function renderDetails(res) {
     const checked = a.artifacts.filter((x) => x.status === 'checked').length - own;
     const other = a.artifacts.length - checked - own;
     const parts = [];
-    if (a.score !== null) parts.push('score artifact checked');
-    if (checked) parts.push(`${checked} output files checked`);
-    if (other) parts.push(`${other} committed, bytes not included`);
+    if (a.score !== null) parts.push('score file checked');
+    if (checked) parts.push(`${checked} more checked`);
+    if (other) parts.push(`${other} named only by ${other === 1 ? 'its hash' : 'their hashes'}`);
     tr.append(el('td', String(a.seq)), el('td', outcomeText(a)), el('td', a.score ?? 'none'), el('td', parts.join('; ') || 'none'));
     body.append(tr);
   }
@@ -342,7 +384,7 @@ function renderDetails(res) {
 
 // The heading and the rows always come from the same result.
 function verdict(res) {
-  [$('result-title').textContent, $('result-title').className] = headline(res);
+  renderAnswer(res);
   renderRows(res);
 }
 
@@ -352,17 +394,37 @@ function usable(on) {
 }
 
 // The verdict comes first and takes the focus, so a screen reader starts there.
-function show(res, bytes, line, note, done) {
+function show(res, { bytes, line, note = '', shared = false }, done) {
   if (running) running.abort();
   shownNow = { bytes, res, offline: res };
   put($('file-name'), line);
-  $('source-note').textContent = note;
+  put($('source-note'), note);
   $('source-note').hidden = note === '';
+  $('who').textContent = `Who made it${shared ? ' (its address on GitHub does not show that either)' : ''}, and what really ran.`;
   verdict(res);
   renderDetails(res);
+  $('every').open = false;
   $('result').hidden = false;
-  say(done);
-  $('result-title').focus();
+  say(linked ? '' : done);
+  lead('result');
+}
+
+// The first line of an answer takes the focus, and stands at the top of the screen unless it is near there already.
+function lead(part) {
+  const title = $(`${part}-title`);
+  title.focus({ preventScroll: true });
+  const { top } = title.getBoundingClientRect();
+  if (top < 0 || top > window.innerHeight / 4) $(part).scrollIntoView();
+}
+
+// A page that a link opened shows the answer first, and the form below it. two: the link compares two files.
+let linked = false;
+function answerFirst(two) {
+  linked = true;
+  document.querySelector('header').after($('work'), $('signed-label'), $('result'), ...(two ? [$('comparison'), $('compare')] : []));
+  if (two) return;
+  $('compare').append($('comparison'));
+  document.querySelector('main').append($('compare'));
 }
 
 // The page's address names the file on show: a share link while its file is, else nothing.
@@ -390,7 +452,8 @@ async function checkOriginal(load, what, hash = '') {
   say('Checking…');
   progress(undefined);
   try {
-    const { bytes, line, name, note = '' } = await load(run);
+    const file = await load(run);
+    const { bytes, name } = file;
     const res = await runJob('check', [bytes], (x) => { if (run.current()) progress(x); });
     if (!run.current()) return;
     // P-1: a signed label gets one fixed block and nothing from the file.
@@ -400,7 +463,8 @@ async function checkOriginal(load, what, hash = '') {
       say('');
       return;
     }
-    show(res, bytes, line, note, `Checked ${what}.`);
+    progress(null);
+    show(res, file, `Checked ${what}.`);
     original = { bytes, name };
     $('tamper').disabled = false;
     usable(true);
@@ -416,7 +480,12 @@ const sized = (name, size) => `File: ${name} (${size} bytes)`;
 async function readFile(file) {
   // Reading one byte past the limit is enough for the size check.
   const part = file.size > LIMITS.file ? file.slice(0, LIMITS.file + 1) : file;
-  return { bytes: new Uint8Array(await part.arrayBuffer()), name: shown(file.name), line: sized(shown(file.name), file.size) };
+  const bytes = new Uint8Array(await part.arrayBuffer());
+  if (!isZip(bytes)) return { bytes, name: shown(file.name), line: sized(shown(file.name), file.size) };
+  if (file.size > LIMITS.file) throw new Error(`the .zip is larger than ${LIMITS.file / 1048576} MB. Unpack it, and choose the receipt.`);
+  const one = await receiptInZip(bytes, LIMITS.file);
+  const beside = one.others ? ` It holds ${one.others === 1 ? '1 other file' : `${one.others} other files`}, not opened here.` : '';
+  return { bytes: one.bytes, name: shown(one.name), line: sized(shown(one.name), one.bytes.length), note: `Unpacked from ${shown(file.name)}.${beside}` };
 }
 
 const check = (file) => checkOriginal(() => readFile(file), 'the file');
@@ -428,7 +497,7 @@ async function readShared(ref, run) {
   $('stop').hidden = false;
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
-    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref) };
+    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), shared: true };
   } catch (e) {
     throw run.stopped ? new Error('you stopped the download.') : e;
   } finally {
@@ -458,7 +527,7 @@ async function openShare({ file, base }) {
   clearResult();
   address(`#gh=${hashOf(file)}&base=${hashOf(base)}`);
   progress(null);
-  say('This link compares two receipts. The result is below.');
+  say('This link compares two receipts. Loading them…');
   await Promise.all([fill('base', (run) => readShared(base, run)), fill('cand', (run) => readShared(file, run))]);
 }
 
@@ -466,6 +535,7 @@ async function openShare({ file, base }) {
 function openAddress() {
   if (location.hash === '') return;
   const link = parseShare(location.hash);
+  answerFirst(link !== null && link.base !== null);
   if (link !== null) {
     openShare(link);
     return;
@@ -479,9 +549,11 @@ function openAddress() {
 
 function openText(text) {
   const link = parsePasted(text);
+  if (link?.says) return say(link.says);
+  if (link?.board) return checkOriginal(() => ownFile(link.board, `receipt ${link.board.split('/').pop()} of the Receipts Board`), 'the receipt from the board');
   if (link !== null) return openShare(link);
   if (!/^\s*\{/.test(text)) {
-    say('That is not a share link of this page, and not the text of a receipt.');
+    say('That is no link to a receipt, and not the text of one.');
     return undefined;
   }
   return checkOriginal(async () => {
@@ -549,7 +621,8 @@ async function compare() {
   $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
   state.textContent = '';
   $('comparison').hidden = false;
-  title.focus();
+  if (linked) say('');
+  lead('comparison');
 }
 
 // Case IDs come from the files: shown as text, escaped.
@@ -558,15 +631,15 @@ function caseList({ title, note, rows, more }) {
     rows.length > 0 && plain(rows.map(([id, what]) => el('li', shown(id) + what))), more && el('p', `And ${more} more.`, 'note')].filter(Boolean);
 }
 
-function trySample() {
-  return checkOriginal(async () => {
-    const reply = await fetch(SAMPLE_URL, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
-    if (!reply.ok) throw new Error(`the server answered ${reply.status}`);
-    const bytes = new Uint8Array(await reply.arrayBuffer());
-    const name = `${SAMPLE_URL}, the sample from this site`;
-    return { bytes, name, line: sized(name, bytes.length) };
-  }, 'the sample');
+// A file of this site.
+async function ownFile(url, name) {
+  const reply = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
+  if (!reply.ok) throw new Error(`the server answered ${reply.status}`);
+  const bytes = new Uint8Array(await reply.arrayBuffer());
+  return { bytes, name, line: sized(name, bytes.length) };
 }
+
+const trySample = () => checkOriginal(() => ownFile(SAMPLE_URL, `${SAMPLE_URL}, the sample from this site`), 'the sample');
 
 async function tamper() {
   if (original === null) return;
@@ -584,7 +657,8 @@ async function tamper() {
     // The changed copy is not the file of a share link, and not one to compare.
     address('');
     usable(false);
-    show(res, t.bytes, sized(`${name}, a copy with one byte changed`, t.bytes.length), '', tamperText(t, res));
+    progress(null);
+    show(res, { bytes: t.bytes, line: sized(`${name}, a copy with one byte changed`, t.bytes.length) }, tamperText(t, res));
   } catch (e) {
     if (run.current()) say(`This page could not check the changed copy: ${errorText(e)}`);
   } finally {
@@ -654,6 +728,10 @@ function setup() {
   $('sample').addEventListener('click', trySample);
   $('tamper').addEventListener('click', tamper);
   $('stop').addEventListener('click', stopLinks);
+  $('to-compare').addEventListener('click', () => {
+    $('compare').scrollIntoView();
+    $('compare-title').focus({ preventScroll: true });
+  });
   fileInput($('drop'), $('pick'), $('file'), check);
   for (const side of ['base', 'cand']) {
     // A file chosen by hand ends what a comparison link in the address says.

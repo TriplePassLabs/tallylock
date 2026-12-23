@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-page="P_5b44bb55">
+<html lang="en" data-page="P_30957806">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,24 +18,29 @@
 <main>
   <header>
     <p class="brand"><a href="https://triplepasslabs.com/">TRIPLE<i>::</i><wbr>PASS</a><a href="https://triplepasslabs.com/tallylock/">TallyLock</a></p>
-    <h1>Check a TallyLock receipt</h1>
     <noscript><p id="no-js" class="offline">This page needs JavaScript, because the check runs in your browser. Turn JavaScript on and reload the page, or run <code>tallylock verify FILE</code> in a terminal.</p></noscript>
     <p id="late" class="offline late">This page has not started yet, so its buttons do nothing. If this line stays, reload the page. Some of its files may be missing, damaged or from another version.</p>
     <p id="offline" class="offline" hidden></p>
-    <p class="trust">This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded. For a check that does not depend on us, run <code>pipx install tallylock</code> and <code>tallylock verify FILE</code>, or build this page from its published source and compare its digest.</p>
   </header>
+
+  <div id="intro">
+    <h1>Check a TallyLock receipt</h1>
+    <p class="trust">This page runs in your browser and does not send your file anywhere. You are still trusting the copy of this page you loaded. For a check that does not depend on us, run <code>pipx install tallylock</code> and <code>tallylock verify FILE</code>, or build this page from its published source and compare its digest.</p>
+  </div>
 
   <section id="drop" class="drop" aria-labelledby="drop-title">
     <h2 id="drop-title">Receipt file</h2>
-    <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device. No file yet? Try the sample, a real receipt from the Receipts Board. Then tamper with it: the page changes one byte in a copy and checks it again.</p>
+    <p>Drop a receipt file (<code>.tallylock.json</code>) here, or choose one from your device. A <code>.zip</code> from a check on GitHub works too. No file yet? Try the sample, a real receipt from the Receipts Board. Then tamper with it: the page changes one byte in a copy and checks it again.</p>
     <p class="actions"><button type="button" id="pick" autocomplete="off" disabled>Choose a file</button> <button type="button" id="sample" autocomplete="off" disabled>Try a sample</button> <button type="button" id="tamper" class="secondary" autocomplete="off" disabled>Tamper with it</button></p>
-    <input type="file" id="file" accept=".json,application/json" hidden>
-    <label for="link">Or paste a share link, or the text of a receipt</label>
+    <input type="file" id="file" accept=".json,application/json,.zip,application/zip" hidden>
+    <label for="link">Or paste a link to a receipt, or its text</label>
     <p class="actions"><input type="text" id="link" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" disabled> <button type="button" id="open" class="secondary" autocomplete="off" disabled>Open</button></p>
-    <p class="note">A share link makes this page load that one file from GitHub. A file you choose, drop or paste stays on your device.</p>
-    <progress id="progress" max="1" aria-label="Checking" hidden></progress>
-    <p id="status" class="status" role="status" aria-live="polite">The code of this page has not started. If this line stays, reload the page.</p>
-    <button type="button" id="stop" class="secondary" hidden>Stop</button>
+    <p class="note">With a share link, or the link of a file on GitHub, this page loads that one file from GitHub. A file you choose, drop or paste stays on your device.</p>
+    <div id="work">
+      <progress id="progress" max="1" aria-label="Checking" hidden></progress>
+      <p id="status" class="status" role="status" aria-live="polite">The code of this page has not started. If this line stays, reload the page.</p>
+      <button type="button" id="stop" class="secondary" hidden>Stop</button>
+    </div>
   </section>
 
   <section id="signed-label" class="result" aria-labelledby="signed-label-title" hidden>
@@ -45,6 +50,32 @@
 
   <section id="result" class="result" aria-labelledby="result-title" hidden>
     <h2 id="result-title" tabindex="-1">Result</h2>
+    <div id="lines"></div>
+    <div class="halves">
+    <div>
+    <div id="number" class="number"></div>
+    <div id="about">
+      <h3>What it is</h3>
+      <div id="said"></div>
+      <dl id="named" class="rows named"></dl>
+      <p id="named-note" class="note"></p>
+    </div>
+    </div>
+    <div>
+    <div id="limits">
+      <h3>What this file does not show</h3>
+      <ul class="plain">
+        <li id="who"></li>
+        <li>Whether the test is a good one.</li>
+        <li>Whether this version is better or worse than another one. <button type="button" id="to-compare" class="jump">Compare two receipts</button></li>
+        <li id="plans"></li>
+      </ul>
+    </div>
+    <div id="bitcoin"></div>
+    </div>
+    </div>
+    <details id="every" class="every">
+    <summary>Every detail</summary>
     <p id="file-name" class="file-name"></p>
     <p id="source-note" class="note" hidden></p>
     <dl class="rows">
@@ -59,35 +90,36 @@
     <p id="time-note" class="note"></p>
 
     <div id="details" hidden>
-      <h2>Committed in the plan (consistent with this file's hashes; not proof they are true)</h2>
+      <h3>Committed in the plan (consistent with this file's hashes; not proof they are true)</h3>
       <p class="note">Who made this file and what actually ran are not proven.</p>
       <dl id="facts" class="facts"></dl>
 
-      <h3 id="attempts-title">Attempts in this file</h3>
+      <h3 id="attempts-title">Runs in this file</h3>
       <p id="output-line" class="note"></p>
       <div class="table-wrap" tabindex="0" role="region" aria-labelledby="attempts-title">
         <table id="attempts">
-          <thead><tr><th scope="col">Seq</th><th scope="col">Outcome</th><th scope="col">Score</th><th scope="col">Artifacts</th></tr></thead>
+          <thead><tr><th scope="col">Run</th><th scope="col">Outcome</th><th scope="col">Score</th><th scope="col">Files</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
     </div>
+    </details>
   </section>
 
   <section id="compare" aria-labelledby="compare-title">
-    <h2 id="compare-title">Compare two receipts</h2>
+    <h2 id="compare-title" tabindex="-1">Compare two receipts</h2>
     <p>Did the pass rate really drop, or is it noise? Give this page the receipt you trust as the baseline, and the new one as the candidate. Both need the same locked cases. The candidate may have new ones.</p>
     <div class="slots">
       <div id="slot-base" class="drop slot">
         <h3>Baseline</h3>
         <p class="actions"><button type="button" id="pick-base" autocomplete="off" disabled>Choose baseline file</button> <button type="button" id="use-base" class="secondary" autocomplete="off" disabled aria-label="Use the receipt above as the baseline">Use the receipt above</button></p>
-        <input type="file" id="file-base" accept=".json,application/json" hidden>
+        <input type="file" id="file-base" accept=".json,application/json,.zip,application/zip" hidden>
         <p id="state-base" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>
       <div id="slot-cand" class="drop slot">
         <h3>Candidate</h3>
         <p class="actions"><button type="button" id="pick-cand" autocomplete="off" disabled>Choose candidate file</button> <button type="button" id="use-cand" class="secondary" autocomplete="off" disabled aria-label="Use the receipt above as the candidate">Use the receipt above</button></p>
-        <input type="file" id="file-cand" accept=".json,application/json" hidden>
+        <input type="file" id="file-cand" accept=".json,application/json,.zip,application/zip" hidden>
         <p id="state-cand" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>
     </div>

@@ -4,11 +4,15 @@
 import { scaled, formatThousandths } from './claim.js';
 import { RUNS_MIN } from './noise.js';
 import { differs } from './reimport.js';
+import { readSetup } from './protocol.js';
+
+// Where only the form is wrong. Every other reason names a part that does not match the rest.
+const DAMAGED = ['malformed', 'head_invalid', 'label_invalid'];
 
 // The first thing a reader sees or hears. [sentence, class]: only a file that earns it gets 'state-ok'.
 export function headline(res) {
   if (res.foreign) return ['This is not a receipt file.', 'state-warn'];
-  if (res.integrity === 'broken') return ['This receipt is broken.', 'state-bad'];
+  if (res.integrity === 'broken') return [DAMAGED.includes(res.reason) ? 'This file is damaged or not complete.' : 'This file was changed after it was made.', 'state-bad'];
   if (res.integrity === 'unsupported') return ['This page cannot check this file.', 'state-warn'];
   const but = (what, cls = 'state-bad') => [`The recorded runs are intact, but ${what}`, cls];
   const time = 'a timestamp in this file is damaged or not genuine.';
@@ -20,8 +24,97 @@ export function headline(res) {
   if (res.claim === 'not_a_claim') return but('the claim in this file is not a TallyLock claim line.');
   if (p.damaged) return but(time);
   if ([p.time.state, p.bitcoin.state].some((s) => s === 'unsupported' || s === 'roots_damaged')) return but('some of the proofs in this file could not be checked.', 'state-warn');
-  if (res.claim === 'no_claim') return ['The recorded runs are intact. This file makes no claim.', 'state-ok'];
-  return ['The recorded runs are intact, and the claim in this file matches them.', 'state-ok'];
+  const [M, day] = [res.attempts_in_file, checkedDay(res)];
+  if (M < res.max_attempts) return [day ? `${M === 1 ? 'This run has' : `These ${M} runs have`} not changed since ${day}.` : `${count(M, 'run')} ${M === 1 ? 'that fits' : 'that fit'} together, but with no checked time.`, null];
+  const [here, they] = M === 1 ? ['The one run that this plan allows is here', 'it has'] : [`All ${M} runs that this plan allows are here`, 'they have'];
+  return [`${here}, ${day ? `and ${they} not changed since ${day}` : 'but with no checked time'}.`, day && 'state-ok'];
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const dayOf = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1]} ${at.slice(0, 4)}`;
+const minute = (at) => `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
+// The time of the Bitcoin block that an online check found for the newest run, or null.
+const blockTime = ({ proofs: { bitcoin }, attempts_in_file: M }) => (bitcoin.state === 'anchored' ? bitcoin.items.find((x) => x.seq === M).time : null);
+// The day (UTC) of the checked time on the newest run, or null. A proof that was not checked is no time.
+function checkedDay(res) {
+  const at = res.proofs.time.state === 'checked' ? res.proofs.time.pick.time : blockTime(res);
+  return at && dayOf(at);
+}
+
+// What stands right below the first line, [sentence, class], only what applies.
+export function belowHeadline(res) {
+  if (res.integrity === 'broken' && !res.foreign) return [[`What does not fit: ${BROKEN[res.reason]}.`, null], ['Do not use its numbers. Get the file again from where you found it, and check that one.', null]];
+  if (res.integrity !== 'intact') return [];
+  const [M, N, { time }, block] = [res.attempts_in_file, res.max_attempts, res.proofs, blockTime(res)];
+  const signed = time.state === 'checked';
+  return [
+    signed && [`Signed at ${minute(time.pick.time)} by ${time.pick.signer}. The date is that service's word.${block ? ` A Bitcoin block of ${dayOf(block)} holds a hash of ${M === 1 ? 'this run' : 'these runs'} too.` : ''}`, null],
+    !signed && block && [`The date is that of the Bitcoin block that holds a hash of ${M === 1 ? 'this run' : 'these runs'}.`, null],
+    !signed && !block && ['A file that somebody rewrote from start to end would look the same.', null],
+    M < N && [`The plan allows ${N} runs, and ${M} ${M === 1 ? 'is' : 'are'} in this file. Later runs may have been left out.`, 'state-warn'],
+  ].filter(Boolean);
+}
+const BROKEN = {
+  malformed: 'it is not in the form of a receipt file', plan_invalid: 'its plan was changed or is not valid', duplicated: 'a recorded run is in it twice',
+  removed: 'a recorded run is missing', reordered: 'its recorded runs are out of order', edited: 'a recorded result or entry was changed or is missing',
+  too_many: 'it holds more runs than its plan allows', receipt_invalid: 'the record of a run was changed or is not valid',
+  artifact_mismatch: 'a score file or an output file was changed or is missing', head_invalid: 'a timestamp entry is not in the right form', label_invalid: 'its label is not in the right form',
+};
+
+const RUNS_SHOWN = 10;
+// With fewer scored runs, a range mostly says how few they are, as in tallylock score.
+const ENOUGH = 5;
+// The number of an intact file, or null: {name, value, about, runs, notes}. The best run is not here, because it does not measure the version.
+export function theNumber(res) {
+  if (res.integrity !== 'intact' || res.import.state === 'inconsistent' || differs(res.reimport)) return null;
+  const { mean, half_width: half, failed, unscored } = res.claim_recomputed;
+  const scored = res.attempts.filter((a) => a.outcome === 'completed' && a.score !== null).map((a) => a.score);
+  const [n, lock] = [scored.length, res.lock];
+  const left = [failed && `${count(failed, 'run')} failed. ${failed === 1 ? 'It is' : 'They are'} not in the average.`,
+    unscored && `${count(unscored, 'finished run')} ${unscored === 1 ? 'has' : 'have'} no score.`].filter(Boolean);
+  if (n === 0) return { name: null, value: 'No score', about: failed === res.attempts_in_file ? 'No run finished.' : 'No finished run has a score.', runs: '', notes: [] };
+  const passed = scored.map((s) => BigInt(s.split('/')[0])).reduce((a, b) => a + b);
+  const same = n > 1 && scored.every((s) => s === scored[0]);
+  // A plain score that was recorded as counts, such as 107/400, and over the same number in every run.
+  const [, of] = scored[0].split('/');
+  const counted = !lock && !/^10*$/.test(of) && scored.every((s) => s.endsWith(`/${of}`)) ? ` (${n === 1 || same ? '' : 'about '}${decimals([passed, BigInt(n)], 0)} of ${of}${n === 1 ? '' : ' in each'})` : '';
+  const spread = n > 2 && !same && half !== null ? `± ${lock ? `${decimals([BigInt(half.replace('.', '')), 10n], 1)} points` : half}, ` : '';
+  return {
+    name: lock ? 'Pass rate' : 'Score',
+    value: lock ? percentOf([passed, BigInt(n * lock.case_count)]) : mean,
+    about: `${spread}${n === 1 ? 'from 1 run' : same ? `the same in ${n === 2 ? 'both' : `all ${n}`} runs` : `the average of ${n} runs`}${counted}`
+      + `${lock ? `${same ? ',' : ''} with ${count(lock.case_count, 'case')}${n === 1 ? '' : ' each'}` : ''}, as the eval reported it`,
+    runs: n === 1 ? '' : `Each run: ${scored.slice(0, RUNS_SHOWN).map((s) => (lock ? s : plainScore(s))).join(', ')}${n > RUNS_SHOWN ? ` and ${n - RUNS_SHOWN} more below` : ''}`,
+    notes: [...left, n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
+  };
+}
+// A rate as a percentage with one decimal, and with more where 100% or 0% would not be exact.
+function percentOf([n, d], places = 1) {
+  const said = decimals([n * 100n, d], places);
+  return (n < d && /^100\.0*$/.test(said)) || (n > 0n && /^0\.0*$/.test(said)) ? percentOf([n, d], places + 1) : `${said}%`;
+}
+// A score that was given as a decimal number is stored over a power of ten, and reads better as one.
+const plainScore = (s) => (/\/10*$/.test(s) ? decimals(s.split('/').map(BigInt), s.split('/')[1].length - 1) : s);
+
+// What the maker of the file says it is. said: title and submitter, which no hash covers. fixed: model and test set, which the
+// plan holds, itself or in its setup, [name, text]. What nobody filled in is not here.
+export function saidToBe({ label, plan, lock }) {
+  const setup = readSetup(plan.plan_fields.setup);
+  const given = (...all) => all.find((x) => x && x !== 'unspecified');
+  return {
+    title: label.title === `TallyLock plan ${plan.plan_id.slice(0, 8)}` ? null : label.title,
+    submitter: label.submitted_by === 'not stated' ? null : label.submitted_by,
+    fixed: [['Model', given(plan.model.id, setup?.model?.name)], ['Test set', given(plan.dataset.name, setup?.dataset?.name, lock?.name)]].filter(([, text]) => text),
+  };
+}
+
+// The files that the runs wrote. n: how many the runs name, k: how many the file holds.
+export function outputLine({ other_count: n, other_checked: k }) {
+  const only = (m) => `${m === 1 ? 'is' : 'are'} named only by ${m === 1 ? 'its hash' : 'their hashes'}`;
+  if (n === 0) return 'The runs name no output files.';
+  if (k === 0) return `This file leaves out what the eval wrote: ${count(n, 'file')} ${only(n)}.`;
+  if (k === n) return n === 1 ? 'The file that the eval wrote is in this file and matches its hash.' : `The ${n} files that the eval wrote are in this file and match their hashes.`;
+  return `${k} of the ${n} files that the eval wrote ${k === 1 ? 'is in this file and matches its hash' : 'are in this file and match their hashes'}. The other ${n - k} ${only(n - k)}.`;
 }
 
 // After an online check: a Bitcoin proof that is not finished yet is no failed one. Never beside bad news.
@@ -44,7 +137,7 @@ const rate = ([n, d]) => formatThousandths(scaled(n, d, 1000n));
 const decimals = ([n, d], places, to = 'even') => {
   const unit = 10n ** BigInt(places);
   const q = to === 'up' ? (n * unit + d - 1n) / d : scaled(n, d, unit, to === 'down');
-  return `${q / unit}.${(q % unit).toString().padStart(places, '0')}`;
+  return `${q / unit}${places ? `.${(q % unit).toString().padStart(places, '0')}` : ''}`;
 };
 // A tolerance as the lock has it, without zeros at the end.
 function exact([n, d]) {
@@ -317,4 +410,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_5b44bb55 = true; // see version.js
+export const P_30957806 = true; // see version.js

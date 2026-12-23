@@ -30,7 +30,13 @@ a { color: inherit; }
 
 /* Large text grows headings only as far as their words fit a phone. */
 h1, #result-title, #comparison-title { font-size: max(1.2rem, min(2.2rem, 11vw), min(7vw, 4.4rem)); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; margin: 0 0 18px; text-wrap: balance; }
-#result, #compare, #comparison { margin-top: 48px; }
+#result, #compare, #comparison { margin-top: 48px; scroll-margin-top: 16px; }
+
+/* Opened by a link: the answer stands right under the name of the page. */
+header + #work { margin: 6px 0 0; }
+header + #work .status:empty { min-height: 0; }
+header + #work ~ #intro { margin-top: 56px; }
+header + #work ~ #result, header + #work ~ #comparison { margin-top: 14px; }
 h2 { font-size: max(1.15rem, min(1.5rem, 8vw)); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 40px 0 8px; }
 h3 { font-size: 1.15rem; font-weight: 800; margin: 26px 0 8px; }
 p { margin: 0 0 10px; max-width: 44rem; }
@@ -82,6 +88,22 @@ dd { flex: 999 1 0; min-width: 60%; margin: 0; overflow-wrap: anywhere; }
 dt, dd [class^="state"] { font-weight: 700; }
 dd p { margin: 0 0 4px; }
 .value, #moved bdi { font-size: 0.9em; white-space: pre-wrap; }
+/* On a wide screen the number stands beside what the file does not show. */
+.halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0 40px; margin-top: 18px; }
+.halves > div { min-width: 0; }
+
+/* The number, as large as the first line. */
+.number { padding: 12px 0 6px; border-top: 1px solid var(--line); }
+.number b { display: block; font-size: max(1.3rem, min(2.5rem, 12vw), min(6.4vw, 4.6rem)); font-weight: 900; line-height: 1; letter-spacing: -0.045em; margin: 0 0 8px; overflow-wrap: anywhere; }
+.number p { margin: 0 0 4px; }
+
+/* Short names keep to one line with their values, also on a phone. */
+.named dt { flex: 1 1 5.2rem; max-width: 11rem; color: var(--muted); font-weight: 400; }
+.jump { min-height: 0; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-decoration: underline; text-underline-offset: 3px; position: relative; }
+.jump::after { content: ""; position: absolute; inset: -11px 0; }
+details { margin-top: 22px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+summary { min-height: 44px; padding: 10px 0; font-weight: 800; cursor: pointer; }
+details[open] summary { margin-bottom: 10px; }
 .state-ok { color: var(--ok); }
 .state-bad { color: var(--bad); }
 .state-warn { color: var(--warn); }
@@ -95,5 +117,6 @@ ul { margin: 0; padding-left: 1.2em; }
 @media (max-width: 480px) {
   th, td { padding: 6px 4px; }
 }
+#bitcoin:not(:empty) { margin-top: 18px; }
 .online { margin-top: 8px; }
 .online button { margin: 4px 0; }

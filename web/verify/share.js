@@ -30,10 +30,26 @@ export function parseShare(hash) {
   return file === null || (m[2] !== undefined && base === null) ? null : { file, base };
 }
 
-// Text a reader pasted: this page's address with a share link, or the fragment alone.
+const ON_GITHUB = /^https:\/\/(?:github\.com\/([^/?#]+\/[^/?#]+)\/(?:blob|raw)|raw\.githubusercontent\.com\/([^/?#]+\/[^/?#]+))\/([^?#]+)/;
+const ON_BOARD = /^https:\/\/triplepasslabs\.com(\/tallylock\/board\/receipts\/[0-9a-f]{8,64}\.tallylock\.json)$/;
+
+// Text a reader pasted: this page's address with a share link or the fragment alone, the address of a file on GitHub, or that
+// of a receipt on our board. {file, base}, {board: path on this site}, {says: why it cannot be opened}, or null for other text.
 export function parsePasted(text) {
   const t = text.trim();
-  return parseShare(t.startsWith(PAGE_URL) ? t.slice(PAGE_URL.length) : t);
+  const link = parseShare(t.startsWith(PAGE_URL) ? t.slice(PAGE_URL.length) : t);
+  if (link !== null) return link;
+  const [, board] = ON_BOARD.exec(t) ?? [];
+  if (board) return { board };
+  const [, seen, raw, path] = ON_GITHUB.exec(t) ?? [];
+  if (path) {
+    const file = parseRef(`${seen ?? raw}/${path}`);
+    if (file !== null) return { file, base: null };
+    if (/^[0-9a-f]{40}\//.test(path)) return { says: 'This page opens only .json files with simple names from GitHub. Download the file, and choose it here.' };
+    return { says: 'That link names a branch or a tag, so its file can change. On GitHub, open the file, choose "Copy permalink" in its menu (…), and paste that link.' };
+  }
+  if (/^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/actions\/runs\//.test(t)) return { says: 'GitHub gives the files of a run only to people who are signed in. Download the file there, and choose it here. It may stay a .zip.' };
+  return null;
 }
 
 export class ShareError extends Error {}
@@ -88,4 +104,4 @@ export async function loadShared(ref, limit, deps) {
 // the address never shows who wrote the file.
 export const sourceLine = (ref) => `Loaded from GitHub, addressed through ${ref.owner}/${ref.repo}. This does not show that ${ref.owner} published it.`;
 export const fileLine = (ref, size) => `File: ${ref.path} at commit ${ref.commit} (${size} bytes)`;
-export const P_5b44bb55 = true; // see version.js
+export const P_30957806 = true; // see version.js
