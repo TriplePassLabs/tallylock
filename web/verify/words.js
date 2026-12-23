@@ -498,7 +498,7 @@ function speaksAgainst(got) {
   const errors = 'many results are errors';
   return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
     a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
-    got.dataset_changed && ['the file with the test cases differs', 'The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.']].filter(Boolean);
+    got.dataset_changed && ['the file with the test cases differs', 'The file with the test cases is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.']].filter(Boolean);
 }
 
 export function compareWarnings(got) {
@@ -572,4 +572,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_9d5efd0c = true; // see version.js
+export const P_96476f7d = true; // see version.js

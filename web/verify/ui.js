@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_9d5efd0c as PAGE } from './version.js';
+import { P_96476f7d as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;

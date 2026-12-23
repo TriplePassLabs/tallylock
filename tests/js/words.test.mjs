@@ -728,7 +728,7 @@ test('cases with only errors before did not fail there, and another dataset file
   const people = await say(five(E2 + P(28)), five(P(30)), { needs: [0] }, NOBODY);
   assert.deepEqual(listed(people.got).slice(-1), [`Case that needs no human now, and had no answer before | ${id(0)}`]);
   assert.deepEqual(compareWarnings(people.got), []);
-  const other = 'The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.';
+  const other = 'The file with the test cases is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.';
   assert.deepEqual(compareWarnings({ ...people.got, dataset_changed: true }), [other]);
   assert.deepEqual(compareWarnings({ ...got, dataset_changed: true }).map((w) => w.split(' are errors ')[0]), ['16 of 145 results before', other]);
 });
