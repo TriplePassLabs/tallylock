@@ -5,7 +5,7 @@
   "run_id": "101",
   "run_attempt": "1",
   "ledger_store": "branch, redacted",
-  "run_url": "https://github.com/example/agent/actions/runs/101",
-  "receipt_url": "https://github.com/example/agent/actions/runs/101/artifacts/7",
+  "run_url": "https://github.com/example/agent/actions/runs/101/attempts/1",
+  "receipt_url": "https://github.com/example/agent/actions/runs/101/attempts/1#artifacts",
   "baseline_branch": "main"
 }

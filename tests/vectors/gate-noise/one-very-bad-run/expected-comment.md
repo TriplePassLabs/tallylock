@@ -13,7 +13,7 @@ Cases that passed less often (70). The largest moves come first, and one case al
 - `case-013`: 5 of 5 runs before, 2 of 5 now
 - and 65 more
 
-Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001411 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
@@ -31,8 +31,8 @@ This check would usually notice if 1 of 100 cases that always passed broke, or i
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 14a27673 at commit c0c0c0c0.
 
-Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 
-[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
 
 </details>

@@ -76,7 +76,7 @@ There is one comment, and every new check updates it. Each earlier check of the 
 
 With `baseline: branch`, the baseline comes from the same workflow on the base branch. Each push to `main` runs the eval too, and the run keeps its receipt file as an artifact. Such a run is recorded and never blocked. The check takes the receipt file of the commit of `main` that your pull request would be merged onto. If there is none, it takes the nearest older one, and the first line says how many commits older it is.
 
-GitHub deletes artifacts after 90 days or sooner, so the workflow also runs once a month, on your default branch. In a public repository, GitHub turns that schedule off after 60 days without activity. When no baseline is left, the check blocks and says so. Then open Actions, choose the workflow, press "Run workflow" on `main`, and run the check again.
+GitHub deletes artifacts, usually after 90 days, so the workflow also runs once a month, on your default branch. In a public repository, GitHub turns that schedule off after 60 days without activity. When no baseline is left, the check blocks and says so. Then open Actions, choose the workflow, press "Run workflow" on `main`, and run the check again.
 
 A person can repeat a run until it suits. So at one commit, a run that a push or the schedule started counts before one that a person started, with one exception. The first line says when the baseline was started by hand. The action's README has [the exact rules](https://github.com/TriplePassLabs/tallylock-action#baseline-branch) and says what to do after a bad run of `main`.
 

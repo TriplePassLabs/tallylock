@@ -965,14 +965,14 @@ Below it stand, in this order and only where they apply:
 1. The warnings about errors and about [another dataset file](#another-dataset-file).
 2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no reason that blocks or warns, except for a claim that is only unclear, no drop inside the tolerance and no run that failed.
 3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, a sentence that says so and how many could have.
-4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result.
+4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result. A commit stands in a code span there, because GitHub makes a link to that one commit of a bare number, and not to what changed since.
 5. How many runs failed and were not compared. Then, beside a claim that is worse, what the others have to say.
 6. How small a loss can look like noise, unless the answer is worse.
 7. Up to 5 other reasons that block (`Fails the check:`) or warn (`Warning:`), and the names when the lock changed: up to 5 cases that are gone and up to 5 that are new. When nothing was compared, or when the check fails for another reason than the answer, they stand before 2.
 8. A table with the result in the second column, where no phone cuts it off.
 9. The note on new cases, and the one that a new version may never have run (`identical_to_baseline`). As a note, the latter stands in all texts only when the answer is `no clear change` and every compared candidate run gave the results of some baseline run.
 10. The earlier checks of the same commit.
-11. One fold with all the rest: the number of runs, the cases that moved and that nothing above names, what the check would usually notice, the commits, and links from the declared `receipt_url` and `run_url`.
+11. One fold with all the rest: the number of runs, the cases that moved and that nothing above names, what the check would usually notice, the commits, and links from the declared `receipt_url` and `run_url`. When the first is a run of GitHub Actions, the text says how to get the file there.
 
 The fold begins with a line such as `<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>`, with only the parts that apply and with nothing but these fixed words. `</details>` is then the last line of the text, so a caller can add lines before it. Nothing that blocks or warns stands in the fold.
 

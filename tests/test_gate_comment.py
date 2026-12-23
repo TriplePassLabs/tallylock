@@ -443,7 +443,8 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     known = {"errors-in-every-result", "errors-among-others", "case-without-a-result", "cases-without-a-result-among-others", "cases-that-need-a-new-lock"}
     for name, text in COMMENTS.items():
         worse = text.startswith("### TallyLock: worse")
-        words = SAME if name.startswith("same-plan") else NEXT.format(f"commit {'a0a0a0a0' if name == 'anchor-worse' else 'b0b0b0b0'}")
+        # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
+        words = SAME if name.startswith("same-plan") else NEXT.format(f"commit `{'a0a0a0a0' if name == 'anchor-worse' else 'b0b0b0b0'}`")
         assert (words in parts(text)[0]) is (worse and name not in known), name
         assert text.count("Next: ") == (worse and name not in known), name
     # One commit on both sides, such as a run every night: nothing changed since then, unless it is in no commit.
@@ -453,7 +454,7 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     assert SAME in gate.comment(report)
     for side in ("baseline", "candidate"):
         report[side]["diff_clean"] = False
-        assert NEXT.format("commit b0b0b0b0") in gate.comment(report)
+        assert NEXT.format("commit `b0b0b0b0`") in gate.comment(report)
         report[side]["diff_clean"] = True
     report["candidate"]["head"] = report["baseline"]["head"] = None
     assert NEXT.format("the baseline") in gate.comment(report)
@@ -590,7 +591,7 @@ def test_beside_a_worse_answer_the_other_claims_wait_until_the_next_step_is_said
 
 def test_the_sample_in_the_docs_is_what_the_tool_writes(whole):
     """docs/RELEASE_CHECK.md quotes the comment of a live pull request: three of 24 cases broke, and one of three flaky ones got
-    better. The action puts "this check is red" in place of "the check fails" and adds the end."""
+    better. The action puts "this check is red" in place of "the check fails", makes a link of the commit, and adds the end."""
     names = [*(f"steady-{number:02d}" for number in range(18)), "date-launch", "date-outage", "date-renewal", "flaky-a", "flaky-b", "flaky-c"]
     def side(*last):
         return [[1] * 18 + [int(run < passed) for passed in last] for run in range(5)]
@@ -604,7 +605,7 @@ def test_the_sample_in_the_docs_is_what_the_tool_writes(whole):
     docs = (ROOT/"docs/RELEASE_CHECK.md").read_text("utf-8")
     quote = "".join(f"{line[2:]}\n" for line in docs.splitlines() if line.startswith(">"))
     shown, _, rest = quote.partition("\u25b8 ")
-    assert seen == shown.replace("**TallyLock: worse, so this check is red**", "### TallyLock: worse, so the check fails")
+    assert seen.replace("`243a2ba7`", "243a2ba7") == shown.replace("**TallyLock: worse, so this check is red**", "### TallyLock: worse, so the check fails")
     assert f"<summary>{rest.splitlines()[0]}</summary>" in fold
 
 
@@ -732,16 +733,24 @@ def test_the_fold_says_what_is_in_it(whole):
 
 
 def test_the_receipt_can_be_opened_by_somebody_who_gets_the_link(whole):
-    receipt = "https://github.com/example/agent/actions/runs/101/artifacts/7"
-    page = "then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing."
+    """A run of GitHub shows its files only to who is signed in, at the bottom of a page that this reader has never seen."""
+    run = "https://github.com/example/agent/actions/runs/101"
+    page, gone = "Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing.", " GitHub deletes the file, usually after 90 days."
     for name, text in COMMENTS.items():
         fold = parts(text)[1]
-        assert f"\nReceipt file: [download it from this run]({receipt}) while you are signed in to GitHub, {page}\n" in fold, name
-        assert "\n[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.\n" in fold, name
+        assert (f'\nReceipt file: sign in to GitHub, open [this run]({run}/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. {page}{gone}\n'
+                in fold), name
+        assert f"\n[The run of this check]({run}/attempts/1) has its log.\n" in fold, name
         assert len(re.findall(r"\]\(", re.sub(r"`[^`]*`", "", text))) == 3, name  # No other link.
     report = whole("worse")
-    report["context"]["receipt_url"] = "https://ci.example.com/a.zip"
-    assert f"[download it from this run](https://ci.example.com/a.zip), {page}" in gate.comment(report)
+    for url, words in ((run, f'sign in to GitHub, open [this run]({run}), and take the file from "Artifacts" at the bottom. {page}{gone}'),
+                       (f"{run}/artifacts/7", f"sign in to GitHub and [download it]({run}/artifacts/7). {page}{gone}"),
+                       # A file elsewhere: nothing is known about it.
+                       ("https://github.com/a/b/releases/download/v1/a.json", f"[download it](https://github.com/a/b/releases/download/v1/a.json). {page}"),
+                       ("https://github.com.example.com/a/b/actions/runs/1", f"[download it](https://github.com.example.com/a/b/actions/runs/1). {page}"),
+                       ("https://ci.example.com/a.zip", f"[download it](https://ci.example.com/a.zip). {page}")):
+        report["context"]["receipt_url"] = url
+        assert f"\nReceipt file: {words}\n" in gate.comment(report), url
 
 
 def test_the_fold_names_what_before_and_now_are():

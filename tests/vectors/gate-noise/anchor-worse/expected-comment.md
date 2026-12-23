@@ -13,7 +13,7 @@ Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs no
 
 6 other cases passed less often than in the anchor.
 
-Next: look for the cause in what changed since commit a0a0a0a0, or in something outside the code, such as the model itself.
+Next: look for the cause in what changed since commit `a0a0a0a0`, or in something outside the code, such as the model itself.
 
 No case broke against the baseline. 14 of 30 cases passed every run in the baseline, and each of them passed every run now.
 
@@ -31,8 +31,8 @@ This check would usually notice if 1 of 30 cases that always passed broke, or if
 
 The baseline: release `v1.3.0` at commit a0a0a0a0. Now (the candidate): plan d291afba at commit c0c0c0c0. The anchor: plan e8d26778 at commit a0a0a0a0.
 
-Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 
-[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
 
 </details>

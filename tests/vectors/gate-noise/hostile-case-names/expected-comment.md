@@ -17,7 +17,7 @@ Broken cases (10). They passed all 4 runs before and none of the 4 runs now:
 - `plain name`
 - `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 
 This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and this project asks it to. Record at least 5 runs a side to notice that.
 
@@ -35,8 +35,8 @@ This check would usually notice if 2 of 10 cases that always passed broke, or if
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 4f51cebf at commit c0c0c0c0.
 
-Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 
-[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
 
 </details>

@@ -2,7 +2,7 @@
 
 The cost per finished task rose from 0.001000 to 0.001026 USD. Every run on each side gave the same value, so noise does not explain the rise.
 
-Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 
 1 of 40 cases always passed before and never passes now, more than chance explains. The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at this case.
 
@@ -26,8 +26,8 @@ This check would usually notice if 1 of 40 cases that always passed broke, or if
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 1d91d337 at commit c0c0c0c0.
 
-Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 
-[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
 
 </details>

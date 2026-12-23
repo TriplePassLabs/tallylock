@@ -2,7 +2,7 @@
 
 The score fell from 0.900 to 0.700. That is more than noise: with nothing changed, a drop this large shows up about 1 time in 10,000.
 
-Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 
 | | Result | Before | Now |
 |---|---|---|---|
@@ -16,8 +16,8 @@ A drop of less than 0.012 can look like noise. With 16 runs a side the limit wou
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan afb5e1c6 at commit c0c0c0c0.
 
-Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 
-[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
 
 </details>

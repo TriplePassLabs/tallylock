@@ -604,8 +604,8 @@ def gate_cases(files: Files):
     """(name, files, args, intended verdict)."""
     b, c = gates.BASE_HEAD, gates.CAND_HEAD
     both = ["--summary-md", "./summary.md", "--comment-md", "./comment.md"]
-    context = {**gates.CONTEXT, "run_url": "https://github.com/example/agent/actions/runs/101",
-               "receipt_url": "https://github.com/example/agent/actions/runs/101/artifacts/7"}
+    context = {**gates.CONTEXT, "run_url": "https://github.com/example/agent/actions/runs/101/attempts/1",
+               "receipt_url": "https://github.com/example/agent/actions/runs/101/attempts/1#artifacts"}
 
     def case(left, right, args=(), **more):
         return {BASE: left, CAND: right, "context.json": context, **more}, [*gates.RELEASE_ARGS, *args]

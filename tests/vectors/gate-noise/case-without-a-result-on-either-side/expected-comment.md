@@ -6,7 +6,7 @@ Broken case (1). It passed all 5 runs before and none of the 5 runs now:
 
 - `case-002`
 
-Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
+Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 
 The cost per finished task could not be compared: the cost before is only a lower bound, because some tasks have no recorded cost.
 
@@ -24,8 +24,8 @@ This check would usually notice if 1 of 14 cases that always passed broke, or if
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 463363fb at commit c0c0c0c0.
 
-Receipt file: [download it from this run](https://github.com/example/agent/actions/runs/101/artifacts/7) while you are signed in to GitHub, then open it on [the check page](https://triplepasslabs.com/tallylock/verify/). The page uploads nothing.
+Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 
-[The run of this check](https://github.com/example/agent/actions/runs/101) has its log.
+[The run of this check](https://github.com/example/agent/actions/runs/101/attempts/1) has its log.
 
 </details>

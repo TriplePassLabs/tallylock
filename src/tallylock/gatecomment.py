@@ -18,6 +18,8 @@ ROWS = {**TITLES, "interventions": "human help"}  # Short names, so that no colu
 FELL = 5  # The cases that got worse when none broke for sure.
 REASONS = 5
 _URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&-]{0,900}(#[A-Za-z0-9._-]{0,100})?\Z")
+# A run of GitHub Actions: its page, or one of its files.
+_RUN = re.compile(r"https://github\.com/[^/]+/[^/]+/actions/runs/[0-9]+(?:(?P<file>/artifacts/[0-9]+)|(?:/attempts/[0-9]+)?(?:#artifacts)?)\Z")
 _VERDICTS = {"pass": "passed", "blocked": "**failed**", "recorded": "recorded, not compared", "no_answer": "no answer"}
 # The reasons that are the answer. All others that block or warn are listed.
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
@@ -285,7 +287,8 @@ def _next(report: dict) -> list[str]:
     head, now = report[side]["head"], report["candidate"]
     if side == "baseline" and head is not None and head == now["head"] and report[side]["diff_clean"] and now["diff_clean"]:
         return ["Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."]
-    return [f"Next: look for the cause in what changed since {f'commit {head[:8]}' if head else f'the {side}'}, or in something outside the "
+    # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
+    return [f"Next: look for the cause in what changed since {f'commit `{head[:8]}`' if head else f'the {side}'}, or in something outside the "
             "code, such as the model itself."]
 
 
@@ -420,13 +423,20 @@ def _origins(report: dict, code) -> list[str]:
     return [" ".join(out)] if out else []
 
 
+def _receipt(url: str) -> str:
+    """How to get the file, for somebody who never saw a run of GitHub Actions: it gives its files only to who is signed in."""
+    found = _RUN.match(url)
+    get = (f"[download it]({url})" if found is None else f"sign in to GitHub and [download it]({url})" if found["file"] else
+           f'sign in to GitHub, open [this run]({url}), and take the file from "Artifacts" at the bottom')
+    kept = " GitHub deletes the file, usually after 90 days." if found else ""
+    return f"Receipt file: {get}. Then open it on [the check page]({PAGE}), which uploads nothing.{kept}"
+
+
 def _links(report: dict) -> list[str]:
     context, out = report["context"] or {}, []
     receipt, run = (url if isinstance(url, str) and _URL.fullmatch(url) else None for url in map(context.get, ("receipt_url", "run_url")))
     if receipt is not None:
-        signed = " while you are signed in to GitHub" if receipt.startswith("https://github.com/") else ""
-        out.append(f"Receipt file: [download it from this run]({receipt}){signed}, then open it on [the check page]({PAGE}). The page uploads "
-                   "nothing.")
+        out.append(_receipt(receipt))
     if run is not None:
         out.append(f"[The run of this check]({run}) has its log.")
     return out
