@@ -343,7 +343,7 @@ def _detail(code: str, values: dict) -> str:
     if values.get("text") is not None:
         text = "{text}"
     if base == "lock_changed" and values.get("only"):
-        text = "The {only} has a lock and the {other} has none, so no claim was compared."
+        text = "The {only} has a lock and the {other} has none, so nothing was compared."
     if base == "setup_changed" and values.get("dropped"):
         text = "The {side} recorded its {dropped} and the candidate did not, so their scores cannot be compared."
     if base == "setup_changed" and not values.get("fields") and not values.get("dropped"):
@@ -435,9 +435,10 @@ def stored_reports(store: Path, name: str) -> list[dict]:
 
 def _no_baseline(options: Options, releases, reports) -> tuple[str, dict, str]:
     """G-8: the value, the report object and its sentence."""
+    nothing = "nothing was compared" if options.rule == "noise" else "no claim was compared"
     if options.baseline == "not_requested":
         return "not_requested", {"value": "not_requested", "releases": None, "stored_passing_reports": []}, (
-            "No baseline was requested (baseline: none), so no claim was compared.")
+            f"No baseline was requested (baseline: none), so {nothing}.")
     releases = releases or []
     with_asset = [item["tag"] for item in releases if item["has_asset"]]
     passing = [item for item in reports if item["verdict"] == "pass"]
@@ -460,8 +461,8 @@ def _no_baseline(options: Options, releases, reports) -> tuple[str, dict, str]:
                                   f"{item['run_attempt']}), so this is not a first adoption. Expected a baseline "
                                   f"on: {wanted}.")
     return "first_adoption", obj, ("No release of any kind carries a receipt file for this gate and the ledger store "
-                                   "holds no passing gate report for it, so this is a first adoption. No claim was "
-                                   "compared.")
+                                   "holds no passing gate report for it, so this is a first adoption. "
+                                   f"{nothing.capitalize()}.")
 
 
 _NO_BASELINE = {"block": {"not_requested": "warn", "first_adoption": "block", "not_found": "block"},
@@ -886,7 +887,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reports = stored_reports(store, options.name) if store is not None else []
         value, obj, text = _no_baseline(options, releases, reports)
         if noisy and (branch := _branch(context)) is not None:  # The caller looked at that branch and nowhere else.
-            text = (f"There is no receipt recorded by this repository's own run on {branch} for this gate, so no claim was "
+            text = (f"There is no receipt recorded by this repository's own run on {branch} for this gate, so nothing was "
                     "compared.")
         report["no_baseline"] = obj
         reasons.add("no_baseline", _NO_BASELINE[options.on_no_baseline][value], no_baseline_text=text)

@@ -1,6 +1,6 @@
 ### TallyLock (release): no clear change, check passed
 
-No claim got worse.
+Nothing got worse.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ No claim got worse.
 
 5 baseline runs and 5 candidate runs of 8 cases.
 
-No case broke. All 8 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 8 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 1 of 8 cases that always passed broke, or if 1 of 8 cases that never needed a human now always needed one.
 

@@ -129,7 +129,8 @@ def test_the_number_of_runs_counts_every_case_that_can_change_next_time():
     ("one-run-a-side", "too_few_runs", "the baseline has 1 completed run and the candidate has 1, and each side needs"),
     ("same-plan-no-later-run", "too_few_runs", "only its runs after the baseline's last one count"),
     ("too-few-cases", "too_few_runs", "notice only if 2 of 10 cases that always passed broke"),
-    ("too-few-cases", "too_few_runs", "Record at least 5 runs a side: for cases like these that should be enough."),
+    ("too-few-cases", "too_few_runs", "that always passed broke, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: "
+                                      "for cases like these that should be enough."),
     ("ten-flaky-cases", "too_few_runs", "Record at least 7 runs a side: for cases like these that should be enough."),
     ("plain-too-uneven", "too_few_runs", "a drop of 0.209 would look like noise"),
     ("plain-one-huge-score", "too_few_runs", "The runs differ so much that a drop of"),
@@ -138,8 +139,8 @@ def test_the_number_of_runs_counts_every_case_that_can_change_next_time():
     ("plain-policy-tolerance-widened", "policy_changed", "with a tolerance of 0.01. This check uses higher with 0.02"),
     ("plain-setup-changed", "setup_changed", "record a different dataset"),
     ("plain-model-changed", "setup_differs", "the change under test: model, code version."),
-    ("lock-dropped", "lock_changed", "The baseline has a lock and the candidate has none"),
-    ("lock-added", "lock_changed", "The candidate has a lock and the baseline has none")])
+    ("lock-dropped", "lock_changed", "The baseline has a lock and the candidate has none, so nothing was compared."),
+    ("lock-added", "lock_changed", "The candidate has a lock and the baseline has none, so nothing was compared.")])
 def test_reason_sentences_say_what_happened(name, code, words):
     details = [item["detail"] for item in expected(name)["reasons"] if item["code"] == code]
     assert details and any(words in detail for detail in details)
@@ -179,6 +180,19 @@ def test_without_a_baseline_a_blocked_check_does_not_say_that_it_compared():
         first = gate.evaluate(candidate, options, releases=[])["trust"][0]
         assert first == ("This check did not compare the candidate with a baseline. It blocks for another reason, named here "
                          "as Blocked.")
+
+
+@pytest.mark.parametrize("releases, words", [
+    (None, "No baseline was requested (baseline: none), so {}."), ([], "so this is a first adoption. {}.")])
+def test_no_baseline_speaks_of_claims_only_with_the_exact_rule(releases, words):
+    """A comment explains the word nowhere. The sentence of 0.2 is part of its report."""
+    options, candidate = gate.Options(), (CASES/"worse"/"candidate.tallylock.json").read_bytes()
+    options.baseline = "not_requested" if releases is None else "none"
+    for options.rule, said in (("noise", "nothing was compared"), ("exact", "no claim was compared")):
+        with GATES.vector_roots(CASES/"worse"):
+            report = gate.evaluate(candidate, options, releases=releases)
+        detail, = [item["detail"] for item in report["reasons"] if item["code"] == "no_baseline"]
+        assert detail.endswith(words.format(said if releases is None else said.capitalize()))
 
 
 def test_an_anchor_with_fewer_cases_is_not_called_a_lock_change_that_blocks():
@@ -361,10 +375,31 @@ def test_the_first_line_of_the_comment_is_the_verdict(name, line):
     assert (CASES/name/"expected-comment.md").read_text().splitlines()[0] == f"### TallyLock (release): {line}"
 
 
+def test_the_comment_says_that_nothing_got_worse(tmp_path):
+    """The word claim is explained nowhere in a comment. An average is, by the table under this line."""
+    report, _ = GATES.run(CASES/"not-worse", tmp_path, "noise")
+
+    def said():
+        return gate.comment(report, {}).splitlines()[2]
+    assert said() == "Nothing got worse."
+    moved = report["compare"]["cost"]["observed"]
+    moved["worse_by"] = "0.001"
+    assert said() == "Nothing got worse by more than its tolerance."
+    # Such a case is named further down, so "nothing" would not be true.
+    for name in ("pass_rate", "interventions"):
+        report["compare"][name]["broken"].update(count=1, cases=["case-001"], significant=False)
+        assert said() == "No average got worse by more than its tolerance."
+        moved["worse_by"] = "0"
+        assert said() == "No average got worse." and "- `case-001`" in gate.comment(report, {})
+        report["compare"][name]["broken"].update(count=0, cases=[])
+        moved["worse_by"] = "0.001"
+        assert said() == "Nothing got worse by more than its tolerance."
+
+
 def test_a_slow_drift_against_the_anchor_is_named_first():
     text = (CASES/"anchor-worse"/"expected-comment.md").read_text()
     assert "Compared with the anchor: The pass rate fell from 0.907 to 0.673." in text
-    assert text.count("Compared with the anchor") == 2 and "No claim got worse" not in text
+    assert text.count("Compared with the anchor") == 2 and "got worse." not in text
     assert re.search(r"· anchor plan [0-9a-f]{8}$", text.strip())
 
 
@@ -475,7 +510,7 @@ def blocks(name, **changes):
 def test_no_case_broke_is_said_only_where_it_answers_the_question():
     def said(compare, **options):
         return " ".join(line for block in gatewords.evidence_lines(compare, str, 10, **options) for line in block)
-    whole = "No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run."
+    whole = "No case broke. 21 of 30 cases passed every baseline run, and each of them passed every candidate run too."
     assert whole in said(blocks("not-worse"))
     assert "No case broke against the baseline. 21 of 30" in said(blocks("not-worse"), anchored=True)
     # Two runs a side, runs that disagree, or no case that could have broken: nothing is said.
@@ -488,6 +523,31 @@ def test_no_case_broke_is_said_only_where_it_answers_the_question():
     assert "1 of 1 case passed every baseline run, and it passed" in said(blocks("not-worse", pass_rate__broken__steady=1, pass_rate__cases=1))
     assert "All 30 cases passed" in said(blocks("not-worse", pass_rate__broken__steady=30))
     assert "No case broke against the baseline." in (CASES/"anchor-worse"/"expected-comment.md").read_text()
+
+
+def test_cases_that_passed_every_run_are_not_said_to_have_passed_one():
+    """"At least one" is true of them too, and a reader takes it for a warning."""
+    def said(compare):
+        [line] = [line for block in gatewords.evidence_lines(compare, str, 10) for line in block if "passed every" in line]
+        return line
+    every = "21 of 30 cases passed every baseline run, and each of them passed every candidate run too."
+    one = "21 of 30 cases passed every baseline run, and each of them passed at least one candidate run."
+    assert said(blocks("not-worse")) == f"No case broke. {every}"
+
+    def fell(*baseline, left_out=0):
+        rows = [{"case": f"c{index}", "baseline": runs, "candidate": 1} for index, runs in enumerate(baseline)]
+        return {"count": len(rows) + left_out, "cases": rows, "left_out": left_out}
+    # One that passed all 5 runs before passed fewer now, or the list was cut and may hide such a case.
+    for found, wanted in ((fell(4, 3), every), (fell(4, 5, 3), one), (fell(), every), (fell(*[4] * 50, left_out=1), one)):
+        assert said(blocks("not-worse", pass_rate__fell=found)) == f"No case broke. {wanted}"
+    assert said(blocks("not-worse", pass_rate__broken__steady=30)) == "No case broke. All 30 cases passed every run on both sides."
+    assert said(blocks("not-worse", pass_rate__broken__steady=30, pass_rate__fell=fell(5))) == (
+        "No case broke. All 30 cases passed every baseline run, and each of them passed at least one candidate run.")
+    for found, wanted in ((fell(), "it passed every candidate run too."), (fell(5), "it passed at least one candidate run.")):
+        assert said(blocks("not-worse", pass_rate__broken__steady=1, pass_rate__fell=found)) == (
+            f"No case broke. 1 of 30 cases passed every baseline run, and {wanted}")
+    # The runs of the baseline decide what every run is, not those of the candidate.
+    assert said(blocks("not-worse", pass_rate__runs={"baseline": 4, "candidate": 5}, pass_rate__fell=fell(4))) == f"No case broke. {one}"
 
 
 def test_the_cases_that_fell_are_named_by_state_and_place():
@@ -1084,7 +1144,7 @@ def test_a_missing_branch_baseline_does_not_speak_of_releases_or_the_store(tmp_p
                      "--context", str(context), "--no-require-timestamp", "--summary-md", str(tmp_path/"s.md"), "--json"])
     report = json.loads(capsys.readouterr().out)
     [reason] = [item for item in report["reasons"] if item["code"] == "no_baseline"]
-    assert reason["detail"] == (f"There is no receipt recorded by this repository's own run on {name} for this gate, so no "
-                              "claim was compared.")
+    assert reason["detail"] == (f"There is no receipt recorded by this repository's own run on {name} for this gate, so "
+                              "nothing was compared.")
     assert "first adoption" not in (tmp_path/"s.md").read_text() and "\u200b" not in (tmp_path/"s.md").read_text()
     assert code == 0 and reason["severity"] == "warn"

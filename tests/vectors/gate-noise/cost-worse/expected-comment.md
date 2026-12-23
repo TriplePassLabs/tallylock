@@ -10,7 +10,7 @@ The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than
 
 4 baseline runs and 4 candidate runs of 20 cases.
 
-No case broke. All 20 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 20 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise. Five runs a side can see smaller changes than three.
 

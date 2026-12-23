@@ -4,7 +4,7 @@ The pass rate fell from 1.000 to 0.000. That is more than run-to-run noise: with
 
 No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
 
-This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case (10% of the set). Record at least 5 runs a side: for cases like these that should be enough.
+This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: for cases like these that should be enough.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|

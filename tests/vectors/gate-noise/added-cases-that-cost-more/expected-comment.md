@@ -1,6 +1,6 @@
 ### TallyLock (release): no clear change, check passed
 
-No claim got worse.
+Nothing got worse.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ No claim got worse.
 
 4 baseline runs and 4 candidate runs of 20 cases. 1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 20 cases.
 
-No case broke. All 20 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 20 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise. Five runs a side can see smaller changes than three.
 

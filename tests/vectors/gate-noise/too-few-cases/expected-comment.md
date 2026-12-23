@@ -1,8 +1,8 @@
 ### TallyLock (release): not enough runs, check blocked
 
-This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy wants it to notice a loss of 1 case (10% of the set). Record at least 5 runs a side: for cases like these that should be enough.
+This check is too weak to say that the pass rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that always passed broke, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: for cases like these that should be enough.
 
-This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy wants it to notice a loss of 1 case (10% of the set). Record at least 5 runs a side: for cases like these that should be enough.
+This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. It would usually notice only if 2 of 10 cases that never needed a human now always needed one, and the policy asks it to notice 1 of 10. Record at least 5 runs a side: for cases like these that should be enough.
 
 | | Baseline | Candidate | Change | Result |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ This check is too weak to say that the human intervention rate held. That is not
 
 3 baseline runs and 3 candidate runs of 10 cases.
 
-No case broke. All 10 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 10 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one. Five runs a side can see smaller changes than three.
 

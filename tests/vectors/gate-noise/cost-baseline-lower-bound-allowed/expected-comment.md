@@ -10,7 +10,7 @@ The cost per finished task could not be compared with the baseline's: the baseli
 
 4 baseline runs and 4 candidate runs of 20 cases.
 
-No case broke. All 20 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 20 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one. Five runs a side can see smaller changes than three.
 

@@ -12,7 +12,7 @@ Run 2 of the baseline is far above its other runs. Without it, this comparison w
 
 5 baseline runs and 5 candidate runs of 40 cases.
 
-No case broke. All 40 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 40 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
 

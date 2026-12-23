@@ -12,7 +12,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
-No case broke. 20 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. 20 of 30 cases passed every baseline run, and each of them passed every candidate run too.
 
 4 cases failed every baseline run and passed every candidate run:
 - `case-001`

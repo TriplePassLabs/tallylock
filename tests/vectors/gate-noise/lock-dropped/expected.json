@@ -6,7 +6,7 @@
    "code": "lock_changed",
    "severity": "block",
    "claim": null,
-   "detail": "The baseline has a lock and the candidate has none, so no claim was compared."
+   "detail": "The baseline has a lock and the candidate has none, so nothing was compared."
   }
  ],
  "claims": {

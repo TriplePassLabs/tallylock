@@ -13,7 +13,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_to_baseline`. 5 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
-No case broke. All 8 cases passed every baseline run, and each of them passed at least one candidate run.
+No case broke. All 8 cases passed every run on both sides.
 
 What this check could see: it would usually notice if 1 of 8 cases that always passed broke, or if 1 of 8 cases that never needed a human now always needed one.
 

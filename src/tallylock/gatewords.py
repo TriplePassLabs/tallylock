@@ -196,16 +196,16 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
     if name in ("cost", "score"):
         noun, half = _move(name, evidence)[1], evidence["test"]["half_width"]
         return f"{start} The runs differ so much that a {noun} of {_up(half, name)} would look like noise. {way}"
-    cases, share = evidence["cases"], max(Decimal(min_detectable), Decimal(evidence["tolerance"]))
-    count, most = evidence["test"]["would_notice"], fewest_lost(cases, evidence["tolerance"], min_detectable)
+    cases, count = evidence["cases"], evidence["test"]["would_notice"]
+    most = fewest_lost(cases, evidence["tolerance"], min_detectable)
     seen = (f"It would not notice even if every case that {_BREAK[name]}" if count is None else
             f"It would usually notice only if {count} of {counted(cases, 'case')} that {_BREAK[name]}")
     broken = evidence["broken"]
     # Any other case that was not the same in every run can be one that counts next time.
     others = min(evidence["test"]["informative_cases"] - broken["count"], cases - most)
     enough = runs_needed(others, most, broken["level"])
-    return (f"{start} {seen}, and the policy wants it to notice a loss of {counted(most, 'case')} ({_percent(share)} "
-            f"of the set). Record at least {enough} runs a side: for cases like these that should be enough.")
+    return (f"{start} {seen}, and the policy asks it to notice {most} of {cases}. Record at least {enough} runs a side: "
+            "for cases like these that should be enough.")
 
 
 def _up(value: str, name: str) -> str:
@@ -327,13 +327,18 @@ def broken_title(name: str, broken: dict) -> str:
 def _none_broke(compare: dict, anchored: bool) -> list[list[str]]:
     """The first question about a pass rate that moved. It is no answer when no case could have broken. An anchor can have
     broken cases of its own, and a case that now always needs a human did not hold either."""
-    steady, cases, human = compare["pass_rate"]["broken"]["steady"], compare["pass_rate"]["cases"], compare["interventions"]
+    rate, human = compare["pass_rate"], compare["interventions"]
+    steady, cases, fell = rate["broken"]["steady"], rate["cases"], rate["fell"]
     if not steady:
         return []
-    many = f"All {cases} cases" if 1 < steady == cases else f"{steady} of {counted(cases, 'case')}"
     start = "" if human and human["broken"]["count"] else f"No case broke{' against the baseline' if anchored else ''}. "
-    return [[f"{start}{many} passed every baseline run, and {'it' if steady == 1 else 'each of them'} passed at least one "
-             "candidate run."]]
+    # A case that passed every baseline run and not every candidate run is on that list, unless the list was cut.
+    every = not fell["left_out"] and all(row["baseline"] < rate["runs"]["baseline"] for row in fell["cases"])
+    if every and 1 < steady == cases:
+        return [[f"{start}All {cases} cases passed every run on both sides."]]
+    many = f"All {cases} cases" if 1 < steady == cases else f"{steady} of {counted(cases, 'case')}"
+    return [[f"{start}{many} passed every baseline run, and {'it' if steady == 1 else 'each of them'} passed "
+             f"{'every candidate run too' if every else 'at least one candidate run'}."]]
 
 
 def _fell_lines(name: str, evidence: dict, limit: int, code) -> list[str]:
@@ -478,7 +483,9 @@ def comment(report: dict, figures: dict, plain, escape) -> str:
     lead = list(dict.fromkeys(item["detail"] for item in main)) + good
     if not lead and tested and "unknown" not in report["claims"].values():
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
-        lead = ["No claim got worse by more than its tolerance." if moved else "No claim got worse."]
+        # A case that may be broken is named under the table, and "nothing" would deny it.
+        broken = any(item["broken"]["count"] for name, item in tested if name in _BROKE)
+        lead = [f"{'No average' if broken else 'Nothing'} got worse{' by more than its tolerance' if moved else ''}."]
     for text in lead:
         out += [text, ""]
     if tested:
