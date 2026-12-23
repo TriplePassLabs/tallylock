@@ -271,6 +271,13 @@ def test_the_list_of_plans_ends_with_the_comparison_that_names_cases(locked, cap
     assert code == 0 and re.search(r": tallylock compare [0-9a-f]{8} [0-9a-f]{8} --claims$", said)
     code, out, _ = human(capsys, *said.partition(": tallylock ")[2].split())
     assert "Pass rate: " in out
+    # A new lock with one case more has all the old ones. With one case less, nothing can be compared by its cases.
+    for cases, offered in (("13", True), ("5", False)):
+        subprocess.run([sys.executable, "cases.py", "results.jsonl", cases], check=True)
+        assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "demo", "--out",
+                    f"lock-{cases}.json")[0] == 0
+        assert run(capsys, *("--repeat", "2", "--lock", f"lock-{cases}.json", *options[4:]), cases)[0] == 0
+        assert (" --claims\n" in human(capsys, "score", "--all")[1]) == offered
     # A plan with a score only cannot be compared by its cases, whichever of the two is the older one.
     assert run(capsys, "--repeat", "2", "--", sys.executable, "evals/mine.py")[0] == 0
     out = human(capsys, "score", "--all")[1]

@@ -303,7 +303,7 @@ def _one_line(command, limit=100):
     return text if len(text) <= limit else text[:limit - 3] + '...'
 
 
-def _plan_list(report):
+def _plan_list(report, context):
     """One line for each plan: its ID, its runs, its score and what was run."""
     plans = report['plans']
     if not plans:
@@ -324,10 +324,9 @@ def _plan_list(report):
     lines = [f"{len(plans)} {'plan' if one else 'plans, the one that ran last first'}:"]
     lines += ['  '.join([*(cell.ljust(width) for cell, width in zip(row, wide)), _one_line(plan['command'])])
               for row, plan in zip(rows, plans)]
-    ready = [(plan['plan_id'][:8], plan['lock']) for plan in plans if plan['state'] == 'valid' and plan['scored'] > 1]
-    if len(ready) > 1:
-        (new, lock), (old, other) = ready[:2]
-        lines.append(f"To compare two of them, the older one first: tallylock compare {old} {new}{' --claims' if lock and other else ''}")
+    if len(context.get('ready', ())) == 2:
+        new, old = (plan_id[:8] for plan_id in context['ready'])
+        lines.append(f"To compare two of them, the older one first: tallylock compare {old} {new}{' --claims' if context['by_case'] else ''}")
     return lines
 
 
@@ -787,7 +786,7 @@ def human(report, context=None):
     elif kind == 'tallylock.score.v1':
         lines = _score(report, context)
     elif kind == 'tallylock.plan-list.v1':
-        lines = _plan_list(report)
+        lines = _plan_list(report, context)
     elif kind == 'tallylock.claim-check.v1':
         lines = _check(report)
     elif kind == 'tallylock.receipt-verification.v1':

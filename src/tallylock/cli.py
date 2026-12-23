@@ -1048,13 +1048,14 @@ def _last_run(repo, plan_id):
     return path.stat().st_mtime_ns if path.exists() else 0
 
 
-def _plans(repo):
+def _plans(repo, context):
     """Every plan with what tells it from the others, the one that ran last first."""
     import hashlib
     from . import canonical, ledger, tally
-    rows, alike = [], {}
+    from .imports import lock as locks
+    rows, alike, kept = [], {}, {}
     for plan in tally.repo_summary(repo)['plans']:
-        info = ledger.load_plan(repo, plan['plan_id'])['metadata']['tallylock_plan']
+        info = kept[plan['plan_id']] = ledger.load_plan(repo, plan['plan_id'])['metadata']['tallylock_plan']
         half = tally._fields(plan, 0)['half'] if plan.get('attempts') else None
         rows.append({**plan, 'command': info['argv'], 'commit': info['head'],
                      'uncommitted_changes': info['diff_sha256'] != hashlib.sha256(b'').hexdigest(),
@@ -1071,6 +1072,10 @@ def _plans(repo):
             for differs, info in group:
                 differs.append(f"at most {info['max_attempts']} runs")
     rows.sort(key=lambda item: _last_run(repo, item['plan_id']), reverse=True)
+    # The two plans that can be compared next, and whether compare can name their cases.
+    ready = context['ready'] = [item['plan_id'] for item in rows if item['state'] == 'valid' and item['scored'] > 1][:2]
+    held = [kept[plan_id].get('lock') for plan_id in reversed(ready)]
+    context['by_case'] = len(ready) == 2 and None not in held and locks.added_cases(*held) is not None
     return {'format': 'tallylock.plan-list.v1', 'code': 2 if any(item['state'] != 'valid' for item in rows) else 0,
             'plans': rows}
 
@@ -1214,7 +1219,7 @@ def _tally(command, args, phase):
     if command == 'score' and args.all:
         if args.plan or args.online:
             raise TallyLockError("--all lists every plan, so it goes without a plan ID and without --online", code=2)
-        return _plans(repo)
+        return _plans(repo, getattr(args, 'render_context', {}))
     if command == 'score':
         plans = ledger.list_plans(repo)
         if args.plan:
