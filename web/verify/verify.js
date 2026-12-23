@@ -28,6 +28,7 @@ export const TIME_NOTE =
   'No timestamp proof was checked here. A file whose hashes agree does not show when it was made, ' +
   'or that it was not rebuilt from scratch. That needs a timestamp proof on the latest head, or a digest you got earlier.';
 
+const FORMAT = 'tallylock.receipt-file.v1';
 const TOP_KEYS = ['format', 'plan_id', 'plan', 'ledger', 'attempts', 'heads', 'claim', 'label'];
 const LINE_KEYS = ['format', 'plan_id', 'seq', 'attempt_id', 'receipt_id', 'outcome', 'exit_code', 'duration_ms',
   'score', 'argv', 'prev_sha256'];
@@ -134,6 +135,7 @@ async function checkIntegrity(bytes, st, progress) {
   let top;
   try {
     top = parseStrict(bytes);
+    st.top = top;
   } catch (e) {
     if (e instanceof JsonError) fail(2, 'malformed', 'file', null, e.message);
     throw e;
@@ -149,7 +151,7 @@ async function checkIntegrity(bytes, st, progress) {
   for (const k of TOP_KEYS) if (!kinds[k](top[k])) fail(3, 'malformed', k);
 
   // Stage 4.
-  if (top.format !== 'tallylock.receipt-file.v1') fail(4, 'malformed', 'format');
+  if (top.format !== FORMAT) fail(4, 'malformed', 'format');
   if (!HEX64.test(top.plan_id)) fail(4, 'malformed', 'plan_id');
   const planId = top.plan_id;
   st.planId = planId;
@@ -348,6 +350,11 @@ function integrityText(f) {
   return `${word}: ${f.reason}${where ? ` at ${where}` : ''}`;
 }
 
+// Whether a file that failed its check is a receipt file at all (receipt.recognized): it holds the name of the format, or
+// the fields. A lock, a results file or a web page is none, and nobody should read there that something was changed.
+const recognized = (bytes, top) => (isObj(top) && ['plan', 'ledger', 'attempts'].every((k) => Object.hasOwn(top, k)))
+  || new TextDecoder('latin1').decode(bytes).includes(FORMAT);
+
 function buildResult(st, f, row = null) {
   const out = {
     integrity: f === null ? 'intact' : exitCodeFor(f.reason) === 4 ? 'unsupported' : 'broken',
@@ -358,6 +365,7 @@ function buildResult(st, f, row = null) {
     field: f === null ? null : f.field,
     detail: f === null ? null : f.detail,
     integrity_text: integrityText(f),
+    foreign: false,
     claim: null,
     claim_fields: [],
     claim_segments: [],
@@ -480,8 +488,10 @@ export async function verifyReceiptBytes(input, opts = {}) {
   try {
     await checkIntegrity(bytes, st, progress);
   } catch (e) {
-    if (e instanceof Fail) return buildResult(st, e);
-    throw e;
+    if (!(e instanceof Fail)) throw e;
+    const out = buildResult(st, e);
+    if (out.integrity === 'broken' && !recognized(bytes, st.top)) Object.assign(out, { foreign: true, integrity_text: out.integrity_text.replace('broken', 'not a receipt file') });
+    return out;
   }
   progress(0.7);
   const row = await importRow(st);
@@ -498,4 +508,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
-export const P_68ccf866 = true; // see version.js
+export const P_fb722786 = true; // see version.js

@@ -13,7 +13,7 @@ import { makeReceipt, toBytes } from './helpers/make_receipt.mjs';
 import { proof, bitcoin, pending } from './helpers/ots_build.mjs';
 import { caseResults } from '../../web/verify/reimport.js';
 import { canonicalize } from '../../web/verify/canonical.js';
-import { SAID, VERDICTS } from './helpers/verdicts.mjs';
+import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { badTokenLines } from '../../web/verify/proofs.js';
 import { freshBitcoin } from '../../web/verify/words.js';
@@ -308,7 +308,8 @@ test('S-3: a slow link never replaces the file a reader chose after it', async (
   assert.equal(stopped, true);
   release();
   await new Promise((r) => setTimeout(r, 100));
-  assert.equal(nodes['result-title'].textContent, 'This receipt is broken.');
+  assert.deepEqual([nodes['result-title'].textContent, nodes['result-title'].className], [`${NO_RECEIPT.sentence}.`, 'state-warn']);
+  assert.deepEqual([nodes['row-integrity'].textContent, nodes['row-integrity'].children[0].className], [`not a receipt file: malformed at file top-level fields ${NO_RECEIPT.writes_one}`, 'state-warn']);
   assert.equal(nodes['file-name'].textContent, 'File: mine.json (2 bytes)');
   assert.equal(nodes['source-note'].hidden, true);
   assert.equal(location.hash, '');
@@ -520,7 +521,8 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   // A new baseline that is not a receipt takes the comparison away.
   await pickFile('file-base', new TextEncoder().encode('{}'), 'x.json');
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
-  assert.match(nodes['comparison-notes'].textContent, /^The baseline did not pass its own check/);
+  assert.ok(nodes['state-base'].textContent.startsWith(`${NO_RECEIPT.sentence}. File: x.json`));
+  assert.equal(nodes['comparison-notes'].textContent, `The baseline is not a receipt file, so nothing was compared with it. ${NO_RECEIPT.writes_one}`);
 });
 
 test('a list whose names were all left out has its number and no empty list', async () => {
@@ -627,7 +629,7 @@ test('the color of each row follows what its check found, for every mix of state
     const [t, b] = [res.proofs?.time.state, res.proofs?.bitcoin.state];
     const first = (row, skip = 0) => nodes[row].children[skip].className;
     assert.deepEqual([first('row-integrity'), first('row-claim'), first('row-time', badTokenLines(res.proofs).length), first('row-bitcoin')], [
-      res.integrity === 'intact' ? 'state-ok' : res.integrity === 'unsupported' ? 'state-warn' : 'state-bad',
+      res.integrity === 'intact' ? 'state-ok' : res.integrity === 'unsupported' || res.foreign ? 'state-warn' : 'state-bad',
       res.claim === 'match' ? 'state-ok' : res.claim === 'mismatch' ? 'state-bad' : '',
       t === 'checked' ? 'state-ok' : t === 'mismatch' ? 'state-bad' : ['unsupported', 'roots_damaged'].includes(t) ? 'state-warn' : '',
       b === 'anchored' ? 'state-ok' : b === 'failed' ? 'state-bad' : b === 'unsupported' ? 'state-warn' : '',

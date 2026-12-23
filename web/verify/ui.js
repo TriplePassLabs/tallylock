@@ -9,8 +9,8 @@ import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, freshBitcoin, compareHeadline, claimRows, caseLists, compareNotes, outcomeText } from './words.js';
-import { P_68ccf866 as PAGE } from './version.js';
+import { headline, freshBitcoin, compareHeadline, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
+import { P_fb722786 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -160,8 +160,9 @@ const COLORS = { intact: 'state-ok', match: 'state-ok', checked: 'state-ok', anc
 
 function renderRows(res) {
   const integ = $('row-integrity');
-  integ.replaceChildren(el('span', res.integrity_text, COLORS[res.integrity]));
+  integ.replaceChildren(el('span', res.integrity_text, res.foreign ? 'state-warn' : COLORS[res.integrity]));
   if (res.detail) integ.append(el('p', shown(res.detail), 'note'));
+  if (res.foreign) integ.append(el('p', WRITES_ONE, 'note'));
 
   $('row-completeness').textContent = res.completeness ?? 'Not known, because the integrity check did not pass.';
   renderImport(res);

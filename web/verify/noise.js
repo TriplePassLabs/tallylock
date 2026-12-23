@@ -393,9 +393,10 @@ const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_k
 // compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ.
 export function compareReceipts(base, cand) {
   const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, copies: [], claims: null };
-  const stop = (reason, side = null) => ({ ...out, reason, side });
-  if (!valid(base)) return stop('not_valid', 'baseline');
-  if (!valid(cand)) return stop('not_valid', 'candidate');
+  // foreign: that side is no receipt file at all.
+  const stop = (reason, side = null, foreign = false) => ({ ...out, reason, side, foreign });
+  if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
+  if (!valid(cand)) return stop('not_valid', 'candidate', cand.foreign);
   const [A, B] = [base.evidence, cand.evidence];
   if (A.lock === null && B.lock === null) return stop('no_lock');
   if (A.lock === null || B.lock === null) return stop('no_lock', A.lock === null ? 'baseline' : 'candidate');
@@ -464,4 +465,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_68ccf866 = true; // see version.js
+export const P_fb722786 = true; // see version.js

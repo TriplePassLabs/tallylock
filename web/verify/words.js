@@ -7,6 +7,7 @@ import { differs } from './reimport.js';
 
 // The first thing a reader sees or hears. [sentence, class]: only a file that earns it gets 'state-ok'.
 export function headline(res) {
+  if (res.foreign) return ['This is not a receipt file.', 'state-warn'];
   if (res.integrity === 'broken') return ['This receipt is broken.', 'state-bad'];
   if (res.integrity === 'unsupported') return ['This page cannot check this file.', 'state-warn'];
   const but = (what, cls = 'state-bad') => [`The recorded runs are intact, but ${what}`, cls];
@@ -31,6 +32,8 @@ export function freshBitcoin(res) {
   return ['The Bitcoin proof for the newest run is not finished yet. That is normal for some hours after a run.'];
 }
 
+export const WRITES_ONE = 'tallylock export PLAN_ID --format receipt writes one.';
+
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -41,7 +44,8 @@ const usd = ([n, d], bound) => `${bound ? 'at least ' : ''}${formatMillionths(sc
 const percent = (p) => `${Number(p.replace('.', '').slice(0, -2))}.${p.slice(-2)}%`.replace(/\.?0*%$/, '%');
 
 const REASONS = {
-  not_valid: (side) => `The ${side} did not pass its own check, so nothing was compared with it.`,
+  not_valid: (side, foreign) => (foreign ? `The ${side} is not a receipt file, so nothing was compared${side === 'baseline' ? ' with it' : ''}. ${WRITES_ONE}`
+    : `The ${side} did not pass its own check, so nothing was compared with it.`),
   no_lock: (side) => (side === null ? 'This page does not compare plain scores, which is all that receipts without a locked case list hold; '
     + 'tallylock gate CANDIDATE --baseline BASELINE --score-direction higher --no-require-timestamp --human does (use lower when less is better).'
     : `The ${side} has no locked case list and the other receipt has one, so they do not measure the same thing.`),
@@ -201,7 +205,7 @@ export function caseLists(got) {
 const COPIES_MAX = 20;
 // What stands behind the verdict and what the comparison could have seen (N-17).
 export function compareNotes(got) {
-  if (got.reason !== null) return [REASONS[got.reason](got.side)];
+  if (got.reason !== null) return [REASONS[got.reason](got.side, got.foreign)];
   const { baseline: a, candidate: b } = got.runs;
   const out = [`Compared ${count(b, 'run')} of the candidate with ${count(a, 'run')} of the baseline, on ${count(got.cases, 'case')} in the locked set.`];
   const n = got.added_cases;
@@ -231,4 +235,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_68ccf866 = true; // see version.js
+export const P_fb722786 = true; // see version.js

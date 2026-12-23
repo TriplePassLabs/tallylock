@@ -6,6 +6,10 @@ The list is the text rule of `docs/PROTOCOL.md` (controls, format characters, sp
 
 Each character is shown as `\u{` + its code point in upper case hex, at least 4 digits + `}`. `examples` has pairs. A place that needs other escapes too, such as Markdown, applies them after this one, and may write the escape in its own form, but the set of characters is this one.
 
+## A file that is no receipt file
+
+`no-receipt.json` holds small files that fail the check with `malformed`. `receipt_file` says whether such a file is a damaged receipt file: it holds the text `tallylock.receipt-file.v1`, or it is a strict JSON object with the fields `plan`, `ledger` and `attempts`. Every other one is no receipt file at all, and then `tallylock verify FILE`, `gate`, `compare --claims` and the page say `sentence` and `writes_one` in place of the words about a broken receipt. The codes stay. This file is written by hand.
+
 ## The first line of a receipt check
 
 `verdict.json` holds the words that open the check of a receipt file, in `tallylock verify FILE` and on the page. It is written by `tests/vectors/make_verdict_vectors.py`.

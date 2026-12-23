@@ -71,7 +71,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 299,831 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 320 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 225 KB in 0.2. Measured on this branch: 301,041 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The 0.3 part is about 99 KB: the three profile readers (`reimport.js`, 23 KB), the noise rule (23 KB), the comparison view, links and phone layout in `ui.js`, `index.html` and `verify.css` (17 KB), the sentences (15 KB), the offline copy (8 KB), share links (4 KB), the icons and the manifest (4 KB), the worker (3 KB) and small changes to the older modules (2 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -208,3 +208,4 @@ Choices where the spec was silent, for 0.3:
 14. The comparison has the same headline as the pull request comment. The rows below it say which claim it is about.
 15. When an online check contradicts a proof, the heading changes with the rows, and the file leaves the comparison. When only a server fails, the heading stays, because that says nothing about the file.
 16. The label stands right under the claim, with the words that nobody checked it. No hash covers it, so the heading stays the same when somebody changes the title or the submitter.
+17. A lock, a results file or a web page is no broken receipt. The page calls it no receipt file, in the color of a warning, and names the command that writes one. Which files these are is in `tests/vectors/display/no-receipt.json`, and `tallylock verify` has the same rule.

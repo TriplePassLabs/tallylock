@@ -19,4 +19,4 @@ async function compare([a, b], progress) {
 }
 
 export const JOBS = { check, compare };
-export const P_68ccf866 = true; // see version.js
+export const P_fb722786 = true; // see version.js

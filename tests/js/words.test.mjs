@@ -11,10 +11,11 @@ import { differs } from '../../web/verify/reimport.js';
 import { headline, compareHeadline, claimRows, compareNotes, caseLists } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
-import { SAID, VERDICTS } from './helpers/verdicts.mjs';
+import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
 import { rootsOverride } from './helpers/vector_io.mjs';
 
 const VECTORS = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors');
+const worseFile = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, 'compare-noise', 'worse', `${side}.tallylock.json`))));
 
 test('over every shared receipt, the good line appears exactly where the check passes', async () => {
   let good = 0, bad = 0;
@@ -44,6 +45,30 @@ test('every intact shared receipt gets the sentence that tallylock verify prints
     seen.add(mine);
   }
   assert.deepEqual([...seen].sort(), Object.keys(SAID).sort());
+});
+
+test('a file that is no receipt file is called that, and only a damaged one is called broken', async () => {
+  const good = worseFile('baseline');
+  let seen = 0;
+  for (const { name, text, receipt_file: known } of NO_RECEIPT.files) {
+    const res = await verifyReceiptBytes(new TextEncoder().encode(text));
+    assert.deepEqual([res.integrity, res.reason, res.exit_code], ['broken', 'malformed', 2], name);
+    assert.deepEqual(headline(res), known ? ['This receipt is broken.', 'state-bad'] : [`${NO_RECEIPT.sentence}.`, 'state-warn'], name);
+    assert.match(res.integrity_text, known ? /^broken: malformed at file/ : /^not a receipt file: malformed at file/, name);
+    // The same in a comparison, for either side.
+    const said = (a, b) => compareNotes(compareReceipts(a, b));
+    const base = known ? ['The baseline did not pass its own check, so nothing was compared with it.'] : [`The baseline is not a receipt file, so nothing was compared with it. ${NO_RECEIPT.writes_one}`];
+    const cand = known ? ['The candidate did not pass its own check, so nothing was compared with it.'] : [`The candidate is not a receipt file, so nothing was compared. ${NO_RECEIPT.writes_one}`];
+    assert.deepEqual([said(res, await good), said(await good, res)], [base, cand], name);
+    seen += known ? 1 : 0;
+  }
+  assert.ok(seen >= 3 && NO_RECEIPT.files.length - seen >= 9);
+  // Damaged in other places, and too large to be judged.
+  const bytes = readFileSync(join(VECTORS, 'compare-noise', 'worse', 'baseline.tallylock.json'), 'latin1');
+  for (const change of [bytes.slice(0, 900), bytes.replace('tallylock.receipt-file.v1', 'tallylock.receipt-file.v2'), bytes.replace('"heads":', '"head":'), `\u00ef\u00bb\u00bf${bytes}`, `[${bytes}]`]) {
+    assert.equal(headline(await verifyReceiptBytes(new Uint8Array(Buffer.from(change, 'latin1'))))[0], 'This receipt is broken.', change.slice(0, 60));
+  }
+  assert.equal(headline(await verifyReceiptBytes(new Uint8Array(16 * 1024 * 1024 + 1)))[0], 'This page cannot check this file.');
 });
 
 test('the verdict of one receipt: every sentence, and which one wins', () => {

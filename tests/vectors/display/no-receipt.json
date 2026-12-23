@@ -1,0 +1,66 @@
+{
+ "sentence": "This is not a receipt file",
+ "writes_one": "tallylock export PLAN_ID --format receipt writes one.",
+ "files": [
+  {
+   "name": "a lock",
+   "text": "{\"format\":\"tallylock.lock.v1\",\"profile\":\"cases-jsonl-v1\"}",
+   "receipt_file": false
+  },
+  {
+   "name": "the report of a gate",
+   "text": "{\"format\":\"tallylock.release-gate.v2\",\"plan_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"compare\":null}",
+   "receipt_file": false
+  },
+  {
+   "name": "a results file",
+   "text": "{\"case\":1,\"pass\":true}\n{\"case\":2,\"pass\":true}\n",
+   "receipt_file": false
+  },
+  {
+   "name": "a web page",
+   "text": "<!DOCTYPE html><html>Not Found</html>",
+   "receipt_file": false
+  },
+  {
+   "name": "an empty file",
+   "text": "",
+   "receipt_file": false
+  },
+  {
+   "name": "a list",
+   "text": "[]",
+   "receipt_file": false
+  },
+  {
+   "name": "a number",
+   "text": "5",
+   "receipt_file": false
+  },
+  {
+   "name": "two of the three fields",
+   "text": "{\"plan\":\"{}\",\"ledger\":[]}",
+   "receipt_file": false
+  },
+  {
+   "name": "the three fields, but no strict JSON",
+   "text": "{\"plan\":\"{}\",\"ledger\":[],\"attempts\":[],\"attempts\":[]}",
+   "receipt_file": false
+  },
+  {
+   "name": "a receipt file that was cut off",
+   "text": "{\"format\":\"tallylock.receipt-file.v1\",\"plan_id\":\"",
+   "receipt_file": true
+  },
+  {
+   "name": "a receipt file inside a list",
+   "text": "[{\"format\":\"tallylock.receipt-file.v1\"}]",
+   "receipt_file": true
+  },
+  {
+   "name": "a receipt file under another format name",
+   "text": "{\"format\":\"other\",\"plan\":\"{}\",\"ledger\":[],\"attempts\":[]}",
+   "receipt_file": true
+  }
+ ]
+}

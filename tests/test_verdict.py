@@ -256,3 +256,18 @@ def test_the_documented_output_is_the_real_one(capsys):
     text = (ROOT/"docs"/"RECEIPT_FILES.md").read_text(encoding="utf-8")
     shown = re.search(r"```text\n(.*?)```", text, re.DOTALL)[1].splitlines()
     assert shown == verify(capsys, SAMPLE)[1]
+
+
+NO_RECEIPT = json.loads((VECTORS/"display"/"no-receipt.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", NO_RECEIPT["files"], ids=lambda case: case["name"])
+def test_which_broken_file_is_a_receipt_file_at_all(tmp_path, capsys, case):
+    """The page reads the same files."""
+    path = tmp_path/"file.json"
+    path.write_bytes(case["text"].encode("utf-8"))
+    code, lines = verify(capsys, path)
+    said = lines[0].startswith("This receipt is broken: ")
+    assert (code, receipt.recognized(path.read_bytes()), said) == (2, case["receipt_file"], case["receipt_file"])
+    if not said:
+        assert re.fullmatch(rf"{NO_RECEIPT['sentence']} \(malformed.*\)\. {re.escape(NO_RECEIPT['writes_one'])}", lines[0])
