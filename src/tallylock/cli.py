@@ -1395,7 +1395,8 @@ def _gate(args, phase):
         raise
     except TallyLockError as error:
         raise _Shown(error.message, code=error.code) from None
-    getattr(args, 'render_context', {})['gate_numbers'] = figures
+    getattr(args, 'render_context', {}).update(
+        gate_numbers=figures, gate_files=None if args.baseline is None else (located(args.baseline), located(args.candidate)))
     if args.summary_md is not None:
         phase[0] = 'output'
         _write(args.summary_md, gate.summary(report, figures).encode('utf-8'))

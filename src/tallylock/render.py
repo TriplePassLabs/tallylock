@@ -688,12 +688,12 @@ def _adapter(report):
 
 def _noise_compare(report, context):
     from . import gate, gatewords
-    return gatewords.compare_lines(report, gate.plain, context.get('foreign', []))
+    return gatewords.compare_lines(report, gate.plain, context.get('foreign', ()))
 
 
 def _gate(report, context):
     from .gate import human_lines
-    return human_lines(report, context.get('gate_numbers'))
+    return human_lines(report, context.get('gate_numbers'), context.get('gate_files'))
 
 
 def _merge_ledger(report):

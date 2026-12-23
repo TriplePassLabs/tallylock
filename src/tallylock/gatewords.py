@@ -331,6 +331,18 @@ def _case_lines(title: str, item: dict, limit: int, code, absent=()) -> list[str
             *([f"- and {left} more"] if left else [])]
 
 
+def whole_lists(blocks: list[list[str]], way: str) -> list[str]:
+    """The lines of these lists, and the way to the names when one of them is cut."""
+    cut = any(re.fullmatch(r"- and \d+ more", block[-1]) for block in blocks)
+    return [line for block in blocks for line in block] + ([f"To see up to {SHOWN_CASES} names of each list{way}"] if cut else [])
+
+
+def same_results(count: int, side: str) -> str:
+    return (f"{counted(count, 'candidate run')} gave the same results as {'an anchor' if side == 'anchor' else 'a baseline'} run, "
+            "case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new "
+            "version really ran and wrote a new results file.")
+
+
 def lock_lines(reasons: list[dict], code) -> list[list[str]]:
     """lock_changed: the names of the cases that only one of the two locks has, a block for each kind."""
     blocks = []
@@ -598,7 +610,7 @@ def no_receipt(sides: list[str]) -> str:
     return f"{who} {'is not a receipt file' if len(sides) == 1 else 'are not receipt files'}. {WRITES_ONE}"
 
 
-def compare_lines(report: dict, plain, foreign: list[str]) -> list[str]:
+def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     """The terminal form of compare --claims with the noise rule. foreign: the sides that are no receipt file."""
     if report["reason"] is not None:
         why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."

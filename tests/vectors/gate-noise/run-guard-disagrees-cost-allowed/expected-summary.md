@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not enough runs | 0.001111, worst 0.002000 | 0.001000, worst 0.001000 | 0% |
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_to_baseline`. 4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 - Warning: `claim_unclear`. The pass rate fell from 1.000 to 0.900. The drop is more than case noise explains, but only some of the runs show it.
 - Warning: `runs_disagree`. The runs disagree with each other about the pass rate, even without the candidate's worst runs. Something such as an outage may have hit some of them. Run it again.

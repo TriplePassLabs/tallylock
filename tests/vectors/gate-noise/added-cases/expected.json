@@ -12,7 +12,7 @@
    "code": "identical_to_baseline",
    "severity": "note",
    "claim": null,
-   "detail": "4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt."
+   "detail": "4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file."
   }
  ],
  "claims": {

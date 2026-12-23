@@ -543,6 +543,89 @@ def test_a_slow_drift_against_the_anchor_is_named_first():
     assert re.search(r"· anchor plan [0-9a-f]{8}$", text.strip())
 
 
+def shown(report, context=None, files=None):
+    """What a person reads on the terminal, for a report with another context."""
+    return gate.human_lines({**report, "context": context}, files=files)
+
+
+@pytest.fixture
+def whole(tmp_path):
+    """The whole report of a case; its expected.json has only some keys of it."""
+    def report(name):
+        (tmp_path/name).mkdir()
+        return GATES.run(CASES/name, tmp_path/name, "noise")[0]
+    return report
+
+
+def test_the_terminal_leaves_out_lines_that_say_nothing(whole):
+    report = whole("worse")
+    assert report["earlier_plans"]["count"] == 0
+    lines = shown(report)
+    assert not any("earlier plan" in line or line.startswith("Ledger store") for line in lines)
+    assert "Ledger store (declared): branch, redacted." in shown(report, {"ledger_store": "branch, redacted"})
+    unstored = "This run was not stored. A re-run of this check in another workflow run would not see it."
+    assert unstored in shown(report, {"event": "pull_request"})
+    assert f"Ledger store (declared): branch. {unstored}" in shown(report, {"event": "pull_request", "ledger_store": "branch"})
+    one = {**report, "earlier_plans": {**report["earlier_plans"], "count": 1, "blocked": 1}}
+    assert "1 earlier plan since the baseline, 1 blocked." in shown(one)
+    # The summary has every line, as before.
+    text = gate.summary({**report, "context": None}, {})
+    assert "\n0 earlier plans since the baseline, 0 blocked.\n" in text and "\nLedger store: not stated.\n" in text
+
+
+def test_what_the_answer_rests_on_is_one_short_paragraph_in_the_terminal(whole):
+    report = whole("worse")
+    lines = shown(report)
+    assert lines[-2:] == [
+        "This check compared the claims in two receipt files under the locked rules. At least one claim was worse than the baseline "
+        "by more than run-to-run noise. It used only the runs recorded in these files. It does not show that the runs were honest, "
+        "that the eval tool's numbers are true, or that no other runs happened. It cannot know whether the baseline was a fair one.",
+        "Exit code 3: blocked."]
+    assert len(report["trust"]) == 7 and not any(line in lines for line in report["trust"])
+    # Nothing was compared here, so nothing is said about that baseline.
+    [paragraph] = [line for line in shown(whole("case-gone")) if "It used only the runs" in line]
+    assert paragraph.endswith("or that no other runs happened.")
+
+
+SAME = ("That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran "
+        "and wrote a new results file.")
+
+
+def test_equal_runs_are_said_in_plain_words():
+    """"5 candidate attempts have the same verdict, cost and intervention columns" meant nothing to a tester."""
+    for name, count in (("not-worse", 4), ("anchor-worse", 5), ("one-case-fell-and-another-rose", 1)):
+        [detail] = [item["detail"] for item in expected(name)["reasons"] if item["code"] == "identical_to_baseline"]
+        assert detail == f"{count} candidate run{'s' if count > 1 else ''} gave the same results as a baseline run, case by case. {SAME}"
+    assert gatewords.same_results(2, "anchor") == f"2 candidate runs gave the same results as an anchor run, case by case. {SAME}"
+
+
+def test_a_list_that_is_cut_says_where_the_names_are(whole):
+    report = whole("worse")
+    names = [f"case-{number:03}" for number in range(1, 13)]
+    many = {**report, "compare": {**report["compare"], "pass_rate": {
+        **report["compare"]["pass_rate"], "broken": {"count": 12, "cases": names, "left_out": 0, "significant": True}}}}
+    lines = shown(many, files=("old.json", "new.json"))
+    place = lines.index("- and 2 more")
+    assert lines[place - 1] == "- case-010"
+    assert lines.count("To see up to 50 names of each list: tallylock compare old.json new.json --claims") == 1
+    assert not any("To see up to" in line for line in shown(report, files=("old.json", "new.json")))
+    # Two different locks: compare has nothing to show there.
+    gone = whole("case-gone")
+    gone["reasons"][0]["cases"]["gone"] = {"count": 7, "cases": names[:7], "left_out": 0}
+    lines = shown(gone, files=("old.json", "new.json"))
+    place = lines.index("- and 2 more")
+    assert lines[place + 1] == "To see up to 50 names of each list, use --json." and not any("--claims" in line for line in lines)
+
+
+def test_the_way_to_the_whole_list_names_the_two_files(tmp_path, monkeypatch, capsys):
+    folder = VECTORS/"compare-noise"/"worse"
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr(gatewords, "COMMENT_CASES", 3)
+    cli.main(["gate", "candidate.tallylock.json", "--baseline", "baseline.tallylock.json", "--no-require-timestamp", "--human"])
+    assert ("\nTo see up to 50 names of each list: tallylock compare baseline.tallylock.json candidate.tallylock.json --claims\n"
+            in capsys.readouterr().out)
+
+
 def test_equal_results_are_a_note_and_stay_out_of_the_comment():
     """A steady eval that passes gives equal results on every run, so they are no warning."""
     wanted = expected("not-worse")

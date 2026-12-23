@@ -11,7 +11,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | human intervention rate | not worse | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
 - Note: `cases_added`. 2 cases are new in the candidate's lock and passed 2 of 10 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases.
-- Note: `identical_to_baseline`. 4 candidate attempts have the same verdict, cost and intervention columns as a baseline attempt.
+- Note: `identical_to_baseline`. 4 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed every candidate run too.
 

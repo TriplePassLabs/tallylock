@@ -357,7 +357,7 @@ def _detail(code: str, values: dict) -> str:
         text = "The baseline release was not shown to be immutable, so its receipt could have been replaced."
     if base == "command_changed" and values.get("accepted"):
         text = "The candidate ran a different command than the {side}, and --on-command-change accept allows that."
-    if base == "identical_to_baseline" and values.get("count") == 1:
+    if base == "identical_to_baseline" and values.get("count") == 1 and values.get("text") is None:
         text = "1 candidate attempt has the same verdict, cost and intervention columns as a {side} attempt."
     if base == "identical_case_results" and values.get("count") == 1:
         text = "1 candidate attempt has the same case results as an earlier attempt of the candidate plan."
@@ -614,7 +614,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             same.append({"seq": seq, "same_as": {"side": prefix.rstrip("_") or "baseline", "seq": match}})
     out["identical_to_baseline"] = same
     if same:
-        add("identical_to_baseline", options.on_identical, count=len(same))
+        add("identical_to_baseline", options.on_identical, count=len(same),
+            text=gatewords.same_results(len(same), prefix.rstrip("_") or "baseline") if noisy else None)
     # The candidate report's own identical attempts are carried over (once, in the baseline comparison).
     if not prefix and cand.report["identical_case_results"]:
         add("identical_case_results", options.on_identical, count=len(cand.report["identical_case_results"]))
@@ -1208,9 +1209,16 @@ def comment(report: dict, figures: dict) -> str:
     return no_command(gatewords.comment(report, figures, *_writers(report)))
 
 
-def human_lines(report: dict, figures: dict | None = None) -> list[str]:
-    """The terminal form of a gate report (render.human)."""
-    figures = figures or {}
+def _short_trust(report: dict) -> str:
+    """What the answer rests on, as one paragraph. The JSON report and the summary have every sentence of it."""
+    compared = report["compare"] is not None and report["compare"]["reason"] is None
+    return " ".join([*report["trust"][:2], *(["It cannot know whether the baseline was a fair one."] if compared else [])])
+
+
+def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str] | None = None) -> list[str]:
+    """The terminal form of a gate report (render.human), without the lines that say nothing. files: the names of the
+    baseline and the candidate."""
+    figures, files = figures or {}, files or ("OLD.json", "NEW.json")
     plain, _ = _writers(report)
     parts = _lines(report, figures, plain)
     out = [_first_line(report)]
@@ -1223,17 +1231,14 @@ def human_lines(report: dict, figures: dict | None = None) -> list[str]:
         out.append(line + ".")
     out += [f"{_SEVERITY[item['severity']]} ({item['code']}): {item['detail']}" for item in _listed(report)]
     if report["format"] == NOISE_FORMAT:
-        out += [line for block in gatewords.lock_lines(report["reasons"], plain) for line in block]
-        out += [line for block in gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES,
-                                                           anchored=report["anchor"] is not None) for line in block]
-    for key in ("base", "cand", "earlier"):
-        if parts[key]:
-            out.append(parts[key])
-    out += parts["anchor"]
-    out.append(parts["store"])
-    if parts["run"]:
-        out.append(parts["run"])
-    out += report["trust"]
+        out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain), ", use --json.")
+        out += gatewords.whole_lists(
+            gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None),
+            f": tallylock compare {' '.join(files)} --claims")
+    earlier = parts["earlier"] if report["earlier_plans"]["count"] else None
+    store = parts["store"].removeprefix("Ledger store: not stated.").strip()
+    out += [line for line in (parts["base"], parts["cand"], earlier, *parts["anchor"], store, parts["run"], _short_trust(report))
+            if line]
     out.append(f"Exit code {report['code']}: " + ("passed." if report["verdict"] == "pass" else
                                                    "recorded, nothing compared." if report["verdict"] == "recorded"
                                                    else "blocked."))
