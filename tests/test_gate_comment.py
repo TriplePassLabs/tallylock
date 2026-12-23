@@ -220,7 +220,8 @@ def test_the_answer_in_the_words_of_the_comment():
             ("broken-cases-hidden", "\n3 of 30 cases always passed before and never pass now, more than chance explains. The pass rate did not fall, because "
                                     "other cases improved, so this is only a warning. Look at these cases.\n"),
             ("tolerance-hides-broken-cases", "The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning."),
-            ("a-broken-case-inside-the-tolerance", "\n1 of 40 cases always passed before and never passes now, more than chance explains. ")):
+            ("a-broken-case-inside-the-tolerance", "\n1 of 40 cases always passed before and never passes now, more than chance explains. The pass rate fell by no more "
+                                                   "than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at this case.\n")):
         assert words in COMMENTS[name], (name, words)
 
 

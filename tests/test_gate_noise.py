@@ -1006,7 +1006,7 @@ def test_what_blocks_stands_before_what_warns(whole):
     comment, summary = texts(name)
     assert comment.splitlines()[0] == "### TallyLock: worse, so the check fails"
     assert comment.splitlines()[2].startswith("The cost per finished task rose from 0.001000 to 0.001026 USD. Every run on each side")
-    assert comment.index("Next: ") < comment.index("so this is only a warning. Look at these cases.")
+    assert comment.index("Next: ") < comment.index("so this is only a warning. Look at this case.")
     for lines, start in ((summary.splitlines(), "- {}: `"), (shown(whole(name)), "{} (")):
         marks = [word for line in lines for word in ("Blocked", "Warning", "Note") if line.startswith(start.format(word))]
         assert marks == sorted(marks, key=["Blocked", "Warning", "Note"].index) and {"Blocked", "Warning", "Note"} == {*marks}
