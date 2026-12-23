@@ -357,7 +357,7 @@ export function welch(a, b, level) {
   const [va, vb] = [A, B].map((s) => mul(s.squares, [1n, s.n * (s.n - 1n)]));
   const spread = add(va, vb);
   const gap = sub(B.mean, A.mean);
-  if (spread[0] === 0n) return { significant: gap[0] > 0n, wide: () => false };
+  if (spread[0] === 0n) return { significant: gap[0] > 0n, wide: () => false, flat: true };
   const under = add(mul(mul(va, va), [1n, A.n - 1n]), mul(mul(vb, vb), [1n, B.n - 1n]));
   const top = mul(spread, spread);
   const t = tValue(level, Number((top[0] * under[1]) / (top[1] * under[0])));
@@ -379,9 +379,14 @@ function costClaim(a, b, tol) {
   const few = { ...out, state: 'unknown', reason: 'too_few_runs' };
   if (A.usable.length < RUNS_MIN) return few;
   // A true cost can only be above its lower bound, so known costs that are worse are enough.
-  if (B.bound) return beyond && B.known.length >= RUNS_MIN && welch(A.usable, B.known, COST_LEVEL).significant ? { ...out, state: 'worse' } : lacking;
+  if (B.bound) {
+    const { significant, flat } = welch(A.usable, B.known, COST_LEVEL);
+    return beyond && B.known.length >= RUNS_MIN && significant ? { ...out, state: 'worse', flat } : lacking;
+  }
   if (B.usable.length < RUNS_MIN) return few;
   const test = welch(A.usable, B.usable, COST_LEVEL);
+  // Every run of a side cost the same, on both sides.
+  out.flat = test.flat;
   if (beyond && test.significant) return { ...out, state: 'worse' };
   if (test.significant && above(B.per, A.per)) out.notes.push('drop_within_tolerance');
   if (above(A.per, B.per) && welch(B.usable, A.usable, COST_LEVEL).significant) return { ...out, better: true };
@@ -451,16 +456,16 @@ export function compareReceipts(base, cand) {
   out.copies = copies(A.runs, later);
   const few = { state: 'unknown', reason: 'too_few_runs', better: false };
   // N-2: with fewer than 3 runs on a side the tests are shown but decide nothing.
-  const claim = (on, fn) => {
+  const claim = (on, typed, fn) => {
     if (!on) return null;
     if (!nA || !nB) return { ...few };
-    return Math.min(nA, nB) < RUNS_MIN ? { ...fn(), ...few } : fn();
+    return { ...fn(decimal(typed)), typed, ...(Math.min(nA, nB) < RUNS_MIN ? few : {}) };
   };
   const tol = L.tolerance;
   out.claims = {
-    pass_rate: claim(true, () => countClaim(a, b, K, decimal(tol.pass_rate), PASS)),
-    cost: claim(L.cost !== null, () => costClaim(a, b, decimal(tol.cost_per_finished_task))),
-    interventions: claim(L.interventions !== null, () => countClaim(a, b, K, decimal(tol.intervention_rate), HUMAN)),
+    pass_rate: claim(true, tol.pass_rate, (limit) => countClaim(a, b, K, limit, PASS)),
+    cost: claim(L.cost !== null, tol.cost_per_finished_task, (limit) => costClaim(a, b, limit)),
+    interventions: claim(L.interventions !== null, tol.intervention_rate, (limit) => countClaim(a, b, K, limit, HUMAN)),
   };
   // An error is no answer, but it counts as failed. A case that is missing has no result.
   const howMany = (runs, hit) => sum(runs.map((cr) => cr.verdict.filter(hit).length));
@@ -509,4 +514,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_cfd17c3f = true; // see version.js
+export const P_69e684f8 = true; // see version.js

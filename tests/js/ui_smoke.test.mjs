@@ -616,14 +616,14 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   await until(() => nodes['comparison-title'].textContent !== 'Comparing…' && !nodes.comparison.hidden);
   assert.deepEqual([nodes['comparison-title'].textContent, nodes['comparison-title'].className], ['Worse', 'state-bad']);
   assert.equal(doc.focused, nodes['comparison-title']);
-  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 1\.000 to 0\.200\. If nothing had changed, that would happen by chance in at most 0\.01% of comparisons\. 4 of 5 cases passed every baseline run and no candidate run\./);
+  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 100\.0% to 20\.0%, by 80\.0 points\. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000\. 4 of 5 cases passed every run before and no run now\./);
   const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
   assert.deepEqual(items, [...HOSTILE].sort().slice(0, 4));
-  assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 4 /);
+  assert.match(nodes.moved.textContent, /^Broken cases: 4 They passed all 3 runs before and none of the 3 runs now\. /);
   // A case that fell has its numbers behind its name, and the name stays apart from them.
   await pickFile('file-cand', await side(['FFFFF', 'FPFFF', 'FPFFF'], 'fell'), 'fell.json');
   await until(() => nodes.moved.textContent.includes('less often'));
-  assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 4 .* Other case that passed less often: 1 One case alone can also move by chance\. /);
+  assert.match(nodes.moved.textContent, /^Broken cases: 4 .* Other case that passed less often: 1 One case alone can also move by chance\. /);
   assert.deepEqual(nodes.moved.all().filter((n) => n.tag === 'li').at(-1).children.map((n) => [n.tag, n.textContent]), [['bdi', HOSTILE[0]], ['#text', ': 3 of 3 runs before, 2 of 3 now']]);
   // A new baseline that is not a receipt takes the comparison away.
   await pickFile('file-base', new TextEncoder().encode('{}'), 'x.json');
@@ -638,10 +638,10 @@ test('a list whose names were all left out has its number and no empty list', as
   // The page names 50 cases, and these two come after them.
   await pickFile('file-base', await file('first', [...verdicts({ fail: 51 }), ...verdicts({ missing: 2 }), ...verdicts({ pass: 9 })]), 'first.json');
   await pickFile('file-cand', await file('second', verdicts({ pass: 62 })), 'second.json');
-  await until(() => nodes.moved.textContent.includes('no result in any baseline run'));
-  assert.deepEqual(nodes.moved.children.slice(-5).map((n) => [n.tag, n.tag === 'ul' ? n.children.length : n.textContent]), [
-    ['h3', 'Cases that passed no baseline run and every candidate run: 51'], ['ul', 50], ['p', 'And 1 more.'],
-    ['h3', 'Cases that had no result in any baseline run and passed every candidate run: 2'], ['p', 'And 2 more.']]);
+  await until(() => nodes.moved.textContent.includes('without a result before'));
+  assert.deepEqual(nodes.moved.children.slice(-7).map((n) => [n.tag, n.tag === 'ul' ? n.children.length : n.textContent]), [
+    ['h3', 'Fixed cases: 51'], ['p', 'They failed all 3 runs before and passed all 3 runs now.'], ['ul', 50], ['p', 'And 1 more.'],
+    ['h3', 'Cases without a result before: 2'], ['p', 'They had no result in any run before and passed all 3 runs now.'], ['p', 'And 2 more.']]);
 });
 
 test('I-4: a damaged timestamp is said in the line of its file, and the comparison still answers', async () => {
@@ -670,9 +670,9 @@ test('an eval that got no answer: the warning is there with the comparison, and 
     await until(() => !nodes.comparison.hidden && nodes['comparison-notes'].textContent.includes(first));
     return nodes['comparison-warnings'].children.map((n) => [n.tag, n.className, n.textContent]);
   };
-  assert.deepEqual(await warned('errors-in-every-result', 'on 14 cases'), [['p', 'state-warn', '42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']]);
-  assert.match(nodes.moved.textContent, /^Cases that passed every baseline run and no candidate run: 9 case-\d+: an error or no result in every candidate run /);
-  assert.deepEqual(await warned('worse', 'on 30 cases'), []);
+  assert.deepEqual(await warned('errors-in-every-result', 'with 14 cases'), [['p', 'state-warn', '42 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']]);
+  assert.match(nodes.moved.textContent, /^Broken cases: 9 They passed all 3 runs before and none of the 3 runs now\. case-\d+: only errors or no result now /);
+  assert.deepEqual(await warned('worse', 'with 30 cases'), []);
 });
 
 test('I-4: a comparison link names the candidate first', async () => {
@@ -690,7 +690,11 @@ test('I-4: a comparison link names the candidate first', async () => {
   await checked();
   await nodes['use-base'].click();
   await until(() => nodes['comparison-title'].textContent === 'Not compared');
-  assert.match(nodes['comparison-notes'].textContent, /^The baseline has no locked case list/);
+  assert.match(nodes['comparison-notes'].textContent, /^The baseline has no lock, the fixed list of test cases, and the other receipt has one/);
+  // Two of them: what to do stands there as a command.
+  await nodes['use-cand'].click();
+  await until(() => nodes['comparison-notes'].textContent.startsWith('This page compares test cases, and these two receipts hold none.'));
+  assert.deepEqual(nodes['comparison-notes'].all().filter((n) => n.tag === 'code').map((n) => n.textContent), ['tallylock gate NEW --baseline OLD --score-direction higher --no-require-timestamp --human']);
 });
 
 test('file text stands in an element of its own, so its letters cannot move the digits beside it', async () => {

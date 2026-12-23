@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-page="P_cfd17c3f">
+<html lang="en" data-page="P_69e684f8">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -108,16 +108,16 @@
 
   <section id="compare" aria-labelledby="compare-title">
     <h2 id="compare-title" tabindex="-1">Compare two receipts</h2>
-    <p>Did the pass rate really drop, or is it noise? Give this page the receipt you trust as the baseline, and the new one as the candidate. Both need the same locked cases. The candidate may have new ones.</p>
+    <p>Did the pass rate really drop, or is it noise? Give this page the receipt from before, called the baseline, and the new one, called the candidate. Both need the same locked cases. The new one may have more.</p>
     <div class="slots">
       <div id="slot-base" class="drop slot">
-        <h3>Baseline</h3>
+        <h3>Before: the baseline</h3>
         <p class="actions"><button type="button" id="pick-base" autocomplete="off" disabled>Choose baseline file</button> <button type="button" id="use-base" class="secondary" autocomplete="off" disabled aria-label="Use the receipt above as the baseline">Use the receipt above</button></p>
         <input type="file" id="file-base" accept=".json,application/json,.zip,application/zip" hidden>
         <p id="state-base" class="status" role="status" aria-live="polite">No file yet.</p>
       </div>
       <div id="slot-cand" class="drop slot">
-        <h3>Candidate</h3>
+        <h3>Now: the candidate</h3>
         <p class="actions"><button type="button" id="pick-cand" autocomplete="off" disabled>Choose candidate file</button> <button type="button" id="use-cand" class="secondary" autocomplete="off" disabled aria-label="Use the receipt above as the candidate">Use the receipt above</button></p>
         <input type="file" id="file-cand" accept=".json,application/json,.zip,application/zip" hidden>
         <p id="state-cand" class="status" role="status" aria-live="polite">No file yet.</p>

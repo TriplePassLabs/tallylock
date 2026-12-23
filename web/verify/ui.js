@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, theNumber, saidToBe, outputLine, freshBitcoin, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_cfd17c3f as PAGE } from './version.js';
+import { P_69e684f8 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -624,7 +624,12 @@ async function compare() {
   $('claims').replaceChildren();
   for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);
   $('moved').replaceChildren(...caseLists(got).flatMap(caseList));
-  $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => el('li', text)));
+  $('comparison-notes').replaceChildren(...compareNotes(got).map((text) => {
+    const li = el('li');
+    // A command stands between backticks. No text of a file is in these sentences.
+    li.append(...text.split('`').map((part, i) => (i % 2 ? el('code', part) : part)));
+    return li;
+  }));
   state.textContent = '';
   $('comparison').hidden = false;
   if (linked) say('');
