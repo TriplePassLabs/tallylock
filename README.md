@@ -127,7 +127,7 @@ The link needs a public repository. From a private one, send the file: the reade
 
 ## What a receipt shows, and what it does not
 
-It shows that the plan and the runs in the file, with their outputs, existed by a stated time and were not changed later. A failed run counts too. Others vouch for the time, not us.
+It shows that the plan and the runs in the file, with their outputs, existed by a stated time and were not changed later. Failed runs are shown as failed. Others vouch for the time, not us.
 
 It does not show that the eval ran honestly, that it measures the right thing, which model was used, or that nobody ran it somewhere else first. It shows that no run was cut off at the end only when the file holds all the runs that its plan allows. TallyLock records evidence. It does not certify results.
 
