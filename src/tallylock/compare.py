@@ -123,7 +123,9 @@ def _how_often(scores_a: list[Fraction], scores_b: list[Fraction]) -> str:
     p = noise.welch(low, high, noise.SCORE)[0]["p"]
     if p is None:
         return "Every run on each side gave the same value, so run-to-run noise does not explain the gap."
-    return f"With nothing changed, a gap this large in either direction shows up about {gatewords.chance(str(2 * Decimal(p)))} of the time."
+    # p is rounded up, so its smallest value stands for every smaller one too.
+    return ("With nothing changed, a gap this large in either direction shows up "
+            f"{'at most' if p == '0.0001' else 'about'} {gatewords.chance(str(2 * Decimal(p)))} of the time.")
 
 
 def _as_the_gate_reads(side) -> dict:
@@ -136,30 +138,34 @@ def _as_the_gate_reads(side) -> dict:
             "entries": entries, "import": row}
 
 
-def _worse_for_the_gate(left, right, info_a: dict, info_b: dict, tied: bool) -> list[str]:
-    """tallylock gate asks one question only, so it needs less evidence. Nobody should ship a version after "tied" that the
-    gate then blocks."""
+def _would_block(left, right, info_a: dict, info_b: dict, tied: bool, enough: bool = True) -> list[str]:
+    """tallylock gate asks one question only, so it needs less evidence for a loss, and it wants some to let a version pass.
+    Nobody should ship a version after "tied" that the gate then blocks. enough: nothing says yet that the runs are too few."""
     from . import gatewords, noise, noisecompare
-    locked, new = [info.get("lock") is not None for info in (info_a, info_b)], right[1][:8]
-    if locked[0] != locked[1]:
+    locked, new, found = [info.get("lock") is not None for info in (info_a, info_b)], right[1][:8], {}
+    if locked[0] != locked[1] or left[1] == right[1]:  # The last lines say why the gate would not compare them.
         return []
     sides = [_as_the_gate_reads(side) for side in (left, right)]
     if not locked[0]:
         for direction in ("higher", "lower") if tied else ():
-            score = noisecompare.compare_scores(*sides, direction, "0", noise.MIN_DETECTABLE, True)["score"]
-            if score["state"] == "worse":
+            found["score"] = noisecompare.compare_scores(*sides, direction, "0", noise.MIN_DETECTABLE, True)["score"]
+            if found["score"]["state"] == "worse":
                 return [f"If a {direction} score is better, tallylock gate says that plan {new} is worse. It asks only that one "
                         "question, and that takes less evidence than a comparison in both directions."]
-        return []
-    if any(side["import"]["state"] != "consistent" for side in sides):
-        return []
-    found = noisecompare.compare_states(*sides, noise.MIN_DETECTABLE)
-    worse = [name for name in ("pass_rate", "interventions", "cost") if (found[name] or {}).get("state") == "worse"]
-    if not worse:
-        return []
-    why = ("This comparison looks at the score only." if worse == ["cost"] else
-           "It compares case by case and asks only for a loss, and that takes less evidence.")
-    return [f"tallylock gate says that the {' and the '.join(gatewords.TITLES[name] for name in worse)} of plan {new} got worse. {why}"]
+    elif all(side["import"]["state"] == "consistent" for side in sides):
+        found = noisecompare.compare_states(*sides, noise.MIN_DETECTABLE)
+
+    def those(state):
+        return " and the ".join(gatewords.TITLES[name] for name in ("pass_rate", "interventions", "cost", "score")
+                                if (found.get(name) or {}).get("state") == state)
+    if those("worse"):
+        why = ("This comparison looks at the score only." if those("worse") == gatewords.TITLES["cost"] else
+               "It compares case by case and asks only for a loss, and that takes less evidence.")
+        return [f"tallylock gate says that the {those('worse')} of plan {new} got worse. {why}"]
+    if enough and those("unknown"):
+        return [f"tallylock gate would block plan {new} all the same, because these runs do not show that the {those('unknown')} "
+                "held. It says what is missing."]
+    return []
 
 
 def _blocking_command(old: str, new: str, info_a: dict, info_b: dict, other_command: bool) -> list[str]:
@@ -227,7 +233,7 @@ def compare(left, right) -> dict:
         elif not result["tied"]:
             plain.append(_how_often(scores_a, scores_b))
         if verdict != "left is higher":
-            plain += _worse_for_the_gate(left, right, info_a, info_b, result["tied"])
+            plain += _would_block(left, right, info_a, info_b, result["tied"], few[0] >= ENOUGH)
     if unknown:
         names = ", ".join(item["field"] for item in unknown)
         plain.append(f"These settings are not recorded on one or both sides, so they are unknown: {names}.")

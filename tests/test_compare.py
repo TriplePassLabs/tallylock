@@ -96,13 +96,15 @@ FIVE = ["0.5", "0.52", "0.51", "0.5", "0.53"]
 
 def test_five_runs_a_side_say_how_often_chance_does_it(tmp_path):
     """It said "about 1 of 20" for every gap, also for one that chance hardly ever gives."""
-    scores = {"a": FIVE, "b": moved(FIVE, .2), "near": moved(FIVE, .02), "down": moved(FIVE, -.025), "c": ["0.9", "0.91"],
+    scores = {"a": FIVE, "b": moved(FIVE, .2), "big": moved(FIVE, .052), "near": moved(FIVE, .02), "down": moved(FIVE, -.025), "c": ["0.9", "0.91"],
               "flat": ["0.4"] * 5}
     sides = {name: make(tmp_path, name, values, SETUP) for name, values in scores.items()}
 
     def said(left, right):
         return [line for line in compare.compare(sides[left], sides[right])["plain"] if "shows up" in line]
-    assert said("a", "b") == said("b", "a") == ["With nothing changed, a gap this large in either direction shows up about 0.02% of the time."]
+    # The smallest number it can show stands for every rarer one too.
+    assert said("a", "b") == said("b", "a") == ["With nothing changed, a gap this large in either direction shows up at most 0.02% of the time."]
+    assert said("a", "big") == ["With nothing changed, a gap this large in either direction shows up about 0.04% of the time."]
     for name in ("near", "down"):
         [line] = said("a", name)
         shown = float(line.removeprefix("With nothing changed, a gap this large in either direction shows up about ").split("%")[0]) / 100
@@ -140,20 +142,45 @@ def test_a_tie_that_the_gate_calls_worse_says_so(tmp_path, monkeypatch):
     # Clearly apart, the first sentence says it already.
     far = make(tmp_path, "far", moved(FIVE, -.2), SETUP)
     assert "tallylock gate says" not in " ".join(compare.compare(old, far)["plain"])
-    monkeypatch.setattr(compare, "_worse_for_the_gate", lambda *sides: ["said"])
+    monkeypatch.setattr(compare, "_would_block", lambda *sides: ["said"])
     assert "said" not in compare.compare(old, far)["plain"] and "said" in compare.compare(far, old)["plain"]
+
+
+def test_a_tie_that_the_gate_does_not_pass_either_says_so(tmp_path):
+    """One very bad run: "tied", nothing more, and then the printed command blocked."""
+    old, wild = make(tmp_path, "old", FIVE, SETUP), make(tmp_path, "wild", [*FIVE[:4], "0.1"], SETUP)
+    result = compare.compare(old, wild)
+    assert result["verdict"] == "statistically tied"
+    assert result["plain"][2] == (f"tallylock gate would block plan {wild[1][:8]} all the same, because these runs do not show that the "
+                                  "score held. It says what is missing.")
+    files = [receipt.build(Path(repo), plan)[0] for repo, plan in (old, wild)]
+    for way in ("higher", "lower"):
+        report = gate.evaluate(files[1], gate.Options(score_direction=way, require_timestamp=False, on_command_change="accept"),
+                               baseline=files[0])
+        assert [item["code"] for item in report["reasons"] if item["severity"] == "block"] == ["too_few_runs"]
+    assert "tallylock gate would block" not in " ".join(compare.compare(wild, wild)["plain"])  # The same plan has no new runs.
+    # Fewer than five runs: that they are too few is said already.
+    few = compare.compare(old, make(tmp_path, "few", ["0.5", "0.52", "0.1"], SETUP))["plain"]
+    assert "has only 3 scored runs" in few[2] and "tallylock gate would block" not in " ".join(few)
 
 
 CASE_BY_CASE = "It compares case by case and asks only for a loss, and that takes less evidence."
 SCORE_ONLY = "This comparison looks at the score only."
+SAYS = "tallylock gate says that"
+WOULD_BLOCK = ("tallylock gate would block plan bbbbbbbb all the same, because these runs do not show that the {} held. It says what is "
+               "missing.")
 
 
 @pytest.mark.parametrize("name, tied, words", [
-    ("broken-cases-only", True, f"the pass rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
-    ("interventions-worse", True, f"the human intervention rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
-    ("worse", True, f"the pass rate and the cost per finished task of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
+    ("broken-cases-only", True, f"{SAYS} the pass rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
+    ("interventions-worse", True, f"{SAYS} the human intervention rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
+    ("worse", True, f"{SAYS} the pass rate and the cost per finished task of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
     # A better score with a higher cost is worse for the gate too.
-    ("cost-worse", False, f"the cost per finished task of plan bbbbbbbb got worse. {SCORE_ONLY}"),
+    ("cost-worse", False, f"{SAYS} the cost per finished task of plan bbbbbbbb got worse. {SCORE_ONLY}"),
+    # Too little to say that nothing got worse. What did get worse is more important.
+    ("ten-flaky-cases", True, WOULD_BLOCK.format("pass rate and the cost per finished task")),
+    ("cost-baseline-lower-bound-unknown", False, WOULD_BLOCK.format("cost per finished task")),
+    ("one-very-bad-run", True, f"{SAYS} the pass rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
     ("not-worse", True, None), ("unclear", True, None), ("case-gone", True, None)])
 def test_what_the_gate_says_of_two_plans_with_a_lock(monkeypatch, name, tied, words):
     folder = VECTORS/"compare-noise"/name
@@ -162,13 +189,13 @@ def test_what_the_gate_says_of_two_plans_with_a_lock(monkeypatch, name, tied, wo
     monkeypatch.setattr(compare, "_as_the_gate_reads", lambda side: files[side[1]])
     sides = [(".", plan) for plan in files]
     infos = [state["manifest"]["metadata"]["tallylock_plan"] for state in files.values()]
-    assert compare._worse_for_the_gate(*sides, *infos, tied) == ([] if words is None else [f"tallylock gate says that {words}"])
+    assert compare._would_block(*sides, *infos, tied) == ([] if words is None else [words])
     # One of them without a lock, or the same plan twice: the gate would not compare them.
-    assert compare._worse_for_the_gate(*sides, {**infos[0], "lock": None}, infos[1], tied) == []
-    assert compare._worse_for_the_gate(sides[0], sides[0], infos[0], infos[0], tied) == []
+    assert compare._would_block(*sides, {**infos[0], "lock": None}, infos[1], tied) == []
+    assert compare._would_block(sides[0], sides[0], infos[0], infos[0], tied) == []
     # An import that does not check has no claims.
     files["a" * 64] = {**files["a" * 64], "import": {**files["a" * 64]["import"], "state": "inconsistent"}}
-    assert compare._worse_for_the_gate(*sides, *infos, tied) == []
+    assert compare._would_block(*sides, *infos, tied) == []
 
 
 def test_nothing_is_said_for_a_gate_that_would_not_compare(tmp_path):
