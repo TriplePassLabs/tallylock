@@ -166,5 +166,7 @@ jobs:
         with:
           node-version: '22'
 
+      # Each file gets a process of its own. In one process the files shared their globals, and the tests of one file
+      # could end up inside a running test of another file.
       - name: Run the JS verifier tests and shared vectors
-        run: node --test tests/js/
+        run: node --test tests/js/*.test.mjs

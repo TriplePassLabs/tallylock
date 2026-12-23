@@ -17,6 +17,6 @@ python tools/check_install.py --python /absolute/path/to/venv/bin/python --expec
 
 It runs the command flow outside the checkout and refuses network sockets in those commands. CI runs the full test suite and both install checks on every supported Python version. See `.github/workflows/ci.yml`.
 
-The browser verifier in `web/verify/` is a second, separately written implementation. Its tests need Node 22 or later: `node --test tests/js/`. The shared test vectors in `tests/vectors/` decide who is right.
+The browser verifier in `web/verify/` is a second, separately written implementation. Its tests need Node 22 or later: `node --test tests/js/*.test.mjs`. Each file runs in a process of its own. The shared test vectors in `tests/vectors/` decide who is right.
 
 A release is a tag `v*` on `main`. A beta can be a tag on its build branch, so that `main` always describes the release that `pip` installs. The release workflow builds the files and publishes them to PyPI with trusted publishing and signed provenance.

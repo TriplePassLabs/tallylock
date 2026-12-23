@@ -27,8 +27,7 @@ function copy(t, edit = {}) {
   return dir;
 }
 
-// Starts a file in a thread of its own and says how it ended. GitHub runs all test files in one process, where
-// ui_smoke.test.mjs makes a stand-in page. A started ui.js would find that page, and leave its own marks on it.
+// Starts a file in a thread of its own and says how it ended. What the file leaves behind ends with the thread.
 const THREAD = `const { parentPort } = require('node:worker_threads');
   parentPort.on('message', (file) => import(file).then(() => 'started', String).then((end) => parentPort.postMessage(end)));`;
 function starter(t) {

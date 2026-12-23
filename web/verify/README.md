@@ -180,7 +180,7 @@ The page fetches it only when someone presses "Try a sample". It is data, so it 
 ## Tests
 
 ```sh
-node --test tests/js/                                    # every rule and vector, no browser
+node --test tests/js/*.test.mjs                          # every rule and vector, no browser
 node tests/js/browser/engines.mjs OUT [chromium|firefox|webkit]   # Playwright: verdicts, layouts, links, offline
 node tests/js/browser/ios.mjs OUT UDID...                # Mobile Safari in the iOS Simulator, without a window
 node tests/js/browser/touch.mjs OUT iPhone iPad        # taps and the file field there, through safaridriver

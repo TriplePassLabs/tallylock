@@ -18,7 +18,7 @@ pip install -e '.[dev]'
 python -m pytest -q
 ```
 
-The browser verifier in `web/verify/` has its own tests. They need Node 22 or later: `node --test tests/js/`.
+The browser verifier in `web/verify/` has its own tests. They need Node 22 or later: `node --test tests/js/*.test.mjs`.
 
 What we look for:
 
