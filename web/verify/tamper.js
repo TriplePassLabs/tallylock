@@ -37,6 +37,6 @@ export function tamperOneByte(bytes) {
 export function tamperText(t, res) {
   const noticed = res.integrity === 'broken';
   return [`You changed a copy, and this page ${noticed ? 'noticed' : 'did not notice'}.`, `One byte of the copy is different: at position ${t.offset} stands a ${t.to}, and in the original a ${t.from}.`,
-    ...(noticed ? [`What does not fit now: ${whatDoesNotFit(res)}.`] : []), 'The original file is as it was.'];
+    ...(noticed ? [`What does not fit now: ${whatDoesNotFit(res)}.`, 'This page cannot notice other words in the title, or last runs that were left out.'] : []), 'The original file is as it was.'];
 }
-export const P_96476f7d = true; // see version.js
+export const P_1b270723 = true; // see version.js

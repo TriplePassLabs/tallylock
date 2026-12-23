@@ -93,11 +93,14 @@ export function belowHeadline(res) {
     return [[`What does not fit: ${whatDoesNotFit(res)}.`, null], [`Do not use its numbers. ${otherFormat(res) ? 'Reload this page, because a saved copy of it can be older than the file. If that does not help, get' : 'Get'} the file again from where you found it, and check that one.`, null]];
   }
   if (res.integrity !== 'intact') return [];
-  const { time, block, left_out: left, limits } = opening(res.attempts_in_file, res.max_attempts, ...checkedTimes(res));
+  const times = checkedTimes(res);
+  const { time, block, left_out: left, limits } = opening(res.attempts_in_file, res.max_attempts, ...times);
   const missing = left ? [[left, 'state-warn']] : [];
   // Beside bad news the date has no sentence that it belongs to, and it stands under "Every detail".
   if (fault(res)) return missing;
-  return [[block ? `${time} ${block}` : time, null], ...freshBitcoin(res).map((text) => [text, null]), ...missing, [limits, null]];
+  // Without a checked time on the newest run, the file is weaker than one whose last runs were left out.
+  const weak = !times.some((x) => x?.seq === res.attempts_in_file);
+  return [[block ? `${time} ${block}` : time, weak ? 'state-warn' : null], ...freshBitcoin(res).map((text) => [text, null]), ...missing, [limits, null]];
 }
 
 // The place of one file in a comparison: its first line, and the one about runs that may be missing.
@@ -490,19 +493,24 @@ export function whichFiles(...both) {
   return both.map((res) => whichFile(res, a === b));
 }
 // Said as a fact: the baseline may well be recorded again, later than the new version.
-export const signedBefore = (a, b) => (a.signed !== null && b.signed !== null && b.signed < a.signed ? 'The file shown as now was signed earlier than the one shown as before.' : null);
+// A missing time (null) is neither earlier nor later.
+export const signedBefore = (a, b) => (b.signed < a.signed ? 'The file shown as now was signed earlier than the one shown as before.' : null);
 
-// What can make the answer a wrong one, as [words in the title, sentence below].
-function speaksAgainst(got) {
+// The name of the file with the test cases, as the plan has it, or null.
+export const caseFile = (res) => readSetup(res.plan?.plan_fields.setup)?.dataset?.name ?? null;
+
+// What can make the answer a wrong one, as [words in the title, sentence below]. was, is: the quoted names of the two files with
+// the test cases, or null.
+function speaksAgainst(got, [was, is] = []) {
   const { baseline: a, candidate: b } = got.error_results ?? { baseline: { errors: 0 }, candidate: { errors: 0 } };
   const errors = 'many results are errors';
   return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
     a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
-    got.dataset_changed && ['the file with the test cases differs', 'The file with the test cases is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.']].filter(Boolean);
+    got.dataset_changed && ['the file with the test cases differs', `The file with the test cases${was && was === is ? `, ${was},` : ''} is not the same on both sides${was && is && was !== is ? `: ${was} before, ${is} now` : ''}. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.`]].filter(Boolean);
 }
 
-export function compareWarnings(got) {
-  return [...speaksAgainst(got).map(([, sentence]) => sentence),
+export function compareWarnings(got, names) {
+  return [...speaksAgainst(got, names).map(([, sentence]) => sentence),
     got.reason === null && !enoughRuns(got) && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`, ...(got.reason === null ? [...lost(got), ...cutOff(got)] : [])].filter(Boolean);
 }
 
@@ -544,7 +552,11 @@ function couldSee({ claims, cases, runs: { baseline: a, candidate: b } }) {
 const COPIES_MAX = 20;
 // What stands behind the verdict and what the comparison could have seen (N-17).
 export function compareNotes(got) {
-  if (got.reason !== null) return REASONS[got.reason](got.side, got.foreign);
+  if (got.reason !== null) {
+    const [m, n] = got.one_record ?? [];
+    // Two files of one record: one of them is the other with more runs.
+    return [...(m ? [`Both files are one record: the one shown as before holds ${count(m, 'run')}, the one shown as now ${n}.`] : []), ...REASONS[got.reason](got.side, got.foreign)];
+  }
   const { baseline: a, candidate: b } = got.runs;
   const out = [`${count(a, 'run')} before and ${b} now, with ${count(got.cases, 'case')} each.`];
   const n = got.added_cases;
@@ -572,4 +584,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_96476f7d = true; // see version.js
+export const P_1b270723 = true; // see version.js

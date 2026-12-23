@@ -10,9 +10,9 @@ import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
 import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
-import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
+import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_96476f7d as PAGE } from './version.js';
+import { P_1b270723 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -39,6 +39,7 @@ const links = new Set();
 const newest = {};
 function begin(part) {
   if (newest[part]) newest[part].abort();
+  $('wrong').hidden = true;
   const ctrl = new AbortController();
   newest[part] = ctrl;
   return { signal: ctrl.signal, abort: () => ctrl.abort(), current: () => newest[part] === ctrl };
@@ -73,6 +74,14 @@ function put(node, text) {
 }
 
 const say = (text) => put($('status'), text);
+// The answer to a wrong link in the field stands right below it, where the reader looks.
+function wrongLink(text) {
+  say('');
+  put($('wrong'), text);
+  $('wrong').hidden = false;
+  // In the middle, because the keyboard of a phone covers the lower half.
+  $('wrong').scrollIntoView({ block: 'center' });
+}
 
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -408,7 +417,8 @@ function show(res, { bytes, line, note = '', from = note, shared = false }, done
   put($('file-name'), line);
   put($('source-note'), note);
   // Where it came from stands with what it is too, outside of the fold.
-  put($('from'), from);
+  if (typeof from === 'string') put($('from'), from);
+  else $('from').replaceChildren(...from);
   $('source-note').hidden = $('from').hidden = note === '';
   verdict(res);
   renderDetails(res);
@@ -453,8 +463,8 @@ function clearResult() {
   $('signed-label').hidden = true;
 }
 
-// load(run): {bytes, line, name, note}. what: the file in the page's own words.
-async function checkOriginal(load, what, hash = '') {
+// load(run): {bytes, line, name, note}. what: the file in the page's own words. fail: says why there is no answer.
+async function checkOriginal(load, what, hash = '', fail = say) {
   const run = begin('file');
   clearResult();
   address(hash);
@@ -478,7 +488,7 @@ async function checkOriginal(load, what, hash = '') {
     $('tamper').disabled = res.integrity !== 'intact';
     usable(true);
   } catch (e) {
-    if (run.current()) say(`This page could not check ${what}: ${errorText(e)}`);
+    if (run.current()) fail(`This page could not check ${what}: ${errorText(e)}`);
   } finally {
     if (run.current()) progress(null);
   }
@@ -499,6 +509,13 @@ async function readFile(file) {
 
 const check = (file) => checkOriginal(() => readFile(file), 'the file');
 
+// The only address that the page makes: its parts passed the grammar in share.js, and it always leads to GitHub.
+function fromGitHub({ owner, repo, commit, path }) {
+  const a = el('a', `${owner}/${repo}`, 'jump');
+  a.href = `https://github.com/${owner}/${repo}/blob/${commit}/${path}`;
+  return ['Opened from the address ', a, ' on GitHub.'];
+}
+
 // S-3: the one file a share link names, from GitHub.
 async function readShared(ref, run) {
   const late = setTimeout(run.abort, LINK_SECONDS * 1000);
@@ -506,7 +523,7 @@ async function readShared(ref, run) {
   $('stop').hidden = false;
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
-    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), from: `Opened from the address ${ref.owner}/${ref.repo} on GitHub.`, shared: true };
+    return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), from: fromGitHub(ref), shared: true };
   } catch (e) {
     throw run.stopped ? new Error('you stopped the download.') : e;
   } finally {
@@ -527,9 +544,9 @@ function stopLinks() {
 
 const hashOf = ({ owner, repo, commit, path }) => `${owner}/${repo}/${commit}/${path}`;
 
-async function openShare({ file, base }) {
+async function openShare({ file, base }, fail) {
   if (base === null) {
-    await checkOriginal((run) => readShared(file, run), 'the linked file', `#gh=${hashOf(file)}`);
+    await checkOriginal((run) => readShared(file, run), 'the linked file', `#gh=${hashOf(file)}`, fail);
     return;
   }
   begin('file');
@@ -558,12 +575,11 @@ function openAddress() {
 
 function openText(text) {
   const link = parsePasted(text);
-  if (link?.says) return say(link.says);
-  if (link?.board) return checkOriginal(() => ownFile(link.board, `receipt ${link.board.split('/').pop()} of the Receipts Board`), 'the receipt from the board');
-  if (link !== null) return openShare(link);
+  if (link?.says) return wrongLink(link.says);
+  if (link?.board) return checkOriginal(() => ownFile(link.board, `receipt ${link.board.split('/').pop()} of the Receipts Board`), 'the receipt from the board', '', wrongLink);
+  if (link !== null) return openShare(link, wrongLink);
   if (!/^\s*\{/.test(text)) {
-    say('That is no link to a receipt, and not the text of one.');
-    return undefined;
+    return wrongLink('That is no link to a receipt, and not the text of one.');
   }
   return checkOriginal(async () => {
     const bytes = new TextEncoder().encode(text);
@@ -632,7 +648,8 @@ async function compare() {
   if (!run.current()) return;
   heading('comparison', compareHeadline(got));
   $('comparison-files').replaceChildren(...theFiles());
-  $('comparison-warnings').replaceChildren(...compareWarnings(got).map((text) => el('p', text, 'state-warn')));
+  const names = [slots.base.res, slots.cand.res].map((res) => { const name = caseFile(res); return name && quote(name, TITLE_MAX); });
+  $('comparison-warnings').replaceChildren(...compareWarnings(got, names).map((text) => el('p', text, 'state-warn')));
   $('claims').replaceChildren();
   for (const { name, word, cls, lines: text } of claimRows(got)) lines(fact($('claims'), name, null, false, 'row'), [word, ...text], cls);
   $('moved').replaceChildren(...caseLists(got).flatMap(caseList));

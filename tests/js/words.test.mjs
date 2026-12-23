@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { differs } from '../../web/verify/reimport.js';
-import { headline, belowHeadline, inShort, opening, theNumber, saidToBe, aboutQuotes, outputLine, whichFiles, signedBefore, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists, NOTHING } from '../../web/verify/words.js';
+import { headline, belowHeadline, inShort, opening, theNumber, saidToBe, aboutQuotes, notShown, outputLine, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, compareNotes, caseLists, NOTHING } from '../../web/verify/words.js';
 import { makeImportReceipt, baseLock } from './helpers/make_import.mjs';
 import { toBytes, makeReceipt } from './helpers/make_receipt.mjs';
 import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
@@ -30,12 +30,22 @@ test('the first line and the lines below it, for every kind of file with nothing
       time: signed ? { ...state(signed.seq, 'checked'), pick: signed } : NONE, bitcoin: block ? { ...state(block.seq, 'anchored'), checked_against: 'online', items: [block] } : NONE } };
     // No colour, whatever the file holds: a stranger took one for a seal.
     assert.deepEqual(headline(res), [lines.first, null]);
-    const under = [[[lines.time, lines.block].filter(Boolean).join(' '), null], ...(lines.left_out ? [[lines.left_out, 'state-warn']] : [])];
+    // A file without a checked time on its newest run looks no calmer than one that was cut.
+    const weak = [signed, block].every((x) => x?.seq !== runs);
+    const under = [[[lines.time, lines.block].filter(Boolean).join(' '), weak ? 'state-warn' : null], ...(lines.left_out ? [[lines.left_out, 'state-warn']] : [])];
     assert.deepEqual(belowHeadline(res), [...under, [lines.limits, null]]);
     // Beside bad news, only what may be missing.
     assert.deepEqual(belowHeadline({ ...res, claim: 'mismatch' }), under.slice(1));
   }
   assert.ok(VERDICTS.examples.length >= 28);
+});
+
+test('what no file shows: all of it beside bad news, else only what the lines above did not say', () => {
+  const bad = { ...FINE, claim: 'mismatch' };
+  assert.deepEqual([[FINE, false], [FINE, true], [bad, false], [bad, true]].map((x) => Object.values(notShown(...x))), [
+    ['What else this file does not show', null], ['What else this file does not show', 'That the owner of its address on GitHub made it.'],
+    ['What this file does not show', 'Who made it, what really ran, and how many other tries there were.'],
+    ['What this file does not show', 'Who made it (its address on GitHub does not show that either), what really ran, and how many other tries there were.']]);
 });
 
 test('every intact shared receipt gets the lines that tallylock verify prints, offline and online', async () => {
@@ -397,6 +407,11 @@ test('plain scores and one missing lock say what to do', async () => {
   const words = (side) => compareNotes({ reason: 'no_lock', side });
   assert.deepEqual(words(null), ['This page compares test cases, and these two receipts hold none. They were recorded without a lock, the fixed list of cases, so they have at most one score for each run.',
     'On a computer, TallyLock compares such scores. Put the two files in the place of NEW and OLD, and write lower when less is better: `tallylock gate NEW --baseline OLD --score-direction higher --no-require-timestamp --human`']);
+  // Two files of one record say that first.
+  assert.deepEqual([[3, 5], [1, 1]].map((one_record) => compareNotes({ reason: 'no_lock', side: null, one_record })[0]), ['Both files are one record: the one shown as before holds 3 runs, the one shown as now 5.',
+    'Both files are one record: the one shown as before holds 1 run, the one shown as now 1.']);
+  const [whole, other] = await Promise.all(['proofs-sample-real', 'valid-one-attempt'].map(async (at) => verifyReceiptBytes(new Uint8Array(readFileSync(join(VECTORS, 'receipt-file', at, 'receipt.tallylock.json'))))));
+  assert.deepEqual([compareReceipts({ ...whole, attempts_in_file: 3 }, whole).one_record, compareReceipts(other, whole).one_record], [[3, 5], null]);
   assert.deepEqual(words('candidate'), ['The candidate has no lock, the fixed list of test cases, and the other receipt has one, so they do not measure the same thing. To compare, record the new version again with the lock of the baseline: run it with --lock and --import.']);
   assert.deepEqual(words('baseline'), ['The baseline has no lock, the fixed list of test cases, and the other receipt has one, so they do not measure the same thing. '
     + 'To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it.']);
@@ -730,6 +745,12 @@ test('cases with only errors before did not fail there, and another dataset file
   assert.deepEqual(compareWarnings(people.got), []);
   const other = 'The file with the test cases is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.';
   assert.deepEqual(compareWarnings({ ...people.got, dataset_changed: true }), [other]);
+  // When the receipts name the file, the warning does.
+  const named = (...names) => compareWarnings({ ...people.got, dataset_changed: true }, names)[0].split('. The lock')[0];
+  assert.deepEqual([named('“a.jsonl”', '“a.jsonl”'), named('“a.jsonl”', '“b.jsonl”'), named('“a.jsonl”', null), named(null, '“b.jsonl”'), named(null, null)],
+    ['The file with the test cases, “a.jsonl”, is not the same on both sides', 'The file with the test cases is not the same on both sides: “a.jsonl” before, “b.jsonl” now', ...Array(3).fill('The file with the test cases is not the same on both sides')]);
+  const plan = (setup) => ({ plan: { plan_fields: { setup } } });
+  assert.deepEqual([plan({ dataset: { name: 'a.jsonl', sha256: 'a'.repeat(64) } }), plan({ dataset: { sha256: 'a'.repeat(64) } }), plan({ dataset: { name: ['a.jsonl'] } }), plan(undefined), { plan: null }].map(caseFile), ['a.jsonl', null, null, null, null]);
   assert.deepEqual(compareWarnings({ ...got, dataset_changed: true }).map((w) => w.split(' are errors ')[0]), ['16 of 145 results before', other]);
 });
 

@@ -428,7 +428,8 @@ export function compareReceipts(base, cand) {
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
   if (!valid(cand)) return stop('not_valid', 'candidate', cand.foreign);
   const [A, B] = [base.evidence, cand.evidence];
-  if (A.lock === null && B.lock === null) return stop('no_lock');
+  // one_record: how many runs each of two files of one plan holds.
+  if (A.lock === null && B.lock === null) return { ...stop('no_lock'), one_record: A.plan_id === B.plan_id ? [base.attempts_in_file, cand.attempts_in_file] : null };
   if (A.lock === null || B.lock === null) return stop('no_lock', A.lock === null ? 'baseline' : 'candidate');
   const at = places(A.lock, B.lock);
   if (at === null) return stop('different_lock');
@@ -519,4 +520,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_96476f7d = true; // see version.js
+export const P_1b270723 = true; // see version.js

@@ -66,7 +66,7 @@ async function layout(page, name) {
       hidden: [...document.querySelectorAll('[hidden]')].filter(seen).map((e) => e.id || e.tagName),
       scroll: document.documentElement.scrollWidth - width,
       out: [...document.querySelectorAll('main *')].filter((e) => seen(e) && !inWrap(e) && past(e)).map((e) => e.id || e.tagName),
-      small: [...document.querySelectorAll('button, input:not([type=file]), summary, .brand a')].filter(seen).map((e) => [e.id || e.textContent, target(e)])
+      small: [...document.querySelectorAll('button, input:not([type=file]), summary, .brand a, #from a')].filter(seen).map((e) => [e.id || e.textContent, target(e)])
         .filter(([, r]) => r.width < 44 || r.height < 44).map(([id, r]) => `${id} ${r.width}x${r.height}`),
       broken: [...document.querySelectorAll('h1, h2, h3')].filter(seen).filter((e) => {
         e.style.setProperty('overflow-wrap', 'normal');
@@ -268,6 +268,7 @@ async function run(engine) {
   assert.equal(await inside(page, '#file-name'), `File: r/sample.json at commit ${COMMIT} (${SAMPLE.length} bytes)`);
   assert.equal(await inside(page, '#source-note'), 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
   assert.equal(await text(page, '#from'), 'Opened from the address octo/evals on GitHub.');
+  assert.equal(await page.getAttribute('#from a', 'href'), `https://github.com/octo/evals/blob/${COMMIT}/r/sample.json`);
   const outside = requests.filter(([u]) => new URL(u).origin !== new URL(server.url()).origin);
   assert.deepEqual(outside.map(([u]) => u), [`${RAW}/${link('r/sample.json')}`]);
   for (const h of ['cookie', 'referer', 'authorization']) assert.equal(outside[0][1][h], undefined, h);
@@ -281,7 +282,11 @@ async function run(engine) {
   assert.deepEqual([await verdict(page), await page.evaluate(() => location.hash)], [SAMPLE_SAYS, `#gh=${link('r/sample.json')}`]);
   await page.fill('#link', 'https://github.com/octo/evals/blob/main/r/sample.json');
   await page.click('#open');
-  await checked(page, 'That link has a branch, a tag or a short commit where this page needs the full commit.');
+  // The answer to a wrong link stands right below the field, on the screen.
+  await page.waitForFunction(() => document.getElementById('wrong').textContent.startsWith('That link has a branch, a tag or a short commit where this page needs the full commit.'));
+  const [low, field, high] = await page.evaluate(() => ['open', 'wrong', 'wrong'].map((id, i) => document.getElementById(id).getBoundingClientRect()[i < 2 ? ['bottom', 'top'][i] : 'bottom']));
+  assert.ok(low <= field && field - low < 40 && high <= await page.evaluate(() => innerHeight), `${low} ${field} ${high}`);
+  await layout(page, 'a wrong link');
   for (const bad of [`#gh=${link('../x.json')}`, `#gh=${link('a%2fx.json')}`, '#gh=<img src=x onerror=alert(1)>', '#x']) {
     const before = requests.length;
     await page.evaluate((h) => { location.hash = h; }, bad);

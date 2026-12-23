@@ -17,7 +17,7 @@ import { canonicalize } from '../../web/verify/canonical.js';
 import { SAID, VERDICTS, NO_RECEIPT } from './helpers/verdicts.mjs';
 import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { badTokenLines } from '../../web/verify/proofs.js';
-import { freshBitcoin } from '../../web/verify/words.js';
+import { freshBitcoin, NOTHING } from '../../web/verify/words.js';
 import * as version from '../../web/verify/version.js';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'verify');
@@ -30,7 +30,7 @@ class Node {
   set textContent(v) { this.children = []; this.text = String(v); }
   // Blocks are set apart by a space here; text and <bdi> run on.
   get textContent() {
-    const inline = (c) => ['#text', 'bdi'].includes(c.tag);
+    const inline = (c) => ['#text', 'bdi', 'a'].includes(c.tag);
     return this.children.reduce((s, c, i, all) => s + (i > 0 && !inline(c) && !inline(all[i - 1]) ? ' ' : '') + c.textContent, this.text);
   }
   append(...c) { this.children.push(...c.map((x) => (typeof x === 'string' ? Object.assign(new Node('#text'), { text: x }) : x))); }
@@ -132,6 +132,32 @@ test('ui.js: sample, rows, button, online failure, Stop', async () => {
   assert.equal(aborted, true);
   assert.match(nodes['row-bitcoin'].textContent, /This page has not checked those blocks yet\./);
   assert.equal(doc.getElementById('online').textContent, 'Check Bitcoin online');
+});
+
+test('the page moves to an answer only when that does not stand in the upper quarter already', async () => {
+  for (const [top, to] of [[201, 'result'], [-1, 'result'], [200, null], [0, null]]) {
+    Object.assign(nodes['result-title'], { top });
+    doc.scrolled = null;
+    await nodes.sample.click();
+    await checked();
+    assert.equal(doc.scrolled, to, `${top}`);
+  }
+  await nodes['to-compare'].click();
+  assert.deepEqual([doc.scrolled, doc.focused], ['compare', nodes['compare-title']]);
+});
+
+test('what a plan says is shown whole, and a row that is missing is not named', async () => {
+  const facts = async (edit) => {
+    nodes.result.hidden = true;
+    await pickFile('file', toBytes(await makeReceipt({ editPlan: (p) => { p.model.id = p.dataset.name = 'unspecified'; edit(p.metadata.tallylock_plan); } })), 'plain.json');
+    await checked();
+    return Object.fromEntries(nodes.facts.children.map((row) => row.children.map((n) => n.textContent)));
+  };
+  const notes = `${'n'.repeat(3000)}.`;
+  const clean = await facts((p) => Object.assign(p, { setup: { format: 'tallylock.setup.v1', notes }, diff_sha256: NOTHING }));
+  assert.deepEqual([clean.Notes, clean['Changes that were not committed']], [notes, 'none, everything was committed']);
+  assert.deepEqual([nodes.named.children, nodes['named-note'].textContent], [[], '']);
+  assert.equal((await facts((p) => Object.assign(p, { diff_sha256: 'd'.repeat(64) })))['Changes that were not committed'], `SHA-256 ${'d'.repeat(64)}`);
 });
 
 test('the answer about the sample: the lines, the number, what it is and what the file does not show, and the rest in a fold', async () => {
@@ -310,6 +336,7 @@ test('S-3: a share link loads one file, checks it and says where it came from', 
   assert.equal(nodes['source-note'].hidden, false);
   assert.equal(nodes['source-note'].textContent, 'Loaded from GitHub, addressed through octo/evals. This does not show that octo published it.');
   assert.deepEqual([nodes.from.hidden, nodes.from.textContent], [false, 'Opened from the address octo/evals on GitHub.']);
+  assert.deepEqual(nodes.from.children.filter((n) => n.tag === 'a').map((n) => n.href), [`https://github.com/octo/evals/blob/${COMMIT}/sample.json`]);
   assert.equal(asked.length, 1);
   assert.equal(asked[0][0], `https://raw.githubusercontent.com/${at('sample.json')}`);
   assert.equal(location.hash, `#gh=${at('sample.json')}`);
@@ -338,6 +365,11 @@ test('P2: a .zip from GitHub is opened in the form and on both sides of the comp
     await until(() => nodes.status.textContent !== 'Checking…');
     assert.deepEqual([nodes.status.textContent, nodes.result.hidden], [`This page could not check the file: ${words}`, true]);
   }
+  // Of a file over the limit the page reads no more than that.
+  nodes.file.files = [{ name: 'big.zip', size: 16 * 1048576 + 1, slice: () => new Blob([zip('a.tallylock.json', SAMPLE)]) }];
+  await Promise.all(nodes.file.handlers.change.map((fn) => fn()));
+  await until(() => nodes.status.textContent !== 'Checking…');
+  assert.equal(nodes.status.textContent, 'This page could not check the file: the .zip is larger than 16 MB. Unpack it, and choose the receipt.');
   go('');
 });
 
@@ -433,7 +465,7 @@ test('"Tamper with it" says that the reader changed a copy, and one button shows
   await nodes.tamper.click();
   await until(() => nodes['result-title'].textContent === CHANGED);
   assert.deepEqual([says(), doc.focused, nodes.status.textContent], [[CHANGED, ''], nodes['result-title'], '']);
-  assert.match(nodes.lines.textContent, /^One byte of the copy is different: at position \d+ stands a \d, and in the original a \d\. What does not fit now: a recorded result or entry was changed or is missing\. The original file is as it was\. Show the original again$/);
+  assert.match(nodes.lines.textContent, /^One byte of the copy is different: at position \d+ stands a \d, and in the original a \d\. What does not fit now: a recorded result or entry was changed or is missing\. This page cannot notice other words in the title, or last runs that were left out\. The original file is as it was\. Show the original again$/);
   assert.doesNotMatch(nodes.lines.textContent, /Do not use/);
   assert.match(nodes['file-name'].textContent, /^File: sample\.json, a copy with one byte changed \(/);
   await doc.getElementById('back').click();
@@ -484,7 +516,7 @@ test('a Bitcoin proof that is not finished yet is called normal after an online 
   await doc.getElementById('online').click();
   await until(() => nodes.status.textContent.startsWith('Online check done.'));
   assert.ok(nodes['row-bitcoin'].textContent.startsWith(`The proof on head 2 is waiting for a Bitcoin block. A newer copy of this file may include it. ${VERDICTS.bitcoin_not_finished} Observed at `), nodes['row-bitcoin'].textContent);
-  assert.deepEqual(nodes.lines.children.map((n) => [n.textContent, n.className]), [['A file that somebody rewrote from start to end would look the same.', ''], [VERDICTS.bitcoin_not_finished, ''], ['This file does not show who ran this, what really ran, or how many other tries there were.', '']]);
+  assert.deepEqual(nodes.lines.children.map((n) => [n.textContent, n.className]), [['A file that somebody rewrote from start to end would look the same.', 'state-warn'], [VERDICTS.bitcoin_not_finished, ''], ['This file does not show who ran this, what really ran, or how many other tries there were.', '']]);
   providerFetch = answer;
   const result = (state, more = {}) => ({ integrity: 'intact', import: { state: 'not an import plan' }, reimport: null, claim: 'match', attempts_in_file: 5, proofs: {
     proof_mismatch_kind: null, damaged: false, time: { state: 'checked' }, bitcoin: { state: 'older_head', checked_against: 'online', items: [{ seq: 4, state: 'anchored' }, { seq: 5, state }] } }, ...more });
@@ -572,16 +604,28 @@ test('I-3: pasted text is a link, a receipt or neither', async () => {
   own[board] = SAMPLE;
   await open(`https://triplepasslabs.com${board}`);
   assert.deepEqual([nodes.result.hidden, fetches.at(-1), location.hash, nodes['file-name'].textContent], [false, board, '', `File: receipt de3de50a.tallylock.json of the Receipts Board (${SAMPLE.length} bytes)`]);
+  await open('https://triplepasslabs.com/tallylock/board/receipts/00000000.tallylock.json');
+  assert.deepEqual([nodes.result.hidden, nodes.wrong.textContent], [true, 'This page could not check the receipt from the board: the server answered 404']);
   const before = fetches.length;
   for (const [link, words] of [['https://github.com/octo/evals/blob/main/sample.json', /^That link has a branch, a tag or a short commit .* choose "Copy permalink" in its menu/],
     [`https://github.com/octo/evals/actions/runs/1/artifacts/2`, /^GitHub gives the files of a run only to people who are signed in\. Download the file there, and choose it here\./]]) {
     await open(link);
-    assert.match(nodes.status.textContent, words);
+    // The answer stands right below the field and comes into view.
+    assert.match(nodes.wrong.textContent, words);
+    assert.deepEqual([nodes.status.textContent, nodes.wrong.hidden, doc.scrolled], ['', false, 'wrong']);
+    doc.scrolled = null;
   }
   assert.equal(fetches.length, before, 'and asks for nothing');
   nodes.link.value = 'javascript:alert(1)';
   await nodes.open.click();
-  assert.equal(nodes.status.textContent, 'That is no link to a receipt, and not the text of one.');
+  assert.deepEqual([nodes.wrong.textContent, nodes.wrong.hidden], ['That is no link to a receipt, and not the text of one.', false]);
+  // A link in the right form can lead to nothing too. From the address of the page, the words stand at its top.
+  await open(`https://github.com/${at('none.json').replace(`/${COMMIT}/`, `/blob/${COMMIT}/`)}`);
+  assert.match(nodes.wrong.textContent, /^This page could not check the linked file: GitHub has no public file at that address\./);
+  assert.deepEqual([nodes.status.textContent, nodes.wrong.hidden], ['', false]);
+  await nodes.sample.click();
+  await checked();
+  assert.equal(nodes.wrong.hidden, true, 'gone with the next file');
 });
 
 const HOSTILE = ['<img src=x onerror=alert(1)>', '"><script>alert(1)</script>', '[a](javascript:alert(1))', '`x` | **y**', 'zz-plain'];
@@ -705,6 +749,16 @@ test('an eval that got no answer: the warning is there with the comparison, and 
   assert.match(nodes['comparison-files'].textContent, /^Before: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\. Now: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\.$/);
 });
 
+test('the warning about the file with the test cases names it, and the name is text of a file', async () => {
+  const file = (which) => readFileSync(join(WEB, '..', '..', 'tests', 'vectors', 'gate-noise', 'dataset-changed', `${which}.tallylock.json`));
+  await pickFile('file-base', file('baseline'), 'old.json');
+  await pickFile('file-cand', file('candidate'), 'new.json');
+  await until(() => !nodes.comparison.hidden && nodes['comparison-title'].textContent.includes('the file with the test cases differs'));
+  const [warning] = nodes['comparison-warnings'].children;
+  assert.match(warning.textContent, /^The file with the test cases, “promptfooconfig\.yaml”, is not the same on both sides\. The lock fixes /);
+  assert.deepEqual(warning.children.filter((n) => n.tag === 'bdi').map((n) => n.textContent), ['promptfooconfig.yaml']);
+});
+
 test('I-4: a comparison link names the candidate first', async () => {
   put('base.json', await side('PPPPP', 'base'));
   put('cand.json', await side('PPPPP', 'cand'));
@@ -715,6 +769,7 @@ test('I-4: a comparison link names the candidate first', async () => {
   assert.match(nodes['state-base'].textContent, /File: base\.json at commit /);
   assert.equal(nodes.result.hidden, true);
   assert.equal(location.hash, link);
+  assert.deepEqual(doc.parts.header.next, ['work', 'signed-label', 'result', 'comparison', 'compare'], 'the answer first here too');
   // The receipt above can take a side; the address then no longer names this comparison.
   await nodes.sample.click();
   await checked();
@@ -723,8 +778,18 @@ test('I-4: a comparison link names the candidate first', async () => {
   assert.match(nodes['comparison-notes'].textContent, /^The baseline has no lock, the fixed list of test cases, and the other receipt has one/);
   // Two of them: what to do stands there as a command.
   await nodes['use-cand'].click();
-  await until(() => nodes['comparison-notes'].textContent.startsWith('This page compares test cases, and these two receipts hold none.'));
+  await until(() => nodes['comparison-notes'].textContent.startsWith('Both files are one record: the one shown as before holds 5 runs, the one shown as now 5. This page compares test cases, and these two receipts hold none.'));
   assert.deepEqual(nodes['comparison-notes'].all().filter((n) => n.tag === 'code').map((n) => n.textContent), ['tallylock gate NEW --baseline OLD --score-direction higher --no-require-timestamp --human']);
+  // The same record without its last run, on the other side. A title of any length is cut.
+  const cut = JSON.parse(SAMPLE);
+  for (const list of [cut.ledger, cut.attempts, cut.heads]) list.pop();
+  cut.label.title = 't'.repeat(100);
+  await pickFile('file-cand', JSON.stringify(cut), 'cut.json');
+  await until(() => nodes['comparison-notes'].textContent.startsWith('Both files are one record: the one shown as before holds 5 runs, the one shown as now 4. '));
+  const [was, is, swapped] = nodes['comparison-files'].children;
+  assert.match(was.textContent, /^Before: commit [0-9a-f]{8}, signed 8 November 2026 at 04:1\d:\d\d UTC\. The maker calls it “Grace /);
+  assert.match(is.textContent, /^Now: commit [0-9a-f]{8}, signed 8 November 2026 at 04:1\d:\d\d UTC\. The maker calls it “t{80} … \(20 more characters\)”\.$/);
+  assert.deepEqual([swapped.textContent, swapped.className], ['The file shown as now was signed earlier than the one shown as before.', 'state-warn']);
 });
 
 test('file text stands in an element of its own, so its letters cannot move the digits beside it', async () => {

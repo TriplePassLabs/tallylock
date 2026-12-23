@@ -55,7 +55,7 @@ test('tampering the sample breaks it with exit 2, the same way every time', asyn
   assert.deepEqual(again.bytes, first.bytes);
   // The reader changed a copy, so no word may sound as if the file was bad.
   assert.deepEqual(tamperText(first, res), ['You changed a copy, and this page noticed.', `One byte of the copy is different: at position ${first.offset} stands a 2, and in the original a 1.`,
-    'What does not fit now: a recorded result or entry was changed or is missing.', 'The original file is as it was.']);
+    'What does not fit now: a recorded result or entry was changed or is missing.', 'This page cannot notice other words in the title, or last runs that were left out.', 'The original file is as it was.']);
 });
 
 test('a 9 becomes 0', () => {

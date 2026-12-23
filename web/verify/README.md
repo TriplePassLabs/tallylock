@@ -72,9 +72,9 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 350 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0 and 320 KB until 0.3.4. The 30 KB more are the size of what came in 0.3.5: the sentences about a receipt and a comparison (14 KB), the view (9 KB), the `.zip` (5 KB) and the links (1 KB). Measured on this branch: 349,736 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 352 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0 and 320 KB until 0.3.4. What came in 0.3.5 takes 39 KB: the sentences about a receipt and a comparison (22 KB), the view (11 KB), the `.zip` (5 KB) and the links (1 KB). Measured on this branch: 351,862 bytes. `tests/js/page.test.mjs` fails at the budget.
 
-The largest files are the sentences (`words.js`, 39 KB), the view (`ui.js`, 35 KB), the noise rule (`noise.js`, 27 KB), the checks (`verify.js`, 23 KB) and the readers of three profiles (`reimport.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
+The largest files are the sentences (`words.js`, 45 KB), the view (`ui.js`, 37 KB), the noise rule (`noise.js`, 28 KB), the checks (`verify.js`, 23 KB) and the readers of three profiles (`reimport.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
 ## Content Security Policy
 
@@ -108,7 +108,7 @@ Keep the other headers of that block as they are. The page loads no `data:` addr
 - The page says "Loaded from GitHub, addressed through OWNER/REPO. This does not show that OWNER published it.", because GitHub serves a commit of a fork under the name of the original repository.
 - A file from a link gets the same checks and the same size limit as a dropped file.
 
-The link field also takes the address of a file on GitHub (`/blob/`, `/raw/` or `raw.githubusercontent.com`) with a full commit, and makes a share link of it. For an address with a branch, a tag or a short commit it loads nothing and says how to get the permanent link. The address of a receipt on our Receipts Board is loaded from this site itself.
+The link field also takes the address of a file on GitHub (`/blob/`, `/raw/` or `raw.githubusercontent.com`) with a full commit, and makes a share link of it. For an address with a branch, a tag or a short commit it loads nothing and says how to get the permanent link. What was wrong with a link from the field stands right below the field, in the warning colour. The address of a receipt on our Receipts Board is loaded from this site itself.
 
 ## What stands where
 
@@ -119,7 +119,7 @@ The first two screens of a phone hold the answer for somebody who never installe
 3. What it is: the title and the submitter as a quote of the maker, because no hash covers them, and the model and the test set from the plan or its setup, which hold since the first run. A field that nobody filled is not shown.
 4. What else the file does not show.
 
-"Tamper with it" changes one byte in a copy and checks that. The first line then says that the reader changed a copy and that the page noticed, and a button shows the original again. It works only on a file that fits together.
+"Tamper with it" changes one byte in a copy and checks that. The first line then says that the reader changed a copy and that the page noticed. Below it stands what the page could not notice, and a button shows the original again. It works only on a file that fits together.
 
 Everything else is in one closed part, "Every detail". When a link opened the page, the result stands first and the form below it. The page moves the parts themselves and not only their look, so a screen reader and the Tab key follow the same order.
 
