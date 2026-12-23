@@ -444,7 +444,9 @@ async function run(engine) {
     serve();
     server.requests.length = 0;
     const later = await page.context().newPage();
-    await later.goto(server.url());
+    // Playwright's Firefox misses the load event of some pages that load at once, here from its cache. So this waits for the page's own words.
+    await later.goto(server.url(), { waitUntil: 'commit' });
+    await later.waitForFunction((two) => ['', two].includes(document.getElementById('status')?.textContent), TWO);
     returning = server.requests.includes(`GET ${HOME}ui.js`) ? 'a visitor who comes back got every script anew' : 'a visitor who comes back with old scripts is told to reload';
     if (returning.endsWith('reload')) await checked(later, TWO);
     else await works(later);
@@ -466,7 +468,10 @@ async function run(engine) {
   // A reload starts over, also with files that do not fit together. Without autocomplete="off", Firefox gives a button
   // the state that it had before. It does so here only when the page itself reloads, not with Playwright's reload().
   await part('a reload', async () => {
-    const again = () => Promise.all([page.waitForEvent('load'), page.evaluate(() => { setTimeout(() => location.reload(), 0); })]);
+    const again = async () => {
+      await page.evaluate(() => { document.body.id = 'before'; setTimeout(() => location.reload(), 0); });
+      await page.waitForFunction(() => document.readyState === 'complete' && document.body.id !== 'before');
+    };
     serve();
     page = await open({ serviceWorkers: 'block' });
     await works(page);
@@ -482,13 +487,15 @@ async function run(engine) {
   // Without JavaScript the page says what it needs. The two lines about a page that does not start stay away.
   await part('no JavaScript', async () => {
     serve();
-    page = await open({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
-    await page.waitForTimeout(5500);
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
+    page = watch(await context.newPage());
+    await page.goto(server.url(), { waitUntil: 'commit' });
+    await page.waitForTimeout(6000);
     assert.equal(await text(page, '#no-js'), 'This page needs JavaScript, because the check runs in your browser. Turn JavaScript on and reload the page, or run tallylock verify FILE in a terminal.');
     assert.deepEqual([await page.isVisible('#late'), await page.isVisible('#status'), await off(page)], [false, false, ALL]);
     await layout(page, `${engine} without JavaScript`);
     await page.screenshot({ path: join(OUT, `${engine}-no-javascript.png`), fullPage: true });
-    await page.context().close();
+    await context.close();
   });
   console.log(`${engine}: a damaged table, a reload, no JavaScript`);
 
