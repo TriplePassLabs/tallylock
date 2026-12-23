@@ -314,6 +314,8 @@ def test_the_limit_on_the_number_of_lines_comes_before_any_line_is_read(monkeypa
     (b'\r\n{"a": 2', True, "line 2 is not valid JSON"),
     (b'{"a": 1}\n{"a": NaN}', True, "line 2 is not strict JSON: JSON constant NaN is not permitted"),
     (b'{"a": tru}\n{"a": 2}\n{"a": 3}', True, "line 1 is not valid JSON"),
+    # The first line is cut. As one value, the file breaks in line 2, which is a good line.
+    (b'{"a": 1,\n{"a": 2}\n{"a": 3}', True, "line 1 is not valid JSON"),
     (b'{"a": NaN}\n{"a": NaN}', True, "line 1 is not strict JSON: JSON constant NaN is not permitted"),
     # One value over several lines. It said that the first line, a lone bracket, was the broken one.
     (b'{\n "a": 1,\n "b": 2,\n "c": tru\n}\n', True, "line 4 is not valid JSON"),
