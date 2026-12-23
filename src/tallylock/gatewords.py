@@ -326,7 +326,7 @@ def _here(name: str, evidence: dict) -> str:
     worse. It gets more decimals when it would look like no drop, or like that number."""
     limit, noun = _up(evidence["test"]["half_width"], name), _move(name, evidence)[1]
     loss = Fraction(evidence["observed"]["worse_by"])
-    if evidence["state"] != "worse" and 0 < loss < Fraction(evidence["test"]["half_width"]):
+    if evidence["state"] != "worse" and loss < Fraction(evidence["test"]["half_width"]):
         for places in range(_places(name), 10):
             shown = _fixed(loss, places)
             if 0 < Fraction(shown) < Fraction(limit):

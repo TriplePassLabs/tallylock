@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from tallylock import canonical, cli, gate, gatewords, ledgerstore, noise, noisecompare
+from tallylock import canonical, capabilities, cli, gate, gatewords, ledgerstore, noise, noisecompare
 
 
 VECTORS = Path(__file__).parent/"vectors"
@@ -895,6 +895,14 @@ def test_only_a_comparison_with_such_a_case_has_the_new_field():
                      "cases-without-a-result-before", "errors-among-others"]
 
 
+def test_the_help_says_what_min_detectable_is():
+    """It was "the largest loss you accept missing", and a loss of 10 points over many cases was missed 75 times in 100."""
+    for name in ("compare", "gate"):
+        [text] = [item["summary"] for command in capabilities.capabilities()["commands"] if command["name"] == name
+                  for item in command["options"] if item["flags"] == ["--min-detectable"]]
+        assert "he share of the cases that may break outright without this check usually noticing (default 0.10)" in text and "loss" not in text
+
+
 def test_errors_are_counted_and_the_cases_with_nothing_else_are_named():
     """42 of 42 results were errors after a wrong key, and the check named nine broken cases and no error."""
     compare = expected("errors-in-every-result")["compare"]
@@ -1012,6 +1020,9 @@ def test_the_lists_say_which_cases_gave_only_errors():
             assert line in text, line
     # The headline too, when nothing else broke.
     assert "### TallyLock (release): no clear change overall, but 1 case gave only errors, check passed" in texts("errors-hidden")[0]
+    for causes, words in (({"errored": {"broken": 2}}, "2 cases gave only errors"), ({"errored": {"broken": 1}}, "2 cases broke"),
+                          ({"errored": {"broken": 1}, "no_result": {"broken": 1}}, "2 cases broke"), ({}, "2 cases broke")):
+        assert gatewords._but([("pass_rate", {"broken": {"count": 2, "significant": True}, **causes})]) == f" overall, but {words}"
 
 
 FOLD = "<details><summary>{} that moved ({}). One case alone can move by chance.</summary>"
@@ -1087,6 +1098,16 @@ def test_better_names_the_cases_that_passed_more_often(whole):
     found = blocks("better-with-cases-that-moved", pass_rate__fixed__count=0, pass_rate__fixed__cases=[])
     assert ["Cases that passed more often (2). The largest moves come first, and one case alone can also move by chance:", *rose[1:]] in (
         gatewords.evidence_lines(found, str, 10))
+
+
+def test_equal_runs_are_noted_only_when_nothing_changed(whole, monkeypatch):
+    """The note asks whether the new version ran at all. Beside "better" that question makes no sense."""
+    report, note = whole("eight-cases-and-five-runs"), "(identical_to_baseline): 5 candidate runs gave"
+    asked = {**report, "reasons": [{**item, "severity": "warn"} for item in report["reasons"]]}  # With --on-identical warn.
+    for answer, noted in (("no clear change", True), ("no clear change overall, but 1 case broke", False), ("better", False), ("not enough runs", False)):
+        monkeypatch.setattr(gatewords, "headline", lambda report: answer)
+        assert any(line.startswith(f"Note {note}") for line in shown(report)) is noted, answer
+        assert any(line.startswith(f"Warning {note}") for line in shown(asked)), answer
 
 
 def test_equal_runs_of_one_plan_are_counted_from_the_later_runs(whole):
