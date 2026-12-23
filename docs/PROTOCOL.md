@@ -909,7 +909,7 @@ A report holds rates as exact fractions and p values as text with 4 decimals, ro
 - A tolerance stands as it was typed, with its meaning behind it when it is not 0: "0.02 (2.0 points)" for a rate, "0.02 (2% of the cost)" for the cost.
 - A cost has 6 decimals and a plain score 3, or more while two that differ look the same.
 
-Claim lines and `tallylock score` keep their form, and so do all numbers in JSON.
+`tallylock compare` says how often chance gives a gap the same way. Claim lines and `tallylock score` keep their form, and so do all numbers in JSON.
 
 #### Text a reader cannot see
 
