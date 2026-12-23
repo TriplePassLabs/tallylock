@@ -12,7 +12,7 @@ This check is too weak to say that the cost per finished task held. That is not 
 
 5 baseline runs and 5 candidate runs of 10 cases.
 
-What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 1 of 10 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001919 USD would look like noise. A drop of the pass rate under 0.280 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.120. A rise of the human intervention rate under 0.180 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045.
+What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.001919 USD would look like noise. A drop of the pass rate under 0.280 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.120. A rise of the human intervention rate under 0.180 can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.045.
 
 <details><summary>Cases that moved (5 passed less often, 5 more often). One case alone can move by chance.</summary>
 

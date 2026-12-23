@@ -353,21 +353,25 @@ def _spread_thin(name: str, evidence: dict) -> str | None:
 
 def could_see(tested: list[tuple[str, dict]]) -> str | None:
     """N-6a and N-17: what this check could have seen. A claim whose cost is not known has nothing to say here."""
-    cases, spread, more = [], [], []
+    cases, missed, spread, more = [], [], [], []
     for name, evidence in tested:
         test = evidence["test"]
         if test is None or min(evidence["runs"].values()) < 3 or evidence["reason"] == "cost_unknown":
             continue
         if name in _BROKE:
-            if test["would_notice"] is not None:
-                cases.append(f"{test['would_notice']} of {counted(evidence['cases'], 'case')} that {_BREAK[name]}")
+            steady, enough = evidence["broken"]["steady"], test["would_notice"]
+            if enough is not None and steady >= enough:
+                cases.append(f"{enough} of {counted(evidence['cases'], 'case')} that {_BREAK[name]}")
+            elif enough is not None and steady:
+                missed.append(f"the {counted(steady, 'case')} that {_BREAK[name]}")
             more.append(_spread_thin(name, evidence))
         elif test["p"] is not None:
             score = name == "score"
             spread.append(f"a {_move(name, evidence)[1]} of the {TITLES[name]} under {_up(test['half_width'], name)} would look like "
                           f"noise{_here(name, evidence) if score else ''}")
             more.append(_more_runs(name, evidence) if score else None)
-    parts = [f"it would usually notice if {', or if '.join(cases)}"] if cases else []
+    parts = [", but ".join(f"it {verb} notice if {', or if '.join(found)}"
+                           for verb, found in (("would usually", cases), ("might not", missed)) if found)] if cases or missed else []
     first = f"What this check could see: {', and '.join([*parts, *spread])}." if parts or spread else None
     return " ".join(text for text in (first, *more) if text) or None
 

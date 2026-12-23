@@ -264,8 +264,8 @@ _COMMANDS = [
                                        "not_comparable", value=False),
                       _opt("--rule", "With --claims: noise (default) asks whether chance explains the difference; "
                                      "exact is the 0.2 rule, where any drop is worse", choices=["noise", "exact"]),
-                      _opt("--min-detectable", "With --claims: the largest loss you accept missing, as a share of the "
-                                               "cases (default 0.10)")],
+                      _opt("--min-detectable", "With --claims: the share of the cases that may break outright without "
+                                               "this check usually noticing (default 0.10)")],
              note="Without --claims the exit code is 0 whatever the scores say: compare informs, and tallylock gate "
                   "blocks. With --claims, exit 3 when a claim is worse, unknown or not comparable and 0 otherwise. unclear "
                   "exits 0: it looks worse, but not by more than noise. Fewer than 3 completed runs a side is "
@@ -314,8 +314,10 @@ _COMMANDS = [
                       _opt("--name", "The gate's name, a-z, 0-9 and -, default release"),
                       _opt("--rule", "noise (default) blocks only what run-to-run noise does not explain; exact is the "
                                      "0.2 rule and writes the v1 report", choices=["noise", "exact"]),
-                      _opt("--min-detectable", "The largest loss you accept missing, as a share of the cases (default "
-                                               "0.10); a check that could miss more is too_few_runs"),
+                      _opt("--min-detectable", "The share of the cases that may break outright without this check "
+                                               "usually noticing (default 0.10); when it could be more, the claim is "
+                                               "too_few_runs. For a plain score: how large a drop may look like noise, "
+                                               "as a share of the baseline's score"),
                       _opt("--on-unclear", "What a claim does that looks worse but not by more than noise (default "
                                            "warn)", choices=["warn", "block"]),
                       _opt("--score-direction", "Gate the plain score of plans without a lock: which way is better",

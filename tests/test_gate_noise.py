@@ -1407,8 +1407,9 @@ def test_what_the_check_could_see_is_not_overstated():
 
 def seen(**claims):
     """What this check could see, for claims given as (baseline, worse by, half width, the same with four times the runs)."""
-    def evidence(rate, loss, half, four, *, state="not_worse", runs=(5, 5), notice=1, direction="higher", p="0.4"):
+    def evidence(rate, loss, half, four, *, state="not_worse", runs=(5, 5), notice=1, steady=11, direction="higher", p="0.4"):
         return {"state": state, "reason": None, "cases": 14, "runs": dict(zip(("baseline", "candidate"), runs)), "direction": direction,
+                "broken": {"steady": steady},
                 "observed": {"baseline": rate, "worse_by": loss}, "test": {"half_width": half, "half_width_4x": four, "p": p,
                                                                           "would_notice": notice}}
     return gatewords.could_see([(name, evidence(*values, **more)) for name, (values, more) in claims.items()])
@@ -1450,6 +1451,25 @@ def test_a_drop_that_cannot_be_that_large_is_not_spoken_of():
         f"What this check could see: it would usually notice if {human[0]}. For the human intervention rate, it can only see cases that now always need "
         "a human.")
     assert seen(interventions=(("1", "0", "0.142858", "0.032143"), {})) == f"What this check could see: it would usually notice if {human[0]}."
+
+
+def test_cases_that_could_not_break_are_not_promised():
+    """Of cases that never always passed, none can be noticed, and with fewer of them than it takes the check may miss them all."""
+    rate, need, more = ("6/7", "0", "0.857143", "0.5"), ("1", "0", "0.142858", "0.1"), " This check can only see cases that break outright."
+    start = "What this check could see: "
+    assert seen(pass_rate=(rate, {"steady": 0})) == more[1:]
+    assert seen(pass_rate=(rate, {"steady": 1, "notice": 2})) == start + "it might not notice if the 1 case that always passed broke." + more
+    assert seen(pass_rate=(rate, {"steady": 2, "notice": 2})) == start + "it would usually notice if 2 of 14 cases that always passed broke." + more
+    assert seen(pass_rate=(rate, {"steady": 2, "notice": 3}), interventions=(need, {"steady": 1, "notice": 2})) == (
+        start + "it might not notice if the 2 cases that always passed broke, or if the 1 case that never needed a human now always needed one." + more)
+    assert seen(pass_rate=(rate, {"steady": 2, "notice": 3}), interventions=(need, {})) == (
+        start + "it would usually notice if 1 of 14 cases that never needed a human now always needed one, but it might not notice if the 2 cases that "
+        "always passed broke." + more)
+    assert seen(interventions=(need, {"steady": 0})) is None
+    # A shared example for each: 1 of 14 cases always passed, and none of 10.
+    line = next(line for line in (CASES/"one-case-that-always-passed"/"expected-comment.md").read_text().splitlines() if line.startswith(start))
+    assert "it might not notice if the 1 case that always passed broke, and" in line and "usually" not in line
+    assert start not in (CASES/"nothing-can-get-worse"/"expected-comment.md").read_text()
 
 
 def test_a_plain_score_says_the_same():
