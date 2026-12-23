@@ -10,11 +10,11 @@ No case broke. 24 of 30 cases passed every run before, and each of them passed e
 
 A drop of the pass rate of less than 7.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.9 points. A rise of the human intervention rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.4 points.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | better | 80.7% | 93.3% | +12.7 points |
-| cost per finished task | unknown | at least 0.001066 | at least 0.001000 | unknown |
-| human help | better | 14.0% | 6.7% | -7.3 points |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | better | 80.7% | 93.3% |
+| cost per finished task | unknown | at least 0.001066 | at least 0.001000 |
+| human help | better | 14.0% | 6.7% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

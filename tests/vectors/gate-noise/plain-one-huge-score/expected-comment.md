@@ -4,9 +4,9 @@ This check is too weak to say that the score held. That is not a finding that it
 
 A drop of less than 426.029 can look like noise. With four times as many runs the limit would be about 213.015. Five runs a side can see smaller changes than three.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| score | not enough runs | 0.900 | 200.640 | +199.740 |
+| | Result | Before | Now |
+|---|---|---|---|
+| score | not enough runs | 0.900 | 200.640 |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

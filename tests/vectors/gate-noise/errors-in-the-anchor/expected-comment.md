@@ -10,11 +10,11 @@ A drop of the pass rate of less than 8.6 points can look like noise when it is s
 
 - Warning: Compared with the anchor: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
 
-| | Result | Baseline | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 100.0% | 100.0% | none |
-| cost per finished task | not worse | 0.001000 | 0.001000 | none |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Baseline | Now |
+|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% |
+| cost per finished task | not worse | 0.001000 | 0.001000 |
+| human help | not worse | 0.0% | 0.0% |
 
 5 runs now gave the same results as a run in the baseline, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 

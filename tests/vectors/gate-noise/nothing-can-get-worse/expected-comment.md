@@ -2,11 +2,11 @@
 
 The cost per finished task could not be compared: no run before finished a task.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 0.0% | 0.0% | none |
-| cost per finished task | unknown | none | none | unknown |
-| human help | not worse | 100.0% | 100.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 0.0% | 0.0% |
+| cost per finished task | unknown | none | none |
+| human help | not worse | 100.0% | 100.0% |
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 

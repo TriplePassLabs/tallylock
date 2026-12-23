@@ -6,9 +6,9 @@ A drop of less than 0.012 can look like noise. With 16 runs a side the limit wou
 
 - Warning: TallyLock was not told which test set was used, so it cannot see if it changed. Record it with tallylock run --dataset FILE.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| score | not worse | 0.900 | 0.900 | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| score | not worse | 0.900 | 0.900 |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

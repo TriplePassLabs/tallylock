@@ -15,11 +15,11 @@ Broken cases (4). They passed all 5 runs before and none of the 5 runs now:
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 90.7% | 67.3% | -23.3 points |
-| cost per finished task | worse | 0.001103 | 0.001485 | +0.000382 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 90.7% | 67.3% |
+| cost per finished task | worse | 0.001103 | 0.001485 |
+| human help | not worse | 0.0% | 0.0% |
 
 60 cases are new in the candidate's lock and passed 300 of 300 times. The baseline does not have them, so they were not compared, and the numbers here are those of the other 30 cases.
 

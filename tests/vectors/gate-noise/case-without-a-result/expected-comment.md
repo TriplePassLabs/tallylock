@@ -2,8 +2,6 @@
 
 The pass rate fell from 100.0% to 92.9%. That is more than noise: with nothing changed, a drop this large shows up at most 4 times in 1,000.
 
-The cost per finished task could not be compared: the cost now is only a lower bound, because some tasks have no recorded cost.
-
 The human intervention rate rose from 0.0% to 7.1%. That is more than noise: with nothing changed, a rise this large shows up at most 4 times in 1,000.
 
 Broken case (1). It passed all 5 runs before and none of the 5 runs now:
@@ -16,11 +14,13 @@ Case that now always needs a human (1). It needed one in all 5 runs now and in n
 
 1 case has no result now. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 100.0% | 92.9% | -7.1 points |
-| cost per finished task | unknown | 0.001000 | at least 0.001000 | unknown |
-| human help | worse | 0.0% | 7.1% | +7.1 points |
+The cost per finished task could not be compared: the cost now is only a lower bound, because some tasks have no recorded cost.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 100.0% | 92.9% |
+| cost per finished task | unknown | 0.001000 | at least 0.001000 |
+| human help | worse | 0.0% | 7.1% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

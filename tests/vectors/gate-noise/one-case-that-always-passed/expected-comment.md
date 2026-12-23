@@ -8,11 +8,11 @@ No case broke. 1 of 14 cases passed every run before, and it passed every run no
 
 A drop of the pass rate of less than 22.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 9.7 points. A rise of the cost per finished task of less than 0.000291 USD can look like noise. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points. This check might not notice if the 1 case that always passed broke.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | unclear | 54.3% | 52.9% | -1.4 points |
-| cost per finished task | unclear | 0.001842 | 0.001892 | +0.000050 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | unclear | 54.3% | 52.9% |
+| cost per finished task | unclear | 0.001842 | 0.001892 |
+| human help | not worse | 0.0% | 0.0% |
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 

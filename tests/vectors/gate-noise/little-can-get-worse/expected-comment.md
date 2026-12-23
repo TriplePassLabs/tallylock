@@ -6,11 +6,11 @@ No case broke. 1 of 10 cases passed every run before, and it passed every run no
 
 Spread over many cases, a drop of the pass rate of any size can look like noise. With 20 runs a side, only one of less than about 3.0 points could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one of less than about 4.5 points could.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 10.0% | 10.0% | none |
-| cost per finished task | not worse | 0.010000 | 0.010000 | none |
-| human help | not worse | 90.0% | 90.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 10.0% | 10.0% |
+| cost per finished task | not worse | 0.010000 | 0.010000 |
+| human help | not worse | 90.0% | 90.0% |
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 

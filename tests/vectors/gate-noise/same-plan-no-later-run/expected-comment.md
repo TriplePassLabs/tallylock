@@ -4,11 +4,11 @@ Too few runs to judge: 5 completed runs before and 0 now, and each side needs at
 
 - Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not enough runs | 0.907 | none | unknown |
-| cost per finished task | not enough runs | 0.001103 | none | unknown |
-| human help | not enough runs | 0.000 | none | unknown |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not enough runs | 0.907 | none |
+| cost per finished task | not enough runs | 0.001103 | none |
+| human help | not enough runs | 0.000 | none |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

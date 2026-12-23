@@ -4,9 +4,9 @@ The score fell from 0.900 to 0.700. That is more than noise: with nothing change
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| score | worse | 0.900 | 0.700 | -0.200 |
+| | Result | Before | Now |
+|---|---|---|---|
+| score | worse | 0.900 | 0.700 |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

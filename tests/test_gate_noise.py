@@ -523,7 +523,7 @@ def test_the_comment_says_that_no_average_got_worse(tmp_path):
 
 def test_a_case_that_fell_beside_one_that_rose_is_not_nothing():
     text = (CASES/"one-case-fell-and-another-rose"/"expected-comment.md").read_text()
-    assert text.splitlines()[2] == "Not shown to be worse. No average got worse." and "| pass rate | not worse | 96.0% | 96.0% | none |" in text
+    assert text.splitlines()[2] == "Not shown to be worse. No average got worse." and "| pass rate | not worse | 96.0% | 96.0% |" in text
     assert "19 of 20 cases passed every run before, and each of them passed at least one run now." in text
 
 
@@ -552,7 +552,7 @@ def test_a_changed_lock_says_what_comes_next_for_the_run_it_stands_in(name, word
 
 def test_a_slow_drift_against_the_anchor_is_named_first():
     text = (CASES/"anchor-worse"/"expected-comment.md").read_text()
-    assert "Compared with the anchor, an older version: The pass rate fell from 90.7% to 67.3%." in text
+    assert "Compared with the anchor, an older version: the pass rate fell from 90.7% to 67.3%." in text
     assert text.count("Compared with the anchor") == 2 and "got worse." not in text
     assert re.search(r"\. The anchor: plan [0-9a-f]{8} at commit [0-9a-f]{8}\.\n", text)
 
@@ -1000,12 +1000,13 @@ def test_another_dataset_file_is_named_and_changes_no_answer(whole):
 
 
 def test_what_blocks_stands_before_what_warns(whole):
-    """The head said "worse, check blocked", and the first paragraph under it ended in "so this is a warning and not a block"."""
+    """The head said "worse, check blocked", and the first paragraph under it ended in "so this is a warning and not a block". Now the
+    comment first says what fails the check, the cases and the next step."""
     name = "a-broken-case-inside-the-tolerance"
     comment, summary = texts(name)
     assert comment.splitlines()[0] == "### TallyLock: worse, so the check fails"
     assert comment.splitlines()[2].startswith("The cost per finished task rose from 0.001000 to 0.001026 USD. Every run on each side")
-    assert comment.splitlines()[4].endswith("so this is only a warning. Look at these cases.")
+    assert comment.index("Next: ") < comment.index("so this is only a warning. Look at these cases.")
     for lines, start in ((summary.splitlines(), "- {}: `"), (shown(whole(name)), "{} (")):
         marks = [word for line in lines for word in ("Blocked", "Warning", "Note") if line.startswith(start.format(word))]
         assert marks == sorted(marks, key=["Blocked", "Warning", "Note"].index) and {"Blocked", "Warning", "Note"} == {*marks}

@@ -20,11 +20,11 @@ Broken cases (9). They passed all 3 runs before and none of the 3 runs now:
 
 4 other cases passed less often than before.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 78.6% | 0.0% | -78.6 points |
-| cost per finished task | worse | 0.001273 | none | unknown |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 78.6% | 0.0% |
+| cost per finished task | worse | 0.001273 | none |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

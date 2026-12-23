@@ -2,9 +2,9 @@
 
 Too few runs to judge: 4 scored runs before and 1 now, and each side needs at least 3. Record 5 runs a side.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| score | not enough runs | 0.900 | 0.700 | -0.200 |
+| | Result | Before | Now |
+|---|---|---|---|
+| score | not enough runs | 0.900 | 0.700 |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

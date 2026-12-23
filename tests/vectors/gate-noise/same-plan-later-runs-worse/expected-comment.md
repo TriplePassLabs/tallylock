@@ -17,11 +17,11 @@ Next: look for the cause in what changed since commit c0c0c0c0, or in something 
 
 - Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 90.7% | 67.3% | -23.3 points |
-| cost per finished task | worse | 0.001103 | 0.001485 | +0.000382 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 90.7% | 67.3% |
+| cost per finished task | worse | 0.001103 | 0.001485 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

@@ -2,15 +2,15 @@
 
 The cost per finished task rose from 0.001000 to 0.002000 USD. That is more than noise: with nothing changed, a rise this large shows up about 1 time in 10,000.
 
-No case broke. All 20 cases passed every run, before and now.
-
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 100.0% | 100.0% | none |
-| cost per finished task | worse | 0.001000 | 0.002000 | +0.001000 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+No case broke. All 20 cases passed every run, before and now.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% |
+| cost per finished task | worse | 0.001000 | 0.002000 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

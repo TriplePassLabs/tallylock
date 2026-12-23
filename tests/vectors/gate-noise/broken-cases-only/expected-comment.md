@@ -2,8 +2,6 @@
 
 The pass rate fell from 84.0% to 80.7%. 3 of 30 cases always passed before and never pass now, more than chance explains: with nothing changed, that many show up at most 1 time in 10,000.
 
-The cost per finished task went from 0.001190 to 0.001240 USD, and this check cannot tell that from noise: with nothing changed, a rise this large shows up about 15 times in 100.
-
 Broken cases (3). They passed all 5 runs before and none of the 5 runs now:
 
 - `case-001`
@@ -12,11 +10,13 @@ Broken cases (3). They passed all 5 runs before and none of the 5 runs now:
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 84.0% | 80.7% | -3.3 points |
-| cost per finished task | unclear | 0.001190 | 0.001240 | +0.000049 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+The cost per finished task went from 0.001190 to 0.001240 USD, and this check cannot tell that from noise: with nothing changed, a rise this large shows up about 15 times in 100.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 84.0% | 80.7% |
+| cost per finished task | unclear | 0.001190 | 0.001240 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

@@ -12,10 +12,10 @@ Broken case (1). It passed all 5 runs before and none of the 5 runs now:
 
 A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 95.0% | 95.0% | none |
-| cost per finished task | unknown | 0.001053 | at least 0.001000 | unknown |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 95.0% | 95.0% |
+| cost per finished task | unknown | 0.001053 | at least 0.001000 |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

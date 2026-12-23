@@ -10,11 +10,11 @@ Case that passed less often (1). One case alone can also move by chance:
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 8.0% | 0.0% | -8.0 points |
-| cost per finished task | worse | 0.012500 | none | unknown |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 8.0% | 0.0% |
+| cost per finished task | worse | 0.012500 | none |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

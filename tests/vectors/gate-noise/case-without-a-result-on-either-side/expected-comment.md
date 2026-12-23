@@ -2,19 +2,19 @@
 
 The pass rate fell from 92.9% to 85.7%. That is more than noise: with nothing changed, a drop this large shows up at most 4 times in 1,000.
 
-The cost per finished task could not be compared: the cost before is only a lower bound, because some tasks have no recorded cost.
-
 Broken case (1). It passed all 5 runs before and none of the 5 runs now:
 
 - `case-002`
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 92.9% | 85.7% | -7.1 points |
-| cost per finished task | unknown | at least 0.001000 | at least 0.001083 | unknown |
-| human help | not worse | 7.1% | 7.1% | none |
+The cost per finished task could not be compared: the cost before is only a lower bound, because some tasks have no recorded cost.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 92.9% | 85.7% |
+| cost per finished task | unknown | at least 0.001000 | at least 0.001083 |
+| human help | not worse | 7.1% | 7.1% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

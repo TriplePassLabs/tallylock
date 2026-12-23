@@ -14,11 +14,11 @@ Broken cases (7). They passed all 5 runs before and not the one run now:
 
 - Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not enough runs | 90.7% | 63.3% | -27.3 points |
-| cost per finished task | not enough runs | 0.001103 | 0.001579 | +0.000476 USD |
-| human help | not enough runs | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not enough runs | 90.7% | 63.3% |
+| cost per finished task | not enough runs | 0.001103 | 0.001579 |
+| human help | not enough runs | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, the commits, and the receipt</summary>
 

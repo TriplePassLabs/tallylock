@@ -25,11 +25,11 @@ Cases that now always need a human (3). They needed one in all 5 runs now and in
 
 3 cases have no result now. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 94.7% | 78.0% | -16.7 points |
-| cost per finished task | worse | 0.001056 | at least 0.001128 | at least +0.000072 USD |
-| human help | worse | 0.0% | 12.0% | +12.0 points |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 94.7% | 78.0% |
+| cost per finished task | worse | 0.001056 | at least 0.001128 |
+| human help | worse | 0.0% | 12.0% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

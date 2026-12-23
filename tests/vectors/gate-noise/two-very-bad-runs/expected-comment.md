@@ -2,8 +2,6 @@
 
 The pass rate fell from 100.0% to 66.8%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
 
-This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.003034 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
-
 No case broke. All 100 cases passed every run before, and each of them passed at least one run now.
 
 Cases that passed less often (92). The largest moves come first, and one case alone can also move by chance:
@@ -17,11 +15,13 @@ Cases that passed less often (92). The largest moves come first, and one case al
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 100.0% | 66.8% | -33.2 points |
-| cost per finished task | not enough runs | 0.001000 | 0.001497 | +0.000497 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.003034 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 100.0% | 66.8% |
+| cost per finished task | not enough runs | 0.001000 | 0.001497 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

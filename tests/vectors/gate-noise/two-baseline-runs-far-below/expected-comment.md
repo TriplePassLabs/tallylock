@@ -8,11 +8,11 @@ This check is too weak to say that the cost per finished task held. That is not 
 
 A drop of the pass rate of less than 5.6 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.7 points. A rise of the cost per finished task of less than 0.003329 USD can look like noise. A rise of the human intervention rate of less than 1.8 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 0.5 points.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | unclear | 70.2% | 91.8% | +21.6 points |
-| cost per finished task | not enough runs | 0.001425 | 0.001089 | -0.000335 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | unclear | 70.2% | 91.8% |
+| cost per finished task | not enough runs | 0.001425 | 0.001089 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

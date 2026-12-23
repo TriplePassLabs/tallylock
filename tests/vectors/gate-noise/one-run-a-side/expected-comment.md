@@ -8,11 +8,11 @@ Possibly broken cases (3). They passed the one run before and not the one run no
 - `case-002`
 - `case-003`
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not enough runs | 95.0% | 85.0% | -10.0 points |
-| cost per finished task | not enough runs | 0.001053 | 0.001176 | +0.000124 USD |
-| human help | not enough runs | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not enough runs | 95.0% | 85.0% |
+| cost per finished task | not enough runs | 0.001053 | 0.001176 |
+| human help | not enough runs | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, the commits, and the receipt</summary>
 

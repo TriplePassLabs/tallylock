@@ -4,9 +4,9 @@ Not shown to be worse. The score went from 0.900 to 0.892, and this check cannot
 
 A drop of less than 0.013 can look like noise. With 16 runs a side the limit would be about 0.007. Five runs a side can see smaller changes than three.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| score | unclear | 0.900 | 0.892 | -0.008 |
+| | Result | Before | Now |
+|---|---|---|---|
+| score | unclear | 0.900 | 0.892 |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

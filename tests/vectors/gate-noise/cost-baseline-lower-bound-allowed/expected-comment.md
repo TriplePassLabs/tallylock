@@ -6,11 +6,11 @@ No case broke. All 20 cases passed every run, before and now.
 
 A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 1.9 points. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 2.9 points. Five runs a side can see smaller changes than three.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 100.0% | 100.0% | none |
-| cost per finished task | unknown | at least 0.001975 | 0.002000 | unknown |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% |
+| cost per finished task | unknown | at least 0.001975 | 0.002000 |
+| human help | not worse | 0.0% | 0.0% |
 
 4 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 

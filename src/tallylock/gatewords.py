@@ -565,15 +565,16 @@ def broken_title(name: str, broken: dict) -> str:
             f"{'It' if one else 'They'} needed one in no baseline run and in every candidate run{end}")
 
 
-def held(compare: dict, anchored: bool) -> tuple[str, str, str, bool, bool] | None:
+def held(compare: dict, against: str) -> tuple[str, str, str, bool, bool] | None:
     """The first question about a pass rate that moved: ("No case broke. ", "21 of 30 cases", "each of them", whether these are
-    all cases, whether they passed every candidate run too). None is no answer: no case could have broken. An anchor can have
-    broken cases of its own, and a case that now always needs a human did not hold either."""
+    all cases, whether they passed every candidate run too). None is no answer: no case could have broken. against: " against the
+    baseline" when there is an anchor too, which can have broken cases of its own. A case that now always needs a human did not
+    hold either."""
     rate, human = compare["pass_rate"], compare["interventions"]
     steady, cases, fell = rate["broken"]["steady"], rate["cases"], rate["fell"]
     if not steady or rate["broken"]["count"] or min(rate["runs"].values()) < 3 or disagree(rate):
         return None
-    start = "" if human and human["broken"]["count"] else f"No case broke{' against the baseline' if anchored else ''}. "
+    start = "" if human and human["broken"]["count"] else f"No case broke{against}. "
     # A case that passed every baseline run and not every candidate run is on that list, unless the list was cut. A failed
     # attempt gave no results, and "every run" would count it as passed.
     every = (not fell["left_out"] and not compare["baseline"]["failed"] and not compare["candidate"]["failed"]
@@ -584,7 +585,7 @@ def held(compare: dict, anchored: bool) -> tuple[str, str, str, bool, bool] | No
 
 
 def _none_broke(compare: dict, anchored: bool) -> list[list[str]]:
-    if (found := held(compare, anchored)) is None:
+    if (found := held(compare, " against the baseline" if anchored else "")) is None:
         return []
     start, many, they, all_of_them, every = found
     if every and all_of_them:

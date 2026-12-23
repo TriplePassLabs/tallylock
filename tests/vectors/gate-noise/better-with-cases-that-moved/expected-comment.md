@@ -8,11 +8,11 @@ No case broke. 14 of 20 cases passed every run before, and each of them passed a
 
 A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With four times as many runs the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000054 USD can look like noise. A rise of the human intervention rate of less than 5.0 points can look like noise when it is spread over many cases. With four times as many runs the limit would be about 1.3 points.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | better | 74.5% | 97.0% | +22.5 points |
-| cost per finished task | better | 0.001342 | 0.001031 | -0.000311 USD |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | better | 74.5% | 97.0% |
+| cost per finished task | better | 0.001342 | 0.001031 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

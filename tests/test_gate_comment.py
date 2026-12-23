@@ -183,7 +183,12 @@ def test_what_speaks_against_it_can_be_the_anchor(code, plain, whole, monkeypatc
     report = whole("not-worse")
     monkeypatch.setattr(gatecomment, "_sentence", lambda *_: "Something.")
     report["reasons"].append({"code": code, "severity": "note", "claim": "pass_rate", "detail": "x"})
-    assert (gatecomment._answer(report, "before")[0].startswith("Not shown to be worse. ")) is plain
+    assert gatecomment._answer(report, "before")[0][0].startswith("Not shown to be worse. ") is plain
+
+
+def test_the_anchor_is_explained_where_it_is_named():
+    start = "\nCompared with the anchor, an older version: the "
+    assert COMMENTS["anchor-worse"].count(start) == 2 and f"{start}pass rate fell from 90.7% to 67.3%. That is more" in COMMENTS["anchor-worse"]
 
 
 def test_the_answer_in_the_words_of_the_comment():
@@ -261,8 +266,10 @@ def claims(name="worse", **changes):
     return compare
 
 
-def cases(compare, was="before", against=False):
-    return gatecomment._cases(compare, gatecomment._Runs(compare, was), gatewords.code_span, against)
+def cases(compare, was="before"):
+    """Those of the claims that are worse, and then those of the others."""
+    return [found for worse in (True, False)
+            for found in gatecomment._cases(compare, gatecomment._Runs(compare, was), gatewords.code_span, worse)]
 
 
 def test_broken_cases_are_counted_by_the_compared_runs_of_each_side():
@@ -330,7 +337,7 @@ def test_worse_than_the_anchor_names_the_cases_that_broke_since_then():
     assert "\n6 other cases passed less often than in the anchor.\n" in seen and "No case broke against the baseline." in seen
     # Cases that broke since the anchor inside the tolerance are not the reason.
     compare = claims(pass_rate__state="not_worse")
-    assert cases(compare, "in the anchor", True) == []
+    assert gatecomment._cases(compare, gatecomment._Runs(compare, "in the anchor"), gatewords.code_span, True) == []
 
 
 # What to do.
@@ -407,34 +414,54 @@ def test_the_limits_say_what_they_are_about():
 
 # The table.
 
-def test_the_result_is_the_second_column_and_a_change_has_its_unit():
+def test_the_table_is_narrow_enough_for_a_phone():
+    """Four columns, the result in the second one. With five the last one was cut, and the last one was the result."""
     for name, rows in (
-            ("worse", ["| | Result | Before | Now | Change |", "|---|---|---|---|---|", "| pass rate | worse | 90.7% | 67.3% | -23.3 points |",
-                       "| cost per finished task | worse | 0.001103 | 0.001485 | +0.000382 USD |", "| human help | not worse | 0.0% | 0.0% | none |"]),
-            ("anchor-worse", ["| | Result | Baseline | Now | Change |"]), ("plain-unclear", ["| score | unclear | 0.900 | 0.892 | -0.008 |"]),
-            ("errors-in-every-result", ["| cost per finished task | worse | 0.001273 | none | unknown |"]),
-            ("cost-baseline-lower-bound-unknown", ["| cost per finished task | unknown | at least 0.001975 | 0.002000 | unknown |"]),
-            ("errors-among-others", ["| cost per finished task | worse | 0.001056 | at least 0.001294 | at least +0.000238 USD |"]),
+            ("worse", ["| | Result | Before | Now |", "|---|---|---|---|", "| pass rate | worse | 90.7% | 67.3% |",
+                       "| cost per finished task | worse | 0.001103 | 0.001485 |", "| human help | not worse | 0.0% | 0.0% |\n"]),
+            ("anchor-worse", ["| | Result | Baseline | Now |"]), ("plain-unclear", ["| score | unclear | 0.900 | 0.892 |\n"]),
+            ("errors-in-every-result", ["| cost per finished task | worse | 0.001273 | none |"]),
+            ("cost-baseline-lower-bound-unknown", ["| cost per finished task | unknown | at least 0.001975 | 0.002000 |"]),
+            ("errors-among-others", ["| cost per finished task | worse | 0.001056 | at least 0.001294 |"]),
             ("too-few-cases", ["| pass rate | not enough runs |"])):
         assert "\n" + "\n".join(rows) in COMMENTS[name], name
     assert not any(line.startswith("|") for line in COMMENTS["case-gone"].splitlines())
 
 
 @pytest.mark.parametrize("name, before, now, least, cells", [
-    ("pass_rate", "9001/10000", "9/10", (0, 0), ["90.01%", "90.00%", "-0.01 points"]), ("pass_rate", "1", "1999/2000", (0, 0), ["100.00%", "99.95%", "-0.05 points"]),
-    # So small that one decimal would say -0.0.
-    ("pass_rate", "1/2", "4999/10000", (0, 0), ["50.00%", "49.99%", "-0.01 points"]), ("score", "0.5", "0.5004", (0, 0), ["0.5000", "0.5004", "+0.0004"]),
-    ("cost", "0.001", "0.0010001", (0, 0), ["0.0010000", "0.0010001", "+0.0000001 USD"]), ("cost", "0.002", "0.002", (0, 0), ["0.002000", "0.002000", "none"]),
-    # Only a lower bound: rounded down, and what it changed is known in one direction only.
-    ("cost", "0.0010009", "0.0020009", (1, 1), ["at least 0.001000", "at least 0.002000", "unknown"]),
-    ("cost", "0.001", "0.0020009", (0, 1), ["0.001000", "at least 0.002000", "at least +0.001001 USD"]),
-    ("cost", "0.002", "0.001", (0, 1), ["0.002000", "at least 0.001000", "unknown"]), ("cost", None, "0.001", (0, 1), ["none", "at least 0.001000", "unknown"])])
+    # As in the sentences: two that differ do not look the same.
+    ("pass_rate", "9001/10000", "9/10", (0, 0), ["90.01%", "90.00%"]), ("pass_rate", "1", "1999/2000", (0, 0), ["100.00%", "99.95%"]),
+    ("score", "0.5", "0.5004", (0, 0), ["0.5000", "0.5004"]), ("cost", "0.001", "0.0010001", (0, 0), ["0.0010000", "0.0010001"]),
+    # Only a lower bound is rounded down.
+    ("cost", "0.0010009", "0.0020009", (1, 1), ["at least 0.001000", "at least 0.002000"]), ("cost", "0.0010009", "0.0020009", (0, 0), ["0.001001", "0.002001"]),
+    ("cost", None, "0.0010009", (0, 1), ["none", "at least 0.001000"]), ("cost", "0.0010009", None, (0, 0), ["0.001001", "none"])])
 def test_the_cells_of_a_row(name, before, now, least, cells):
     item = {"observed": {"baseline": before, "candidate": now}, "at_least": {"baseline": bool(least[0]), "candidate": bool(least[1])}}
     assert gatecomment._cells(name, item) == cells
 
 
 # Everything else in sight.
+
+def test_beside_a_worse_answer_the_other_claims_wait_until_the_next_step_is_said():
+    """The cost was only unclear, and its three lines pushed the broken cases off the screen of a phone."""
+    for name, *order in (
+            ("broken-cases-only", "The pass rate fell", "Broken cases (3).", "Next: ", "The cost per finished task went from"),
+            ("hostile-case-names", "Broken case", "Next: ", "This check is too weak"),
+            ("case-without-a-result-on-either-side", "Broken case", "Next: ", "could not be compared"),
+            # Two claims that are worse are both the answer.
+            ("worse", "The pass rate fell", "The cost per finished task rose", "Broken cases (4).", "Next: "),
+            # The cases of a claim that is not worse wait with it, and so does "no case broke".
+            ("a-broken-case-inside-the-tolerance", "The cost per finished task rose", "Next: ", "1 of 40 cases always", "a real drop", "Broken case (1)."),
+            ("cost-worse", "The cost per finished task rose", "Next: ", "No case broke."),
+            ("anchor-worse", "Compared with the anchor", "Broken cases (4).", "Next: ", "No case broke against the baseline."),
+            # Its advice stands in the place of the next step.
+            ("case-without-a-result", "The pass rate fell", "Broken case (1).", "1 case has no result now.", "could not be compared"),
+            # When nothing is worse, the cases come before the advice.
+            ("case-without-a-result-hidden", "1 of 20 cases always", "Broken case (1).", "1 case has no result now.")):
+        text = parts(COMMENTS[name])[0]
+        places = [text.index(words) for words in [*order, "| | Result |"]]
+        assert places == sorted(places), name
+
 
 def test_the_first_screen_holds_the_answer_the_broken_cases_and_the_next_step(whole):
     order = ["The pass rate fell", "Broken cases (4).", "6 other cases", "Next: ", "| | Result |", "<details>"]

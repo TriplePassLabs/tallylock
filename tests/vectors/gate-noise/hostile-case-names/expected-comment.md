@@ -4,8 +4,6 @@ The pass rate fell from 100.0% to 0.0%. That is more than noise: with nothing ch
 
 No run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.
 
-This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
-
 Broken cases (10). They passed all 4 runs before and none of the 4 runs now:
 
 - `#1`
@@ -21,11 +19,13 @@ Broken cases (10). They passed all 4 runs before and none of the 4 runs now:
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | worse | 100.0% | 0.0% | -100.0 points |
-| cost per finished task | worse | 0.001000 | none | unknown |
-| human help | not enough runs | 0.0% | 0.0% | none |
+This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | worse | 100.0% | 0.0% |
+| cost per finished task | worse | 0.001000 | none |
+| human help | not enough runs | 0.0% | 0.0% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 

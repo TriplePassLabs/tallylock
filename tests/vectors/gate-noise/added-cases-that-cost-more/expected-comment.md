@@ -6,11 +6,11 @@ No case broke. All 20 cases passed every run, before and now.
 
 A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 1.9 points. A rise of the cost per finished task of less than 0.000215 USD can look like noise. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 2.9 points. Five runs a side can see smaller changes than three.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 100.0% | 100.0% | none |
-| cost per finished task | not worse | 0.001000 | 0.001000 | none |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% |
+| cost per finished task | not worse | 0.001000 | 0.001000 |
+| human help | not worse | 0.0% | 0.0% |
 
 1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 20 cases.
 

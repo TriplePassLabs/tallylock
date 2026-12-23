@@ -4,9 +4,9 @@ This check is too weak to say that the score held. That is not a finding that it
 
 A drop of less than 0.209 can look like noise. With 16 runs a side the limit would be about 0.105. Five runs a side can see smaller changes than three.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| score | not enough runs | 0.900 | 0.860 | -0.040 |
+| | Result | Before | Now |
+|---|---|---|---|
+| score | not enough runs | 0.900 | 0.860 |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

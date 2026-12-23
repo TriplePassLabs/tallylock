@@ -2,8 +2,6 @@
 
 The human intervention rate rose from 0.0% to 47.8%. That is more than noise: with nothing changed, a rise this large shows up at most 1 time in 10,000.
 
-All 30 cases passed every run, before and now.
-
 Cases that now always need a human (9). They needed one in all 3 runs now and in none of the 3 runs before:
 
 - `case-001`
@@ -20,11 +18,13 @@ Cases that now always need a human (9). They needed one in all 3 runs now and in
 
 Next: look for the cause in what changed since commit b0b0b0b0, or in something outside the code, such as the model itself.
 
-| | Result | Before | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 100.0% | 100.0% | none |
-| cost per finished task | not worse | 0.001000 | 0.001000 | none |
-| human help | worse | 0.0% | 47.8% | +47.8 points |
+All 30 cases passed every run, before and now.
+
+| | Result | Before | Now |
+|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% |
+| cost per finished task | not worse | 0.001000 | 0.001000 |
+| human help | worse | 0.0% | 47.8% |
 
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 

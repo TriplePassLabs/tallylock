@@ -10,11 +10,11 @@ from fractions import Fraction
 import re
 
 from . import gatewords
-from .gatewords import TITLES, _BROKE, _amount, _move, _tested, between, chance, code_span, counted
+from .gatewords import TITLES, _BROKE, _move, _tested, between, chance, code_span, counted
 from .share import PAGE
 
 
-ROWS = {**TITLES, "interventions": "human help"}  # Short names: a phone has room for about 30 characters.
+ROWS = {**TITLES, "interventions": "human help"}  # Short names, so that no column falls off a phone.
 FELL = 5  # The cases that got worse when none broke for sure.
 REASONS = 5
 _URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&-]{0,900}(#[A-Za-z0-9._-]{0,100})?\Z")
@@ -147,22 +147,26 @@ def _sentence(report: dict, reason: dict, was: str) -> str:
                 "warning. Look at these cases.")
     else:
         text = gatewords.within_tolerance(name, item)
-    return start + text
+    return f"{start}{text[0].lower()}{text[1:]}" if start else text
 
 
-def _answer(report: dict, was: str) -> list[str]:
-    """What came out. "Not shown to be worse" only when nothing at all speaks against it."""
+def _answer(report: dict, was: str) -> tuple[list[str], list[str]]:
+    """What came out, and beside a worse claim what the others say. "Not shown to be worse" only when nothing at all speaks
+    against it."""
     tested, codes = _tested(report["compare"]), {item["code"].removeprefix("anchor_") for item in report["reasons"]}
-    out = list(dict.fromkeys(_sentence(report, item, was) for item in
-                             gatewords.blocks_first(item for item in report["reasons"] if item["code"] in _LEAD)))
-    out += [gatewords.better(name, item, "noise") for name, item in tested if item["better"]]
+    main = gatewords.blocks_first(item for item in report["reasons"] if item["code"] in _LEAD)
+    gains = [gatewords.better(name, item, "noise") for name, item in tested if item["better"]]
+    if worse := [item for item in main if item["code"].endswith("claim_worse")]:
+        return [_sentence(report, item, was) for item in worse], [
+            *dict.fromkeys(_sentence(report, item, was) for item in main if item not in worse), *gains]
+    out = [*dict.fromkeys(_sentence(report, item, was) for item in main), *gains]
     if not out and tested:
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
         # Not "nothing": a case or a run can get worse while the others make up for it.
         out = [f"No average got worse{' by more than its tolerance' if moved else ''}."]
     if _word(report) == "no clear change" and not codes & _DOUBTS:
         out[0] = f"Not shown to be worse. {out[0]}"
-    return out
+    return out, []
 
 
 # What else to know before the cases, and what else stops the check.
@@ -228,26 +232,25 @@ def _title(name: str, item: dict, runs: _Runs) -> str:
             f"{runs.every(item, 'candidate')} and {runs.none(item, 'baseline', 'in ')}{end}")
 
 
-def _cases(compare: dict, runs: _Runs, code, against: bool) -> list[str]:
-    """The broken cases, and those that got worse when none broke for sure. against: these are the ones of the anchor, of which
-    only the claims that are worse count."""
+def _cases(compare: dict, runs: _Runs, code, worse: bool) -> list[str]:
+    """The broken cases of the claims that are worse, with those that fell when none broke for sure, or of all others."""
     out = []
     for name, item in _tested(compare):
-        if name not in _BROKE or item["broken"] is None or against and item["state"] != "worse":
+        if name not in _BROKE or item["broken"] is None or (item["state"] == "worse") is not worse:
             continue
         if item["broken"]["count"]:
             marks = {case: words for key, words in _MARKS.items() for case in item.get(key, {}).get("cases", ())}
             out.append(_block(gatewords._case_lines(_title(name, item, runs), item["broken"], gatewords.COMMENT_CASES, code, marks)))
-        elif name == "pass_rate" and not against:
+        elif name == "pass_rate":
             out += _none_broke(compare, runs.was)
-        if item["state"] == "worse" and item["fell"]["count"]:
+        if worse and item["fell"]["count"]:
             out.append(_block(gatewords._moved_lines(name, item, "fell", FELL, code, runs.was)) if not item["broken"]["significant"] else
                        f"{counted(item['fell']['count'], 'other case')} {gatewords._moved(name, 'fell')} than {runs.was}.")
     return out
 
 
 def _none_broke(compare: dict, was: str) -> list[str]:
-    if (found := gatewords.held(compare, was != "before")) is None:
+    if (found := gatewords.held(compare, "" if was == "before" else was.replace("in", " against", 1))) is None:
         return []
     start, many, they, all_of_them, every = found
     if every and all_of_them:
@@ -312,30 +315,19 @@ def _joined(sentences: list[str]) -> list[str]:
 # The table, the notes and the fold.
 
 def _cells(name: str, item: dict) -> list[str]:
-    """Before, now and the change, each with its unit where it needs one."""
+    """Before and now, as the sentences show them."""
     values = [item["observed"][side] for side in ("baseline", "candidate")]
     least = ["at least " if name == "cost" and item["at_least"][side] else "" for side in ("baseline", "candidate")]
-    if None in values:  # A cost, when no run of that side finished a task.
-        return [*("none" if value is None else bound + gatewords._least(Fraction(value), bool(bound), gatewords._places(name))
-                  for value, bound in zip(values, least)), "unknown"]
-    move = Fraction(values[1]) - Fraction(values[0])
-    if least[0] or least[1] and move <= 0:
-        change = "unknown"
-    elif not move:
-        change = "none"
-    else:
-        places = gatewords._places(name)
-        while places < 9 and not Fraction(gatewords._fixed(move, places)):
-            places += 1
-        change = f"{least[1]}{'+' if move > 0 else ''}{_amount(name, move, places)}"
-    return [*(bound + value for bound, value in zip(least, between(name, item))), change]
+    shown = between(name, item) if None not in values else [  # A cost, when no run of that side finished a task.
+        "none" if value is None else gatewords._least(Fraction(value), bool(bound), gatewords._places(name)) for value, bound in zip(values, least)]
+    return [bound + value for bound, value in zip(least, shown)]
 
 
 def _table(tested: list[tuple[str, dict]], was: str) -> list[str]:
     if not tested:
         return []
     rows = [[ROWS[name], gatewords.state_word(item), *_cells(name, item)] for name, item in tested]
-    return ["\n".join([f"| | Result | {'Before' if was == 'before' else 'Baseline'} | Now | Change |", "|---|---|---|---|---|",
+    return ["\n".join([f"| | Result | {'Before' if was == 'before' else 'Baseline'} | Now |", "|---|---|---|---|",
                        *(f"| {' | '.join(row)} |" for row in rows)])]
 
 
@@ -449,10 +441,13 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     runs = _Runs(compare, was) if tested else None
     listed = _listed(report, escape, code)
     early = not tested or line.endswith("another reason")
-    cases = _cases(compare, runs, code, False) if tested else []
+    # Beside a claim that is worse, all others wait until its cases and the next step are said.
+    (answer, later), cases = _answer(report, was), _cases(compare, runs, code, worse)
+    if worse:
+        later += _cases(compare, runs, code, False)
     if anchor is not None and "anchor_claim_worse" in _blocks(report):
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True)
     seen = _joined(_open(compare, tested)) if tested and not worse else []
-    out = [line, *_warnings(report, was), *(listed if early else []), *_answer(report, was), *cases, *_next(report), *seen,
+    out = [line, *_warnings(report, was), *(listed if early else []), *answer, *cases, *_next(report), *later, *seen,
            *([] if early else listed), *_table(tested, was), *_notes(report, was), *_earlier(report), *_fold(report, runs, code, worse)]
     return "\n\n".join(out) + "\n"

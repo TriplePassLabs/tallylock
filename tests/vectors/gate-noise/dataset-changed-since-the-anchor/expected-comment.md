@@ -6,11 +6,11 @@ No case broke against the baseline. All 14 cases passed every run, in the baseli
 
 A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
 
-| | Result | Baseline | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 100.0% | 100.0% | none |
-| cost per finished task | not worse | 0.001000 | 0.001000 | none |
-| human help | not worse | 0.0% | 0.0% | none |
+| | Result | Baseline | Now |
+|---|---|---|---|
+| pass rate | not worse | 100.0% | 100.0% |
+| cost per finished task | not worse | 0.001000 | 0.001000 |
+| human help | not worse | 0.0% | 0.0% |
 
 5 runs now gave the same results as a run in the baseline, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 

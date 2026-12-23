@@ -1,10 +1,8 @@
 ### TallyLock: worse than the anchor, so the check fails
 
-Compared with the anchor, an older version: The pass rate fell from 90.7% to 67.3%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
+Compared with the anchor, an older version: the pass rate fell from 90.7% to 67.3%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
 
-Compared with the anchor, an older version: The cost per finished task rose from 0.001103 to 0.001485 USD. That is more than noise: with nothing changed, a rise this large shows up about 7 times in 10,000.
-
-No case broke against the baseline. 14 of 30 cases passed every run in the baseline, and each of them passed every run now.
+Compared with the anchor, an older version: the cost per finished task rose from 0.001103 to 0.001485 USD. That is more than noise: with nothing changed, a rise this large shows up about 7 times in 10,000.
 
 Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs now:
 
@@ -17,11 +15,13 @@ Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs no
 
 Next: look for the cause in what changed since commit a0a0a0a0, or in something outside the code, such as the model itself.
 
-| | Result | Baseline | Now | Change |
-|---|---|---|---|---|
-| pass rate | not worse | 67.3% | 67.3% | none |
-| cost per finished task | not worse | 0.001485 | 0.001485 | none |
-| human help | not worse | 0.0% | 0.0% | none |
+No case broke against the baseline. 14 of 30 cases passed every run in the baseline, and each of them passed every run now.
+
+| | Result | Baseline | Now |
+|---|---|---|---|
+| pass rate | not worse | 67.3% | 67.3% |
+| cost per finished task | not worse | 0.001485 | 0.001485 |
+| human help | not worse | 0.0% | 0.0% |
 
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
