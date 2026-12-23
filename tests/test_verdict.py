@@ -135,6 +135,22 @@ def test_the_day_is_the_one_in_utc_in_every_month():
         assert first["time"].startswith(f"Signed at 2027-{number:02}-0{number % 9 + 1} 23:59 UTC by ")
 
 
+def test_the_earliest_signature_of_the_newest_run_with_one_counts():
+    def token(seq, time, signer, state="verified"):
+        return {"seq": seq, "time": time, "signer": signer, "state": state}
+    tokens = [token(4, "2026-11-07T10:00:00Z", "older run"), token(5, "2026-11-08T04:16:22Z", "later"),
+              token(5, "2026-11-08T04:16:21.5Z", "earliest"), token(5, "2026-11-08T04:16:21.75Z", "between"),
+              token(5, None, None, "rejected")]
+    heads = [{"seq": 3, "state": "anchored", "height": 1, "time": 1}, {"seq": 4, "state": "anchored", "height": 2, "time": 2},
+             {"seq": 5, "state": "pending", "height": None, "time": None}]
+    token_, head = render._checked({"time": {"state": "checked", "seq": 5, "tokens": tokens},
+                                    "bitcoin": {"state": "older_head", "seq": 4, "heads": heads}})
+    assert (token_["signer"], head["height"]) == ("earliest", 2)
+    for states in ("not_checked", "no_proof", "not_verified"):
+        assert render._checked({"time": {"state": states, "tokens": tokens[-1:]}, "bitcoin": {"state": "pending", "heads": heads}}) == (None, None)
+    assert render._checked({"time": {"state": "not_checked"}, "bitcoin": {"state": "not_checked"}}) == (None, None)
+
+
 def shown(name, **options):
     """What a person sees for a case of the vectors, with the test roots of its folder."""
     case = VECTORS/name
@@ -241,6 +257,13 @@ def test_the_label_stands_right_after_the_numbers_and_says_whose_words_it_is(cap
     [place] = [number for number, line in enumerate(lines) if line.startswith("Label supplied by the file")]
     assert lines[place] == f"Label supplied by the file, not checked: {label['title']!r} from {label['submitted_by']!r}.{WHOSE}"
     assert lines[place - 1].startswith(before) and lines[place + 1].startswith("Plan ")
+
+
+def test_the_claim_has_a_row_of_its_own_only_where_no_first_line_tells_of_it():
+    rows = {name: [line for line in shown(f"receipt-file/{name}")[1] if line.startswith("Claim: ")] for name in (
+        "claim-not-a-claim-line", "claim-null", "valid-full-plan", "claim-mismatch", "proofs-ots-unreadable")}
+    assert rows == {"claim-not-a-claim-line": [], "claim-null": [], "valid-full-plan": [], "claim-mismatch": [],
+                    "proofs-ots-unreadable": ["Claim: receipt fields match."]}
 
 
 def test_what_the_line_about_the_label_says_is_so(tmp_path, capsys):
