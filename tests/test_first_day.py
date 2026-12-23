@@ -110,6 +110,56 @@ def test_cases_that_the_lock_does_not_know_are_named(locked, capsys):
     assert code == 0 and "not in the lock" not in err
 
 
+LEAVES_CASES_OUT = """
+import json, sys
+name, seed, out = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+with open(name, "w") as file:
+    for n in range(12):
+        if seed not in out.get(str(n), ""):
+            file.write(json.dumps({"case": n, "pass": True}) + chr(10))
+"""
+TAKEN_OUT = "Did you take {} out of the eval? Then write a new lock with tallylock lock new."
+
+
+@pytest.mark.parametrize("repeat, out, said", [
+    ("1", {"3": "1"}, ["1 case of the lock has no result in run 1, so it counts as failed: 3. " + TAKEN_OUT.format("it")]),
+    ("3", {"3": "123"}, ["1 case of the lock has no result in any of the 3 runs, so it counts as failed: 3. " + TAKEN_OUT.format("it")]),
+    ("3", {"3": "2"}, ["1 case of the lock has no result in 1 of the 3 runs, so it counts as failed there: 3."]),
+    ("3", {"3": "13", "10": "2", "5": "123"}, [
+        "1 case of the lock has no result in any of the 3 runs, so it counts as failed: 5. " + TAKEN_OUT.format("it"),
+        "2 cases of the lock have no result in some of the 3 runs, so they count as failed there: 10 (1 run), 3 (2 runs)."]),
+    ("2", {str(n): "12" for n in range(7)}, ["7 cases of the lock have no result in any of the 2 runs, so they count as failed: "
+                                             "0, 1, 2, 3, 4 and 2 more. " + TAKEN_OUT.format("them")]),
+    ("2", {}, []),
+])
+def test_cases_of_the_lock_without_a_result_are_named(locked, capsys, repeat, out, said):
+    """Such a case counts as failed. A case that was taken out of the eval looked like one that broke, and nothing said why."""
+    code, _, err = run(capsys, "--repeat", repeat, "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--",
+                       sys.executable, "-c", LEAVES_CASES_OUT, "results.jsonl", "{seed}", json.dumps(out))
+    assert code == 0
+    assert [line for line in err.splitlines() if "no result" in line] == [f"tallylock: warning: {text}" for text in said]
+
+
+def test_only_runs_with_results_say_which_cases_are_missing(locked, capsys):
+    options = ["--lock", "lock.json", "--import", "cases-jsonl-v1:out-{seed}.jsonl", "--", sys.executable, "-c"]
+    script = f"import sys\nif sys.argv[2] != '2':\n    exec({LEAVES_CASES_OUT!r})"
+    code, _, err = run(capsys, "--repeat", "3", *options, script, "out-{seed}.jsonl", "{seed}", '{"3": "123"}')
+    assert code == 3 and "no result in any of the 2 completed runs, so it counts as failed: 3. Did you" in err
+    code, _, err = run(capsys, "--repeat", "2", *options, script, "out-{seed}.jsonl", "{seed}", '{"3": "13"}')
+    assert code == 3 and "1 case of the lock has no result in run 1, so it counts as failed: 3. Did you" in err
+    # Without any result there is nothing to say about a single case.
+    code, _, err = run(capsys, *options, "pass", "x")
+    assert code == 3 and "no result" not in err
+
+
+def test_an_import_names_the_cases_without_a_result_too(locked, capsys):
+    subprocess.run([sys.executable, "-c", LEAVES_CASES_OUT, "results.jsonl", "1", '{"3": "1", "7": "1"}'], check=True)
+    code = cli.main(["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", "--no-anchor", "--no-tsa", "--human"])
+    assert code == 0
+    said = "2 cases of the lock have no result in run 1, so they count as failed: 3, 7. " + TAKEN_OUT.format("them")
+    assert said in capsys.readouterr().err
+
+
 def test_from_a_folder_inside_the_repository(repo, capsys, monkeypatch):
     monkeypatch.chdir(repo/"evals")
     code, out, _ = run(capsys, "--", sys.executable, "mine.py")
@@ -316,6 +366,31 @@ def receipt(capsys, name, count, lock="lock.json"):
     assert call(capsys, "export", report["plan_id"][:12], "--json", "--format", "receipt", "--out", name)[0] == 0
 
 
+FROM_A_TABLE = """
+import json, sys
+name, run, table = sys.argv[1], int(sys.argv[2]) - 1, sys.argv[3].split(",")
+with open(name, "w") as file:
+    for number, runs in enumerate(table):
+        file.write(json.dumps({"case": number, "pass": runs[run] == "1"}) + chr(10))
+"""
+
+
+def test_a_tie_of_two_locked_plans_that_the_gate_calls_worse_says_so(locked, capsys):
+    """One case broke for sure, and the flaky ones hide it in the average."""
+    plans = []
+    for number, table in enumerate((["11111", "10110", "01011", "00100", *["11111"] * 8], ["00000", "11110", "01111", "10010", *["11111"] * 8])):
+        code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--repeat", "5", "--lock", "lock.json", "--import",
+                               "cases-jsonl-v1:results.jsonl", "--", sys.executable, "-c", FROM_A_TABLE, "results.jsonl", "{seed}", ",".join(table))
+        assert code == 0 and call(capsys, "export", report["plan_id"][:12], "--json", "--format", "receipt", "--out", f"{number}.json")[0] == 0
+        plans.append(report["plan_id"][:8])
+    code, report, _ = call(capsys, "compare", *plans, "--json")
+    assert code == 0 and report["verdict"] == "statistically tied"
+    assert report["plain"][2] == (f"tallylock gate says that the pass rate of plan {plans[1]} got worse. It compares case by case and "
+                                  "asks only for a loss, and that takes less evidence.")
+    code, report, _ = call(capsys, "gate", "1.json", "--baseline", "0.json", "--no-require-timestamp", "--json")
+    assert code == 3 and report["claims"]["pass_rate"] == "worse"
+
+
 def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(locked, capsys):
     receipt(capsys, "old.json", 12)
     receipt(capsys, "more.json", 14)
@@ -342,7 +417,8 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
                            "comment3.md")
     detail, = [r["detail"] for r in report["reasons"] if r["code"] == "lock_changed"]
     assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are gone), so nothing was compared.")
-    assert "set on-lock-change to accept for this change, or record the baseline again with the new lock" in detail
+    assert "record the old version again with the new lock: check out its commit, put the lock there and run it" in detail
+    assert "--on-lock-change accept (in the action, on-lock-change: accept)" in detail
     assert detail in (locked/"comment3.md").read_text().replace("\\", "")
 
 

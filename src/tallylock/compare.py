@@ -116,6 +116,52 @@ def _minus(text: str) -> str:
     return text[1:] if text.startswith("-") else f"-{text}" if text.strip("0.") else text
 
 
+def _how_often(scores_a: list[Fraction], scores_b: list[Fraction]) -> str:
+    """How often chance alone gives a gap this large in either direction: twice the p that tallylock gate has for one."""
+    from . import gatewords, noise
+    low, high = sorted((scores_a, scores_b), key=lambda scores: tally.statistics(scores)["mean"])
+    p = noise.welch(low, high, noise.SCORE)[0]["p"]
+    if p is None:
+        return "Every run on each side gave the same value, so run-to-run noise does not explain the gap."
+    return f"With nothing changed, a gap this large in either direction shows up about {gatewords.chance(str(2 * Decimal(p)))} of the time."
+
+
+def _as_the_gate_reads(side) -> dict:
+    """A plan of this repository, as tallylock gate reads it from its receipt file."""
+    from . import claims
+    repo, plan_id = side
+    entries, lines = ledger._read(Path(repo), plan_id)
+    manifest, row, _ = claims.repo_attempts(repo, plan_id, entries)
+    return {"doc": {"plan_id": plan_id, "ledger": [line.decode("utf-8") for line in lines]}, "manifest": manifest,
+            "entries": entries, "import": row}
+
+
+def _worse_for_the_gate(left, right, info_a: dict, info_b: dict, tied: bool) -> list[str]:
+    """tallylock gate asks one question only, so it needs less evidence. Nobody should ship a version after "tied" that the
+    gate then blocks."""
+    from . import gatewords, noise, noisecompare
+    locked, new = [info.get("lock") is not None for info in (info_a, info_b)], right[1][:8]
+    if left[1] == right[1] or locked[0] != locked[1]:
+        return []
+    sides = [_as_the_gate_reads(side) for side in (left, right)]
+    if not locked[0]:
+        for direction in ("higher", "lower") if tied else ():
+            score = noisecompare.compare_scores(*sides, direction, "0", noise.MIN_DETECTABLE, True)["score"]
+            if score["state"] == "worse":
+                return [f"If a {direction} score is better, tallylock gate says that plan {new} is worse. It asks only that one "
+                        "question, and that takes less evidence than a comparison in both directions."]
+        return []
+    if any(side["import"]["state"] != "consistent" for side in sides):
+        return []
+    found = noisecompare.compare_states(*sides, noise.MIN_DETECTABLE)
+    worse = [name for name in ("pass_rate", "interventions", "cost") if (found[name] or {}).get("state") == "worse"]
+    if not worse:
+        return []
+    why = ("This comparison looks at the score only." if worse == ["cost"] else
+           "It compares case by case and asks only for a loss, and that takes less evidence.")
+    return [f"tallylock gate says that the {' and the '.join(gatewords.TITLES[name] for name in worse)} of plan {new} got worse. {why}"]
+
+
 def _blocking_command(old: str, new: str, info_a: dict, info_b: dict, other_command: bool) -> list[str]:
     """The gate for these two plans, as it has to be typed; or why a gate would not compare them."""
     from . import receipt
@@ -179,7 +225,9 @@ def compare(left, right) -> dict:
             plain.append(f"Plan {few[1]} has only {few[0]} scored runs, and a range from so few is not reliable. Record {ENOUGH} or more on "
                          "each side before you decide by it.")
         elif not result["tied"]:
-            plain.append("With nothing changed, a gap this clear shows up in about 1 of 20 comparisons.")
+            plain.append(_how_often(scores_a, scores_b))
+        if verdict != "left is higher":
+            plain += _worse_for_the_gate(left, right, info_a, info_b, result["tied"])
     if unknown:
         names = ", ".join(item["field"] for item in unknown)
         plain.append(f"These settings are not recorded on one or both sides, so they are unknown: {names}.")

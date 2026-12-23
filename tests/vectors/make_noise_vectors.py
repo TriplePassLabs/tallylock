@@ -400,17 +400,17 @@ def rule_vectors() -> dict:
 # Receipt files for compare-noise/ and gate-noise/.
 
 def verdicts(side):
-    """A run of '1' and '0' as the p and f that make_compare_vectors.runs reads."""
-    return ["".join("p" if char == "1" else "f" for char in run) for run in side]
+    """A run of '1' and '0' as the p and f that make_compare_vectors.runs reads. An m is a case without a result."""
+    return ["".join({"1": "p", "m": "m"}.get(char, "f") for char in run) for run in side]
 
 
 class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, first=(), extra=()) -> bytes:
+                manifest=None, first=(), extra=(), human=True) -> bytes:
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
-        lock = build.make_lock(case_ids=names, tolerance=tolerance)
+        lock = build.make_lock(case_ids=names, tolerance=tolerance, interventions=human)
         specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
         return self.file(lock, specs, head, n=n or max(len(specs), 1), manifest=manifest)
 
@@ -467,7 +467,7 @@ def compare_pairs(files: Files):
     b, c = gates.BASE_HEAD, gates.CAND_HEAD
 
     def pair(side, **options):
-        shared = {key: options.pop(key) for key in ("tolerance", "names") if key in options}
+        shared = {key: options.pop(key) for key in ("tolerance", "names", "human") if key in options}
         left, right = ({key[2:]: value for key, value in options.items() if key.startswith(mark)}
                        for mark in ("b_", "c_"))
         return files.imports(side[0], b, **shared, **left), files.imports(side[1], c, tag="c", **shared, **right)
@@ -541,6 +541,11 @@ def compare_pairs(files: Files):
     names = [f"case-{index + 1:03d}" for index in range(len(QUIET[0][0]))]
     yield "case-gone", *pair((QUIET[0], [run[1:] for run in QUIET[1]]), b_names=names, c_names=names[1:])
     yield "case-renamed", *pair(QUIET, b_names=names, c_names=["case-000", *names[1:]])
+    # A case of the lock without a result counts as failed, and the texts say that it was not run (0.3.3).
+    yield "case-without-a-result", *pair(rows("11111/mmmmm", *["11111/11111"] * 13))
+    yield "cases-without-a-result-among-others", *pair(rows(
+        "11111/mmmmm", "10110/mmmmm", "00000/mmmmm", "11111/m0m00", *["11111/00000"] * 2, "11011/01m01", *["11111/11111"] * 23))
+    yield "case-without-a-result-hidden", *pair(rows("11111/mmmmm", "00000/11111", *["11111/11111"] * 18), human=False)
     files.builder.forge.serial = serial
 
 
@@ -689,6 +694,9 @@ def gate_cases(files: Files):
             "context.json": {**branch, "baseline_branch": "main", "event": event}}), "blocked"
     yield "all-passed-beside-a-failed-baseline-run", *case(
         files.imports(before, b, extra=pairs.failed(1)), files.imports(after, c, tag="c"), both), "pass"
+    for name in ("case-without-a-result", "cases-without-a-result-among-others"):
+        yield name, *case(*found[name], both), "blocked"
+    yield "case-without-a-result-hidden", *case(*found["case-without-a-result-hidden"], [*both, "--allow-unknown", "cost"]), "pass"
 
 
 def expected_gate(report: dict) -> dict:

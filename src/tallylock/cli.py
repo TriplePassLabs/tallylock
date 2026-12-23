@@ -941,6 +941,32 @@ def _not_locked(rows):
               "write a new lock with tallylock lock new. A gate still compares the old cases then.\n")
 
 
+def _no_result(repo, results, lock):
+    """Name the cases of the lock that the runs have no result for. They count as failed, so a case that was taken out of
+    the eval looks like one that broke."""
+    from . import ledger
+    done = [item for item in results if item['outcome'] == 'completed']
+    columns = [ledger.case_verdicts(repo, item) for item in done]
+    missed = {case: sum(column[place] == 'missing' for column in columns) for place, case in enumerate(lock['set']['case_ids'])}
+    runs = f"{len(done)} {'completed ' if len(done) < len(results) else ''}runs"
+
+    def tell(cases, where, there='', often=lambda case: '', advice=''):
+        one, more = len(cases) == 1, f' and {len(cases) - 5} more' if len(cases) > 5 else ''
+        names = ', '.join(named(case) + often(case) for case in cases[:5])
+        _warn(f"tallylock: warning: {len(cases)} {'case' if one else 'cases'} of the lock {'has' if one else 'have'} no result in "
+              f"{where}, so {'it counts' if one else 'they count'} as failed{there}: {names}{more}.{advice}\n")
+
+    always = [case for case, count in missed.items() if done and count == len(done)]
+    sometimes = [case for case, count in missed.items() if 0 < count < len(done)]
+    if always:
+        tell(always, f"run {done[0]['seq']}" if len(done) == 1 else f'any of the {runs}', advice=(
+            f" Did you take {'it' if len(always) == 1 else 'them'} out of the eval? Then write a new lock with tallylock lock new."))
+    if len(sometimes) == 1:
+        tell(sometimes, f'{missed[sometimes[0]]} of the {runs}', ' there')
+    elif sometimes:
+        tell(sometimes, f'some of the {runs}', ' there', lambda case: f" ({missed[case]} run{'s' if missed[case] > 1 else ''})")
+
+
 def _instant(args):
     """Whether to ask the RFC 3161 services. None: as for OpenTimestamps. A service that is named is asked, --no-anchor or not."""
     return False if args.no_tsa else True if args.tsa else None
@@ -1057,6 +1083,7 @@ def _tally(command, args, phase):
             _warn(scorehint.warning(results, repo, args.score_file))
         else:
             _not_locked(max(item['extra_rows'] for item in results))
+            _no_result(repo, results, importing.lock)
         if any(item.get('outputs') == 'missing' for item in results):
             _warn(f"tallylock: warning: there was no folder {named(args.outputs.name)} after the run, so no output files were "
                   "stored.\n")
@@ -1086,6 +1113,7 @@ def _tally(command, args, phase):
                                     wait=args.wait)
         _note_pending(args, [plan.directory])
         _not_locked(result['extra_rows'])
+        _no_result(repo, [result], lock)
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score' and args.all:
         if args.plan or args.online:

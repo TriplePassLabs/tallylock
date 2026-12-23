@@ -53,7 +53,7 @@ Costs need the runs more than anything else. In a simulation where half of the c
 
 Welch's test, for costs and plain scores, is an approximation. With 3 runs on one side and 10 or 30 on the other, the cost alone was called worse in up to 1.5% of unchanged pairs. For a plain score the limit is about 5%. In simulation with equally many runs on both sides, 3 to 20 of them, it called an unchanged version worse 3 to 5% of the time. With 3 to 5 runs in the baseline and 10 to 30 in the candidate it was up to 7%. So record as many runs of one version as of the other.
 
-`tallylock compare` looks both ways, for better and for worse, with a 95% range. Two equal versions looked different 4 to 6% of the time with 5 or more runs a side, but 6 to 8% with 3 runs against 10 or 30, and 9 to 13% with 2 runs against 10 or 30. It warns when a side has fewer than 5.
+`tallylock compare` looks both ways, for better and for worse, with a 95% range. Two equal versions looked different 4 to 6% of the time with 5 or more runs a side, but 6 to 8% with 3 runs against 10 or 30, and 9 to 13% with 2 runs against 10 or 30. It warns when a side has fewer than 5. `tallylock gate` asks only whether the new version is worse, and that takes less evidence. So it can say `worse` where `compare` says tied, and `compare` tells you when that is so.
 
 **Runs that go bad together.** The tests treat the runs of one side as independent. If whole runs swing together, because of a shared seed, a cache or a service that has good and bad hours, the first test is guarded and the second is not. With 400 cases, 3 runs a side and a swing of 20 points shared by every flaky case, the rule says `worse` 7% of the time with nothing changed. With 5 runs a side it is 3%. Spread the runs out, and use 5.
 

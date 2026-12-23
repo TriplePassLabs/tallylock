@@ -2,6 +2,13 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.3 (not released yet)
+
+- **A case without a result is no longer only called broken.** When you take a case out of the eval and keep the old lock, it counts as failed, as before. Now `run` and `import` name it and say what to do, and `gate` and `compare --claims` say "no result in any candidate run" beside its name. The JSON report has a new field for it, `no_result`.
+- **`compare` says when `gate` would call the new version worse.** `gate` asks only whether the new version is worse, and that takes less evidence. So `compare` could say "tied" for a version that `gate` then blocks. It also says how often chance alone gives a gap this large, where it used to say "about 1 of 20" for every gap.
+- **The advice after a first, a changed or a dropped lock says what to do.** To compare, record the old version again with the new lock, and the text says how. Or let the change pass without a comparison. The option is spelled as you type it, and as the action takes it.
+- No verdict, code or exit code changes.
+
 ## 0.3.2 (2026-12-23)
 
 - **`--wait SECONDS` for `run`, `import` and `refresh`.** It sets the longest time they wait for timestamps, from 1 to 600 seconds. Until now, one timestamp service that did not answer held up every CI run for 30 seconds. Without the option nothing changes.

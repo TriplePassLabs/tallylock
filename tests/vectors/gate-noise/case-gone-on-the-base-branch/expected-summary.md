@@ -10,7 +10,7 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 | cost per finished task | not compared | 0.001169, worst 0.001261 | 0.001163, worst 0.001250 | 0% |
 | human intervention rate | not compared | 0.000, worst 0.000 | 0.000, worst 0.000 | 0 |
 
-- Blocked: `lock_changed`. The lock changed since the baseline \(1 case is gone\), so nothing was compared. Is that intended? Then set on-lock-change to accept for this change, or record the baseline again with the new lock.
+- Blocked: `lock_changed`. The lock changed since the baseline \(1 case is gone\), so nothing was compared. To compare, record the old version again with the new lock: check out its commit, put the lock there and run it with --lock and --import. To let the change pass without a comparison, use --on-lock-change accept \(in the action, on-lock-change: accept\).
 
 Case that is gone since the baseline (1):
 - `case-001`

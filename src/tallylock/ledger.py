@@ -1086,6 +1086,13 @@ def new_run_name() -> str:
     return f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%f}Z-{secrets.token_hex(8)}"
 
 
+def case_verdicts(repo: Path, report: dict) -> list[str]:
+    """The verdicts of a completed import attempt, in the order of the lock; report is what run_attempts said of it."""
+    from .filesystem import Directory
+    with Directory(Path(repo)/report["receipt"]) as receipt:
+        return canonical.loads(receipt.read("artifacts/case-results.json", 1024 * 1024))["verdict"]
+
+
 def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     """The plan's earlier completed attempts for the replay checks (R-11), read again from their receipts. The
     normalized digest stored at import time is used when present (build note 21); older attempts parse the export."""

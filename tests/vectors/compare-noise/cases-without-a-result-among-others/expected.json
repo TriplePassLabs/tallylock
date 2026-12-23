@@ -1,0 +1,211 @@
+{
+ "format": "tallylock.claim-compare.v2",
+ "reason": null,
+ "same_plan": false,
+ "added_cases": 0,
+ "baseline": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0
+ },
+ "candidate": {
+  "runs": 5,
+  "completed": 5,
+  "failed": 0,
+  "compared": 5
+ },
+ "min_detectable": "0.10",
+ "pass_rate": {
+  "state": "worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "causes": [
+   "drop",
+   "broken_cases"
+  ],
+  "cases": 30,
+  "observed": {
+   "baseline": "71/75",
+   "candidate": "39/50",
+   "worse_by": "1/6"
+  },
+  "worst": {
+   "baseline": "14/15",
+   "candidate": "23/30"
+  },
+  "test": {
+   "level": "0.025",
+   "p": "0.0001",
+   "significant": true,
+   "method": "exact",
+   "informative_cases": 6,
+   "run_guard": "agrees",
+   "would_notice": 1
+  },
+  "broken": {
+   "level": "0.01",
+   "p": "0.0001",
+   "significant": true,
+   "eligible": 4,
+   "count": 4,
+   "steady": 27,
+   "cases": [
+    "case-001",
+    "case-004",
+    "case-005",
+    "case-006"
+   ],
+   "left_out": 0
+  },
+  "fell": {
+   "count": 2,
+   "left_out": 0,
+   "cases": [
+    {
+     "case": "case-002",
+     "baseline": 3,
+     "candidate": 0
+    },
+    {
+     "case": "case-007",
+     "baseline": 4,
+     "candidate": 2
+    }
+   ]
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "runs_disagree": null,
+  "no_result": {
+   "count": 3,
+   "broken": 1,
+   "cases": [
+    "case-001",
+    "case-002"
+   ]
+  }
+ },
+ "cost": {
+  "state": "worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "compared_runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "observed": {
+   "baseline": "3/2840",
+   "candidate": "11/9750",
+   "worse_by": "199/2769000"
+  },
+  "at_least": {
+   "baseline": false,
+   "candidate": true
+  },
+  "worst": {
+   "baseline": "3/2800",
+   "candidate": "27/23000"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "0.0025",
+   "significant": true,
+   "method": "welch",
+   "df": 6,
+   "half_width": "0.000062"
+  }
+ },
+ "interventions": {
+  "state": "worse",
+  "reason": null,
+  "better": false,
+  "tolerance": "0",
+  "runs": {
+   "baseline": 5,
+   "candidate": 5
+  },
+  "causes": [
+   "drop",
+   "broken_cases"
+  ],
+  "cases": 30,
+  "observed": {
+   "baseline": "0",
+   "candidate": "3/25",
+   "worse_by": "3/25"
+  },
+  "worst": {
+   "baseline": "0",
+   "candidate": "1/6"
+  },
+  "test": {
+   "level": "0.005",
+   "p": "0.0001",
+   "significant": true,
+   "method": "exact",
+   "informative_cases": 5,
+   "run_guard": "agrees",
+   "would_notice": 1
+  },
+  "broken": {
+   "level": "0.005",
+   "p": "0.0001",
+   "significant": true,
+   "eligible": 3,
+   "count": 3,
+   "steady": 30,
+   "cases": [
+    "case-001",
+    "case-002",
+    "case-003"
+   ],
+   "left_out": 0
+  },
+  "fell": {
+   "count": 2,
+   "left_out": 0,
+   "cases": [
+    {
+     "case": "case-004",
+     "baseline": 0,
+     "candidate": 2
+    },
+    {
+     "case": "case-007",
+     "baseline": 0,
+     "candidate": 1
+    }
+   ]
+  },
+  "fixed": {
+   "count": 0,
+   "cases": [],
+   "left_out": 0
+  },
+  "runs_disagree": null,
+  "no_result": {
+   "count": 3,
+   "broken": 3,
+   "cases": [
+    "case-001",
+    "case-002",
+    "case-003"
+   ]
+  }
+ },
+ "score": null,
+ "setup": null
+}

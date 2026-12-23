@@ -342,8 +342,6 @@ def _detail(code: str, values: dict) -> str:
                 "leave them out.")
     if values.get("text") is not None:
         text = "{text}"
-    if base == "lock_changed" and values.get("only"):
-        text = "The {only} has a lock and the {other} has none, so nothing was compared."
     if base == "setup_changed" and values.get("dropped"):
         text = "The {side} recorded its {dropped} and the candidate did not, so their scores cannot be compared."
     if base == "setup_changed" and not values.get("fields") and not values.get("dropped"):
@@ -375,8 +373,13 @@ def _moved_cases(old: dict, new: dict) -> dict:
     return out
 
 
-def _lock_changed(old: dict, new: dict, side: str) -> str:
-    """What differs between two locks: most of the time somebody added cases."""
+def _lock_changed(old: dict | None, new: dict | None, side: str) -> str:
+    """What differs between two locks: most of the time somebody added cases. None: that side has no lock."""
+    # Beside an anchor, the baseline may well have been compared.
+    done = f"nothing was compared{' with it' if side == 'anchor' else ''}"
+    if old is None or new is None:
+        has, lacks = ("candidate", side) if old is None else (side, "candidate")
+        return f"The {has} has a lock and the {lacks} has none, so {done}."
     moved = {word: item["count"] for word, item in _moved_cases(old, new).items()}
     parts = [f"{gatewords.counted(moved[word], 'case')} {'is' if moved[word] == 1 else 'are'} {word}"
              for word in ("new", "gone") if moved[word]]
@@ -386,23 +389,30 @@ def _lock_changed(old: dict, new: dict, side: str) -> str:
               if old[key] != new[key]]
     if not parts and old["set"]["content_sha256"] != new["set"]["content_sha256"]:
         parts = ["the test data changed"]
-    return f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so nothing was compared."
+    return f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so {done}."
 
 
 _MERGES = ("pull_request", "pull_request_target", "merge_group")
 
 
-def _after_a_lock_change(options: Options, side: str, event: str | None) -> str:
+def _after_a_lock_change(options: Options, side: str, event: str | None, old: dict | None, new: dict | None) -> str:
     """What to do about it. event: what started this run, when the baseline comes from the base branch's own run, which a
     pull request cannot record again. Nobody records an anchor again, which is an old release."""
     if options.on_lock_change == "accept":
         return "on-lock-change: accept allows that."
     if event in _MERGES:
-        return ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set "
+        act = "add" if old is None else "take away" if new is None else "change"
+        return (f"That can hide a drop, so a person has to decide. If the pull request is meant to {act} the lock, set "
                 "on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base "
                 "branch then records the new baseline.")
-    again = "" if side == "anchor" else ", or record the baseline again with the new lock"
-    return f"Is that intended? Then set on-lock-change to accept for this change{again}."
+    accept = (f"To let the change pass without {'this' if side == 'anchor' else 'a'} comparison, use --on-lock-change accept "
+              "(in the action, on-lock-change: accept).")
+    if side == "anchor":
+        return accept
+    again = ("the new version again with the lock of the baseline: run it" if new is None else
+             f"the old version again with {'this' if old is None else 'the new'} lock: check out its commit, put the lock there "
+             "and run it")
+    return f"To compare, record {again} with --lock and --import. {accept}"
 
 
 def _cases_added(old: dict, cand: _Side, side: str) -> str:
@@ -550,14 +560,11 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     # G-12
     if compare["reason"] == "different_lock":
         out["lock_differs"] = True
-        names = ({"cand8": locks.digest(cand.lock)[:8], "base8": locks.digest(other.lock)[:8]}
-                 if None not in (cand.lock, other.lock) else
-                 {"only": "candidate", "other": prefix.rstrip("_") or "baseline"} if other.lock is None else
-                 {"only": prefix.rstrip("_") or "baseline", "other": "candidate"})
-        if options.rule == "noise" and "only" not in names:
-            side = prefix.rstrip("_") or "baseline"
-            names = {"cases": _moved_cases(other.lock, cand.lock),
-                     "text": f"{_lock_changed(other.lock, cand.lock, side)} {_after_a_lock_change(options, side, event)}"}
+        locked, side = None not in (cand.lock, other.lock), prefix.rstrip("_") or "baseline"
+        names = ({"cases": _moved_cases(other.lock, cand.lock) if locked else None,
+                  "text": f"{_lock_changed(other.lock, cand.lock, side)} "
+                          f"{_after_a_lock_change(options, side, event, other.lock, cand.lock)}"} if noisy else
+                 {"cand8": locks.digest(cand.lock)[:8], "base8": locks.digest(other.lock)[:8]})
         add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
         out["stopped"] = True
         return out
@@ -632,6 +639,7 @@ def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
     def say(code, severity, name, text):
         add(code, severity, name, text=f"Compared with the anchor: {text}" if side == "anchor" else text)
 
+    absent = gatewords.not_run(compare)
     few = [name for name in noisecompare.CLAIMS
            if compare[name] is not None and compare[name].get("reason") == "too_few_runs"]
     alone = few == ["cost"] and "cost" not in options.allow_unknown
@@ -640,9 +648,9 @@ def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
         if item is None:
             continue
         if item["state"] == "worse":
-            say("claim_worse", "block", name, gatewords.worse(name, item, side))
+            say("claim_worse", "block", name, gatewords.worse(name, item, side) + absent(item))
         elif item["state"] == "unclear":
-            say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item, side))
+            say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item, side) + absent(item))
         elif item["state"] == "unknown":
             text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone)
                     if name in few else gatewords.unknown(item, side))
@@ -650,7 +658,7 @@ def _noise_reasons(compare: dict, options: Options, add, side: str) -> None:
             allowed = name in options.allow_unknown and min(item["runs"].values()) >= noise.FEWEST_RUNS
             say("too_few_runs" if name in few else "claim_unknown", "warn" if allowed else "block", name, text)
         for code, text in gatewords.notes(name, item, side):
-            say(code, "note" if code == "drop_within_tolerance" else "warn", name, text)
+            say(code, "note" if code == "drop_within_tolerance" else "warn", name, text + (absent(item) if code == "cases_broken" else ""))
 
 
 def _against_scores(compare: dict, options: Options, add, side: str) -> None:

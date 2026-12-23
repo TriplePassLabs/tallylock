@@ -138,7 +138,7 @@ tallylock check "PASTE THE CLAIM SET HERE"
 tallylock compare BASELINE.tallylock.json CANDIDATE.tallylock.json --claims             # is any claim worse?
 ```
 
-`lock new` freezes the case IDs, the pass rule, the cost rule and the intervention rule. The lock is part of the plan, so a new lock is a new plan. Every locked case counts: a case missing from an export is not passed, has unknown cost and counts as needing a human. A broken or replayed export is recorded as a failed attempt. `score` prints the claim set after the classic line. `compare --claims` exits 0 only when every claim is `not_worse`. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Rule files, profiles and real output for every tool: [IMPORTS.md](IMPORTS.md).
+`lock new` freezes the case IDs, the pass rule, the cost rule and the intervention rule. The lock is part of the plan, so a new lock is a new plan. Every locked case counts: a case missing from an export is not passed, has unknown cost and counts as needing a human. `run` and `import` name such cases in a warning. A broken or replayed export is recorded as a failed attempt. `score` prints the claim set after the classic line. `compare --claims` exits 0 only when every claim is `not_worse`. TallyLock checks that each export was committed with its attempt and that the claim math is right. It does not check that the tool's numbers are true. Rule files, profiles and real output for every tool: [IMPORTS.md](IMPORTS.md).
 
 ## Check timestamps, compare results and publish a board
 

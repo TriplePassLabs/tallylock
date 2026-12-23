@@ -88,6 +88,16 @@ def _by_attempt(claim: dict, completed: list[int]) -> dict:
         **found, "runs": [completed[place - 1] for place in found["runs"]]}}
 
 
+def _not_run(claim: dict, good: list, absent: list[int], names: list[str]) -> dict:
+    """A case without a result in any candidate run counts as failed and as needing a human, so it looks like one that
+    broke: how many there are, how many of them are broken cases, and which ones the lists of this claim name."""
+    if not absent or claim["broken"] is None:
+        return claim
+    listed = {*claim["broken"]["cases"], *(row["case"] for row in claim["fell"]["cases"])}
+    return {**claim, "no_result": {"count": len(absent), "broken": sum(all(run[place] for run in good) for place in absent),
+                                   "cases": [names[place] for place in absent if names[place] in listed]}}
+
+
 def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     """The locked claims of two states that passed their checks. Tolerances are the baseline's."""
     lock, other = _info(base)["lock"], _info(cand)["lock"]
@@ -113,15 +123,18 @@ def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
     def money(data):
         return [(Fraction(total, claims.UNIT), finished, unknown) for total, unknown, finished in claims.spent(data)]
 
+    names = lock["set"]["case_ids"]
+    absent = [place for place, seen in enumerate(zip(*right.columns("verdict"))) if set(seen) == {"missing"}]
     out["min_detectable"] = min_detectable
-    out["pass_rate"] = _by_attempt(noise.pass_rate(passes(left), passes(right), tolerance["pass_rate"],
-                                                   lock["set"]["case_ids"], min_detectable), left.completed)
+    out["pass_rate"] = _not_run(_by_attempt(noise.pass_rate(
+        passes(left), passes(right), tolerance["pass_rate"], names, min_detectable), left.completed),
+        passes(left), absent, names)
     if lock["cost"] is not None:
         out["cost"] = noise.cost(money(left), money(right), tolerance["cost_per_finished_task"])
     if lock["interventions"] is not None:
-        out["interventions"] = _by_attempt(noise.interventions(
-            needed(left), needed(right), tolerance["intervention_rate"], lock["set"]["case_ids"], min_detectable),
-            left.completed)
+        out["interventions"] = _not_run(_by_attempt(noise.interventions(
+            needed(left), needed(right), tolerance["intervention_rate"], names, min_detectable), left.completed),
+            [[not flag for flag in run] for run in needed(left)], absent, names)
     return out
 
 

@@ -2,12 +2,16 @@
 from decimal import Decimal
 import json
 import math
+from pathlib import Path
 import statistics
 
 import pytest
 
 from test_ledger import Project, SETUP, write_setup
-from tallylock import compare, ledger, tally
+from tallylock import compare, gate, ledger, noisecompare, receipt, tally
+
+
+VECTORS = Path(__file__).parent/"vectors"
 
 
 def make(tmp_path, name, scores, setup=None, failed=0):
@@ -66,24 +70,109 @@ def test_the_sentences_speak_of_the_newer_plan_by_its_id(tmp_path):
     assert down["plain"][-3] == gate and "exit code is 0 either way" in down["plain"][-4]
     assert "command may differ" in down["plain"][-1] and "command" in [item["field"] for item in down["mismatches"]]
     assert f"Plan {one} has only 3 scored runs, and a range from so few is not reliable. Record 5 or more on each side" in down["plain"][2]
-    assert "about 1 of 20" not in " ".join(down["plain"])
+    assert "shows up" not in " ".join(down["plain"])
     tie = compare.compare(high, high)
     assert tie["plain"][:2] == [f"Plan {one} and plan {one} are tied: their averages differ by no more than run-to-run noise.",
                                f"The average of plan {one} minus that of plan {one} is 0.000000, with a 95% range of "
                                f"{tie['difference']['low']} to {tie['difference']['high']}."]
 
 
+def either_way(left, right):
+    """How often a gap this large shows up in either direction: the closed form of the t distribution for 8 degrees of
+    freedom, so two sides of 5 runs with the same spread."""
+    diff, se, df = welch(left, right)
+    assert df == pytest.approx(8)
+    angle = math.atan(abs(diff) / se / math.sqrt(8))
+    square = math.cos(angle) ** 2
+    return 1 - math.sin(angle) * (1 + square / 2 + 3 * square ** 2 / 8 + 15 * square ** 3 / 48)
+
+
+def moved(scores, by):
+    return [f"{float(score) + by:.4f}" for score in scores]
+
+
+FIVE = ["0.5", "0.52", "0.51", "0.5", "0.53"]
+
+
 def test_five_runs_a_side_say_how_often_chance_does_it(tmp_path):
-    scores = {"a": ["0.5", "0.52", "0.51", "0.5", "0.53"], "b": ["0.7", "0.72", "0.71", "0.7", "0.73"], "c": ["0.9", "0.91"]}
+    """It said "about 1 of 20" for every gap, also for one that chance hardly ever gives."""
+    scores = {"a": FIVE, "b": moved(FIVE, .2), "near": moved(FIVE, .02), "down": moved(FIVE, -.025), "c": ["0.9", "0.91"],
+              "flat": ["0.4"] * 5}
     sides = {name: make(tmp_path, name, values, SETUP) for name, values in scores.items()}
-    chance = "With nothing changed, a gap this clear shows up in about 1 of 20 comparisons."
-    assert compare.compare(sides["a"], sides["b"])["plain"][2] == chance
-    assert chance not in compare.compare(sides["a"], sides["a"])["plain"]
+
+    def said(left, right):
+        return [line for line in compare.compare(sides[left], sides[right])["plain"] if "shows up" in line]
+    assert said("a", "b") == said("b", "a") == ["With nothing changed, a gap this large in either direction shows up about 0.02% of the time."]
+    for name in ("near", "down"):
+        [line] = said("a", name)
+        shown = float(line.removeprefix("With nothing changed, a gap this large in either direction shows up about ").split("%")[0]) / 100
+        # Rounded up, and never by much.
+        exact = either_way([float(item) for item in scores["a"]], [float(item) for item in scores[name]])
+        assert .01 < exact < .05 and exact <= shown < exact + .0012
+    assert said("a", "a") == []
+    plain = compare.compare(sides["flat"], make(tmp_path, "flat2", ["0.3"] * 5, SETUP))["plain"]
+    assert plain[2] == "Every run on each side gave the same value, so run-to-run noise does not explain the gap."
     # The smaller side is named, wherever it stands.
     for left, right in (("a", "c"), ("c", "a")):
         plain = compare.compare(sides[left], sides[right])["plain"]
-        assert plain[2].startswith(f"Plan {sides['c'][1][:8]} has only 2 scored runs") and chance not in plain
+        assert plain[2].startswith(f"Plan {sides['c'][1][:8]} has only 2 scored runs") and said(left, right) == []
     assert compare.compare(sides["a"], sides["a"])["plain"][-1] == "Both sides are the same plan, so tallylock gate would have no new runs to judge."
+
+
+def test_a_tie_that_the_gate_calls_worse_says_so(tmp_path):
+    """The gate asks one question only, so it needs less evidence. A tester would have shipped the version it blocks."""
+    old = make(tmp_path, "old", FIVE, SETUP)
+    down, up, same = (make(tmp_path, name, moved(FIVE, by), SETUP) for name, by in (("down", -.0165), ("up", .0165), ("same", .001)))
+    words = ("If a {} score is better, tallylock gate says that plan {} is worse. It asks only that one question, and that takes less "
+             "evidence than a comparison in both directions.")
+    for side, direction in ((down, "higher"), (up, "lower")):
+        result = compare.compare(old, side)
+        assert result["verdict"] == "statistically tied" and result["plain"][2] == words.format(direction, side[1][:8])
+        # The gate itself, on the receipt files of these two plans.
+        files = [receipt.build(Path(repo), plan)[0] for repo, plan in (old, side)]
+        for way in ("higher", "lower"):
+            report = gate.evaluate(files[1], gate.Options(score_direction=way, require_timestamp=False, on_command_change="accept"),
+                                   baseline=files[0])
+            assert (report["claims"]["score"] == "worse") is (way == direction)
+    for left, right in ((old, same), (old, old)):
+        result = compare.compare(left, right)
+        assert result["verdict"] == "statistically tied" and "tallylock gate says" not in " ".join(result["plain"])
+    # Clearly apart, the first sentence says it already.
+    assert "tallylock gate says" not in " ".join(compare.compare(old, make(tmp_path, "far", moved(FIVE, -.2), SETUP))["plain"])
+
+
+CASE_BY_CASE = "It compares case by case and asks only for a loss, and that takes less evidence."
+SCORE_ONLY = "This comparison looks at the score only."
+
+
+@pytest.mark.parametrize("name, tied, words", [
+    ("broken-cases-only", True, f"the pass rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
+    ("interventions-worse", True, f"the human intervention rate of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
+    ("worse", True, f"the pass rate and the cost per finished task of plan bbbbbbbb got worse. {CASE_BY_CASE}"),
+    # A better score with a higher cost is worse for the gate too.
+    ("cost-worse", False, f"the cost per finished task of plan bbbbbbbb got worse. {SCORE_ONLY}"),
+    ("not-worse", True, None), ("unclear", True, None), ("case-gone", True, None)])
+def test_what_the_gate_says_of_two_plans_with_a_lock(monkeypatch, name, tied, words):
+    folder = VECTORS/"compare-noise"/name
+    files = {plan: noisecompare._state((folder/f"{side}.tallylock.json").read_bytes())[0]
+             for plan, side in (("a" * 64, "baseline"), ("b" * 64, "candidate"))}
+    monkeypatch.setattr(compare, "_as_the_gate_reads", lambda side: files[side[1]])
+    sides = [(".", plan) for plan in files]
+    infos = [state["manifest"]["metadata"]["tallylock_plan"] for state in files.values()]
+    assert compare._worse_for_the_gate(*sides, *infos, tied) == ([] if words is None else [f"tallylock gate says that {words}"])
+    # One of them without a lock, or the same plan twice: the gate would not compare them.
+    assert compare._worse_for_the_gate(*sides, {**infos[0], "lock": None}, infos[1], tied) == []
+    assert compare._worse_for_the_gate(sides[0], sides[0], infos[0], infos[0], tied) == []
+    # An import that does not check has no claims.
+    files["a" * 64] = {**files["a" * 64], "import": {**files["a" * 64]["import"], "state": "inconsistent"}}
+    assert compare._worse_for_the_gate(*sides, *infos, tied) == []
+
+
+def test_nothing_is_said_for_a_gate_that_would_not_compare(tmp_path):
+    """The newer plan did not record its test set, so the gate blocks for that and gives no answer about the score."""
+    old, down = make(tmp_path, "old", FIVE, SETUP), make(tmp_path, "down", moved(FIVE, -.0165))
+    result = compare.compare(old, down)
+    assert result["verdict"] == "statistically tied" and "tallylock gate says" not in " ".join(result["plain"])
 
 
 def test_plans_that_cannot_be_compared_get_no_gate_command(tmp_path):

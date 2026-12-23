@@ -849,6 +849,10 @@ Two locks are comparable when their canonical forms without `tolerance` are equa
 
 A case that is gone or renamed, and any other difference, stays `different_lock`, because leaving a case out can hide a drop. When both sets carry a `content_sha256` and the two differ, the note says that this check cannot see whether the old cases are still the same in the changed test data. `--rule exact` does not know this rule.
 
+#### A case without a result
+
+A case of the lock that a run has no result for has the verdict `missing`. It counts as not passed and as needing a human, so a case that was taken out of the eval looks like one that broke. When no compared candidate run has a result for some cases, the claims `pass_rate` and `interventions` have one more key, `no_result`: `{count, broken, cases}`. `count` is the number of these cases, `broken` is how many of them are among the broken cases of the claim, and `cases` lists those that `broken` and `fell` name. The texts say so beside each of these names, and once behind the first claim that looks worse. It decides nothing.
+
 #### Plain scores
 
 A plan without a lock is compared by its plain score when `--score-direction higher|lower` is given; without it, `candidate_no_lock` blocks. `--score-tolerance` is the largest move of the mean the wrong way that is accepted, default 0.
