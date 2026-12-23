@@ -24,4 +24,4 @@ Each character is shown as `\u{` + its code point in upper case hex, at least 4 
 
 The order in which the sentences are chosen is in `docs/PROTOCOL.md`, "The first line".
 
-`full-plan.tallylock.json` is a real receipt of a toy eval, recorded with `tallylock run --repeat 5 --max-attempts 5` and signed by two public timestamp services. It is the only one here that has all of it: a lock, every run that its plan allows, and a checked time on the newest one. On the page only such a file gets the good colour.
+`full-plan.tallylock.json` is a real receipt of a toy eval, recorded with `tallylock run --repeat 5 --max-attempts 5` and signed by two public timestamp services. It is the only one here that has all of it: a lock, every run that its record has room for, and a checked time on the newest one. So its first line can say that all runs are here and since when they have not changed.

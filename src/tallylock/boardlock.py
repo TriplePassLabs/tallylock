@@ -56,7 +56,7 @@ ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", syste
 COMPARED = ('<p class="note">Entries are compared by the average of their runs, not case by case. Two that are not clearly apart can '
             'still pass different cases.</p>\n')
 DIGITS = 16  # Of a lock's digest. A stranger can match the first 8 of another lock by trying, but not 16.
-ORDER = '<p class="note">Benchmarks are in the order of their oldest verified timestamp, not of their scores.</p>\n'
+ORDER = '<p class="note">Benchmarks are in the order of their oldest checked time, not of their scores.</p>\n'
 SHOWN = 4  # Conditions, and labels in one of them, that a card spells out. A lock may hold 16 with 32 labels each.
 _TESTS = {">=": "is at least", ">": "is above", "<=": "is at most", "<": "is below", "==": "is"}
 _OUTCOMES = {"failed": "failed", "aborted": "aborted", "budget_exceeded": "over budget"}

@@ -510,7 +510,7 @@ def test_what_a_lock_asks_stands_under_its_name_and_a_plan_without_a_score_does_
     assert found.count("A pass rate of 0.650 means 65.0%.") == 1
 
 
-ORDER = "Benchmarks are in the order of their oldest verified timestamp, not of their scores."
+ORDER = "Benchmarks are in the order of their oldest checked time, not of their scores."
 NONE, OLDER = "no checked time", "newest run without a checked time"
 EVERYONE = "No entry here has a checked time."
 ALIKE = "Another benchmark on this board has the same name, or one that looks like it. They are not the same: "
