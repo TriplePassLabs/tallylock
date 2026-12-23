@@ -3,8 +3,10 @@ section 4). Written against promptfoo 0.128.0, results version 3."""
 from __future__ import annotations
 
 import hashlib
+import re
 
 from ..adapters import _json
+from ..terminal import example
 from . import lock as locks
 from ._common import Item, count, declare, fail, is_integer, metadata_hit, shape
 from .engine import Model, cost_sum, cost_value
@@ -60,6 +62,7 @@ class _Row:
         self.keys = list(row)
         self.task_error = row["failureReason"] == 2
         self.success = row["success"]
+        self.test, self.prompt = row["testCase"], row["prompt"]["label"]
         self._row = row
 
     def names(self):
@@ -147,6 +150,8 @@ def parse(values: list, lock: dict) -> Model:
     strings = [name for row in rows for name in row.get("namedScores") or ()]
     model = Model([_Row(row, case_id) for row, case_id in zip(rows, _case_ids(rows))], len(rows), strings,
                   known_keys=frozenset(_KNOWN))
+    if len({row["prompt"]["label"] for row in rows}) > 1:
+        model.own_text = _own_text(top["results"].get("prompts"))
     cached = sum(1 for row in rows if (row.get("response") or {}).get("cached") is True)
     if cached:
         model.value_errors.append(f"{cached} of {len(rows)} answers came from promptfoo's cache, not from this run. Run "
@@ -157,5 +162,26 @@ def parse(values: list, lock: dict) -> Model:
     return model
 
 
+def _own_text(prompts) -> frozenset:
+    """The labels that hold the text of their prompt: promptfoo puts it there when a prompt has no label of its own."""
+    return frozenset(prompt["label"] for prompt in (prompts if isinstance(prompts, list) else ())
+                     if isinstance(prompt, dict) and isinstance(prompt.get("label"), str) and isinstance(prompt.get("raw"), str)
+                     and prompt["raw"].strip() and prompt["raw"].strip()[:40] in prompt["label"])
+
+
 def advice(model: Model) -> list[str]:
-    return []
+    """Whoever gets a receipt can read the case names, and some of them are what a test asks."""
+    rows = [row for row in model.rows if not re.fullmatch(r"sha256-[0-9a-f]{32}", row.case_id)]
+    tests = [row.case_id for row in rows if row.test.get("vars") and not row.test.get("description")]
+    prompts = [row.case_id for row in rows if row.prompt in model.own_text]
+    names = list(dict.fromkeys([*tests, *prompts]))
+    if not names:
+        return []
+    one = len(names) == 1
+    held = " or ".join(["the variables of a test" if one else "the variables of your tests"] * bool(tests)
+                       + ["the text of a prompt" if one else "the text of your prompts"] * bool(prompts))
+    ways = ["give each test a short description"] * bool(tests) + ["record each prompt alone with promptfoo's --filter-prompts"] * bool(prompts)
+    return [f"{len(names)} of {len(model.rows)} case names {'holds' if one else 'hold'} {held}{':' if one else ', such as'} "
+            f"{example(names[0])}. Everyone who gets the lock, a receipt file or a share link can read {'it' if one else 'them'}, and a pull "
+            f"request comment can name {'it' if one else 'them'}. If that must not happen, {', '.join(ways)} and write a new lock."
+            + (" A name with the text of a prompt changes with the prompt, and then nothing can be compared." if prompts else "")]

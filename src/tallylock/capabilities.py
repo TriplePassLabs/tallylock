@@ -217,8 +217,8 @@ _COMMANDS = [
                       _opt("--with-outputs", "Receipt files: also include the bytes of every output file", value=False)],
              note="Bundles include the full stdout and stderr of every run. Read them before you publish. "
                   "Receipt files hold the plan, ledger, results, records and score files, and with --with-outputs "
-                  "every output file too; exit code 4 means "
-                  "the plan is unsupported or too large for one file, and nothing was written."),
+                  "every output file too. Whoever has one can read the command, the results and the names of the cases and "
+                  "files. Exit code 4 means the plan is unsupported or too large for one file, and nothing was written."),
     _command("registry add", "Verify a plan and add it to a registry folder.",
              {"stdout": ["tallylock.registry-entry.v1"]},
              {"reads": "The bundle or repository.",

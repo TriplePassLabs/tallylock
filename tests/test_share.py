@@ -1,14 +1,17 @@
 """0.3 Part 5: tallylock share, its link grammar and its badge."""
+from base64 import b64decode
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 from xml.etree import ElementTree
 
 import pytest
 
 from tallylock import cli, share
+from test_first_day import repo  # noqa: F401  A real git repository, and the user in it.
 
 
 FILES = Path(__file__).parent/"vectors"/"receipt-file"
@@ -157,6 +160,93 @@ def test_outside_git_needs_every_part(tmp_path, capsys):
     file.write_bytes(valid().read_bytes())
     code, _ = run(capsys, file, "--github", "a/b")
     assert code == 2
+
+
+WRITES_EVERYTHING = """
+import json, os
+print("PRINTED")
+os.makedirs("out", exist_ok=True)
+open("out/NAME-OF-OUTPUT.txt", "w").write("INSIDE-OUTPUT")
+json.dump({"numerator": 1, "denominator": 2}, open("half.json", "w"))
+with open("NAME-OF-RESULTS.jsonl", "w") as file:
+    for name in json.load(open("names.json")):
+        file.write(json.dumps({"case": name, "pass": True, "metadata": {"answer": "INSIDE-RESULTS"}}) + chr(10))
+"""
+# What the eval above and the user's own files hold. A receipt file without outputs has none of it.
+INSIDE = ("PRINTED", "INSIDE-OUTPUT", "INSIDE-RESULTS", "INSIDE-CONFIG", "INSIDE-DATASET")
+
+
+@pytest.fixture
+def exported(repo, capsys):
+    """Records one run and exports it: the text of the file, and what export says about it."""
+    from test_cli_tally import call
+    (repo/"eval.py").write_text(WRITES_EVERYTHING)
+
+    def export(name, *options, cases=None, run=()):
+        (repo/"names.json").write_text(json.dumps(cases or ["x"]))
+        if cases:
+            subprocess.run([sys.executable, "eval.py"], check=True, capture_output=True)
+            assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "NAME-OF-RESULTS.jsonl", "--name",
+                        "SET-NAME", "--out", f"{name}.lock")[0] == 0
+            run = [*run, "--lock", f"{name}.lock", "--import", "cases-jsonl-v1:NAME-OF-RESULTS.jsonl"]
+        code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", *run, "--", sys.executable, "eval.py", "IN-COMMAND")
+        assert code == 0 and report["outcome"] == "completed", report
+        code, said, _ = call(capsys, "export", "--json", report["plan_id"], "--format", "receipt", "--out", f"{name}.json", *options)
+        assert code == 0
+        return (repo/f"{name}.json").read_text("utf-8"), said["note"]
+    return export
+
+
+def test_export_says_what_a_reader_of_the_file_can_read(repo, exported):
+    """A word of the sentence covers each text that stands in the file, and what the sentence rules out is not there."""
+    from tallylock import ledger
+    text, note = exported("lock", cases=["CASE-B", "CASE-A"])
+    assert note == ("Whoever has this file can read the lock with the names of its 2 cases (such as CASE-A), every result, the command, "
+                    "the names of your files and the title. Not in it: what the eval printed, and the files themselves.")
+    assert all(word in text for word in ("CASE-A", "CASE-B", "SET-NAME", "IN-COMMAND", "NAME-OF-RESULTS.jsonl"))
+    assert [word for word in INSIDE if word in text] == []
+
+    (repo/"NAME-OF-CONFIG.yaml").write_text("INSIDE-CONFIG")
+    (repo/"NAME-OF-DATASET.jsonl").write_text("INSIDE-DATASET")
+    (repo/"setup.json").write_text(json.dumps({"format": ledger.SETUP_FORMAT, "notes": "SETUP-NOTES"}))
+    text, note = exported("score", "--label-title", "TITLE", "--label-submitted-by", "SUBMITTER", "--label-link", "https://example.com/x",
+                          run=["--score-file", "half.json", "--config", "NAME-OF-CONFIG.yaml", "--setup", "setup.json", "--dataset",
+                               "NAME-OF-DATASET.jsonl", "--outputs", "out"])
+    assert note == ("Whoever has this file can read every result, the command, the names of your files, the setup, the title, the submitter "
+                    "and the links. Not in it: what the eval printed, and the files themselves.")
+    assert all(word in text for word in ("IN-COMMAND", "NAME-OF-CONFIG.yaml", "NAME-OF-DATASET.jsonl", "NAME-OF-OUTPUT.txt", "SETUP-NOTES",
+                                         "TITLE", "SUBMITTER", "https://example.com/x"))
+    assert [word for word in INSIDE if word in text] == []
+
+
+@pytest.mark.parametrize("options, listed", [
+    ([], "every result, the command and the title"), (["--outputs", "out"], "every result, the command, the names of your files and the title"),
+    (["--config", "names.json"], "every result, the command, the names of your files and the title"),
+    (["--dataset", "names.json"], "every result, the command, the setup and the title")])
+def test_each_part_is_named_only_when_the_file_has_it(exported, options, listed):
+    note = exported("plan", run=options)[1]
+    files = ", and the files themselves" if "your files" in listed else ""
+    assert note == f"Whoever has this file can read {listed}. Not in it: what the eval printed{files}."
+
+
+def test_a_receipt_with_the_outputs_says_that_they_are_in_it(exported):
+    text, note = exported("whole", "--with-outputs", cases=['{"question":"I forgot my password"}'])
+    assert note == ("Whoever has this file can read the lock with the name of its case ('{\"question\":\"I forgot my password\"}'), every "
+                    "result, the command, the title and every output file, with all that the eval printed. Read them before you publish.")
+    outputs = json.loads(text)["attempts"][0]["outputs"]
+    assert b64decode(outputs["stdout.log"]) == b"PRINTED\n" and b"INSIDE-RESULTS" in b64decode(outputs["import/1-export.json"])
+    # The names of config files are in it, and their text is not.
+    text, note = exported("config", "--with-outputs", run=["--config", "names.json"])
+    assert "the command, the names of your files, the title and every output file" in note and "names.json" in text
+
+
+def test_share_says_it_too(capsys):
+    file = next(GATE.glob("pass-equal/candidate*"))
+    code, report = run(capsys, file, *HERE)
+    assert code == 0 and re.match(r"Whoever has the link can read the lock with the names of its \d+ cases \(such as [\w-]+\), every result, ",
+                                  report["readable"])
+    assert cli.main(["share", str(file), *HERE, "--human"]) == 0
+    assert report["readable"] in capsys.readouterr().out.splitlines()
 
 
 def test_human_output(capsys):

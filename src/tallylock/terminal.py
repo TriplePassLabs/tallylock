@@ -16,8 +16,14 @@ def quoted(path) -> str:
 
 
 def named(path) -> str:
-    """A name or path inside a message: as it is when all its characters are ordinary, else quoted and escaped."""
-    return str(path) if _ORDINARY.fullmatch(str(path)) else quoted(path)
+    """A name or path inside a message: as it is when all its characters are ordinary, else quoted and escaped. Of its colons
+    only two in a row are, because they can be a command for a CI runner."""
+    return str(path) if _ORDINARY.fullmatch(str(path)) else repr(str(path)).replace("::", "\\x3a\\x3a")
+
+
+def example(name: str, limit: int = 60) -> str:
+    """One name out of many inside a sentence, cut when it is long."""
+    return named(name if len(name) <= limit else name[:limit - 3] + "...")
 
 
 def located(path) -> str:

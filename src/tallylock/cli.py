@@ -1183,7 +1183,7 @@ def _tally(command, args, phase):
         if args.with_outputs and args.format != 'receipt':
             raise TallyLockError("--with-outputs applies to --format receipt only", code=2)
         if args.format == 'receipt':
-            from . import receipt
+            from . import receipt, share
             label = receipt.make_label(args.label_title, args.label_submitted_by, args.label_link)
             data, info = receipt.build(repo, plan_id, label=label, with_outputs=args.with_outputs)
             out = args.out or _path(receipt.default_name(plan_id))
@@ -1192,10 +1192,7 @@ def _tally(command, args, phase):
             return {'format': 'tallylock.export.v1', 'code': 0, 'plan_id': plan_id, 'kind': 'receipt', 'out': str(out),
                     'bytes': info['bytes'], 'attempts_in_file': info['attempts_in_file'],
                     'max_attempts': info['max_attempts'], 'claim': info['claim'],
-                    'note': 'This receipt file holds every output file, including stdout and stderr. Read them before '
-                            'you publish.' if args.with_outputs else
-                            'Receipt files hold the plan, ledger, results, records and score files, '
-                            'not stdout, stderr or other outputs.'}
+                    'note': share.readable(json.loads(data))}
         if labelled:
             raise TallyLockError("Label options apply only to --format receipt", code=2)
         if args.out is None:

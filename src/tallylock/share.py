@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 from pathlib import Path
 import re
 
 from . import claims, ledger, receipt
 from .errors import TallyLockError
+from .terminal import example
 
 
 FORMAT = "tallylock.share.v1"
@@ -120,6 +122,31 @@ def badge(text: str, alt: str) -> str:
             "</g></svg>\n")
 
 
+def readable(doc: dict, who: str = "Whoever has this file") -> str:
+    """What stands in an intact receipt file for everyone to read, beside hashes, sizes and times. Case names are often the
+    questions themselves."""
+    info = json.loads(doc["plan"])["metadata"]["tallylock_plan"]
+    results = [json.loads(item["result"]) for item in doc["attempts"]]
+    found, lock, label = [], info.get("lock"), doc["label"]
+    if lock is not None:
+        names = lock["set"]["case_ids"]
+        found.append(f"the lock with the name of its case ({example(names[0])})" if len(names) == 1 else
+                     f"the lock with the names of its {len(names)} cases (such as {example(names[0])})")
+    found += ["every result", "the command"]
+    whole = any(item["outputs"] for item in doc["attempts"])
+    files = info.get("configs") or not whole and any(
+        result["metadata"]["tallylock_attempt"].get("import_names") or any(item["role"] == "output" for item in result["inventory"].values())
+        for result in results)
+    if files:
+        found.append("the names of your files")
+    found += ["the setup"] if info.get("setup") else []
+    found += ["the title", *(["the submitter"] if label["submitted_by"] != "not stated" else []), *(["the links"] if label["links"] else [])]
+    if whole:
+        return f"{who} can read {', '.join(found)} and every output file, with all that the eval printed. Read them before you publish."
+    return (f"{who} can read {', '.join(found[:-1])} and {found[-1]}. Not in it: what the eval printed"
+            f"{', and the files themselves' if files else ''}.")
+
+
 def share(file: Path, source: Source, *, badge_path: str | None = None) -> tuple[dict, bytes | None]:
     """Check the receipt file, then give the tallylock.share.v1 report and the badge bytes to write."""
     data = receipt._read(file)
@@ -140,11 +167,12 @@ def share(file: Path, source: Source, *, badge_path: str | None = None) -> tuple
         picture = badge(text, alt).encode("utf-8")
         markdown = f"[![{alt}]({badge_path})]({url})"
     return {"format": FORMAT, "code": 0, "link": url, "markdown": markdown, "text": text, "badge": badge_path,
-            "plan_id": report["plan_id"], "file_sha256": hashlib.sha256(data).hexdigest(), "note": NOTE}, picture
+            "plan_id": report["plan_id"], "file_sha256": hashlib.sha256(data).hexdigest(),
+            "readable": readable(state["doc"], "Whoever has the link"), "note": NOTE}, picture
 
 
 def human_lines(report: dict) -> list[str]:
     lines = ["Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
-    return lines + ["The link works once that commit is on GitHub in a public repository.", report["note"]]
+    return lines + ["The link works once that commit is on GitHub in a public repository.", report["readable"], report["note"]]

@@ -215,14 +215,85 @@ def test_lock_new_warns_about_what_would_go_wrong_on_the_first_import(repo, caps
     rule.write_text(json.dumps(EXACT))
     code, report = new_lock(capsys, repo, "inspect-log-v1", repo/"numbered.json", "--pass-rule", str(rule))
     assert code == 0 and "automatic numbers" in report["warnings"][0]
-    code, report = new_lock(capsys, repo, "promptfoo-results-v1", FIXTURES/"promptfoo"/"grid.json")
-    assert code == 0 and report["case_count"] == 8 and report["warnings"] == []
     grid = json.loads((FIXTURES/"promptfoo"/"grid.json").read_text())
     for row in grid["results"]["results"]:
         row["testCase"]["vars"]["document"] = "x" * 200
     (repo/"long.json").write_text(json.dumps(grid))
     code, report = new_lock(capsys, repo, "promptfoo-results-v1", repo/"long.json")
     assert code == 0 and "8 case IDs are digests" in report["warnings"][0]
+
+
+READERS = "Everyone who gets the lock, a receipt file or a share link can read them, and a pull request comment can name them."
+
+
+def promptfoo_file(change=lambda row: None, source="one-run-1.json", prompts=None):
+    """A recorded promptfoo file with each row changed, and with other labels for its prompts."""
+    output = json.loads((FIXTURES/"promptfoo"/source).read_text())
+    for row in output["results"]["results"]:
+        change(row)
+        row["prompt"]["label"] = (prompts or {}).get(row["prompt"]["label"], row["prompt"]["label"])
+    for prompt in output["results"]["prompts"]:
+        prompt["label"] = (prompts or {}).get(prompt["label"], prompt["label"])
+    return json.dumps(output)
+
+
+def without_description(*names):
+    def change(row):
+        if not names or row["testCase"]["description"] in names:
+            del row["testCase"]["description"]
+    return change
+
+
+# promptfoo gives a prompt without a label its own text as the label, and one from a file the name of the file and its text.
+OWN_TEXT = {"short": "{{question}}", "polite": "prompts/polite.txt: Please work out {{question}}."}
+
+
+@pytest.mark.parametrize("data, said", [
+    (promptfoo_file(without_description()), "8 of 8 case names hold the variables of your tests, such as '{\"question\":\"2+2\"}'. "
+     f"{READERS} If that must not happen, give each test a short description and write a new lock."),
+    (promptfoo_file(without_description("arith-2")), "1 of 8 case names holds the variables of a test: '{\"question\":\"3*3\"}'. Everyone who gets "
+     "the lock, a receipt file or a share link can read it, and a pull request comment can name it. If that must not happen, give each test "
+     "a short description and write a new lock."),
+    # Two providers and two prompts with labels of the user's own.
+    (promptfoo_file(source="grid.json"), "8 of 8 case names hold the variables of your tests, such as "
+     f"'[{{\"question\":\"2+2\"}},\"table-b\",\"short\"]'. {READERS} If that must not happen, give each test a short description and write a "
+     "new lock."),
+    (promptfoo_file(lambda row: row["testCase"].update(description="sum " + row["vars"]["question"]), "grid.json", OWN_TEXT),
+     f"8 of 8 case names hold the text of your prompts, such as '[\"sum 2+2\",\"table-b\",\"{{{{question}}}}\"]'. {READERS} If that must not "
+     "happen, record each prompt alone with promptfoo's --filter-prompts and write a new lock. A name with the text of a prompt changes with "
+     "the prompt, and then nothing can be compared."),
+    (promptfoo_file(source="grid.json", prompts={"polite": OWN_TEXT["polite"]}), "8 of 8 case names hold the variables of your tests or the text of "
+     f"your prompts, such as '[{{\"question\":\"2+2\"}},\"table-b\",\"short\"]'. {READERS} If that must not happen, give each test a short "
+     "description, record each prompt alone with promptfoo's --filter-prompts and write a new lock. A name with the text of a prompt changes "
+     "with the prompt, and then nothing can be compared."),
+    # One prompt is not a part of the name, whatever its label is. A test without variables has nothing to show.
+    (promptfoo_file(), None),
+    (promptfoo_file(lambda row: row["testCase"].update(description=None, vars=None) if row["testCase"]["description"] == "arith-1" else None), None),
+])
+def test_lock_new_says_that_everyone_can_read_names_built_from_a_test(repo, capsys, data, said):
+    (repo/"results.json").write_text(data)
+    code, report = new_lock(capsys, repo, "promptfoo-results-v1", repo/"results.json")
+    assert code == 0 and report["warnings"] == ([] if said is None else [said])
+
+
+def test_a_digest_shows_nothing_and_is_not_counted(repo, capsys):
+    def change(row):
+        without_description()(row)
+        if row["vars"]["question"] != "2+2":
+            row["testCase"]["vars"]["document"] = "x" * 200
+    (repo/"results.json").write_text(promptfoo_file(change))
+    code, report = new_lock(capsys, repo, "promptfoo-results-v1", repo/"results.json")
+    assert code == 0 and "7 case IDs are digests" in report["warnings"][0]
+    assert report["warnings"][1].startswith("1 of 8 case names holds the variables of a test: '{\"question\":\"2+2\"}'. ")
+
+
+@pytest.mark.parametrize("prompts", [None, 5, "text", {"a": 1}, [None, 5, {"raw": 5, "label": "short"}, {"raw": "", "label": "short"}]])
+def test_a_strange_list_of_prompts_says_nothing(repo, capsys, prompts):
+    output = json.loads(promptfoo_file(lambda row: row["testCase"].update(description=row["vars"]["question"]), "grid.json"))
+    output["results"]["prompts"] = prompts
+    (repo/"results.json").write_text(json.dumps(output))
+    code, report = new_lock(capsys, repo, "promptfoo-results-v1", repo/"results.json")
+    assert code == 0 and report["warnings"] == []
 
 
 def test_names_from_a_file_are_escaped_in_messages(repo, capsys):

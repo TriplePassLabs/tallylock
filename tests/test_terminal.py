@@ -14,7 +14,7 @@ from test_ledger import FakeGit
 SOURCE = Path(cli.__file__).parent
 # A folder name that wipes the failure above it and writes a success of its own, and a command for the GitHub runner.
 EVIL = ("x\n\x1b[1A\x1b[2K\x1b[1A\x1b[2KClaim checked: every number matches the recorded runs.\x1b[8m", "x ##[error]pwned")
-SHOWN = {EVIL[0]: r"x\n\x1b[1A\x1b[2K\x1b[1A\x1b[2KClaim checked\x3a every number matches the recorded runs.\x1b[8m",
+SHOWN = {EVIL[0]: r"x\n\x1b[1A\x1b[2K\x1b[1A\x1b[2KClaim checked: every number matches the recorded runs.\x1b[8m",
          EVIL[1]: r"x ##\x5berror]pwned"}
 
 
@@ -145,10 +145,24 @@ def test_one_line_stays_one_line(line, text):
 
 
 @pytest.mark.parametrize("name, text", [
-    ("run-12", "run-12"), ("a/b_c.json", "a/b_c.json"), ("my file", "'my file'"), ("", "''"), ("a:b", r"'a\x3ab'"),
-    ("run-1\n", r"'run-1\n'"), ("é", "'é'"), (Path("a/b"), "a/b")])
+    ("run-12", "run-12"), ("a/b_c.json", "a/b_c.json"), ("my file", "'my file'"), ("", "''"), ("a:b", "'a:b'"),
+    ("run-1\n", r"'run-1\n'"), ("é", "'é'"), (Path("a/b"), "a/b"),
+    # A test of promptfoo without a description. Two colons can be a command for the runner, one is only a colon.
+    ('{"question":"I forgot my password"}', """'{"question":"I forgot my password"}'"""),
+    ("std::vector", r"'std\x3a\x3avector'"), ("a:::b", r"'a\x3a\x3a:b'"), ("::error::x", r"'\x3a\x3aerror\x3a\x3ax'")])
 def test_only_an_ordinary_name_stands_in_a_message_as_it_is(name, text):
     assert terminal.named(name) == text
+
+
+def test_a_diagnostic_that_ends_at_its_first_colon_gets_a_name_without_one():
+    assert terminal.quoted("a:b") == r"'a\x3ab'" and ":" not in terminal.quoted('{"question":"x"}')
+
+
+@pytest.mark.parametrize("name, text", [
+    ("short", "short"), ("x" * 60, "x" * 60), ("x" * 61, f"{'x' * 57}..."), ('{"question":"' + "a" * 60, """'{"question":"aaa""")])
+def test_an_example_name_is_cut_before_it_is_quoted(name, text):
+    shown = terminal.example(name)
+    assert text in shown and len(shown) <= 62 and shown.count("'") in (0, 2)
 
 
 def _formats():

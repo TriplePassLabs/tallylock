@@ -16,6 +16,8 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - The gate no longer says that it would notice a broken case when no case passed every baseline run.
 - `--rule exact` has none of this and stays as it was.
 - No verdict and no exit code changes. The new reasons `errors` and `dataset_changed` are only warnings.
+- **You are told what others can read in a receipt.** A promptfoo test without a description is named after its variables, which are often a customer's own words. Such names stand in the lock and in every receipt file, and nobody said so. Now `lock new` warns about them, shows one, and says how to give the tests other names. `export` and `share` say what a reader of the file can read: the names of the cases, the results, the command, the names of your files and the title. They also say what is not in it.
+- **Names look like names.** `{"question"\x3a"I forgot my password"}` is `{"question":"I forgot my password"}` now.
 - **A block server that limits you is not called broken.** `--online` asks two public servers for Bitcoin block headers. When one of them had enough of your questions, the text said "is still failing after 3 attempts", which sounds like an outage. Now it says "limits how often you may ask, and refused. Try again later." For a receipt folder, `verify --online` gave only "https" as the reason. Now it gives the whole sentence.
 
 ## 0.3.3 (2026-12-23)

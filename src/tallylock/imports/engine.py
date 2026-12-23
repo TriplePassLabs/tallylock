@@ -62,6 +62,7 @@ class Model:
     value_errors: list = field(default_factory=list)
     declared: dict = field(default_factory=lambda: {"tool_version": None, "run_ref": None, "dataset_ref": None})
     known_keys: frozenset = frozenset()
+    own_text: frozenset = frozenset()  # promptfoo: labels in the case names that hold the text of a prompt, for advice only.
 
 
 def is_number(value) -> bool:

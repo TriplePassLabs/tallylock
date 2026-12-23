@@ -44,7 +44,7 @@ The line to paste shows how many tries are behind the number:
 
 So the best run scored 0.776, but the average is 0.735. A failed run has no score: it is counted in the line, not averaged. `plan` and `ledger` are fingerprints of the version and of its list of runs.
 
-The record is the folder `.tallylock` in your repository. It holds everything your eval printed, and `check` works only where that folder is. So commit it if all of that may be public. If not, share a receipt instead (below): it leaves the printed output out.
+The record is the folder `.tallylock` in your repository. It holds everything your eval printed, and `check` works only where that folder is. So commit it only if all of that may be public. If not, share a receipt instead (below). It leaves out what your eval printed, but whoever has it can read your command and the names of your cases.
 
 `run` sends a hash, never your data, to two public timestamp services and to OpenTimestamps. They can later show that the runs existed by then. `--no-anchor` turns that off. In a CI log, `--human` gives you text instead of JSON.
 
