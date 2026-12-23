@@ -750,7 +750,7 @@ Steps and report below are the 0.2 form, which `--rule exact` still writes byte 
 | `format` | `tallylock.release-gate.v1` |
 | `code` | the exit code: 0 `pass` or `recorded`, 3 `blocked`; 2 invalid arguments and 5 an unreadable file come as the usual error report |
 | `verdict` | `blocked` when any reason has severity `block`, else `pass` (`recorded` with `--record-only`) |
-| `reasons` | `{code, severity, claim, detail}` in step order; severity `block`, `warn` or `note`; `detail` is a fixed sentence with numbers filled in |
+| `reasons` | `{code, severity, claim, detail}` in step order; severity `block`, `warn` or `note`; `detail` is a fixed sentence with numbers filled in. With the noise rule, `lock_changed` also has `cases` (see "New reasons") |
 | `tallylock_version`, `policy` | the version that ran and every option's effective value |
 | `candidate`, `baseline` | `{file_sha256, plan_id, head, diff_clean, lock8, set_name, ledger8, runs, completed, failed, time, claim_set}`; the baseline adds `source` (`release` or `file`) |
 | `compare` | null, or the whole `tallylock.claim-compare.v1` result |
@@ -885,7 +885,7 @@ In all text for a person, every character that is not printable is written as an
 7. `a real drop, inside your tolerance`, or `a real rise` for a claim that should stay low
 8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant
 
-Below it stand the sentences of the reasons that matter, a table, up to 10 broken cases for each claim, what the check could have seen, and links from the declared `receipt_url` and `run_url`. When the pass rate is worse and no case broke for sure, the comment names up to 5 cases that passed less often. When no case broke, it says so and says how many could have. Notes about equal results stay out of the comment; the report and the summary have them. Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
+Below it stand the sentences of the reasons that matter, a table, up to 10 broken cases for each claim, what the check could have seen, and links from the declared `receipt_url` and `run_url`. When the pass rate is worse and no case broke for sure, the comment names up to 5 cases that passed less often. When no case broke, it says so and says how many could have. When the lock changed, it names up to 5 cases that are gone and up to 5 that are new. Notes about equal results stay out of the comment; the report and the summary have them. Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
 
 `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit, where `verdict` is `pass`, `blocked`, `recorded` or `no_answer`. The comment keeps one line for each, and nothing else writes these lines.
 
