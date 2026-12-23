@@ -186,8 +186,8 @@ async function run(engine) {
     await page.click('#back');
     assert.deepEqual([await verdict(page), await page.locator('#back').count(), await page.isEnabled('#tamper')], [SAMPLE_SAYS, 0, true]);
     // A lock is no broken receipt.
-    await page.setInputFiles('#file', { name: 'lock.json', mimeType: 'application/json', buffer: Buffer.from(NO_RECEIPT.files[0].text) });
-    await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('lock.json'));
+    await page.setInputFiles('#file', { name: 'only-a-lock.json', mimeType: 'application/json', buffer: Buffer.from(NO_RECEIPT.files[0].text) });
+    await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('only-a-lock'));
     assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], [`${NO_RECEIPT.sentence}.`, 'state-warn']);
     assert.ok((await inside(page, '#row-integrity')).endsWith(NO_RECEIPT.writes_one));
     await layout(page, `${name} no receipt`);

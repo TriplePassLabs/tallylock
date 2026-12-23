@@ -301,7 +301,7 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     assert "41 of 60 passed (0 errors, 0 missing)" in text_of(card) and "0.600 and 0.750 (not the score)" in text_of(card)
     assert "worst run 0.003333; the task alone" in card and "4 of 60 case runs needed a human; worst run 0.150" in card
     assert " ".join(importrow.trust(GENERATOR.make_lock(), True)[:2]) in html.unescape(card)
-    assert "begins with the best run" not in card and "These are all the runs of the record." in card and "This record is number 2 in the folder that it comes from." in card
+    assert "begins with the best run" not in card and card.count("These are all the runs of the record.") == 1 and "This record is number 2 in the folder that it comes from." in card
     row, = data["rows"]
     assert (row["score"], row["range"], row["best"], row["runs"], row["completed"], row["failed"]) == ("0.683", "0.190", "0.750", 3, 3, 0)
     assert row["claim"] == doc["claim"] and row["lock"]["sha256"][:8] == lock8 and row["lock"]["case_count"] == 20
