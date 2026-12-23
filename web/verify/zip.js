@@ -28,7 +28,8 @@ export function crc32(bytes) {
   return ~c >>> 0;
 }
 
-// Every entry of the central directory: {name, flags, method, sum, packed, size, at}. It must fill its place exactly.
+// Every entry of the central directory: {name, flags, method, sum, packed, size, at}. It must fill its place exactly, which an entry
+// that was cut does not.
 function entries(bytes, view) {
   const end = endRecord(view);
   const [count, length, start] = [view.getUint16(end + 10, true), view.getUint32(end + 12, true), view.getUint32(end + 16, true)];
@@ -40,7 +41,6 @@ function entries(bytes, view) {
     if (at + 46 > start + length || view.getUint32(at, true) !== 0x02014b50) fail(DAMAGED);
     const nameEnd = at + 46 + view.getUint16(at + 28, true);
     const next = nameEnd + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
-    if (next > start + length) fail(DAMAGED);
     list.push({ name: new TextDecoder().decode(bytes.subarray(at + 46, nameEnd)), flags: view.getUint16(at + 8, true), method: view.getUint16(at + 10, true),
       sum: view.getUint32(at + 16, true), packed: view.getUint32(at + 20, true), size: view.getUint32(at + 24, true), at: view.getUint32(at + 42, true) });
     at = next;
@@ -64,7 +64,7 @@ async function inflate(data, size) {
     out.set(value, at);
     at += value.length;
   }
-  return at === size ? out : fail(DAMAGED);
+  return out;
 }
 
 // Finder adds a shadow of every file under __MACOSX/, with the same ending.
@@ -84,10 +84,11 @@ export async function receiptInZip(bytes, limit) {
   if (size > limit) fail(`The receipt in this .zip is larger than ${limit / 1048576} MB, more than this page checks.`);
   if (at + 30 > start || view.getUint32(at, true) !== 0x04034b50) fail(DAMAGED);
   const from = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
-  if (from + packed > start || (method === 0 && packed !== size)) fail(DAMAGED);
+  if (method === 0 && packed !== size) fail(DAMAGED);
   const data = bytes.subarray(from, from + packed);
   const out = method === 0 ? data.slice() : await inflate(data, size);
+  // This sees data that ends too early too.
   if (crc32(out) !== sum) fail(DAMAGED);
   return { bytes: out, name, others: files.length - 1 };
 }
-export const P_f80999b3 = true; // see version.js
+export const P_fcde484d = true; // see version.js

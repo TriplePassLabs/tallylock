@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFile, signedBefore, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_f80999b3 as PAGE } from './version.js';
+import { P_fcde484d as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -479,7 +479,6 @@ async function checkOriginal(load, what, hash = '') {
     // Where the answer stands first, it says itself that the check is done.
     show(res, file, linked ? '' : `Checked ${what}.`);
     original = { file, res, hash };
-    // A change shows nothing in a file that did not fit before.
     $('tamper').disabled = res.integrity !== 'intact';
     usable(true);
   } catch (e) {
@@ -614,7 +613,7 @@ async function fill(side, load) {
   if (run.current() && slots.base !== null && slots.cand !== null) await compare();
 }
 
-// F3: which two files these are, by commit and date. The maker's title is free text and comes after them.
+// Which two files these are.
 function theFiles() {
   const both = [slots.base.res, slots.cand.res];
   if (both.some((res) => res.integrity !== 'intact')) return [];
@@ -669,7 +668,6 @@ async function ownFile(url, name) {
 
 const trySample = () => checkOriginal(() => ownFile(SAMPLE_URL, `${SAMPLE_URL}, the sample from this site`), 'the sample');
 
-// The file as it was, with the answer it had, also after an online check.
 function showOriginal() {
   begin('file');
   const { file, res, hash } = original;

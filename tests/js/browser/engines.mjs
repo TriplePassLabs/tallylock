@@ -179,10 +179,12 @@ async function run(engine) {
     await layout(page, `${name} sample`);
     await page.screenshot({ path: join(OUT, `${engine}-${name}-sample.png`), fullPage: true });
     await page.click('#tamper');
-    await checked(page, 'Changed one byte');
-    assert.equal(await verdict(page), `${VERDICTS.broken.edited.opening}.`);
+    await page.waitForSelector('#back');
+    assert.deepEqual([await verdict(page), await page.getAttribute('#result-title', 'class')], ['You changed a copy, and this page noticed.', '']);
     await layout(page, `${name} tampered`);
     await page.locator('#result').screenshot({ path: join(OUT, `${engine}-${name}-changed.png`) });
+    await page.click('#back');
+    assert.deepEqual([await verdict(page), await page.locator('#back').count(), await page.isEnabled('#tamper')], [SAMPLE_SAYS, 0, true]);
     // A lock is no broken receipt.
     await page.setInputFiles('#file', { name: 'lock.json', mimeType: 'application/json', buffer: Buffer.from(NO_RECEIPT.files[0].text) });
     await page.waitForFunction(() => document.getElementById('file-name').textContent.includes('lock.json'));

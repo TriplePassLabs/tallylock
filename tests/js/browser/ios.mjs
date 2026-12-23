@@ -83,7 +83,7 @@ async function device(udid) {
     const first = await scene('look');
     console.log(name, first.agent);
     for (const part of ['start', 'sample', 'every', 'comparison']) fits(`${name} ${part}`, first[part]);
-    assert.deepEqual([first.verdict, first.tampered, first.focus], [SAMPLE_SAYS, `${VERDICTS.broken.edited.opening}.`, 'result-title']);
+    assert.deepEqual([first.verdict, first.tampered, first.focus], [SAMPLE_SAYS, 'You changed a copy, and this page noticed.', 'result-title']);
     assert.equal(first.compared[0], 'Worse');
     assert.deepEqual(first.compared[1], MOVED);
     assert.equal(first.markup, 0);

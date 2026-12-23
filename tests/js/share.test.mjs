@@ -111,7 +111,7 @@ test('pasted text: a receipt of our own board, by its whole address and nothing 
   const path = '/tallylock/board/receipts/24aef689.tallylock.json';
   assert.deepEqual(parsePasted(`https://triplepasslabs.com${path}`), { board: path });
   assert.deepEqual(parsePasted(`https://triplepasslabs.com/tallylock/board/receipts/${'a'.repeat(64)}.tallylock.json\n`), { board: `/tallylock/board/receipts/${'a'.repeat(64)}.tallylock.json` });
-  for (const text of [`http://triplepasslabs.com${path}`, `https://evil.example${path}`, `https://triplepasslabs.com.evil.example${path}`, `https://triplepasslabs.com@evil.example${path}`, `https://triplepasslabs.com${path}?x`,
+  for (const text of [`http://triplepasslabs.com${path}`, `https://evil.example${path}`, `https://triplepasslabs.com.evil.example${path}`, `https://triplepasslabs.com@evil.example${path}`, `https://eviltriplepasslabs.com${path}`, `https://triplepasslabs.com${path}?x`,
     `https://triplepasslabs.com${path}#x`, 'https://triplepasslabs.com/tallylock/board/', 'https://triplepasslabs.com/tallylock/board/receipts/../entries.json', 'https://triplepasslabs.com/tallylock/board/receipts/24AEF689.tallylock.json', path,
     `https://github.com.evil.example/octo/evals/blob/${C}/x.json`, `https://github.com@evil.example/octo/evals/blob/${C}/x.json`, `http://github.com/octo/evals/blob/${C}/x.json`, `https://gist.github.com/octo/evals/blob/${C}/x.json`,
     'https://github.com/octo/evals', 'https://github.com/octo/evals/pull/3', 'https://github.com/octo/evals/actions']) {

@@ -91,7 +91,7 @@ const SCENES = {
     out.focus = document.activeElement.id;
     out.verdict = $('result-title').textContent;
     $('tamper').click();
-    await until(() => $('status').textContent.startsWith('Changed one byte'), 'the changed copy');
+    await until(() => $('back'), 'the changed copy');
     out.tampered = $('result-title').textContent;
     give('file-base', await bytesOf('/made/baseline.json'), 'baseline.json');
     give('file-cand', await bytesOf('/made/worse.json'), 'worse.json');

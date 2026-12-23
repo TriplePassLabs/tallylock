@@ -12,13 +12,14 @@ const says = (files, words, more) => assert.rejects(open(files, more), (e) => e 
 const DAMAGED = /^This \.zip is damaged or not complete\. Download it again\.$/;
 
 test('the one receipt of a zip, stored or deflated, with the sizes in front of the data or behind it', async () => {
-  for (const how of [{}, { deflate: true }, { deflate: true, behind: true }, { behind: true }, { comment: 'PK\u0005\u0006 and more' }, { extra: 9 }]) {
+  for (const how of [{}, { deflate: true }, { deflate: true, behind: true }, { behind: true }, { comment: 'PK\u0005\u0006 and more' }, { comment: `PK\u0005\u0006${' '.repeat(30)}` }, { extra: 9 }]) {
     const got = await open([OTHER, { ...RECEIPT, ...how }], how);
     assert.deepEqual([Buffer.from(got.bytes).toString(), got.name, got.others], [Buffer.from(RECEIPT.data).toString(), RECEIPT.name, 1], JSON.stringify(how));
   }
   // Alone, in a folder, beside the shadow files of a Mac, and with a name that is not UTF-8.
   assert.equal((await open([RECEIPT])).others, 0);
-  assert.deepEqual([(await open([{ name: 'x/' }, { ...RECEIPT, name: 'x/y.tallylock.json' }, { name: '__MACOSX/x/._y.tallylock.json', data: text('?') }])).name], ['x/y.tallylock.json']);
+  const mac = await open([{ name: 'x/' }, { ...RECEIPT, name: 'x/y.tallylock.json' }, { name: '__MACOSX/x/._y.tallylock.json', data: text('?') }]);
+  assert.deepEqual([mac.name, mac.others], ['x/y.tallylock.json', 1]);
   assert.equal((await open([{ ...RECEIPT, raw: Uint8Array.of(0xff, ...text('.tallylock.json')) }])).name, '\ufffd.tallylock.json');
 });
 
@@ -59,6 +60,21 @@ test('a zip that was cut or changed never gives a receipt with other bytes, and 
     }
   }
   assert.ok(good > 100, 'most fields of a zip change nothing here');
+  // Every entry of the list has its mark, also one that holds no receipt, and the list ends where the end record says.
+  const edited = (words, change) => {
+    const b = Buffer.from(whole);
+    return assert.rejects(receiptInZip(new Uint8Array(change(b, b.length - 22) ?? b), LIMIT), (e) => e instanceof ZipError && words.test(e.message));
+  };
+  await edited(DAMAGED, (b) => { b[b.indexOf(Uint8Array.of(0x50, 0x4b, 1, 2))] ^= 1; });
+  await edited(DAMAGED, (b, end) => {
+    b.writeUInt32LE(b.readUInt32LE(end + 12) + 5, end + 12);
+    return Buffer.concat([b.subarray(0, end), Buffer.alloc(5), b.subarray(end)]);
+  });
+  // A zip in several parts, and one whose numbers need 64 bits.
+  const other = /does not read this kind of \.zip/;
+  await edited(other, (b, end) => { b.writeUInt16LE(1, end + 8); });
+  await edited(other, (b, end) => { b.writeUInt32LE(0xffff_ffff, end + 16); });
+  await edited(other, (b, end) => { b.fill(255, end + 8, end + 12); });
 });
 
 test('the checksum, against another implementation', () => {

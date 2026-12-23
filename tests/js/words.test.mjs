@@ -42,7 +42,7 @@ test('every intact shared receipt gets the lines that tallylock verify prints, o
   const seen = new Set();
   let fresh = 0;
   const all = [...Object.entries(VERDICTS.receipts), ...Object.entries(VERDICTS.receipts_online).map((x) => [...x, true])];
-  for (const [at, { says, claim: _, first: one, left_out: left, ...date }, online] of all) {
+  for (const [at, { says, claim: _, first: one, left_out: left, limits, ...date }, online] of all) {
     const dir = join(VECTORS, at);
     const net = online && fakeNet(JSON.parse(readFileSync(join(dir, 'replies.json'), 'utf8')), { now: JSON.parse(readFileSync(join(dir, 'request.json'), 'utf8')).now });
     const res = await verifyReceiptBytes(new Uint8Array(readFileSync(join(dir, 'receipt.tallylock.json'))), { roots: rootsOverride(dir), ...(net ? { online: net.deps } : {}) });
@@ -56,7 +56,7 @@ test('every intact shared receipt gets the lines that tallylock verify prints, o
     }
     const waits = online && res.proofs.bitcoin.items.at(-1)?.state === 'pending';
     fresh += waits ? 1 : 0;
-    assert.equal([first, ...belowHeadline(res).map(([text]) => text)].join(' '), [one, ...Object.values(date), waits && VERDICTS.bitcoin_not_finished, left].filter(Boolean).join(' '), at);
+    assert.equal([first, ...belowHeadline(res).map(([text]) => text)].join(' '), [one, ...Object.values(date), waits && VERDICTS.bitcoin_not_finished, left, limits].filter(Boolean).join(' '), at);
     const checked = res.proofs.time.state === 'checked' || res.proofs.bitcoin.state === 'anchored';
     assert.equal(cls, null, at);
     assert.equal(first.includes('not changed since'), checked, at);
@@ -259,9 +259,9 @@ test('the files that the eval wrote: in this file, left out, or some of them', (
 
 test('a Bitcoin proof that is not finished yet is said right after the words about the date, and never beside bad news', () => {
   const pending = (state, more = {}) => ({ ...FINE, ...more, proofs: { ...FINE.proofs, ...more.proofs, bitcoin: { state, seq: null, checked_against: 'online', items: [{ seq: 1, state: 'pending' }, { seq: 2, state }], ...more.bitcoin } } });
-  const [date, left] = belowHeadline(FINE);
-  for (const state of ['pending', 'insufficient_confirmations']) assert.deepEqual(belowHeadline(pending(state)), [date, [VERDICTS.bitcoin_not_finished, null], left]);
-  for (const res of [pending('unknown_block'), pending('pending', { bitcoin: { checked_against: null } })]) assert.deepEqual(belowHeadline(res), [date, left]);
+  const [date, left, limits] = belowHeadline(FINE);
+  for (const state of ['pending', 'insufficient_confirmations']) assert.deepEqual(belowHeadline(pending(state)), [date, [VERDICTS.bitcoin_not_finished, null], left, limits]);
+  for (const res of [pending('unknown_block'), pending('pending', { bitcoin: { checked_against: null } })]) assert.deepEqual(belowHeadline(res), [date, left, limits]);
   assert.deepEqual(belowHeadline(pending('pending', { claim: 'mismatch' })), [left]);
 });
 
@@ -343,6 +343,8 @@ test('two values that differ never look the same, and other cases improved only 
   const { got } = await say(three(P(30)), three(F(4) + P(26)), { cost: ['0.1', '0.1', '0.1'] }, { cost: ['0.1', '0.1', '0.1'] });
   const line = (claim, more) => claimRows({ ...got, claims: { ...got.claims, [claim]: { ...got.claims[claim], ...more } } }).find((row) => row.name[0].toLowerCase() === claim[0]).lines;
   assert.equal(line('pass_rate', { baseline: [9000n, 10000n], candidate: [8999n, 10000n], drop: [1n, 10000n] })[0], 'It fell from 90.00% to 89.99%, by 0.01 points.');
+  assert.equal(line('pass_rate', { baseline: [2999n, 3000n], candidate: [2990n, 3000n], drop: [9n, 3000n] })[0], 'It fell from 99.97% to 99.67%, by 0.3 points.');
+  assert.match(line('pass_rate', { test: { ...got.claims.pass_rate.test, p: '0.0995' } })[1], /shows up at most 10 times in 100\.$/);
   assert.equal(line('pass_rate', { baseline: [1n, 2n], candidate: [49999999999n, 100000000000n], drop: [1n, 100000000000n] })[0], 'It fell from 50.0000000% to 50.0000000%, by 0.0000000 points.');
   assert.equal(line('cost', { baseline: [1n, 10n], candidate: [10000004n, 100000000n] })[0], 'It rose from 0.10000000 to 0.10000004 USD.');
   // What stands after "at least" is never too much, also when it looks like the first value or is the same.
@@ -440,6 +442,21 @@ const E2 = 'EE';
 const listed = (got) => caseLists(got).map(({ title, note, rows, more }) => [title ?? note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
 // What each list says about its cases, but not the note about chance.
 const notesOf = (got) => caseLists(got).filter(({ title, note }) => title && !/by chance\.$/.test(note)).map(({ note }) => note);
+
+test('one and two runs a side, two cases that need a human, and a cost that every run agrees on', async () => {
+  const lists = async (n) => notesOf((await say(Array(n).fill(P(10)), Array(n).fill(F(2) + P(8)))).got)[0];
+  assert.deepEqual([await lists(1), await lists(2)], ['They passed the one run before and not the one run now, which chance can do with this many runs.', 'They passed both runs before and none of the 2 runs now, which chance can do with this many runs.']);
+  // Two other cases need nobody any more, so the rate stays as it was.
+  const people = await say(five(P(30)), five(P(30)), { needs: [2, 3] }, { needs: [0, 1] });
+  assert.deepEqual(people.rows[1].lines, ['It stayed at 6.7%.', '2 of 30 cases never needed a human before and always need one now, more than chance explains. The human intervention rate did not rise, because other cases improved. Look at these cases.']);
+  // Beyond a tolerance, the words say how large that is, also for a cost.
+  const cost = (one, costTol = '0') => ({ cost: Array(4).fill(one), costTol });
+  const dear = await say(three(P(20)), three(P(20)), cost('0.1', '0.25'), cost('0.2', '0.25'));
+  assert.deepEqual(dear.rows[1].lines, ['It rose from 0.100000 to 0.200000 USD. That is beyond the tolerance of 0.25 (25% of the cost).', 'Every run on each side gave the same value, so noise does not explain the rise.']);
+  // A run that finished nothing has no cost of its own, and what it spent is in the total.
+  const spent = await say([...three(P(20)), P(20)], [...three(P(20)), F(20)], cost('0.1'), cost('0.1'));
+  assert.deepEqual(spent.rows[1].lines, ['It rose from 0.100000 to 0.133333 USD.', 'But the average over the runs did not get worse.']);
+});
 
 test('failed runs are in none of the numbers, and that stands right under the answer', async () => {
   const { got } = await say(three(P(30)), three(P(30)));

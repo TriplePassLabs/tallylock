@@ -251,4 +251,4 @@ export function parseStrictText(s, other = null) {
   if (pos !== len) fail('trailing_data');
   return root;
 }
-export const P_f80999b3 = true; // see version.js
+export const P_fcde484d = true; // see version.js
