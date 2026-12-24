@@ -164,6 +164,8 @@ python eval.py
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock-2.json
 ```
 
+If the lock has to keep its name, because a workflow names it, write `--out lock.json --replace`. That writes over a lock, and over no other file.
+
 Record the next version with the new lock, and compare it with the receipt you have. The gate compares the old cases, and says how many are new and how often they passed.
 
 A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. With the prompt and the test cases in two files:
@@ -174,7 +176,9 @@ tallylock run --repeat 5 --lock lock-2.json --import cases-jsonl-v1:results.json
 git checkout HEAD -- prompt.txt
 ```
 
-If both are in one file, such as a promptfoo config, change only the prompt back by hand. Do not check out the whole old commit: it asks the old questions. Or pass `--on-lock-change accept` once: nothing is compared then.
+If both are in one file, such as a promptfoo config, change only the prompt back by hand. Do not check out the whole old commit: it asks the old questions.
+
+Or let the change pass without a comparison. The gate that blocks prints the option for that: `--on-lock-change accept:` with the digest of the new lock. It accepts this lock and no other.
 
 Without a new lock, a case that you took out of the eval counts as failed. `run` and the gate say that it has no result.
 
