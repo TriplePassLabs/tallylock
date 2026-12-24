@@ -229,11 +229,23 @@ def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(opti
     words = (f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. In 3 of 5 candidate runs, {MISSING.format('')}."
              if lost else "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side.")
     assert item["detail"] == words
+    if options == {"record_only": True}:  # A warning is not the answer.
+        assert first(report) == "### TallyLock: recorded, not compared, so the check passes"
     # Beside another reason that stops the check, it is no news that so few were asked for.
     assert ("few_results" in codes(judged(now, None, max_failed_runs=lost, on_no_baseline="block"))) is (lost > 0)
     # Enough of them, or none: then it is not this.
     for other in (made(C, rows(*["111"] * 16), dead=2), made(C, [], dead=5)):
         assert "few_results" not in codes(judged(other, None, max_failed_runs=5, **options))
+
+
+def test_one_reason_is_enough_for_a_version_without_usable_results():
+    report = judged(made(C, rows(*["ee"] * 16), dead=3), made(B), max_failed_runs=3)
+    assert codes(report) == {"mostly_errors": "block"} and "Only 2 of the 5" not in "\n".join(gate.human_lines(report))
+    # What it says of the runs that failed is not said again below it.
+    for now, before, side in ((made(C, [], dead=5), made(B), "candidate"), (made(C), made(B, [], dead=5), "baseline")):
+        report = judged(now, before)
+        for text in ("\n".join(gate.human_lines(report)), gate.summary(report, {})):
+            assert text.count(f"In 5 of 5 {side} runs, ") == 1 and f"0 of 5 {side} runs" not in text
 
 
 def test_after_a_lock_change_that_is_accepted_too_few_results_still_stop_it():
@@ -497,6 +509,9 @@ def test_compare_says_nothing_of_the_claims_when_most_results_are_none(tmp_path,
                                                                         step, "80 of 80 baseline"]
     lines = said(made(B, [], dead=5), wrong)[2]
     assert lines[1].startswith("45 of 80 candidate results are errors") and lines[4].startswith("None of the 5 baseline runs gave results, ")
+    # Too few runs, and what they gave are errors: that is what the gate says first.
+    lines = said(made(B), made(C, rows(*["ee"] * 16), dead=3))[2]
+    assert lines[1].startswith("32 of 32 candidate results are errors") and lines[2].startswith("2 of 5 candidate runs gave results. In 3 of 5 candidate runs, ")
     # Half of them are not most, and the exact rule stays as it is.
     codes, report, lines = said(made(B), made(C, rows(*["eeeee"] * 8, *["11111"] * 8)))
     assert report["reason"] is None and report["pass_rate"]["state"] == "worse" and "results" not in report and codes == [3, 3]
@@ -510,8 +525,34 @@ def test_compare_counts_only_the_later_runs_of_one_record(tmp_path, capsys):
         (tmp_path/name).write_bytes(made(C, runs, manifest=plan, n=12))
     assert cli.main(["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", "--human"]) == 3
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1].startswith("48 of 48 candidate results are errors") and lines[2] == (
-        "Both files hold the same plan, so only its runs after the baseline's last one count for the candidate.")
+    assert lines[1].startswith("48 of 48 candidate results are errors") and lines[2:4] == [
+        "Both files hold the same plan, so only its runs after the baseline's last one count for the candidate.",
+        "Next: repair it and record the runs again, as a new record (tallylock run --new-record)."]
+
+
+def test_compare_has_no_step_where_only_two_runs_were_asked_for(tmp_path, capsys):
+    for name, data in (("old.json", made(B, [], dead=5)), ("new.json", made(C, rows(*["11"] * 16)))):
+        (tmp_path/name).write_bytes(data)
+    assert cli.main(["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", "--human"]) == 3
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side."
+    assert lines[2].startswith("None of the 5 baseline runs gave results, ") and "Next: " not in "\n".join(lines)
+
+
+def test_compare_says_why_a_plan_has_too_few_scores(tmp_path, capsys, monkeypatch):
+    """Without --claims it compares the scores of two plans of this folder."""
+    (tmp_path/"eval.py").write_text("import sys\nif sys.argv[1] in sys.argv[3:]:\n    sys.exit(1)\nprint('tallylock: score=0.' + sys.argv[1])\n")
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "one"]):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=T", "-c", "user.email=t@example.com", *argv], check=True, capture_output=True)
+    monkeypatch.chdir(tmp_path)
+
+    def plan(name, *dead):
+        cli.main(["run", "--no-anchor", "--no-tsa", "--json", "--repeat", "4", "--", sys.executable, "eval.py", "{seed}", name, *dead])
+        return json.loads(capsys.readouterr().out)["plan_id"][:8]
+    few, enough = plan("few", "1", "2", "3"), plan("enough", "4")
+    cli.main(["compare", few, enough, "--human"])
+    out = capsys.readouterr().out
+    assert f"In 3 of 4 runs of plan {few}, the command ended with exit code 1." in out and f"of plan {enough}, the command" not in out
 
 
 def test_score_says_why_runs_gave_no_results(tmp_path, capsys, monkeypatch):
