@@ -370,10 +370,10 @@ def _plan_list(report, context):
             lines.append('Without a lock:' if lock is None else f"Lock {lock} \"{plan['lock']}\", {_cases(plan['case_count'])}:")
             lines += [f'  {line}' for line in group]
     if same:
-        lines.append(f"All of them ran: {_one_line(plans[0]['command'])}")
+        lines.append(f"All have the same command: {_one_line(plans[0]['command'])}")
     if any(row[1] == 'time not kept' for row in rows):
-        lines.append('Time not kept: the last run was made before TallyLock 0.3.6, or the file with its time is not here. '
-                     + ('' if one else 'Records without a time stand last, by the time of their files.'))
+        lines.append('Time not kept: the last run was made with a version before 0.3.6, or the file with its time is not here.'
+                     + ('' if one else ' Records without a time stand last, by the time of their files.'))
     return lines + ([context['next']] if context.get('next') else [])
 
 

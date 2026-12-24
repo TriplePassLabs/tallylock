@@ -197,10 +197,10 @@ def untitled(doc: dict) -> str | None:
             f'{doc["plan_id"][:8]} --format receipt --label-title "Support assistant, version B" --out titled.json')
 
 
-def _other_records(file: Path, plan_id: str) -> str | None:
-    """What the repository around the file has to say, when the file comes from there."""
+def _other_records(plan_id: str) -> str | None:
+    """What the repository where the person stands has to say, when the receipt comes from there."""
     try:
-        root = Path(ledger._git(file.resolve().parent, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
+        root = Path(ledger._git(Path.cwd(), ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
         return tally.other_records(root, plan_id)
     except (TallyLockError, OSError, UnicodeDecodeError):
         return None
@@ -219,7 +219,7 @@ def _checked(file: Path, source: Source, what: str = ONE) -> tuple[bytes, str, d
     _require(github.count("/") == 1, "--github must be OWNER/REPO, as GitHub writes it")
     return data, alt, {"link": link(*github.split("/"), commit, path), "text": text, "plan_id": report["plan_id"],
                        "file_sha256": hashlib.sha256(data).hexdigest(), "readable": readable(state["doc"], "Whoever has the link"),
-                       "missing_runs_note": missing_runs(state["doc"]), "records_note": _other_records(file, report["plan_id"]),
+                       "missing_runs_note": missing_runs(state["doc"]), "records_note": _other_records(report["plan_id"]),
                        "title_note": untitled(state["doc"])}
 
 

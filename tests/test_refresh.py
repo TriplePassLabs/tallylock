@@ -58,8 +58,10 @@ def test_what_an_older_run_wanted_is_still_asked_for(project, service, capsys):
     project.run(plan)
     assert set(pending(plan)) == {"1"}
     service.behavior.update(two="ok")
-    found, _ = refreshed(capsys)
-    assert found == {plan.plan_id: (False, "not_requested")} and not pending(plan)
+    assert ledger.wanted_stamps(project.repo, plan.plan_id) == (True, False)
+    assert cli.main(["refresh", "--human"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["Checked 1 record.", f"- Record {plan.plan_id[:8]}: timestamps refreshed."] and not pending(plan)
+    assert refreshed(capsys)[0] == {plan.plan_id: (False, "not_requested")}
     assert [item for item in tokens(project, plan) if item[0] == 2] == [] and len(tokens(project, plan)) == 2
 
 

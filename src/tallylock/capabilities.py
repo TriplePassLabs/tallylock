@@ -211,7 +211,7 @@ _COMMANDS = [
                       _opt("--tsa", "Timestamp service URL to ask instead of the two standard ones; repeat for more"),
                       _opt("--wait", "Longest time to wait for the timestamps of each plan, in all: 1 to 600 seconds")],
              note="Without --plan, only what an earlier run asked for is asked for again. asked in the report is false for a plan whose "
-                  "last run asked for no timestamp."),
+                  "last run asked for no timestamp and which waits for none."),
     _command("export", "Copy one plan into a bundle that verifies on its own, or write an in-toto statement or "
                        "a single receipt file.",
              {"stdout": ["tallylock.export.v1"], "files": ["bundle folder with .tallylock/plans/<id>", "in-toto Statement v1 JSON",
