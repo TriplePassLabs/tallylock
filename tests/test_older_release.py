@@ -149,6 +149,14 @@ def test_the_terminal_says_which_release_the_anchor_is():
     assert "Compared with the anchor: The pass rate fell" in gate.summary(nameless, {})
 
 
+def test_the_exact_rule_keeps_its_words():
+    """Its report and its texts are the ones of 0.2."""
+    report = judged(made(C, WORSE), made(B, WORSE), {"anchor_tag": "v1.1.1"}, anchor=made(A, GOOD), rule="exact")
+    assert codes(report)["anchor_claim_worse"] == "block"
+    for text in (gate.summary(report, {}), "\n".join(gate.human_lines(report))):
+        assert "the anchor" in text and "the anchor, release" not in text
+
+
 @pytest.mark.parametrize("detail, told", [
     ("Compared with the anchor: The pass rate fell. The baseline is worse than the anchor too.", "Compared with the anchor, release X: The pass rate fell. The baseline is worse than the anchor too."),
     ("The anchor has a lock and the candidate has none.", "The anchor, release X, has a lock and the candidate has none."),
@@ -172,5 +180,8 @@ def test_a_tag_stays_a_name(tag):
     honest = judged(made(C, WORSE), made(B, WORSE), {**TAGGED, "baseline_branch": None}, anchor=made(A, GOOD))
     span = gatewords.code_span(gate.plain(tag, visible=gatewords.visible))
     assert gate.comment(report) == gate.comment(honest).replace("`v1.1.1`", span)
+    # It moves nothing: the other reasons stand where they stood.
+    listed = [judged(made(C, WORSE), made(B, WORSE), {**TAGGED, "anchor_tag": name, "baseline_branch": None}, anchor=made(A, GOOD), on_identical="warn") for name in (tag, "v1.1.1")]
+    assert WARNS in gate.comment(listed[0]) and gate.comment(listed[0]) == gate.comment(listed[1]).replace("`v1.1.1`", span)
     outside = re.sub(r"(`+)[^`].*?(?<!`)\1(?!`)", "", gate.comment(report).replace(span, ""))
     assert "@team" not in outside and "\u202e" not in gate.comment(report)

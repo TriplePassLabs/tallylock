@@ -486,6 +486,9 @@ def test_results_that_are_mostly_missing_have_the_commands():
         assert old not in gate.comment(report) and old in said(report, "mostly_errors")[0]
     report = judged(made(C, rows(*["eeeee"] * 16)), made(B), PASTE)
     assert "new_lock" not in report and not shell(report)
+    # The same commands count the cases that the lock does not have.
+    both = judged(made(C, rows(*["1mmmm"] * 16), unlocked=2), made(B), PASTE)
+    assert "cases_not_locked" in codes(both) and len(shell(both)) == 1 and way in paragraphs(both) and "To count the 2 cases" not in gate.comment(both)
 
 
 def test_no_comment_says_write_a_new_lock_without_the_commands():

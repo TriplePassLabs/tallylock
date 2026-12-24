@@ -205,7 +205,9 @@ def test_it_does_not_say_that_nothing_changed_beside_a_change():
     data = judged(new, old, PULL)
     metric = judged(made(C, rows(*FINE, BAD), own=("0.7",)), made(B, rows(*FINE, BAD), own=("0.5",)), PULL)
     wider = judged(made(C, rows(*FINE, BAD), tolerance=GENERATOR.pairs.tol("0.05")), made(B, rows(*FINE, BAD)), PULL, on_tolerance_widen="accept")
-    for report, code in ((data, "dataset_changed"), (metric, "metrics_changed"), (wider, "tolerance_widened")):
+    unknown = pair([*FINE, BAD])
+    unknown["reasons"].append({"code": "metrics_unknown", "severity": "warn", "claim": None, "detail": "Nobody knows."})
+    for report, code in ((data, "dataset_changed"), (metric, "metrics_changed"), (wider, "tolerance_widened"), (unknown, "metrics_unknown")):
         assert codes(report)[code] == "warn", code
         assert "\nNever passed, before or now: `case-016`.\n" in gate.comment(report), code
     # A warning about something else does not change that.
@@ -271,6 +273,9 @@ def test_new_cases_are_not_among_them():
     """Nobody ran them before."""
     report = pair([*FINE, BAD, BAD, BAD], [*FINE, BAD])
     assert "cases_added" in codes(report) and report["never_passed"] == {"count": 1, "cases": ["case-016"], "left_out": 0, "unanswered": 0}
+    # Also when the new one is the first in the lock.
+    now = made(C, rows(BAD, *FINE, BAD), names=["a-new-one", *names(*range(1, 17))])
+    assert judged(now, made(B, rows(*FINE, BAD)), PULL)["never_passed"]["cases"] == ["case-016"]
 
 
 def test_one_plan_on_both_sides_counts_its_later_runs_as_now():
