@@ -7,8 +7,8 @@ import sys
 
 import pytest
 
-from gate_receipts import A, B, C, GENERATOR, HERE, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows, said
-from tallylock import cli, gate, gatewords
+from gate_receipts import A, B, C, GENERATOR, VECTORS, HERE, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows, said
+from tallylock import cli, gate, gatecomment, gatewords, imports
 from tallylock.imports import lock as locks
 from test_cli_tally import call
 from test_first_day import locked, repo, run  # noqa: F401
@@ -306,6 +306,9 @@ def test_the_log_names_the_cases_that_are_not_in_the_lock(locked, capsys):  # no
     subprocess.run([sys.executable, "cases.py", "results.jsonl", "15"], check=True)
     cli.main(["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", "--no-anchor", "--no-tsa", "--human"])
     assert "3 cases in the results are not in the lock, so they do not count: 12, 13, 14. To count them" in capsys.readouterr().err
+    # Of three runs with 11, 12 and 13 cases it is the last one that has more than the lock.
+    options[1:2], grows = ["3"], "1{seed}"
+    assert "1 case in the results is not in the lock, so it does not count: 12. To count it" in run(capsys, *options, grows)[2]
 
 
 @pytest.mark.parametrize("cases, count, words", [
@@ -313,6 +316,18 @@ def test_the_log_names_the_cases_that_are_not_in_the_lock(locked, capsys):  # no
     (["a"], 2, ": a and 1 without a name"), ([*"abcdef"], 8, ": a, b, c, d, e, 1 more and 2 without a name"), ([], 0, ""), ([], 3, "")])
 def test_a_result_without_a_name_is_counted_and_not_named(cases, count, words):
     assert gatewords.unlocked(cases, count, str) == words
+
+
+def test_a_real_export_with_a_result_without_a_name():
+    folder = VECTORS/"import"/"langsmith-runs-v1"/"pos-extra-rows"
+    files = [(folder/name).read_bytes() for name in ("1-export.json", "2-feedback.json")]
+    assert json.loads((folder/"case-results.json").read_text())["extra_rows"] == 2
+    assert imports.not_locked(json.loads((folder/"lock.json").read_text()), files) == ["c6e22791-c3cc-5422-8aa1-6e07af0a5bd2"]
+
+
+def test_one_word_to_replace_is_one_value():
+    report = {"context": None, "reasons": [{"new_lock": {"cases": 1, "command": "tallylock lock new", "fill_in": ["COST_FILE"]}}]}
+    assert gatecomment._new_lock(report, "`{}`".format)[-1] == "Put your own value in place of `COST_FILE`."
 
 
 # lock new --replace.

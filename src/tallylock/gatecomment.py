@@ -127,22 +127,20 @@ def _unclear(name: str, item: dict, was: str) -> str:
             f"noise: with nothing changed, a {_move(name, item)[1]} this large shows up {gatewords._often(test, False)}.")
 
 
-def _sides(report: dict, compare: dict) -> dict:
-    """The runs of the two sides of a comparison with the baseline or the anchor: how many there are, and why some gave no results."""
-    main, new = compare is report["compare"], report["candidate"]
-    runs, one = compare["baseline"]["runs"], compare["same_plan"]
-    # The report does not tell which runs failed after those of an anchor that is the same plan.
-    return {"candidate": {"runs": new["runs"] - runs * one, "failures": [] if one and not main else new.get("failures", [])},
-            "baseline": {"runs": runs, "failures": report["baseline" if main else "anchor"].get("failures", [])}}
+def _sides(report: dict) -> dict:
+    """The runs of the two compared sides: how many there are, and why some gave no results."""
+    compare = report["compare"]
+    older = compare["baseline"]["runs"]
+    return {"candidate": {"runs": report["candidate"]["runs"] - older * compare["same_plan"], "failures": report["candidate"].get("failures", [])},
+            "baseline": {"runs": older, "failures": report["baseline"].get("failures", [])}}
 
 
 def _too_few(name: str, item: dict, was: str, report: dict, alone: bool, code) -> str:
     def both(runs, noun):
         return f"{counted(runs['baseline'], noun)} {was} and {runs['candidate']} now"
     if min(item["runs"].values()) < 3:
-        compare = next(found for found in (report["compare"], (report["anchor"] or {}).get("compare")) if found and found[name] is item)
-        again = " Both sides are one plan, so only its later runs count as now." if compare["same_plan"] else ""
-        if short := gatewords.short_of_results(sides := _sides(report, compare)):
+        again = " Both sides are one plan, so only its later runs count as now." if report["compare"]["same_plan"] else ""
+        if short := gatewords.short_of_results(sides := _sides(report)):
             why = [text for side in short for text in failures.sentences(sides[side]["failures"], sides[side]["runs"], show=code,
                                                                          when=" now" if side == "candidate" else f" {was}")]
             return " ".join([f"An answer needs at least 3 runs with results on each side, and there are {item['runs']['baseline']} {was} and "
@@ -237,7 +235,7 @@ def _numbers(side: dict, code) -> list[str]:
         [rate] = gatewords.rates(Fraction(found["passed"], total))
         said = [f"In {counted(runs, 'run')} of your {cases}, {rate} passed. {gatewords.missing(found['missing'], total)}" if found["missing"] else
                 f"Your {cases} ran {'once' if runs == 1 else f'{runs} times'}: {rate} passed.",
-                *gatewords.few_errors({"error_results": {"candidate": found}}, lambda _: "results")]
+                *gatewords.few_errors({"error_results": {"candidate": {**found, "results": total - found["missing"]}}}, lambda _: "results")]
     if why := side.get("failures"):
         said += [f"{runs} of {side['runs']} runs gave results.", *failures.sentences(why, side["runs"], show=code)]
     return _joined(said)
@@ -393,7 +391,7 @@ def _listed(report: dict, escape, code) -> list[str]:
     few = _without_results(report) is not None and gatewords.died(report, "candidate") is not None
     if few or any(item["code"] in ("no_results", "mostly_errors", "few_results") for item in report["reasons"]):
         told.add("too_many_failed_runs")  # The answer says how many runs gave results, and why the others did not.
-    if few and (old := (report["anchor"] or {}).get("compare")) and failures.gave(_sides(report, old)["baseline"]) >= 3:
+    if few and (old := (report["anchor"] or {}).get("compare")) and failures.gave({**report["anchor"], "runs": old["baseline"]["runs"]}) >= 3:
         told.add("anchor_too_few_runs")  # And so does this one, unless the anchor has too few as well.
     if _first_one(report) and (report["context"] or {}).get("baseline_branch"):
         told.add("no_baseline")  # So does the first line, and what looked for a release says what it looked for.
@@ -607,7 +605,7 @@ def _causes(report: dict, was: str, code) -> dict:
     """What _failed says of the reasons, for each side."""
     return {name: None if gatewords.died(report, name) else failures.sentences(
         failures.failed(side), side["runs"], when=" now" if name == "candidate" else f" {was}", show=code)
-        for name, side in _sides(report, report["compare"]).items()}
+        for name, side in _sides(report).items()}
 
 
 def _earlier(report: dict) -> list[str]:

@@ -126,6 +126,18 @@ def test_the_start_says_how_many_runs_and_of_which_side():
         "The results file was missing", "In the one candidate run", "In the one run before", "In 1 of 2 runs"]
 
 
+def test_a_hint_is_for_an_eval_that_ended_by_itself():
+    """From 126 on the shell or a signal says why it ended, and then its exit code is not what has to change."""
+    found = [failures.hint(failures.groups(*side(("failed", code, None, f"exit code {code}", None)))) for code in (1, 125, 126, 127, 137, -9)]
+    assert found == [*["An eval that prints its score must end with exit code 0, also when cases fail."] * 2, *[None] * 4]
+
+
+def test_a_finished_run_without_a_score_did_not_fail():
+    found = failures.groups(*side(("completed", 0, None, None, None), unread()), scores=True)
+    assert {group["reason"] for group in found} == {"no_score", "results_file"}
+    assert [group["reason"] for group in failures.failed({"failures": found})] == ["results_file"]
+
+
 def test_more_than_three_reasons_are_counted_together():
     found = failures.groups(*side(*(unread(code) for code in (2, 3, 4, 5, 6, 6))))
     said = failures.sentences(found, 6)

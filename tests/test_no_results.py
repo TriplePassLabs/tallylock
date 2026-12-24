@@ -229,6 +229,8 @@ def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(opti
     words = (f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. In 3 of 5 candidate runs, {MISSING.format('')}."
              if lost else "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side.")
     assert item["detail"] == words
+    # Beside another reason that stops the check, it is no news that so few were asked for.
+    assert ("few_results" in codes(judged(now, None, max_failed_runs=lost, on_no_baseline="block"))) is (lost > 0)
     # Enough of them, or none: then it is not this.
     for other in (made(C, rows(*["111"] * 16), dead=2), made(C, [], dead=5)):
         assert "few_results" not in codes(judged(other, None, max_failed_runs=5, **options))
@@ -254,6 +256,9 @@ def test_a_run_without_a_score_is_no_result_once_a_direction_is_given():
     assert "Let your eval print its score on a line of its own, for example `tallylock: score=0.74`. A score is 0 or more." in paragraphs(report)
     # Without a direction nobody compares scores.
     assert "no_results" not in codes(judged(none, None, record_only=True))
+    assert "few_results" not in codes(judged(made(C, scores=[(9, 10)] * 2, dead=3), None, record_only=True))
+    # A lock says itself what passes, so the runs under it need no score.
+    assert codes(judged(made(C), made(B), score_direction="higher")).keys() == codes(judged(made(C), made(B))).keys()
     report = judged(some, old, score_direction="higher", max_failed_runs=1)
     assert first(report) == "### TallyLock: only 2 of the 5 runs gave results, so the check fails"
     assert ("In 2 of 5 runs now, the command gave no score that TallyLock can read. In 1 of 5 runs now, the command ended with exit code 1."
@@ -295,15 +300,26 @@ def test_the_step_after_a_version_without_results(context, log, errors):
     assert "Next: " not in gate.comment(judged(made(C, rows(*["11"] * 16)), made(B), context=context))
 
 
+def test_an_old_release_is_not_recorded_again():
+    report = judged(made(C), made(B), HERE, anchor=made(A, rows(*["11"] * 16), dead=3))
+    detail = next(item["detail"] for item in report["reasons"] if item["code"] == "anchor_too_few_runs")
+    assert "Only 2 of the 5 anchor runs gave results" in detail and "again" not in detail
+    # When enough of its runs gave results, the others are said where nobody has to do anything about them.
+    report = judged(made(C), made(B), anchor=made(A, dead=1))
+    line = f"5 of 6 anchor runs gave results. In 1 of 6 anchor runs, {MISSING.format(LATEST)}."
+    assert report["verdict"] == "pass" and line in gate.summary(report, {}).splitlines() and line.replace("`", "") in gate.human_lines(report)
+
+
 def test_too_few_runs_now_are_said_once_beside_an_anchor():
     few, line = made(C, rows(*["11"] * 16), dead=3), "- Fails the check: Compared with the anchor: Only 2 of the 5 candidate runs gave results"
     report = judged(few, made(B), anchor=made(A))
     text = gate.comment(report)
     assert codes(report)["anchor_too_few_runs"] == "block" and "Compared with the anchor" not in text and text.count("In 3 of 5 runs now, ") == 1
     # What is wrong with the anchor nobody else says.
-    text = gate.comment(judged(few, made(B), anchor=made(A, rows(*["1"] * 16), dead=1)))
-    assert text.count(line) == 1 and "Only 1 of the 2 anchor runs gave results, and an answer needs at least 3 on each side. In 1 of 2 anchor runs, " in text
-    assert gate.comment(judged(made(C), made(B), anchor=made(A, rows(*["1"] * 16), dead=1))).count("- Fails the check: Compared with the anchor: Only 1 of the 2") == 1
+    old = made(A, rows(*["11"] * 16), dead=3)
+    text = gate.comment(judged(few, made(B), anchor=old))
+    assert text.count(line) == 1 and "Only 2 of the 5 anchor runs gave results, and an answer needs at least 3 on each side. In 3 of 5 anchor runs, " in text
+    assert gate.comment(judged(made(C), made(B), anchor=old)).count("- Fails the check: Compared with the anchor: Only 2 of the 5 anchor runs") == 1
 
 
 @pytest.mark.parametrize("before", [([], 5), (rows(*["11"] * 16), 3), (rows(*["eeeee"] * 16), 0)])
@@ -349,6 +365,19 @@ def test_max_failed_runs_is_named_only_where_it_helps(good, dead):
                                                  "an outage, run the workflow again.")
 
 
+def test_no_option_is_named_for_too_few_scores_that_nobody_compares():
+    report = judged(made(C, scores=[(9, 10)], dead=5), made(B))
+    text = gate.comment(report)
+    assert codes(report) == {"too_many_failed_runs": "block", "candidate_no_lock": "block"}
+    assert "- Fails the check: 5 of the 6 runs of this version failed, and none may fail." in text
+    assert "max-failed-runs" not in text + gate.summary(report, {}) + "\n".join(gate.human_lines(report))
+
+
+def test_the_hint_stands_behind_the_runs_that_failed():
+    text = gate.comment(judged(made(C, dead=1, profile="cases-jsonl-v1"), made(B, profile="cases-jsonl-v1")))
+    assert text.index("1 run now failed, ") < text.index("That file needs one line for each case, ") < text.index("| | Result |")
+
+
 def test_the_reasons_stand_beside_the_number_of_failed_runs():
     why = f"In 1 of 6 runs{{}}, {MISSING.format(LATEST)}."
     now = made(C, dead=1)
@@ -389,6 +418,25 @@ def test_a_later_copy_of_the_record_is_judged_by_its_later_runs():
     assert first(report) == "### TallyLock: no results from any of the 3 runs, so the check fails"
     assert paragraphs(report)[1] == ("An answer needs at least 3 runs with results on each side, and there are 4 before and 0 now. Both sides are one plan, so "
                                      f"only its later runs count as now. In 3 of 3 runs now, {MISSING.format(LATEST)}.")
+
+
+def test_the_sentences_about_a_later_copy_count_its_later_runs(tmp_path, capsys):
+    plan = GATES.plan(GENERATOR.build.make_lock(case_ids=[f"case-{number:03d}" for number in range(1, 17)]), 12, C)
+
+    def copy(runs, dead=0):
+        return made(C, rows(*["1" * runs] * 16), manifest=plan, n=12, first=GENERATOR.lost(1), dead=dead)
+    before, why = copy(4), "In {} of 5 candidate runs, " + MISSING.format("") + "."
+    # Behind five older runs, one of them dead, there are two with results and three without.
+    [few] = {item["detail"] for item in judged(copy(6, 3), before)["reasons"] if item["code"] == "too_few_runs"}
+    one = "Both files hold the same plan, so only its runs after the baseline's last one count for the candidate."
+    assert few == f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. {why.format(3)} {one}"
+    # And four with results and one without.
+    lines = gate.human_lines(judged(copy(8, 1), before, max_failed_runs=2))
+    assert f"4 of 5 candidate runs gave results. {why.format(1)}".replace("file was", "file .latest_run_full.json was") in lines
+    for name, data in (("old.json", before), ("new.json", copy(6, 3))):
+        (tmp_path/name).write_bytes(data)
+    assert cli.main(["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", "--human"]) == 3
+    assert capsys.readouterr().out.splitlines()[1:3] == [few.replace("file was", "file .latest_run_full.json was").removesuffix(f" {one}"), one]
 
 
 # The terminal: compare and score.
