@@ -289,7 +289,7 @@ const asMoved = ({ title, note, rows, more }) => {
 // Beside a failed run the page says which runs it means.
 const plain = (text) => text.replaceAll('compared run', 'run');
 const NAMES = { pass_rate: 'Pass rate', cost: 'Cost per finished task', interventions: 'Human intervention rate' };
-for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'silent', 'lost', 'cut']) ran[key] = 0;
+for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'silent', 'lost', 'cut', 'never', 'unsure']) ran[key] = 0;
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');
   if (['--anchor', '--score-direction'].some((a) => args.includes(a))) continue;
@@ -325,9 +325,22 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const summary = readFileSync(join(ROOT, family, name, 'expected-summary.md'), 'utf8');
     assert.deepEqual(said, (summary.match(LISTS) ?? []).map(firstTen).map(asPage));
     for (const text of said) ran[text.includes(' often (') ? 'lists' : 'sentences'] += 1;
-    const moved = caseLists(got).filter(({ title }) => title && !title.endsWith(' often')).map(asMoved);
+    const moved = caseLists(got).filter(({ title }) => title && !/ often$|never passed/.test(title)).map(asMoved);
     assert.deepEqual(moved, summary.match(MOVED) ?? []);
     ran.moved += moved.length;
+    // The cases that never passed: the same number, the same first ten names and the same words as in the gate's report and its comment.
+    // Without a comparison the key is about the candidate alone.
+    const silent = got.reason === null ? read(family, name, 'expected.json').never_passed : undefined;
+    const never = caseLists(got).find(({ title }) => /never passed/.test(title));
+    assert.deepEqual(never && [never.rows.length + never.more, never.rows.map(([id]) => id)], silent && [silent.count, silent.cases.slice(0, 10)]);
+    if (never) {
+      const [, words] = /^Cases? that (.*)$/.exec(never.title);
+      assert.equal(words, `${silent.unanswered || reasons.some((r) => r.code === 'errors') ? 'had no result or ' : ''}never passed, before or now`);
+      const told = readFileSync(join(ROOT, family, name, 'expected-comment.md'), 'utf8');
+      assert.ok(told.includes(`${words[0].toUpperCase()}${words.slice(1)}: `) || told.includes(`${silent.count} cases ${words}.`), words);
+      ran.never += 1;
+      ran.unsure += Number(words.startsWith('had'));
+    }
     // That cases were not run is said once, with the same claim as in the gate's reasons.
     const told = reasons.filter((r) => NOT_RUN.test(r.detail)).map((r) => [NAMES[r.claim], asPage(` ${NOT_RUN.exec(r.detail)[1]}`).trim()]);
     assert.deepEqual(claimRows(got).flatMap((row) => row.lines.filter((line) => /^\d+ cases? ha(?:s|ve) no result now\. /.test(line)).map((line) => [row.name, line])), told);
@@ -366,7 +379,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     // A check that is too weak: how many cases could break unseen, and how many runs would show it. The page has the default policy.
     if (!args.includes('--min-detectable')) {
       const weak = reasons.flatMap((r) => { const m = /If (\d+ of \d+ cases? .*), it might not notice, and the policy asks it to\. Record at least (\d+) runs/.exec(r.detail); return m ? [[NAMES[r.claim], m[1], m[2]]] : []; });
-      assert.deepEqual(claimRows(got).flatMap(({ name: claim, lines }) => { const m = /If (.*), this check might not notice it\..* Record at least (\d+) runs a side to notice that\.$/.exec(lines.join(' ')); return m ? [[claim, m[1], m[2]]] : []; }), weak);
+      assert.deepEqual(claimRows(got).flatMap(({ name: claim, lines }) => { const m = /If (.*), this check might not notice it\..* Record at least (\d+) runs of each version to notice that\.$/.exec(lines.join(' ')); return m ? [[claim, m[1], m[2]]] : []; }), weak);
       ran.weak += weak.length;
     }
     // The two values, the tolerance, how often chance alone does it, and whether other cases improved, all as the gate's reasons say it.
@@ -393,7 +406,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     }
   });
 }
-test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
+test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.never >= 10 && ran.unsure >= 5 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');

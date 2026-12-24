@@ -576,6 +576,9 @@ export function compareReceipts(base, cand) {
     const ids = (hit) => some('ids', L.set.case_ids.filter((_, i) => hit(x[i], y[i])));
     c.newly_broken = ids((was, now) => was === nA && now === 0);
     c.newly_fixed = ids((was, now) => was === 0 && now === nB);
+    // unanswered: those with only errors or no result on a side.
+    const unanswered = [...new Set([...silent, ...silentNow])].filter((i) => x[i] + y[i] === 0).length;
+    c.never = { ...ids((was, now) => was + now === 0), unanswered };
     c.broken.steady = x.filter((v) => v === nA).length;
     // How far a case moved, in steps of one run in nA times nB. The broken and the fixed ones have their own lists. The
     // third claim counts the runs that needed a human.
@@ -602,4 +605,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_795986ec = true; // see version.js
+export const P_2672a086 = true; // see version.js

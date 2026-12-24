@@ -347,15 +347,15 @@ test('worse, better, no clear change, not enough runs', async () => {
   const few = await say([P(30)], [F(20) + P(10)]);
   assert.deepEqual(few.head, ['Not enough runs', 'state-warn']);
   assert.deepEqual(few.rows[0], { name: 'Pass rate', word: 'Not enough runs.', cls: 'state-warn', lines: ['It fell from 100.0% to 33.3%, by 66.7 points.'] });
-  assert.deepEqual(compareWarnings(few.got), ['Too few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. This is not a pass and not a fail. Record 5 runs a side.']);
+  assert.deepEqual(compareWarnings(few.got), ['Too few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. This is not a pass and not a fail. Record 5 runs of each version.']);
   assert.deepEqual(few.notes, ['1 run before and 1 now, with 30 cases each.', 'No file with the test cases was recorded, so this cannot show whether they changed.']);
   assert.ok(!few.notes.join(' ').includes('Worse'));
   const small = await say(three(P(8)), three(P(8)));
   assert.deepEqual(small.head, ['Not enough runs', 'state-warn']);
-  assert.deepEqual(small.rows[0].lines.slice(1), ['If 1 of 8 cases broke outright, this check might not notice it. That is too coarse to call it fine.', 'Record at least 5 runs a side to notice that.']);
+  assert.deepEqual(small.rows[0].lines.slice(1), ['If 1 of 8 cases broke outright, this check might not notice it. That is too coarse to call it fine.', 'Record at least 5 runs of each version to notice that.']);
   // Five cases that passed once on each side do not count for test B now, but each of them can the next time.
   const flaky = [P(10), P(5) + F(5), P(5) + F(5)];
-  assert.match((await say(flaky, flaky)).rows[0].lines.at(-1), /^Record at least 6 runs a side/);
+  assert.match((await say(flaky, flaky)).rows[0].lines.at(-1), /^Record at least 6 runs of each version/);
 });
 
 test('better overall with broken cases says both, and a drop inside the tolerance is still called real', async () => {
@@ -445,7 +445,7 @@ test('plain scores and one missing lock say what to do', async () => {
 });
 
 test('which cases got worse: the broken, the falling and the fixed ones, and a sentence when none broke', async () => {
-  const lists = async (a, b) => caseLists((await say(a, b)).got).map(({ title, note, rows, more }) => [title, note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
+  const lists = async (a, b) => changes((await say(a, b)).got).map(({ title, note, rows, more }) => [title, note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
   const none = (some, it = 'each of them') => `No case broke. ${some} passed every run before, and ${it} passed at least one run now.`;
   const [all, id] = [three(P(30)), (i) => `case-${String(i).padStart(4, '0')}`];
   assert.deepEqual(await lists(all, [F(1) + P(29), P(30), P(30)]), [none('All 30 cases'),
@@ -485,9 +485,11 @@ const M = (n) => 'M'.repeat(n);
 const NOT_RUN = (n) => `${n === 1 ? '1 case has' : `${n} cases have`} no result now. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.`;
 const NOBODY = { needs: [] };
 const E2 = 'EE';
-const listed = (got) => caseLists(got).map(({ title, note, rows, more }) => [title ?? note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
+// The lists of what changed. The one of the cases that never passed has a test of its own.
+const changes = (got) => caseLists(got).filter(({ title }) => !/never passed/.test(title));
+const listed = (got) => changes(got).map(({ title, note, rows, more }) => [title ?? note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
 // What each list says about its cases, but not the note about chance.
-const notesOf = (got) => caseLists(got).filter(({ title, note }) => title && !/by chance\.$/.test(note)).map(({ note }) => note);
+const notesOf = (got) => changes(got).filter(({ title, note }) => title && !/by chance\.$/.test(note)).map(({ note }) => note);
 
 test('one and two runs a side, two cases that need a human, and a cost that every run agrees on', async () => {
   const lists = async (n) => notesOf((await say(Array(n).fill(P(10)), Array(n).fill(F(2) + P(8)))).got)[0];
@@ -571,7 +573,7 @@ test('a side without results, or with too few because runs failed: the title say
   assert.deepEqual(await told(good, [P(30), LOST, P(30), LOST, F(1) + P(29)]), ['No clear change', lost]);
   const stopped = { outcome: 'aborted', reason: 'interrupted by SIGTERM', exitCode: 143 };
   assert.deepEqual(await told(good, [...good, stopped]), ['No clear change', '1 run now failed, so it was not compared, and these numbers do not show it. In 1 of 6 runs now, TallyLock was stopped before the command ended.']);
-  const asked = (a, b) => `Too few runs to judge: ${a} completed runs before and ${b} now, and each side needs at least 3. This is not a pass and not a fail. Record 5 runs a side.`;
+  const asked = (a, b) => `Too few runs to judge: ${a} completed runs before and ${b} now, and each side needs at least 3. This is not a pass and not a fail. Record 5 runs of each version.`;
   assert.deepEqual(await told([P(30), P(30)], good), ['Not enough runs', asked(2, 5)]);
   assert.deepEqual(await told([P(30), P(30)], two), [few, `${few}${least} In 3 of 5 runs now, ${UNREADABLE}.`, asked(2, 2)]);
   assert.deepEqual(await told([P(30), P(30)], [P(30), LOST, P(30), LOST, P(30)]), ['Not enough runs', asked(2, 3), lost]);
@@ -716,6 +718,36 @@ test('the headline does not call a case broken that was not run', async () => {
   assert.deepEqual(await head(F(3) + P(37), `MMF${P(37)}`, people[0], { needs: [2] }), ['No clear change overall, but 3 cases now always need a human', 'state-warn']);
 });
 
+test('cases that never passed, before or now: the last list of the pass rate, because nothing changed there', async () => {
+  const id = (i) => `case-${String(i).padStart(4, '0')}`;
+  const last = async (a, b) => caseLists((await say(a, b)).got).at(-1);
+  // One wrong in every run, one an error or without a result somewhere, one that passed once.
+  assert.deepEqual(await last(five('FFF' + P(27)), ['FEF' + P(27), 'FMP' + P(27), ...three('FFF' + P(27))]), { title: 'Cases that never passed, before or now', rows: [[id(0), ''], [id(1), '']], more: 0 });
+  // One with nothing but errors, or without a result, in all runs of a side had no answer that could pass. So says the title when there is
+  // one of them, and when many results are errors: then nobody knows.
+  const title = async (a, b) => (await last(a, b)).title;
+  for (const [a, b] of [['F', 'E'], ['M', 'F'], ['M', 'M'], ['E', 'E']]) assert.equal(await title(five(a + P(29)), five(b + P(29))), 'Case that had no result or never passed, before or now', a + b);
+  assert.equal(await title(five('FF' + P(28)), five('FE' + P(28))), 'Cases that had no result or never passed, before or now');
+  assert.equal(await title(five('F' + P(29)), ['E', 'E', 'E', 'M', 'F'].map((one) => one + P(29))), 'Case that never passed, before or now');
+  const errors = (n) => five('F' + P(29)).map((_, i) => (i ? 'F' + P(29) : 'F' + 'E'.repeat(n) + P(29 - n)));
+  assert.deepEqual([await title(errors(14), five('F' + P(29))), await title(errors(15), five('F' + P(29))), await title(five('F' + P(29)), errors(15))],
+    ['Case that never passed, before or now', ...Array(2).fill('Case that had no result or never passed, before or now')]);
+  // An error on one side only, and a pass on the other: it did pass.
+  assert.equal(caseLists((await say(five('E' + P(29)), five(P(30)))).got).some((list) => /never passed/.test(list.title)), false);
+  assert.equal((await last(five('F' + P(29)), five('F' + P(29)))).title, 'Case that never passed, before or now');
+  assert.ok(!caseLists((await say(five(F(2) + P(28)), five(P(30)))).got).some(({ title }) => title?.includes('never passed')), 'fixed is no longer never');
+  assert.ok(!caseLists((await say(five(P(30)), five(F(2) + P(28)))).got).some(({ title }) => title?.includes('never passed')), 'and broken not yet');
+  // Ten names, as for the cases that moved. The count is that of all.
+  const { rows, more } = await last(three(F(60) + P(10)), three(F(60) + P(10)));
+  assert.deepEqual([rows.length, rows.at(-1)[0], more], [10, id(9), 50]);
+  // One or two runs say little about never, as in the gate. Where nothing is compared, there are no lists.
+  const few = async (n) => (await last(Array(n).fill('F' + P(29)), five('F' + P(29))))?.title;
+  assert.deepEqual([await few(3), await few(2)], ['Case that never passed, before or now', undefined]);
+  assert.deepEqual(caseLists((await say(five(F(2) + P(28)), five(LOST))).got), []);
+  // The human interventions have no such list.
+  assert.equal(caseLists((await say(five(F(1) + P(29)), five(F(1) + P(29)), NOBODY, NOBODY)).got).filter(({ title }) => title?.includes('never passed')).length, 1);
+});
+
 test('a case that the baseline never ran did not fail there', async () => {
   const id = (i) => `case-${String(i).padStart(4, '0')}`;
   const both = await say(['MFMF' + P(26), ...Array(4).fill('MFFF' + P(26))], five(P(30)), NOBODY, NOBODY);
@@ -739,8 +771,8 @@ test('N-17: what the comparison could have seen', async () => {
     '3 runs before and 3 now, with 30 cases each.',
     'No file with the test cases was recorded, so this cannot show whether they changed.',
     'This check would usually notice if 2 of 30 cases that always passed broke.',
-    'A drop of the pass rate under 8.9 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 3.1 points.',
-    'Five runs a side can see smaller changes than three.',
+    'A drop of the pass rate under 8.9 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 3.1 points.',
+    'Five runs of each version can see smaller changes than three.',
     'When nothing changed, the runs are independent and both sides have equally many, at most 5 comparisons in 100 say "worse". Runs that go bad together, as in an outage, can raise that.',
   ]);
 });
@@ -751,7 +783,7 @@ test('N-17: which drop can hide, beside the one of this comparison', async () =>
   const told = (claim, more, runs = got.runs) => compareNotes({ ...got, runs, claims: { pass_rate: { ...pass_rate, seen: null }, interventions: null, [claim]: { ...got.claims[claim], ...more } } })
     .filter((n) => /usually notice|look like noise|can only see/.test(n));
   const m = (n) => [BigInt(n), 1000000n];
-  const [limit, more] = [{ half_width: m(40000), half_width_4x: m(10000) }, 'With 20 runs a side the limit would be about 1.0 points.'];
+  const [limit, more] = [{ half_width: m(40000), half_width_4x: m(10000) }, 'With 20 runs of each version the limit would be about 1.0 points.'];
   const under = (here) => `A drop of the pass rate under 4.0 points can look like noise when it is spread over many cases${here}. ${more}`;
   const quiet = { ...limit, seen: null };
   assert.deepEqual(told('pass_rate', { ...quiet, drop: m(12345) }), [under(', and the drop here, 1.2 points, is under that')]);
@@ -768,7 +800,7 @@ test('N-17: which drop can hide, beside the one of this comparison', async () =>
   // The rate can fall as far as the limit, less far, and not as far as the limit with more runs either. When nothing passed before, nothing can fall.
   const from = (baseline, more) => told('pass_rate', { ...quiet, baseline, drop: [0n, 1n], ...more });
   const any = 'Spread over many cases, a drop of the pass rate of any size can look like noise.';
-  const fewer = `${any} With 20 runs a side, only one under about 1.0 points could.`;
+  const fewer = `${any} With 20 runs of each version, only one under about 1.0 points could.`;
   assert.deepEqual([from(m(40000)), from(m(39999)), from(m(10000)), from([0n, 1n])], [[under('')], [fewer], [any], []]);
   // Not even a loss of all would do, now and with more runs. And nothing of the kind stands beside a claim that is worse.
   assert.deepEqual([from(m(500000), { half_width: null }), from(m(500000), { half_width: null, half_width_4x: null }), from(m(39999), { state: 'worse' }), from(m(500000), { half_width: null, state: 'worse' }), from(m(40000), { state: 'worse' })],
@@ -778,7 +810,7 @@ test('N-17: which drop can hide, beside the one of this comparison', async () =>
   const notice = 'This check would usually notice if 2 of 30 cases that never needed a human now always needed one.';
   assert.deepEqual(people({ drop: m(12345), baseline: m(100000) }).filter((n) => !n.includes('pass rate')),
     [notice, `A rise of the human intervention rate under 4.0 points can look like noise when it is spread over many cases, and the rise here, 1.2 points, is under that. ${more}`]);
-  assert.equal(people({ baseline: m(970000) }).at(-1), 'Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one under about 1.0 points could.');
+  assert.equal(people({ baseline: m(970000) }).at(-1), 'Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs of each version, only one under about 1.0 points could.');
   assert.ok(!people({ baseline: [1n, 1n] }).some((n) => n.includes('intervention')));
   // Only cases that were good in every baseline run can break, and all of them may be too few to be noticed.
   const steady = (n, k = 0) => ({ ...(k ? interventions : pass_rate), seen: 2, broken: { ...pass_rate.broken, steady: n } });
@@ -959,7 +991,7 @@ test('which cases passed more often, last and for every answer', async () => {
   const [bad, good] = [F(20) + P(20), 'F'.repeat(2) + P(38)];
   const { got, head } = await say([bad, bad, bad, 'P' + bad.slice(1), bad], [good, good, 'P' + good.slice(1), 'P' + good.slice(1), good]);
   assert.equal(head[0], 'Better');
-  const rose = caseLists(got).at(-1);
+  const rose = changes(got).at(-1);
   assert.deepEqual([rose.title, rose.note, rose.rows, rose.more], ['Other case that passed more often', 'One case alone can also move by chance.', [['case-0000', ': 1 of 5 runs before, 2 of 5 now']], 0]);
   // Ten names, the largest rise first.
   const steps = await say(five(F(15) + P(25)), [0, 1, 2, 3, 4].map((run) => [...Array(15).keys()].map((i) => (run < 1 + (i % 4) ? 'P' : 'F')).join('') + P(25)));
