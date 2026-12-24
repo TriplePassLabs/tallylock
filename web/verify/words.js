@@ -419,7 +419,7 @@ function countLines(c, got, up, asks) {
   }
   if (tooFew(c) && enoughRuns(got)) {
     out.push(`If ${c.asked} of ${count(got.cases, 'case')} ${up ? 'now always needed a human' : 'broke outright'}, this check might not notice it. That is too coarse to call it fine.`,
-      `Record at least ${c.needed} runs a side to notice that.`);
+      `Record at least ${c.needed} runs of each version to notice that.`);
   }
   return out;
 }
@@ -544,7 +544,7 @@ export function whichFiles(...both) {
   const [a, b] = both.map((res) => whichFile(res).signed?.slice(0, 10));
   return both.map((res) => whichFile(res, a === b));
 }
-// Only a fact: the baseline may well be recorded again, later than the new version. A missing time (null) is neither.
+// Only a fact: a baseline may well be recorded again. A missing time (null) is neither.
 export const signedBefore = (a, b) => (b.signed < a.signed ? 'The file shown as now was signed earlier than the one shown as before.' : null);
 
 // The name of the file with the test cases, as the plan has it, or null.
@@ -589,7 +589,7 @@ export function compareWarnings(got, names, quoted) {
   const [little, rest] = [['candidate', 'baseline'], ['baseline', 'candidate']].map((both, k) => both.filter((side) => !poor(got, side) === Boolean(k)));
   const few = rest.some((side) => got.runs[side] < RUNS_MIN);
   return [...little.map((side) => lostRuns(got, side)), ...against,
-    few && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`,
+    few && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs of each version.`,
     ...rest.map((side) => lostRuns(got, side)), ...cutOff(got)].filter(Boolean);
 }
 
@@ -617,7 +617,7 @@ function couldSee({ claims, cases, runs: { baseline: a, candidate: b } }) {
     const room = k ? [c.baseline[1] - c.baseline[0], c.baseline[1]] : c.baseline;
     if (room[0] <= 0n) continue;
     const [limit, more] = [c.half_width, c.half_width_4x].map((f) => f && decimals(hundred(f), 1, 'up'));
-    const [word, runs] = [k ? 'rise' : 'drop', a === b ? `${4 * a} runs a side` : 'four times as many runs'];
+    const [word, runs] = [k ? 'rise' : 'drop', a === b ? `${4 * a} runs of each version` : 'four times as many runs'];
     // The limit is rounded up, by less than one millionth.
     if (c.half_width && under([c.half_width[0] - 1n, c.half_width[1]], room)) {
       out.push(`A ${word} of the ${NAMES[key]} under ${limit} points can look like noise when it is spread over many cases${here(c, limit, word)}. With ${runs} the limit would be about ${more} points.`);
@@ -653,7 +653,7 @@ export function compareNotes(got) {
   if (!enoughRuns(got)) return out;
   for (const [side, found] of Object.entries(got.results)) if (found.errors && !many(found)) out.push(`${areErrors(found, side)} and ${theyCount(found.errors)}.`);
   out.push(...couldSee(got));
-  if (Math.min(a, b) < 5) out.push('Five runs a side can see smaller changes than three.');
+  if (Math.min(a, b) < 5) out.push('Five runs of each version can see smaller changes than three.');
   out.push('When nothing changed, the runs are independent and both sides have equally many, at most 5 comparisons in 100 say "worse". Runs that go bad together, as in an outage, can raise that.');
   return out;
 }
@@ -665,4 +665,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_795986ec = true; // see version.js
+export const P_cc266c2f = true; // see version.js

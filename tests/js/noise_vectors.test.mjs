@@ -366,7 +366,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     // A check that is too weak: how many cases could break unseen, and how many runs would show it. The page has the default policy.
     if (!args.includes('--min-detectable')) {
       const weak = reasons.flatMap((r) => { const m = /If (\d+ of \d+ cases? .*), it might not notice, and the policy asks it to\. Record at least (\d+) runs/.exec(r.detail); return m ? [[NAMES[r.claim], m[1], m[2]]] : []; });
-      assert.deepEqual(claimRows(got).flatMap(({ name: claim, lines }) => { const m = /If (.*), this check might not notice it\..* Record at least (\d+) runs a side to notice that\.$/.exec(lines.join(' ')); return m ? [[claim, m[1], m[2]]] : []; }), weak);
+      assert.deepEqual(claimRows(got).flatMap(({ name: claim, lines }) => { const m = /If (.*), this check might not notice it\..* Record at least (\d+) runs of each version to notice that\.$/.exec(lines.join(' ')); return m ? [[claim, m[1], m[2]]] : []; }), weak);
       ran.weak += weak.length;
     }
     // The two values, the tolerance, how often chance alone does it, and whether other cases improved, all as the gate's reasons say it.
