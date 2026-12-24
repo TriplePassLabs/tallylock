@@ -699,7 +699,7 @@ test('I-4: two files give the comparison, with hostile case names as plain text'
   // Which two files these are: what the plans say first, and the maker's words as a quote after it.
   assert.deepEqual(nodes['comparison-files'].children.map((n) => [n.textContent, n.className]), [['Before: no checked time. The maker calls it “Demo receipt”.', ''], ['Now: no checked time. The maker calls it “Demo receipt”.', '']]);
   assert.deepEqual(nodes['comparison-files'].children[0].children.filter((n) => n.tag === 'bdi').map((n) => n.textContent), ['Demo receipt']);
-  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 100\.0% to 20\.0%, by 80\.0 points\. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000\. 4 of 5 cases passed every run before and no run now\./);
+  assert.match(nodes.claims.textContent, /Pass rate Worse\. It fell from 100\.0% to 20\.0%, by 80\.0 points\. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000\. 4 of 5 cases passed all 3 runs before and none of the 3 runs now\./);
   const items = nodes.moved.all().filter((n) => n.tag === 'li').map((n) => n.textContent);
   assert.deepEqual(items, [...HOSTILE].sort().slice(0, 4));
   assert.match(nodes.moved.textContent, /^Broken cases: 4 They passed all 3 runs before and none of the 3 runs now\. /);
@@ -725,7 +725,7 @@ test('a list whose names were all left out has its number and no empty list', as
   await until(() => nodes.moved.textContent.includes('without a result before'));
   assert.deepEqual(nodes.moved.children.slice(-7).map((n) => [n.tag, n.tag === 'ul' ? n.children.length : n.textContent]), [
     ['h3', 'Fixed cases: 51'], ['p', 'They failed all 3 runs before and passed all 3 runs now.'], ['ul', 50], ['p', 'And 1 more.'],
-    ['h3', 'Cases without a result before: 2'], ['p', 'They had no result in any run before and passed all 3 runs now.'], ['p', 'And 2 more.']]);
+    ['h3', 'Cases without a result before: 2'], ['p', 'They had no result in any of the 3 runs before and passed all 3 runs now.'], ['p', 'And 2 more.']]);
 });
 
 test('I-4: a damaged timestamp is said in the line of its file, and the comparison still answers', async () => {

@@ -241,16 +241,23 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
 // The names of metrics are text of a file, so they stand in no reason of the gate.
 const withoutMetrics = (text) => text.replace(/(?<=^The .*DeepEval metrics .*are not the same on both sides): .*(?=\. An easier metric can look like )/, '');
 const asPage = (text) => [
-  [/ passed every run on both sides\./, ' passed every run, before and now.'], [/ passed every completed baseline run, and /, ' passed every compared run before, and '], [/ passed every baseline run, and /, ' passed every run before, and '],
-  [/ passed every candidate run too\./, ' passed every run now.'], [/ passed at least one candidate run\./, ' passed at least one run now.'], [/ no result in any candidate run\. /, ' no result now. '],
-  [/ passed every baseline run and no candidate run/, ' passed every run before and no run now'], [/ needed a human in no baseline run and in every candidate run/, ' needed a human in no run before and in every run now'],
-  [/(\d+ of \d+) candidate results /, '$1 results now '], [/(\d+ of \d+) baseline results /, '$1 results before '], [/ so the baseline may look worse /, ' so that side may look worse '],
+  [/ no result in any candidate run\. /, ' no result now. '], [/(\d+ of \d+) candidate results /, '$1 results now '], [/(\d+ of \d+) baseline results /, '$1 results before '], [/ so the baseline may look worse /, ' so that side may look worse '],
   // The page cannot know where somebody makes the runs again, so it does not say how they begin anew. Nor does it know who reads it:
   // only the person whose eval it is can undo a change of its metrics.
   [/ These runs stay in the stored record when the workflow runs again, so make a new commit\./, ''],
   [/(?<= Look at that change first\.) Is that change meant\? To see what it does to the numbers, undo it and run the check again\.$/, ''],
   [/^The dataset file that the runs recorded is /, 'The file with the test cases is '], [/^The thresholds of your DeepEval metrics /, 'The thresholds of the DeepEval metrics '], [/^The DeepEval metrics of your cases /, 'The DeepEval metrics of the cases '],
 ].reduce((said, [from, to]) => said.replace(from, to), text);
+// The page also counts the runs, as the comment does, so that nobody takes "every run before" for all runs that ever were.
+const inRuns = (text, { runs, failed }) => {
+  const [was, now] = [['baseline', 'before'], ['candidate', 'now']].map(([side, when]) => `${runs[side]} ${failed[side] ? 'compared ' : ''}runs ${when}`);
+  return [
+    [/ passed every run on both sides\./, ` passed all ${was} and all ${now}.`], [/ passed every (?:completed )?baseline run, and /, ` passed all ${was}, and `],
+    [/ passed every candidate run too\./, ` passed all ${now}.`], [/ passed at least one candidate run\./, ` passed at least one of the ${now}.`],
+    [/ passed every baseline run and no candidate run/, ` passed all ${was} and none of the ${now}`], [/ needed a human in no baseline run and in every candidate run/, ` needed a human in none of the ${was} and in all ${now}`],
+    [/ that passed every baseline run/, ` that passed all ${was}`], [/ needed a human in every candidate run, /, ` needed a human in all ${now}, `], [/ that needed none in any baseline run/, ` that needed none in the ${was}`],
+  ].reduce((said, [from, to]) => said.replace(from, to), text);
+};
 
 // Which cases got worse: the page gives the lines of the gate's summary, in the same order, but at most ten cases a list.
 // Left out are the vectors with a second comparison (an anchor) and those without case lists (plain scores).
@@ -286,10 +293,10 @@ const asMoved = ({ title, note, rows, more }) => {
   const head = typeof what === 'string' ? `${n} case${n === 1 ? '' : 's'} ${what}` : `${what(n, n === 1 ? 'It' : 'They', title)}${note.endsWith(`${luck}.`) ? luck : ''}`;
   return [`${head}:`, ...rows.map(([id, mark]) => `- ${span(id)}${MARKS[mark]}`), ...(more ? [`- and ${more} more`] : [])].join('\n');
 };
-// Beside a failed run the page says which runs it means.
-const plain = (text) => text.replaceAll('compared run', 'run');
 const NAMES = { pass_rate: 'Pass rate', cost: 'Cost per finished task', interventions: 'Human intervention rate' };
-for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'silent', 'lost', 'cut', 'never', 'unsure']) ran[key] = 0;
+// "Always", "never" and "every run before" speak of all that ever happened. "Now always needs a human" speaks of now.
+const PAST = /(?<!now )\b(?:never|always) (?:pass|need)|\b(?:every|no|any)(?: compared| completed)? runs? before/i;
+for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'silent', 'lost', 'cut', 'never', 'titles']) ran[key] = 0;
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');
   if (['--anchor', '--score-direction'].some((a) => args.includes(a))) continue;
@@ -323,23 +330,26 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     };
     const said = caseLists(got).filter((list) => !list.title || (list.title.endsWith(' often') && inSummary(list))).map(asGate);
     const summary = readFileSync(join(ROOT, family, name, 'expected-summary.md'), 'utf8');
-    assert.deepEqual(said, (summary.match(LISTS) ?? []).map(firstTen).map(asPage));
+    assert.deepEqual(said, (summary.match(LISTS) ?? []).map((text) => inRuns(firstTen(text), got)));
     for (const text of said) ran[text.includes(' often (') ? 'lists' : 'sentences'] += 1;
-    const moved = caseLists(got).filter(({ title }) => title && !/ often$|never passed/.test(title)).map(asMoved);
+    const everything = [compareHeadline(got)[0], ...claimRows(got).flatMap((row) => [row.word, ...row.lines]), ...caseLists(got).flatMap((list) => [list.title, list.note]), ...compareNotes(got), ...compareWarnings(got)];
+    assert.deepEqual(everything.filter((text) => PAST.test(text)), []);
+    const moved = caseLists(got).filter(({ title }) => title && !/ often$|passed none of the runs/.test(title)).map(asMoved);
     assert.deepEqual(moved, summary.match(MOVED) ?? []);
     ran.moved += moved.length;
-    // The cases that never passed: the same number, the same first ten names and the same words as in the gate's report and its comment.
-    // Without a comparison the key is about the candidate alone.
+    // The cases that passed in no run: the same number and the same first ten names as in the gate's report. Its comment counts the same
+    // runs, and with more than five cases it has the same title. Without a comparison the key is about the candidate alone.
     const silent = got.reason === null ? read(family, name, 'expected.json').never_passed : undefined;
-    const never = caseLists(got).find(({ title }) => /never passed/.test(title));
+    const never = caseLists(got).find(({ title }) => /passed none of the runs/.test(title));
     assert.deepEqual(never && [never.rows.length + never.more, never.rows.map(([id]) => id)], silent && [silent.count, silent.cases.slice(0, 10)]);
     if (never) {
-      const [, words] = /^Cases? that (.*)$/.exec(never.title);
-      assert.equal(words, `${silent.unanswered || reasons.some((r) => r.code === 'errors') ? 'had no result or ' : ''}never passed, before or now`);
+      const none = (side, when) => `none of the ${got.runs[side]} ${got.failed[side] ? 'compared ' : ''}runs ${when}`;
+      const words = `assed ${none('baseline', 'before')} and ${none('candidate', 'now')}`;
       const told = readFileSync(join(ROOT, family, name, 'expected-comment.md'), 'utf8');
-      assert.ok(told.includes(`${words[0].toUpperCase()}${words.slice(1)}: `) || told.includes(`${silent.count} cases ${words}.`), words);
+      const many = silent.count > 5;
+      for (const said of many ? [`\n${silent.count} cases p${words}.`, `\n${never.title} (${silent.count}):\n`] : [`P${words}: `]) assert.ok(told.includes(said), said);
       ran.never += 1;
-      ran.unsure += Number(words.startsWith('had'));
+      ran.titles += Number(many);
     }
     // That cases were not run is said once, with the same claim as in the gate's reasons.
     const told = reasons.filter((r) => NOT_RUN.test(r.detail)).map((r) => [NAMES[r.claim], asPage(` ${NOT_RUN.exec(r.detail)[1]}`).trim()]);
@@ -373,7 +383,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const notes = compareNotes(got);
     assert.deepEqual(notes.filter((n) => /^\d+ of \d+ results /.test(n)), (summary.match(/^\d+ of \d+ \w+ results .* as failed\.$/gm) ?? []).map(asPage));
     const sees = (/^What this check could see: (.*)$/m.exec(summary)?.[1] ?? '').replace(/(?:, and )?a rise of the cost per finished task under [\d.]+ USD would look like noise/, '').replace(/^\. ?/, '');
-    assert.equal(notes.filter((n) => /usually notice if|might not notice if| look like noise/.test(n)).join(' ').replace('This check', 'it'), sees);
+    assert.equal(notes.filter((n) => /usually notice if|might not notice if| look like noise/.test(n)).join(' ').replace('This check', 'it'), sees && inRuns(sees, got));
     if (sees) ran.sees += 1;
     ran.errors += compareWarnings(got).length - cut.length;
     // A check that is too weak: how many cases could break unseen, and how many runs would show it. The page has the default policy.
@@ -388,7 +398,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     if (got.reason === null) assert.equal(rows.length === 0, gate !== '');
     for (const { code, claim, detail } of rows.length ? reasons.filter((r) => r.claim) : []) {
       const { lines } = rows.find((row) => row.name === NAMES[claim]);
-      const text = plain(lines.join(' '));
+      const text = lines.join(' ');
       const [, values] = /^The [a-z ]+ (?:from (.*?(?:%| USD))(?=[.,]))/.exec(detail) ?? [];
       if (values) assert.ok(lines[0].includes(` from ${values}`), `${detail} ${lines[0]}`);
       const [, limit] = /tolerance of (\S+ \([^)]*\))/.exec(detail) ?? [];
@@ -401,12 +411,13 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
       // How many cases are behind a claim that got worse.
       const [, behind] = (code === 'claim_worse' && claim !== 'cost' && / (\d+ of \d+ cases? (?:passed|needed) [^.,]*(?:\. \d+ of them [^.]*)?)\./.exec(detail)) || [];
       if (!behind || !/ than before/.test(behind)) continue;
-      assert.ok(text.includes(asPage(` ${behind}`).trim()), `${behind} in ${text}`);
+      assert.ok(text.includes(inRuns(` ${behind}`, got).trim()), `${behind} in ${text}`);
       ran.behind += 1;
     }
   });
 }
-test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.never >= 10 && ran.unsure >= 5 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
+test('the words of the past are found where they stand', () => assert.ok(['Cases that never passed, before or now', '1 of 30 cases that always passed broke', 'had no result in any run before', 'passed every compared run before'].every((text) => PAST.test(text)) && !PAST.test('Case that now always needs a human')));
+test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.never >= 10 && ran.titles >= 3 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');
