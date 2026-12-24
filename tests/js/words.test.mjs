@@ -244,12 +244,15 @@ test('errors and missing results stand beside the number, because both count as 
   const NO_ANSWER = 'the eval got no answer or no score there. They count as failed.';
   // A wrong key: 0.0% alone would look like a bad version.
   assert.deepEqual(await say(...five(E(20))), ['0.0%', [`100 of 100 results are errors: ${NO_ANSWER}`], []]);
-  assert.deepEqual(await say(...three(M(20))), ['0.0%', ['60 results are missing and count as failed.'], []]);
-  assert.deepEqual(await say(...three(E(12) + M(8))), ['0.0%', [`36 of 36 results are errors: ${NO_ANSWER}`, '24 results are missing and count as failed.'], []]);
+  assert.deepEqual(await say(...three(M(20))), ['0.0%', ['60 of 60 results are missing and count as failed.'], []]);
+  assert.deepEqual(await say(...three(E(12) + M(8))), ['0.0%', [`36 of 60 results are errors: ${NO_ANSWER}`, '24 of 60 results are missing and count as failed.'], []]);
+  // As in the gate, errors are counted of the results that are there, and of all of them when most are errors or missing.
+  assert.deepEqual(await say(E(6) + M(4) + P(10)), ['50.0%', [`6 of 16 results are errors: ${NO_ANSWER}`, '4 of 20 results are missing and count as failed.'], []]);
+  assert.deepEqual(await say(E(6) + M(5) + P(9)), ['45.0%', [`6 of 20 results are errors: ${NO_ANSWER}`, '5 of 20 results are missing and count as failed.'], []]);
   // From a tenth of the results on it is a warning, as in a comparison, and before that a quiet line. Both kinds count together.
   assert.deepEqual(await say(E(2) + P(18), P(20), E(4) + P(16)), ['90.0%', [`6 of 60 results are errors: ${NO_ANSWER}`], []]);
   assert.deepEqual(await say(E(2) + P(18), P(20), E(3) + P(17)), ['91.7%', [], [`5 of 60 results are errors: ${NO_ANSWER}`]]);
-  assert.deepEqual(await say(E(1) + P(19), M(1) + P(19), P(20)), ['96.7%', [], ['1 of 59 results is an error: the eval got no answer or no score there. It counts as failed.', '1 result is missing and counts as failed.']]);
+  assert.deepEqual(await say(E(1) + P(19), M(1) + P(19), P(20)), ['96.7%', [], ['1 of 59 results is an error: the eval got no answer or no score there. It counts as failed.', '1 of 60 results is missing and counts as failed.']]);
   assert.deepEqual((await say(E(3) + P(17), M(3) + P(17), P(20)))[1].length, 2);
   assert.deepEqual(await say(...three(P(18) + F(2))), ['90.0%', [], []], 'a wrong answer is an answer');
   // A failed run has no results at all, and a plain score has no cases.
@@ -597,16 +600,46 @@ test('a side with more errors than answers: the title says it, in place of an an
   assert.equal((await title([E(12) + 'MM', LOST, E(12) + 'MM'], three(P(14))))[0], 'No case passed or failed in either of the 2 compared runs before');
   assert.equal((await title([...three(E(12) + 'MM'), LOST], three(P(14))))[0], 'No case passed or failed in any of the 3 compared runs before');
   assert.equal((await title(three(P(14)), [E(14), E(14), LOST, E(14)]))[0], 'Every case ended in an error in all 3 compared runs now');
-  // More than half of the results that are there. Half of them is an answer, with a word on the errors.
+  // More than half of the cases times the runs, with the missing ones: the kind that alone is more than half, or both.
   assert.deepEqual(await title(three(P(14)), [E(14), E(8) + P(6), P(14)]), ['Most results now are errors (22 of 42)', 'state-warn']);
-  assert.deepEqual(await title([E(14), E(8) + F(6), 'MMPPPPPPPPPPPP'], three(P(14))), ['Most results before are errors (22 of 40)', 'state-warn']);
+  assert.deepEqual(await title([E(14), E(8) + F(6), 'MMPPPPPPPPPPPP'], three(P(14))), ['Most results before are errors (22 of 42)', 'state-warn']);
+  assert.deepEqual(await title(three(P(14)), three(M(9) + P(5))), ['Most results now are missing (27 of 42)', 'state-warn']);
+  assert.equal((await title(three(M(8) + E(2) + P(4)), three(P(14))))[0], 'Most results before are missing (24 of 42)');
+  assert.equal((await title(three(P(14)), three(E(6) + M(3) + P(5))))[0], 'Most results now are errors or missing (27 of 42)');
+  assert.equal((await title(three(P(14)), three(E(7) + M(7))))[0], 'No case passed or failed in any of the 3 runs now');
+  // Half of them is an answer, with a word on the errors.
   assert.equal((await title(three(P(14)), three(E(7) + P(7))))[0], 'Worse, but many results are errors');
+  assert.equal((await title(three(P(14)), three(E(4) + M(3) + P(7))))[0], 'Worse, but many results are errors');
+  assert.equal((await title(three(P(14)), three(M(7) + P(7))))[0], 'Worse');
   // The other side has a word of its own.
   assert.equal((await title(three(E(2) + P(12)), three(E(14))))[0], 'Every case ended in an error in all 3 runs now, and many results are errors');
   assert.equal((await title(three(E(14)), three(E(14))))[0], 'Every case ended in an error in all 3 runs now');
   // The warning and the rows stay as they are.
   const { got, rows } = await say(three(P(14)), three(E(14)));
   assert.deepEqual([rows[0].word, compareWarnings(got).length], ['Worse.', 1]);
+});
+
+test('a side with mostly errors or missing results: below the title stands what they are, with its numbers', async () => {
+  const E = (n) => 'E'.repeat(n);
+  const said = async (a, b) => { const { got, notes } = await say(a, b); return [compareWarnings(got), notes.filter((n) => /^\d+ of \d+ results /.test(n))]; };
+  const [now, before] = ['That can be a run that stopped early or ran only some of the cases.', 'so that side may look worse than it was. Record it again before you trust this answer.'];
+  const erred = 'the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.';
+  assert.deepEqual(await said(three(P(14)), three(M(9) + P(5))), [[`27 of 42 results now are missing and count as failed. ${now}`], []]);
+  assert.deepEqual(await said(three(M(9) + P(5)), three(P(14))), [[`27 of 42 results before are missing and count as failed, ${before}`], []]);
+  assert.deepEqual(await said(three(E(14)), three(P(14))), [[`42 of 42 results before are errors and count as failed, ${before}`], []]);
+  assert.deepEqual(await said(three(P(14)), three(E(4) + M(4) + P(6))), [[`12 of 42 results now are errors: ${erred}`, `12 of 42 results now are missing and count as failed. ${now}`], []]);
+  assert.deepEqual(await said(three(E(4) + M(4) + P(6)), three(P(14))), [[`12 of 42 results before are errors and count as failed, ${before}`, `12 of 42 results before are missing and count as failed, ${before}`], []]);
+  // Fewer errors than a tenth stand among the notes, as in any comparison.
+  assert.deepEqual(await said(three(P(14)), [E(1) + M(9) + P(4), M(10) + P(4), M(10) + P(4)]), [[`29 of 42 results now are missing and count as failed. ${now}`], ['1 of 42 results now is an error and counts as failed.']]);
+  // The new cases of the candidate count there too: a sentence on every case has to be true of them. Behind an answer they do not.
+  const more = async (text) => { const { got, head } = await say(three(P(14)), three(text)); return [head[0], ...compareWarnings(got)]; };
+  assert.deepEqual(await more(P(14) + E(16)), ['Most results now are errors (48 of 90)', `48 of 90 results now are errors: ${erred}`]);
+  assert.deepEqual(await more(E(14) + P(16)), ['Worse, but many results are errors', `42 of 42 results now are errors: ${erred}`]);
+  assert.deepEqual(await more(P(14) + E(2) + P(8)), ['No clear change']);
+  // With an answer in the title, the rows name the cases without a result, and nothing more is said of them.
+  assert.deepEqual(await said(three(P(14)), three(M(7) + P(7))), [[], []]);
+  assert.deepEqual(await said(three(M(7) + P(7)), three(P(14))), [[], []]);
+  assert.deepEqual((await said([P(3)], ['EMP']))[0].slice(0, 2), ['1 of 3 results now is an error: the eval got no answer or no score there. It counts as failed. Check the key, the service and its limits before you look at the cases.', `1 of 3 results now is missing and counts as failed. ${now}`]);
 });
 
 test('a comparison says when later runs may have been left out of a file, because the cut could be made where it helps', async () => {
@@ -747,7 +780,7 @@ test('N-17: which drop can hide, beside the one of this comparison', async () =>
 test('errors are no answers: a warning right under the headline, or a quiet line', async () => {
   const [E, id] = [(n) => 'E'.repeat(n), (i) => `case-${String(i).padStart(4, '0')}`];
   const all = await say(three(P(14)), three(E(14)));
-  assert.deepEqual(all.got.error_results, { baseline: { errors: 0, results: 42 }, candidate: { errors: 42, results: 42 } });
+  assert.deepEqual(all.got.results, { baseline: { errors: 0, missing: 0, all: 42, mostly: false }, candidate: { errors: 42, missing: 0, all: 42, mostly: true } });
   assert.deepEqual(compareWarnings(all.got), ['42 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']);
   assert.ok(caseLists(all.got)[0].rows.every(([, what]) => what === ': only errors or no result now'));
   const before = await say([E(7) + P(7), E(7) + P(7), E(7) + P(7)], three(P(14)));
@@ -759,9 +792,10 @@ test('errors are no answers: a warning right under the headline, or a quiet line
   assert.deepEqual(await some(E(1) + P(9), P(10), E(1) + P(9)), [[], ['2 of 30 results now are errors and count as failed.']]);
   assert.deepEqual(await some(P(10), P(10), E(1) + P(9)), [[], ['1 of 30 results now is an error and counts as failed.']]);
   assert.deepEqual(await some(P(10), P(10), P(10)), [[], []]);
-  // A case that is missing has no result, so it is not among them.
-  assert.deepEqual(await some(...three(E(1) + 'M'.repeat(9)).slice(0, 2), 'M'.repeat(10)), [['2 of 2 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.'], []]);
-  assert.match((await some(E(1) + 'M'.repeat(9), 'M'.repeat(10), 'M'.repeat(10)))[0][0], /^1 of 1 results now is an error: .* there\. It counts as failed\. Check /);
+  assert.match(compareWarnings((await say([P(9)], [E(1) + P(8)])).got)[0], /^1 of 9 results now is an error: .* there\. It counts as failed\. Check /);
+  // A case that is missing has no result, so it is not among them: with it, 5 would be less than a tenth.
+  assert.match(compareWarnings((await say(three(P(20)), [E(5) + M(10) + P(5), P(20), P(20)])).got)[0], /^5 of 50 results now are errors: /);
+  assert.deepEqual(await some(E(2) + M(1) + P(7), P(10), P(10)), [[], ['2 of 29 results now are errors and count as failed.']]);
   // Both sides: the candidate first, because its cases are listed below.
   const both = await say(three(E(5) + P(5)), three(E(2) + P(8)));
   assert.deepEqual(compareWarnings(both.got).map((w) => w.split(/ (?:are|is an) error/)[0]), ['6 of 30 results now', '15 of 30 results before']);
@@ -774,7 +808,7 @@ test('errors are no answers: a warning right under the headline, or a quiet line
   const alone = await say(five(P(30)), five(E(2) + P(28)), { needs: [[0], [0], [0, 1], [0, 1], [0]] }, NOBODY);
   assert.deepEqual(listed(alone.got).slice(-2), [`Case that no longer needs a human | ${id(0)}: only errors or no result now`, `Other case that needed a human less often | ${id(1)}: 2 of 5 runs before, 0 of 5 now (only errors or no result)`]);
   // A side without any result has no share of errors.
-  assert.deepEqual(compareWarnings((await say(five('MMMM'), five('EPPP'))).got).map((w) => w.split(' are ')[0]), ['5 of 20 results now']);
+  assert.deepEqual(compareWarnings((await say(five('MMMM'), five('EPPP'))).got).map((w) => w.split(/ and count|:/)[0]), ['5 of 20 results now are errors', '20 of 20 results before are missing']);
   // An error in one run and no result in the others is no answer either. With one that has no result at all, the headline names both.
   const mixed = await say(five(P(2) + F(2) + P(26)), ['EM', ...Array(4).fill('MM')].map((two) => two + P(28)));
   assert.deepEqual([mixed.head[0], mixed.got.claims.pass_rate.errored, mixed.got.claims.pass_rate.no_result, listed(mixed.got)[0]], ['No clear change overall, but 2 cases gave only errors or no result',
@@ -792,7 +826,7 @@ test('errors are no answers: a warning right under the headline, or a quiet line
 test('what speaks against an answer stands in the title, in the words of the warning below it', async () => {
   const title = (got, more) => compareHeadline({ ...got, ...more });
   const [better, worse, same, few] = await Promise.all([[three(F(4) + P(26)), three(P(30))], [three(P(30)), three(F(4) + P(26))], [three(P(30)), three(P(30))], [[P(30)], [P(30)]]].map(async ([a, b]) => (await say(a, b)).got));
-  const [data, errors] = [{ dataset_changed: true }, (a, b) => ({ error_results: { baseline: { errors: a, results: 100 }, candidate: { errors: b, results: 100 } } })];
+  const [data, errors] = [{ dataset_changed: true }, (a, b) => ({ results: { baseline: { errors: a, missing: 0, all: 100 }, candidate: { errors: b, missing: 0, all: 100 } } })];
   assert.deepEqual([title(better, data), title(worse, data), title(same, data)], [['Better, but the file with the test cases differs', 'state-warn'], ['Worse, but the file with the test cases differs', 'state-bad'], ['No clear change, but the file with the test cases differs', 'state-warn']]);
   // On either side, once for both, and from a tenth of the results on, as the warning.
   const many = 'Worse, but many results are errors';

@@ -1,7 +1,7 @@
 // The noise rule of 0.3 (V0.3_FLAGSHIP.md, Part 1): is the candidate worse than the baseline, or is
 // it noise? Everything here is an exact integer or an exact fraction [n, d] of BigInt.
 
-import { atto, tRowFor } from './claim.js';
+import { atto, tRowFor, unanswered } from './claim.js';
 import { canonicalize } from './canonical.js';
 import { utf8Compare } from './protocol.js';
 import { differs } from './reimport.js';
@@ -498,7 +498,7 @@ export function otherMetrics(A, B, later) {
 // compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ. dataset_changed:
 // the same for the dataset files that the plans recorded. metrics_changed, metrics_unknown: see otherMetrics.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, lost_runs: null, in_file: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, metrics_changed: [], metrics_unknown: false, data_known: 'none', copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, metrics_changed: [], metrics_unknown: false, claims: null };
   // foreign: that side is no receipt file at all.
   const stop = (reason, side = null, foreign = false) => ({ ...out, reason, side, foreign });
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
@@ -557,13 +557,11 @@ export function compareReceipts(base, cand) {
     cost: claim(L.cost !== null, tol.cost_per_finished_task, (limit) => costClaim(a, b, limit)),
     interventions: claim(L.interventions !== null, tol.intervention_rate, (limit) => countClaim(a, b, K, limit, HUMAN)),
   };
-  // An error is no answer, but it counts as failed. A case that is missing has no result.
-  const howMany = (runs, hit) => sum(runs.map((cr) => cr.verdict.filter(hit).length));
-  const errors = (runs) => ({ errors: howMany(runs, (v) => v === 'error'), results: howMany(runs, (v) => v !== 'missing') });
-  const found = { baseline: errors(a), candidate: errors(b) };
-  if (found.baseline.errors || found.candidate.errors) out.error_results = found;
-  // The cases that no run of a side has a result for. They count as failed there, but nobody ran them. gone: only those
-  // that the baseline did run. dead: no run gave an answer, and at least one gave an error, while the baseline had an answer.
+  // As in the gate, new cases count too when most results are errors or missing.
+  const whole = unanswered(later.map((r) => r.cr));
+  out.results = { baseline: unanswered(a), candidate: whole.mostly ? whole : { ...unanswered(b), mostly: false } };
+  // gone: the cases without a result in any run now, of those that the baseline did run. dead: no run now gave an answer, and
+  // at least one gave an error, while the baseline had an answer.
   const always = (runs, ...what) => new Set([...Array(K).keys()].filter((i) => runs.length > 0 && runs.every((cr) => what.includes(cr.verdict[i]))));
   const without = (all, others) => [...all].filter((i) => !others.has(i));
   const [never, notNow] = [a, b].map((runs) => always(runs, 'missing'));
@@ -604,4 +602,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_15d439f1 = true; // see version.js
+export const P_f47c8db4 = true; // see version.js

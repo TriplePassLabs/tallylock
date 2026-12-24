@@ -8,7 +8,7 @@ import { canonicalBase64Length, decodeCanonicalBase64 } from './base64.js';
 import { sha256Hex } from './sha256.js';
 import { isTextField } from './text.js';
 import { validateManifest, validateResult, bindRecords, recordedDataset, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
-import { tally, compareClaimSet, formatThousandths } from './claim.js';
+import { tally, compareClaimSet, formatThousandths, unanswered } from './claim.js';
 import { importRow } from './imports.js';
 import { canRederive, rederive } from './reimport.js';
 import { checkProofs } from './proofs.js';
@@ -465,9 +465,7 @@ function buildResult(st, f, row = null) {
   // For the comparison of two receipts (noise.js): never shown and never part of a report.
   out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes, dataset: recordedDataset(tp.setup) };
   if (L) {
-    out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
-    const all = row.results.flatMap((x) => x.cr.verdict);
-    [out.lock.errors, out.lock.missing] = ['error', 'missing'].map((what) => all.filter((v) => v === what).length);
+    out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile, results: unanswered(row.results.map((x) => x.cr)) };
   }
   const cmp = compareClaimSet(st.claim, {
     computed, lock: L, lock8: row.lock8, rule8: row.rule8, crs: row.results.map((x) => x.cr),
@@ -512,4 +510,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
-export const P_15d439f1 = true; // see version.js
+export const P_f47c8db4 = true; // see version.js

@@ -314,8 +314,8 @@ test('r3.6: new cases are left out wherever they sort, and the answer is the one
     const [before, after] = [await side(old, runs(9)), runs([10, 9, 6, 3][i % 4])];
     const [wide, narrow] = [compareReceipts(before, await side(all, after)), compareReceipts(before, await side(old, after))];
     assert.deepEqual([wide.added_cases, wide.cases, narrow.added_cases, narrow.reason], [added.length, old.length, 0, null]);
-    // Every new case fails, so none of them passed.
-    assert.deepEqual({ ...wide, added_cases: 0 }, narrow, `draw ${i}: ${added}`);
+    // Every new case fails, so none of them passed. Only whether most results are errors or missing is a question about all cases.
+    assert.deepEqual({ ...wide, added_cases: 0, results: null }, { ...narrow, results: null }, `draw ${i}: ${added}`);
     for (const c of Object.values(wide.claims)) seen.add(c.state);
   }
   assert.ok(seen.size >= 3, [...seen].join());

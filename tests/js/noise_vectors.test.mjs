@@ -187,7 +187,9 @@ for (const [family, name] of FILES) {
     assert.equal(got.added_cases, want.added_cases);
     if (got.added_cases) ran.files['with new cases'] += 1;
     if (want.same_plan !== undefined && got.reason === null) assert.equal(got.same_plan, want.same_plan);
-    assert.deepEqual(got.error_results, want.error_results);
+    // The report has them only when there are errors, and counts them without the missing ones.
+    const [was, is] = ['baseline', 'candidate'].map((side) => got.results && { errors: got.results[side].errors, results: got.results[side].all - got.results[side].missing });
+    assert.deepEqual(was?.errors || is?.errors ? { baseline: was, candidate: is } : undefined, want.error_results);
     assert.equal(got.dataset_changed, want.dataset_changed ?? false);
     ran.datasets += Number(got.dataset_changed);
     if (got.reason === null) {
@@ -208,7 +210,7 @@ for (const [family, name] of FILES) {
 ran.headlines = 0;
 ran.against = 0;
 ran.lacks = 0;
-const LACKS = /^(?:no results from|only \d+ of the \d+|every case ended|no case passed|most (?:candidate|baseline) results are errors)/;
+const LACKS = /^(?:no results from|only \d+ of the \d+|every case ended|no case passed|most (?:candidate|baseline) results are (?:errors|missing))/;
 const withSides = (text) => text.replace(/candidate (runs?|results)/g, '$1 now').replace(/baseline (runs?|results)/g, '$1 before');
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');

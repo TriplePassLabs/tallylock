@@ -124,6 +124,13 @@ export function roundHalfEvenThousandths(n, d) {
   return q;
 }
 
+// The results of runs that are errors or missing. Both count as failed.
+export function unanswered(runs) {
+  const all = runs.flatMap((cr) => cr.verdict);
+  const [errors, missing] = ['error', 'missing'].map((what) => all.filter((v) => v === what).length);
+  return { errors, missing, all: all.length, mostly: 2 * (errors + missing) > all.length };
+}
+
 export function formatThousandths(k) {
   if (k === null) return 'unscored';
   const s = (k % 1000n).toString().padStart(3, '0');
@@ -368,4 +375,4 @@ export function compareClaimSet(claim, x) {
   const fields = segments.length === 1 ? segments[0].fields : segments.flatMap((s, i) => s.fields.map((f) => `${i + 1}.${f}`));
   return { status: fields.length ? 'mismatch' : 'match', fields, segments };
 }
-export const P_15d439f1 = true; // see version.js
+export const P_f47c8db4 = true; // see version.js
