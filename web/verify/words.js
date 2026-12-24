@@ -580,7 +580,7 @@ function lostRuns(got, side) {
   const said = found.mostly ? [capital(nothing), found.errors && `${areErrors(found, side)}: ${NO_ANSWER}${now ? ` ${CHECK}.` : ''}`,
     found.missing && `${areSome(found.missing, found.all, side, 'missing')}: the results file had no result for these cases.${now ? ' That can be a run that stopped early or ran only some of the cases.' : ''}`]
     : [poor(got, side) ? `${poor(got, side)}, ${n ? `and an answer needs at least ${RUNS_MIN} on each side.` : `so ${nothing}`}`
-      : runs.length && `${count(runs.length, 'run')}${when} failed, so ${runs.length === 1 ? 'it was not compared, and these numbers do not show it' : 'they were not compared, and these numbers do not show them'}.`];
+      : runs.length && `${count(runs.length, 'run')}${when} failed${notCompared(got) ? '' : `, so ${runs.length === 1 ? 'it was not compared, and these numbers do not show it' : 'they were not compared, and these numbers do not show them'}`}.`];
   return [...said, ...whyNot(runs, n + runs.length, when)].filter(Boolean).join(' ');
 }
 export function compareWarnings(got, names, quoted) {
@@ -665,4 +665,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_808639c2 = true; // see version.js
+export const P_795986ec = true; // see version.js

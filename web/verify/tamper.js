@@ -39,4 +39,4 @@ export function tamperText(t, res, { attempts_in_file: m, max_attempts: n }) {
   return [`You changed a copy, and this page ${noticed ? 'noticed' : 'did not notice'}.`, `One byte of the copy is different: at position ${t.offset} stands a ${t.to}, and in the original a ${t.from}.`,
     ...(noticed ? [`What does not fit now: ${whatDoesNotFit(res)}.`, `This page cannot notice other words in the title${m < n ? ', or last runs that were left out' : ''}.`] : []), 'The original file is as it was.'];
 }
-export const P_808639c2 = true; // see version.js
+export const P_795986ec = true; // see version.js

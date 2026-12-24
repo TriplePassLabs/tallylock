@@ -583,7 +583,9 @@ test('a side without results, or with too few because runs failed: the title say
   const longer = async (more) => compareWarnings((await say(first, [...first, ...more], one, one)).got).filter((w) => !w.startsWith('Now: the record has room'));
   const old = `1 run before failed, so it was not compared, and these numbers do not show it. In 1 of 4 runs before, ${UNREADABLE}.`;
   assert.deepEqual(await longer(three(P(30))), [old]);
-  assert.deepEqual(await longer(three(LOST)), [`No results from any of the 3 runs now, so there is nothing to compare. In 3 of 3 runs now, ${UNREADABLE}.`, old]);
+  assert.deepEqual(await longer(three(LOST)), [`No results from any of the 3 runs now, so there is nothing to compare. In 3 of 3 runs now, ${UNREADABLE}.`,
+    // Where nothing is compared, no numbers stand there that could leave a run out.
+    `1 run before failed. In 1 of 4 runs before, ${UNREADABLE}.`]);
   // Nothing is later. That is no failed run, and the rows say it.
   const same = await say(first, first, one, one);
   assert.deepEqual([same.head[0], same.rows[0].word], ['Not enough runs', 'Not enough runs.']);
@@ -638,6 +640,7 @@ test('a side with mostly errors or missing results: below the title stands what 
   // Behind it the runs that failed, and the other side, the candidate first.
   assert.deepEqual(await said(three(P(14)), [E(14), LOST, E(14), E(14)]), [[`There is nothing to compare. 42 of 42 results now are errors: ${errors} ${look} In 1 of 4 runs now, the results file was missing, was older than the run, or could not be read.`], []]);
   assert.deepEqual(await said(three(E(14)), three(M(9) + P(5))), [[`There is nothing to compare. 27 of 42 results now are missing: ${missing} ${early}`, `There is nothing to compare with. 42 of 42 results before are errors: ${errors}`], []]);
+  assert.deepEqual(await said([...three(P(14)), LOST, LOST], three(E(14))), [[`There is nothing to compare. 42 of 42 results now are errors: ${errors} ${look}`, '2 runs before failed. In 2 of 5 runs before, the results file was missing, was older than the run, or could not be read.'], []]);
   assert.deepEqual(await said(three(E(4) + P(10)), three(E(14))), [[`There is nothing to compare. 42 of 42 results now are errors: ${errors} ${look}`], []]);
   // The new cases of the candidate count there too: a sentence on every case has to be true of them. Behind an answer they do not.
   const erred = `${errors} They count as failed. Check the key, the service and its limits before you look at the cases.`;
