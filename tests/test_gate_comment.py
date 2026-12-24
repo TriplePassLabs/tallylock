@@ -184,9 +184,9 @@ def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
     plain = {name for name, text in COMMENTS.items() if text.startswith("### TallyLock: no clear change, ")}
     unknown = {name for name in plain if "unknown" in expected(name)["claims"].values()}
     assert unknown == {"cost-baseline-lower-bound-allowed", "nothing-can-get-worse", "errors-in-one-of-ten", "many-cases-that-moved"}
-    warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown", "cases-that-the-lock-does-not-have"}
+    warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown", "cases-that-the-lock-does-not-have", "new-cases-in-every-run"}
     failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run", "a-failed-run", "failed-runs-that-are-allowed"}
-    before = {"worse-than-the-release-as-the-base-branch-was", "worse-than-the-release-on-the-same-commit"}
+    before = {"worse-than-the-release-as-the-base-branch-was", "worse-than-the-release-on-the-same-commit", "the-release-has-another-lock"}
     assert said < plain and plain - said == unknown | warned | failed | before
     assert all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") and "Warning: " not in COMMENTS[name].replace("Warning: The cost", "") for name in said)
 
@@ -868,12 +868,13 @@ def test_what_blocks_or_warns_is_never_in_the_fold():
         answer = {*gatecomment._LEAD, *gate._NO_RESULTS, *(["no_baseline"] if ": nothing to compare with yet, so " in text else [])}
         if any(item["code"] == "few_results" for item in expected(name)["reasons"]) or re.match(r"### TallyLock: (no results|only \d)", text):
             answer.add("too_many_failed_runs")
+        tag = re.search(r"The older release: (`.*?`) at commit", fold)
         for item in expected(name)["reasons"]:
             if item["code"] not in (*answer, *gatewords.FIRST, "too_many_failed_runs") and item["severity"] != "note":
                 label = {"block": "Fails the check", "warn": "Warning"}[item["severity"]]
                 # What to paste stands below these lines (tests/test_what_to_paste.py).
                 detail = item["detail"] if "accept" not in item and "new_lock" not in item else item["detail"].partition(", so ")[0].replace("candidate's ", "")
-                detail = detail.replace("the anchor", "the older release")
+                detail = detail.replace("the anchor", f"release {tag[1]}" if tag else "the older release")
                 assert f"\n- {label}: {detail}{'' if 'accept' in item or 'new_lock' in item else chr(10)}" in seen, name
                 listed += 1
         assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in answer for item in expected(name)["reasons"])
