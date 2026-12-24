@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from gate_receipts import A, B, C, GATES, GENERATOR, HERE, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows
+from gate_receipts import A, B, C, GATES, GENERATOR, HERE, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows
 from tallylock import cli, gate, gatewords
 
 
@@ -310,6 +310,17 @@ def test_the_step_after_a_version_without_results(context, log, errors):
     assert "Next: record the baseline again, or compare with another one." in gate.comment(judged(made(C), made(B, [], dead=5), context={"baseline_branch": "main"}))
     # And nothing when too few were asked for.
     assert "Next: " not in gate.comment(judged(made(C, rows(*["11"] * 16)), made(B), context=context))
+
+
+def test_beside_an_anchor_the_first_line_is_explained_first():
+    """Too few runs of the baseline gave results, this version is worse than the release, and one of its cases did not run."""
+    report = judged(made(C, rows(*["11111"] * 10, *["00000"] * 5, "mmmmm")), made(B, rows(*["11"] * 16), dead=3), ON_MAIN, anchor=made(A))
+    seen = paragraphs(report)
+    assert first(report) == "### TallyLock: only 2 of the 5 runs in the baseline gave results, so the check fails"
+    assert seen[1].startswith("An answer needs at least 3 runs with results on each side, and there are 2 in the baseline and 5 now. In 3 of 5 runs in the baseline, ")
+    assert seen[2].startswith("Compared with the anchor, an older version: the pass rate fell from 100.0% to 62.5%.")
+    place = seen.index("Next: run the workflow again on `main`. That records the baseline again.")
+    assert seen[place + 1].startswith("1 case has no result now. Was it taken out of the eval? ") and gate.comment(report).count("Next: ") == 1
 
 
 def test_an_old_release_is_not_recorded_again():
