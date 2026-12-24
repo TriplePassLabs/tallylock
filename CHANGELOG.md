@@ -8,6 +8,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **"Always", "never" and "every run before" are gone from the other sentences too,** for the same reason: "3 of 30 cases passed all 5 runs before and none of the 5 runs now", "No case broke. 21 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now", "None of the 5 runs before finished a task".
 - **A repaired case stands in sight, with its name:** "1 case passed none of the 5 runs before and all 5 runs now: `warranty`." It stood in the fold, and without a name. With more than five it is their number, and the names stand in the fold. One that had no result before, or only errors, says so.
 - **What the check would notice comes with the right number.** It said "This check would usually notice if 1 of 30 cases that always passed broke", also when only 21 of the 30 had passed every run. Now it says "if 1 case broke, out of the 21 that passed all 5 runs before". The job summary and the terminal say the same of the baseline.
+- The check page says all of this in the same words. Its last list is now "Cases that passed none of the runs, before or now".
 
 ## 0.3.8 (2026-12-24)
 
