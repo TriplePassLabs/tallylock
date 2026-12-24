@@ -1,12 +1,13 @@
 """What the eval tool itself said, beside the lock: tallylock.evaltool and the profile deepeval-test-run-v2 around it."""
+import itertools
 import json
 from pathlib import Path
 import re
 
 import pytest
 
-from tallylock import canonical, cli, evaltool, imports, importrow, ledger, receipt
-from tallylock.imports import lock as locks
+from tallylock import canonical, cli, evaltool, imports, importrow, ledger, noise, receipt
+from tallylock.imports import deepeval_v2, lock as locks
 from test_ledger import FakeGit
 
 
@@ -123,23 +124,54 @@ VECTORS, TOOL_PARTS = (json.loads((HERE/"vectors"/"evaltool"/name).read_text()) 
 
 
 def _side(side):
-    return {"set": {"case_ids": side["case_ids"]}}, {seq: {"tool": run} for seq, run in enumerate(side["runs"], 1)}
+    """The lock, and the case results of the runs. A case with a result passed, unless the vector says something else."""
+    def results(run):
+        used = run["case_metrics"] or [()] * len(side["case_ids"])
+        return {"verdict": run.get("verdict") or ["missing" if own is None else "pass" for own in used],
+                "tool": {key: run[key] for key in ("metrics", "case_metrics")}}
+    return {"set": {"case_ids": side["case_ids"]}}, {seq: results(run) for seq, run in enumerate(side["runs"], 1)}
+
+
+def said_of(before, now, **how):
+    """What is said of the metrics of two sides. Never both sentences."""
+    said = [evaltool.metrics_changed(*before, *now, **how), evaltool.metrics_unknown(before[1], now[1])]
+    assert None in said
+    return said[0] or said[1]
 
 
 @pytest.mark.parametrize("vector", VECTORS, ids=lambda vector: vector["name"])
 def test_metrics_that_are_not_the_same_on_both_sides(vector):
-    assert evaltool.metrics_changed(*_side(vector["before"]), *_side(vector["now"])) == vector["text"]
+    assert said_of(_side(vector["before"]), _side(vector["now"])) == vector["text"]
 
 
-SAME = (" are not the same on both sides. An easier metric can look like a better version, and a harder one like a worse version. "
-        "Look at that change first.")
+def test_metrics_missing_in_fewer_results_never_make_a_version_better():
+    """The number is the smallest one with which they can, by the noise rule, where no case shows it by itself: the metric is missing in
+    fewer than half of the runs there. The number counts on the side with more results."""
+    def parts(total, most):
+        return [()] if total == 0 else [(first, *rest) for first in range(min(total, most), 0, -1) for rest in parts(total - first, first)]
+
+    def better(missing, before, now):
+        """Every case failed before. Now it passes where the metric is missing, and these results are spread over the runs."""
+        spread = [case for case, count in enumerate(missing) for _ in range(count)]
+        runs = [[int(any(place % now == run and own == case for place, own in enumerate(spread))) for case in range(len(missing))] for run in range(now)]
+        return noise.pass_rate([[0] * len(missing)] * before, runs, "0", [str(case) for case in range(len(missing))])["better"]
+    found = {total * max(before, now) / now for before, now in itertools.product(range(3, 11), repeat=2) for total in range(1, 6)
+             for missing in parts(total, (now - 1) // 2) if better(missing, before, now)}
+    assert min(found) == evaltool.FEWEST_RESULTS
+
+
+EASIER = " An easier metric can look like a better version, and a harder one like a worse version. "
+SAME = " are not the same on both sides." + EASIER + "Look at that change first."
+UNKNOWN = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to "
+           f"{deepeval_v2.MAX_METRICS} different ones, with names of up to {deepeval_v2.MAX_NAME} characters, and up to {deepeval_v2.MAX_ENTRIES:,} for all "
+           f"its cases together.{EASIER}If one changed, look at that first.")
 
 
 @pytest.mark.parametrize("vector", VECTORS, ids=lambda vector: vector["name"])
 def test_metrics_that_are_not_the_same_without_their_names(vector):
     said = vector["text"] and re.sub("(?<= on both sides): .*(?=[.] An easier metric)", "", vector["text"])
-    assert evaltool.metrics_changed(*_side(vector["before"]), *_side(vector["now"]), show=None) == said
-    assert said is None or said in ("The thresholds of your DeepEval metrics" + SAME, "The DeepEval metrics of your cases" + SAME)
+    assert said_of(_side(vector["before"]), _side(vector["now"]), show=None) == said
+    assert said is None or said in ("The thresholds of your DeepEval metrics" + SAME, "The DeepEval metrics of your cases" + SAME, UNKNOWN)
 
 
 def test_only_a_lock_of_the_second_profile_has_the_metrics_and_names_are_shown_with_care():
@@ -149,7 +181,37 @@ def test_only_a_lock_of_the_second_profile_has_the_metrics_and_names_are_shown_w
                                                                 "'Correctness [GEval]' 0.7 before, 0.5 now (1 case).")
     assert "sides: <Correctness [GEval]> 0.7" in evaltool.metrics_changed(*first, *second, show=lambda name: f"<{name}>")
     first, second = (runs_of(V1, {"conditions": [{**FITS["conditions"][0], "name": "Correctness [GEval]"}]}, data)[:2] for data in (old, new))
-    assert evaltool.metrics_changed(*first, *second) is None
+    assert said_of(first, second) is None
+
+
+def test_an_expectation_in_place_of_a_metric_is_named():
+    """An expectation that is always true, where a metric asked for 0.7: the answer was "better", and nothing said why."""
+    always = {"success": True, "score": 1.0, "reason": "a reason", "verdicts": []}
+    old = export({f"case-{number}": [metric("Correctness", 0.6 if number < 3 else 1.0, 0.7)] for number in range(5)})
+    new = json.dumps({"testCases": [{"name": f"case-{number}", "success": True, "metricsData": [], "expectationsData": always} for number in range(3)]
+                      + json.loads(old)["testCases"][3:]}).encode()
+    first, second = (runs_of(V2, OWN, data)[:2] for data in (old, new))
+    assert (first[1][1]["verdict"], second[1][1]["verdict"]) == (["fail"] * 3 + ["pass"] * 2, ["pass"] * 5)
+    assert said_of(first, second) == "The DeepEval metrics of your cases are not the same on both sides: Correctness only before (3 cases)." + SAME.partition(".")[2]
+    # Nothing is left that can decide. DeepEval says pass and the lock counts errors, so the answer is no better one.
+    gone = json.dumps({"testCases": [{**case, "metricsData": []} for case in json.loads(old)["testCases"]]}).encode()
+    third = runs_of(V2, OWN, gone)[:2]
+    assert third[1][1]["verdict"] == ["error"] * 5 and said_of(first, third) is None
+
+
+@pytest.mark.parametrize("cases", [
+    {f"c{number}": [metric(f"Check {number}", 1.0)] for number in range(65)}, {"a": [metric("C" * 201, 1.0)]}, {"a": [metric("Fits", 1.0, float("0." + "0" * 40 + "1"))]},
+    {f"c{number}": [metric(f"m{place}", 1.0) for place in range(50)] for number in range(401)}], ids=["65 metrics", "a long name", "a long threshold", "20,050 places"])
+def test_metrics_that_do_not_fit_into_the_record_are_never_passed_over(cases):
+    """Each of the four limits, on either side and on both. A comparison that cannot see a change must not look like one that saw none."""
+    many = runs_of(V2, OWN, export(cases))[:2]
+    assert many[1][1]["tool"]["metrics"] is None
+    names = sorted(cases)
+    few = runs_of(V2, OWN, export({name: [metric("Fits", 1.0)] for name in names}))[:2]
+    assert [said_of(*sides) for sides in ((many, few), (few, many), (many, many), (few, few))] == [UNKNOWN] * 3 + [None]
+    # Beside another profile too, which has no metrics on record at all. Then the one that could have them says so.
+    old = runs_of(V1, FITS, export({name: [metric("Fits", 1.0)] for name in names}))[:2]
+    assert [said_of(*sides) for sides in ((old, many), (many, old), (old, few), (old, old))] == [UNKNOWN] * 2 + [None] * 2
 
 
 def test_too_many_metrics_are_left_out_of_the_record():

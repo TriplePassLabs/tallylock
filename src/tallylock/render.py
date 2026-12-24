@@ -6,7 +6,7 @@ from fractions import Fraction
 import re
 import shlex
 
-from .terminal import located, named, printable
+from .terminal import in_quotes, inside_quotes, located, named, printable
 
 ENOUGH = 5  # Runs that give a useful range, as many as the gate wants on each side.
 _CODES = {2: 'The input was invalid.', 3: 'Some needed evidence is missing.',
@@ -361,7 +361,7 @@ def _listed(plan):
                  f"pass rate {_rate(plan['mean'])}{'' if half is None else f' ± {_points(half)}'}")
     words = [item for item in plan['differs'] if not item.startswith(('lock ', 'no lock'))]  # The line above says the lock.
     return (plan['plan_id'][:8], time, runs, score, ', '.join(made_from(plan['commit'], plan['uncommitted_changes'], words)),
-            '' if title is None else f'"{title if len(title) <= 50 else title[:47] + "..."}"')
+            '' if title is None else f'"{inside_quotes(title if len(title) <= 50 else title[:47] + "...")}"')
 
 
 def _plan_list(report, context):
@@ -381,7 +381,7 @@ def _plan_list(report, context):
         lines = [f'{len(plans)} records, grouped by their lock. In each group, the one that ran last comes first:']
         for lock, group in groups.items():
             plan = next(plan for plan in plans if plan['lock8'] == lock)
-            lines.append('Without a lock:' if lock is None else f"Lock {lock} \"{plan['lock']}\", {_cases(plan['case_count'])}:")
+            lines.append('Without a lock:' if lock is None else f"Lock {lock} \"{inside_quotes(plan['lock'])}\", {_cases(plan['case_count'])}:")
             lines += [f'  {line}' for line in group]
     if same:
         lines.append(f"All have the same command: {_one_line(plans[0]['command'])}")
@@ -661,7 +661,7 @@ def _not_finished(bitcoin, newest):
 
 def _label_line(report):
     label = report['label']
-    return (f"Label supplied by the file, not checked: {label['title']!r} from {label['submitted_by']!r}. "
+    return (f"Label supplied by the file, not checked: {in_quotes(label['title'])} from {in_quotes(label['submitted_by'])}. "
             f"{_LABEL_WORDS if report.get('signed_label') is None else _LABEL_WORDS_SIGNED}")
 
 
@@ -699,8 +699,8 @@ def _receipt_file(report, context):
         lines += report['trust'][:3]
     lock = report['committed'].get('lock')
     if lock:
-        tool = f", tool reference {lock['tool_ref']!r} (declared)" if lock['tool_ref'] else ''
-        lines.append(f"{lock['note']} Set {lock['name']!r}, {lock['case_count']} cases, lock {lock['lock8']}, "
+        tool = f", tool reference {in_quotes(lock['tool_ref'])} (declared)" if lock['tool_ref'] else ''
+        lines.append(f"{lock['note']} Set {in_quotes(lock['name'])}, {lock['case_count']} cases, lock {lock['lock8']}, "
                      f"{lock['profile']}{tool}.")
     if report.get('identical_case_results'):
         pairs = report['identical_case_results']
@@ -749,7 +749,7 @@ def _exit_three(report):
 
 
 def _registry_entry(report):
-    lines = [f"Added '{report['title']}' to the registry.", f"Claim: {report['claim']}"]
+    lines = [f"Added {in_quotes(report['title'])} to the registry.", f"Claim: {report['claim']}"]
     if report.get('stored'):
         lines.append(f"Stored as a {report['stored']}")
     return lines
@@ -779,16 +779,14 @@ def _board(report):
 
 
 def _sides(report):
-    """What is compared with what, before anything else, and what can make the answer worthless. A file that cannot be read has no
-    plan to name."""
-    from .gatewords import told
+    """What is compared with what, before anything else. A file that cannot be read has no plan to name."""
     lines = [report['sides']] if report.get('sides') else []
-    lines += [f"Warning: {report['order']}"] if report.get('order') else []
-    return lines + ([f"Warning: {told(report['metrics_changed'], named)}"] if report.get('metrics_changed') else [])
+    return lines + ([f"Warning: {report['order']}"] if report.get('order') else [])
 
 
 def _compare(report):
-    return _sides(report) + list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
+    from .gatewords import metrics_lines
+    return _sides(report) + metrics_lines(report) + list(report.get('plain') or [f"Verdict: {report.get('verdict')}."])
 
 
 def _lock_new(report):
@@ -828,10 +826,10 @@ _NOT_COMPARABLE = {'not_valid': 'a receipt file is broken, or its import rows ar
 
 def _claim_compare(report, context):
     from .gate import plain
-    from .gatewords import new_lock_lines, no_receipt
+    from .gatewords import metrics_lines, new_lock_lines, no_receipt
     names = (('pass_rate', 'Pass rate', ('mean', 'worst')), ('cost', 'Cost', ('per', 'worst')),
              ('interventions', 'Interventions', ('rate', 'worst')))
-    lines = _sides(report)
+    lines = _sides(report) + metrics_lines(report)
     for key, title, tests in names:
         if key not in report:
             continue

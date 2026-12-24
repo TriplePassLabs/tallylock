@@ -4,7 +4,7 @@
 
 import { verifyReceiptBytes, LIMITS } from './verify.js';
 import { badTokenLines, timeLines, bitcoinLines, onlinePlan } from './proofs.js';
-import { escapeForDisplay } from './text.js';
+import { escapeForDisplay, insideQuotes } from './text.js';
 import { tamperOneByte, tamperText } from './tamper.js';
 import { PROFILES } from './imports.js';
 import { runJob, startWorker } from './check.js';
@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_502280e3 as PAGE } from './version.js';
+import { P_18ee8a6d as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -171,7 +171,8 @@ function heading(part, [text, cls]) {
   $(`${part}-title`).className = cls ?? '';
 }
 
-const quote = (text, max = QUOTE_MAX) => `“${shown(text, max)}”`;
+// Somebody else's words in a sentence of this page. No mark in them looks like the end of the quote, and verify.css slants them.
+const quote = (text, max = QUOTE_MAX) => `“${shown(insideQuotes(text), max)}”`;
 
 // The answer, in the order of a person who was given the file. All the rest stands under "Every detail".
 function renderAnswer(res, shared) {

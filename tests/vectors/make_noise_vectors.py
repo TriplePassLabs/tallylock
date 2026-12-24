@@ -412,11 +412,13 @@ class Files(gates.Sides):
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
                 manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None) -> bytes:
-        """own: see own_verdicts; the lock is then one of deepeval-test-run-v2."""
+        """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2."""
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
         lock = build.make_lock(*(["deepeval-test-run-v2"] if own else []), case_ids=names, tolerance=tolerance, interventions=human)
         specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
-        specs = [own_verdicts(spec, *own) if own and "verdict" in spec else spec for spec in specs]
+        if own:
+            each = own if isinstance(own, list) else [own] * len(specs)
+            specs = [own_verdicts(spec, *what) if "verdict" in spec else spec for spec, what in zip(specs, each, strict=True)]
         n = n or max(len(specs), 1)
         with self.signed(signed):
             return self.file(lock, specs, head, n=n, diff=diff,
@@ -441,14 +443,17 @@ class Files(gates.Sides):
                                                 outputs=range(1, len(specs) + 1) if outputs else ()))
 
 
-def own_verdicts(spec, limit, passes=()):
+def own_verdicts(spec, limit, passes=(), without=0):
     """A run as deepeval-test-run-v2 records it: one metric with this threshold for every case, and DeepEval's own verdict. The cases at
-    the places in passes pass for DeepEval, whatever the lock says."""
+    the places in passes pass for DeepEval, whatever the lock says. The first cases, as many as without says, have no metric: something
+    else decided them, such as an expectation. With None as the limit, the metrics did not fit into the record."""
     said = [None if word == "missing" else word == "pass" or place in passes for place, word in enumerate(spec["verdict"])]
 
     def edit(value):
         value["tool"] = {"success": said, "metrics": [{"name": "Correctness [GEval]", "threshold": limit, "flaky": False}],
-                         "case_metrics": [None if item is None else [0] for item in said]}
+                         "case_metrics": [None if item is None else [0] if place >= without else [] for place, item in enumerate(said)]}
+        if limit is None:
+            value["tool"].update(metrics=None, case_metrics=None)
         value["tool_disagreements"] = sum(item is not None and item != (word == "pass") for item, word in zip(said, spec["verdict"]))
     return {**spec, "edit": edit}
 
@@ -810,6 +815,19 @@ def gate_cases(files: Files):
     sides = rows("00000/00000", *["11111/11111"] * 19)
     yield "a-rule-that-the-tool-does-not-share", *case(
         files.imports(sides[0], b, own=("0.5", (0,))), files.imports(sides[1], c, tag="c", own=("0.5", (0,))), both), "pass"
+    yield "a-metric-that-cases-have-lost", *case(
+        files.imports(BETTER[0], b, own=("0.7",)), files.imports(BETTER[1], c, tag="c", own=("0.7", (), 12)), both, **pull), "pass"
+    yield "a-metric-that-decides-in-one-run-only", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(
+        BETTER[1], c, tag="c", own=[("0.7",), *[("0.7", (), 12)] * 4]), both, **pull), "pass"
+    yield "metrics-that-are-not-on-record", *case(
+        files.imports(BETTER[0], b, own=("0.7",)), files.imports(BETTER[1], c, tag="c", own=(None,)), both, **pull), "pass"
+    # Many errors, another dataset file and an easier metric: all that can speak against an answer at once.
+    sides, (old, new) = rows(*["11111/11111"] * 11, *["11111/eeeee"] * 3), ({"dataset": {"name": "test_support.py", "sha256": digest * 32}} for digest in ("d1", "d2"))
+    yield "errors-another-dataset-file-and-another-threshold", *case(
+        files.imports(sides[0], b, setup=old, own=("0.7",)), files.imports(sides[1], c, tag="c", setup=new, own=("0.5",)), both, **pull), "blocked"
+    # In no single case does it decide in half of the runs or fewer.
+    yield "a-metric-that-decides-in-three-of-five-runs", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(
+        BETTER[1], c, tag="c", own=[("0.7",)] * 3 + [("0.7", (), 16)] * 2), both, **pull), "pass"
 
 
 def expected_gate(report: dict) -> dict:

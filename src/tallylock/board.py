@@ -15,8 +15,9 @@ from pathlib import Path
 import re
 import shlex
 
-from . import __version__, compare, ledger, receipt, registry as registry_module, tally
+from . import __version__, claims, compare, ledger, receipt, registry as registry_module, tally
 from .errors import TallyLockError
+from .terminal import inside_quotes
 
 
 BOARD_FORMAT = "tallylock.board.v1"
@@ -249,10 +250,11 @@ def receipt_recheck_command(plan_id: str) -> str:
 
 
 def _receipt_facts(path: Path) -> dict:
-    """What a board row reads from a receipt-file entry: the ledger, the plan facts and the proofs, offline."""
+    """What a board row reads from a receipt-file entry: the ledger, the plan facts, the proofs and the case results, offline."""
     from . import canonical
-    doc = json.loads(path.read_bytes())
-    report = receipt.verify_file(path, check_proofs=True)
+    data = receipt._read(path)
+    doc = json.loads(data)
+    report, state = receipt.verify_state(data, check_proofs=True)
     entries = [canonical.loads(line.encode("utf-8")) for line in doc["ledger"]]
     info = canonical.loads(doc["plan"].encode("utf-8"))["metadata"]["tallylock_plan"]
     stamps = [{"seq": t["seq"], "tsa": None, "state": t["state"], "time": t["time"], "signer": t["signer"]}
@@ -260,7 +262,8 @@ def _receipt_facts(path: Path) -> dict:
     # The report already evaluated every proof once under the run budget; read the heights from it.
     bitcoin = [{"seq": head["seq"], "state": head["state"], "heights": head["required_heights"]}
                for head in report["bitcoin"].get("heads", [])]
-    return {"ledger": entries, "info": info, "instant_timestamps": stamps, "bitcoin": bitcoin}
+    return {"ledger": entries, "info": info, "instant_timestamps": stamps, "bitcoin": bitcoin,
+            "cases": receipt.claim_inputs(state)[2] if "lock" in info else None}
 
 
 def _row(item: dict, root: Path) -> dict:
@@ -279,7 +282,8 @@ def _row(item: dict, root: Path) -> dict:
                  "info": ledger.load_plan(folder, entry["plan_id"])["metadata"]["tallylock_plan"],
                  "instant_timestamps": [{k: s[k] for k in ("seq", "tsa", "state", "time", "signer")}
                                         for s in checked["instant_timestamps"]],
-                 "bitcoin": [{"seq": a["seq"], "state": a["state"], "heights": a["heights"]} for a in checked["anchors"]]}
+                 "bitcoin": [{"seq": a["seq"], "state": a["state"], "heights": a["heights"]} for a in checked["anchors"]],
+                 "cases": claims.repo_attempts(folder, entry["plan_id"], checked["ledger"])[2] if locked else None}
         recheck = recheck_command(entry["plan_id"], entry["claim"])
     info = facts["info"]
     attempts = [{"seq": e["seq"], "outcome": e["outcome"], "duration_ms": e["duration_ms"],
@@ -293,7 +297,7 @@ def _row(item: dict, root: Path) -> dict:
             "recheck": recheck,
             "attempts": attempts, "setup": info.get("setup"), "head": info.get("head"), "argv": info.get("argv"),
             "instant_timestamps": facts["instant_timestamps"], "bitcoin": facts["bitcoin"],
-            **(boardlock.details(entry["claim"], info) if locked else {}),
+            **(boardlock.details(entry["claim"], info, facts["cases"]) if locked else {}),
             "_kind": item.get("kind", "folder"), "_number": registry_module.place_in_repo(entry["claim"])[0],
             "_scores": [_fraction(e["score"]) for e in facts["ledger"] if e["outcome"] == "completed" and e["score"] is not None],
             "_raw": (raw := [e["score"] for e in facts["ledger"] if e["outcome"] == "completed"]), "_of": _counted_of(raw), "_check": "../verify/",
@@ -302,6 +306,11 @@ def _row(item: dict, root: Path) -> dict:
 
 def _cell(text):
     return escape(str(text), quote=True)
+
+
+def _quote(text) -> str:
+    """Somebody else's words in a sentence of ours. No mark in them looks like the end of the quote."""
+    return f"“{_cell(inside_quotes(text))}”"
 
 
 def _benchmark_key(setup):
@@ -473,7 +482,7 @@ def _timeline(row):
 
 def _origin(row):
     """Who gave the entry, and what they say about it."""
-    return [("Times", f'“{_cell(row["trust"])}” <span class="by">is the submitter\'s own word. What was checked stands under Record.</span>'),
+    return [("Times", f'{_quote(row["trust"])} <span class="by">is the submitter\'s own word. What was checked stands under Record.</span>'),
             ("Source", f'{_cell(row["source"])}, by {_cell(row["submitted_by"])}')]
 
 
@@ -487,11 +496,13 @@ def _to_check(row, name):
     """The end of every card: the claim to copy, and the command that checks it."""
     short = row["plan_id"][:12]
     links = " ".join(f'<a href="{_cell(link)}" rel="noopener nofollow">{_cell(link)}</a>' for link in row["links"])
-    # The locked plan number proves earlier plans exist; a larger claimed count alone is not checked.
-    warning = (f'<p class="warn">This record is number {row["_number"]} in the folder that it comes from. '
-               'The earlier ones are not part of this entry.</p>' if row["_number"] > 1 else "")
+    # The locked plan number proves earlier plans exist; a larger claimed count alone is not checked. No warning: a board cannot tell
+    # whether they are on it as entries of their own.
+    earlier = (f'<p class="note">This record is number {row["_number"]} in the folder that it comes from. ' + (
+        'The earlier one is not part of this entry. It can be an entry of its own.' if row["_number"] == 2 else
+        'The earlier ones are not part of this entry. They can be entries of their own.') + '</p>' if row["_number"] > 1 else "")
     return [f'<div class="block"><div class="bar"><h3>{name}</h3><button class="copy" type="button" data-copy="c-{short}" hidden>Copy</button></div>'
-            f'{_BEST_FIRST if re.match(r"[0-9.]+ best of ", row["claim"]) else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{warning}</div>',
+            f'{_BEST_FIRST if re.match(r"[0-9.]+ best of ", row["claim"]) else ""}<p class="claim" id="c-{short}">{_cell(row["claim"])}</p>{earlier}</div>',
             f'<div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-{short}" hidden>Copy</button></div>'
             f'<code class="cmd" id="r-{short}">{_cell(row["recheck"])}</code>'
             f'<p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">{short}</span>.'
@@ -578,7 +589,7 @@ def _dataset_digest(setup):
 
 def _asked(asks, digest) -> str:
     """What a benchmark asks, in the words of whoever keeps the registry."""
-    return f'<p class="asks">The owner of this board says: “{_cell(asks[digest])}”</p>\n' if digest in asks else ""
+    return f'<p class="asks">The owner of this board says: {_quote(asks[digest])}</p>\n' if digest in asks else ""
 
 
 def _as_percent(section) -> str:
@@ -612,8 +623,8 @@ def _senders(rows) -> str:
     if len(found) == 1:
         [(name, number)] = found
         who = "The entry names" if number == 1 else "Both entries name" if number == 2 else f"All {number:,} entries name"
-        return f'<p class="from">{who} “{_cell(name)}” as {"its" if number == 1 else "their"} submitter.</p>\n'
-    named = [f'“{_cell(name)}” ({number:,} {"entry" if number == 1 else "entries"})' for name, number in found]
+        return f'<p class="from">{who} {_quote(name)} as {"its" if number == 1 else "their"} submitter.</p>\n'
+    named = [f'{_quote(name)} ({number:,} {"entry" if number == 1 else "entries"})' for name, number in found]
     return f'<p class="from">The entries name {len(found)} submitters: {", ".join(named[:-1])} and {named[-1]}.</p>\n'
 
 
@@ -696,6 +707,7 @@ def _html(rows, excluded, groups, asks) -> str:
                      'record, and shows nothing about the others.</p>\n')
     parts.append('<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and '
                  f'decoding settings. {"With a lock, that is the same lock and the same recorded settings. " if locked else ""}'
+                 f'{"With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too. " if any(row.get("_metrics") or row.get("_unranked") for row in rows) else ""}'
                  f'Built with TallyLock {_cell(__version__)}. The data is in '
                  '<a href="entries.json">entries.json</a>.</p>\n</footer>\n'
                  '</main>\n<script>' + _SCRIPT + '</script>\n</body>\n</html>\n')

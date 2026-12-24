@@ -254,7 +254,7 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
              "replayed_baseline_export", "identical_to_baseline", "identical_case_results",
              "cases_broken", "cases_not_locked", "cases_added", "candidate_damaged_timestamp", "baseline_damaged_timestamp",
              "drop_within_tolerance", "setup_differs", "dataset_unknown", "errors", "dataset_changed",
-             "policy_changed", "metrics_changed", "tool_disagrees"}
+             "policy_changed", "metrics_changed", "metrics_unknown", "tool_disagrees"}
     sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
                                                                              "earlier_plans_blocked"}
     assert codes - sorted_in == other and sorted_in <= codes
@@ -1097,6 +1097,42 @@ def test_another_threshold_is_named_and_changes_no_answer(whole):
     assert all(text.count("Correctness") == 1 for text in (comment, summary, "\n".join(lines)))
 
 
+LOST = ("The DeepEval metrics of your cases are not the same on both sides{}. An easier metric can look like a better version, and a "
+        "harder one like a worse version. Look at that change first.")
+NOT_ON_RECORD = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run "
+                 "holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric "
+                 "can look like a better version, and a harder one like a worse version. If one changed, look at that first.")
+
+
+@pytest.mark.parametrize("name, moved", [("a-metric-that-cases-have-lost", "only before (12 cases)"),
+                                         ("a-metric-that-decides-in-one-run-only", "in 5 of 5 runs before, in 1 of 5 now (12 cases)"),
+                                         ("a-metric-that-decides-in-three-of-five-runs", "decided in 150 of 150 results before, in 118 of 150 now (30 cases)")])
+def test_a_metric_that_cases_have_lost_is_named(whole, name, moved):
+    """Some cases had an expectation that is always true in place of their only metric, in every run or in some of them. The answer was
+    "better", and nothing said why."""
+    [reason] = coded(expected(name), "metrics_changed")
+    assert reason == {"code": "metrics_changed", "severity": "warn", "claim": None, "detail": LOST.format(""), "parts": [
+        LOST.partition("{}")[0] + ": ", "Correctness [GEval]", f" {moved}{LOST.partition('{}')[2]}"]}
+    comment, summary = texts(name)
+    line = LOST.format(f": `Correctness [GEval]` {moved}")
+    assert comment.splitlines()[:4] == ["### TallyLock: better, so the check passes", "", f"Warning: {line.replace('your ', 'the ')}", ""]
+    assert summary.splitlines()[2] == f"Warning: `metrics_changed`. {line}"
+    assert gate.human_lines(whole(name))[1] == f"Warning (metrics_changed): {LOST.format(f': {chr(39)}Correctness [GEval]{chr(39)} {moved}')}"
+    assert "Not shown to be worse." not in comment
+
+
+def test_metrics_that_are_not_on_record_are_said_in_the_same_place(whole):
+    """More metrics, or longer names, than the case results hold: nothing was compared, and nothing said that."""
+    name = "metrics-that-are-not-on-record"
+    [reason] = coded(expected(name), "metrics_unknown")
+    assert reason == {"code": "metrics_unknown", "severity": "warn", "claim": None, "detail": NOT_ON_RECORD}
+    assert coded(expected(name), "metrics_changed") == []
+    comment, summary = texts(name)
+    assert comment.splitlines()[:4] == ["### TallyLock: better, so the check passes", "", f"Warning: {NOT_ON_RECORD.replace('your ', 'the ')}", ""]
+    assert summary.splitlines()[1:4] == ["", f"Warning: `metrics_unknown`. {NOT_ON_RECORD}", ""]
+    assert gate.human_lines(whole(name))[1] == f"Warning (metrics_unknown): {NOT_ON_RECORD}"
+
+
 def with_own_verdicts(tmp_path, before, now, *more, context=None, anchor=None, side=None, **options):
     """The gate's report on two sides of 20 cases with DeepEval's own verdicts, and the files."""
     side = side or GENERATOR.rows(*["11111/11111"] * 20)
@@ -1123,6 +1159,16 @@ def test_a_threshold_that_changed_since_the_anchor_is_only_a_note(tmp_path):
     assert (reason["severity"], reason["detail"]) == ("note", text.format("")) and reason["parts"][0] == text.partition("{}")[0] + ": "
     assert "Correctness" not in gate.comment(report) and "Not shown to be worse. " in gate.comment(report)
     assert f"Note (anchor_metrics_changed): {text.format(': ' + repr('Correctness [GEval]') + ' 0.7 before, 0.5 now (20 cases)')}" in shown(report)
+
+
+def test_metrics_of_the_anchor_that_are_not_on_record_are_only_a_note(tmp_path):
+    report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",), anchor=(None,))
+    assert coded(report, "metrics_unknown") == [] == coded(report, "anchor_metrics_changed")
+    [reason] = coded(report, "anchor_metrics_unknown")
+    text = f"Compared with the anchor: {NOT_ON_RECORD}".removesuffix(" If one changed, look at that first.")
+    assert reason == {"code": "anchor_metrics_unknown", "severity": "note", "claim": None, "detail": text}
+    assert "did not fit" not in gate.comment(report) and "Not shown to be worse. " in gate.comment(report)
+    assert f"Note (anchor_metrics_unknown): {text}" in shown(report) and f"\n- Note: `anchor_metrics_unknown`. {text}\n" in gate.summary(report, {})
 
 
 def test_the_comment_says_whose_metrics_and_of_which_side(tmp_path):
@@ -1186,12 +1232,27 @@ def claim_file_lines(old, new, *options):
     return out.getvalue().splitlines()
 
 
+def test_compare_of_claims_and_the_gate_have_one_order_for_what_speaks_against_an_answer(whole):
+    name = "errors-another-dataset-file-and-another-threshold"
+    starts = ["15 of 70 candidate results ", "The dataset file that the runs recorded is not the same ", "The thresholds of your DeepEval metrics are "]
+    lines = claim_file_lines(CASES/name/"baseline.tallylock.json", CASES/name/"candidate.tallylock.json")
+    assert lines[0].startswith("Before (the baseline): ") and lines[4].startswith("Pass rate: worse. ")
+    for said, start in zip((lines[1:4], gate.human_lines(whole(name))[1:4]), ("Warning: ", "Warning (")):
+        assert [text.startswith(start) and text.partition(": ")[2].startswith(words) for text, words in zip(said, starts)] == [True] * 3, said
+    assert [item["code"] for item in gatewords.first(expected(name)["reasons"])] == ["errors", "dataset_changed", "metrics_changed"]
+    assert [line.partition(". ")[0].removeprefix("Warning: ") for line in texts(name)[0].splitlines() if line.startswith("Warning: ")][:3] == [
+        "15 of 70 results now are errors: the eval got no answer or no score there", starts[1] + "on both sides",
+        "The thresholds of the DeepEval metrics are not the same on both sides: `Correctness [GEval]` 0.7 before, 0.5 now (14 cases)"]
+
+
 @pytest.mark.parametrize("rule", ["noise", "exact"])
 def test_compare_of_claims_names_another_threshold_first(rule, tmp_path):
     with_own_verdicts(tmp_path, ("0.7",), ("0.5",))
     lines = claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)
     said = THRESHOLDS.format(": 'Correctness [GEval]' 0.7 before, 0.5 now (20 cases)")
     assert lines[0].startswith("Before (the baseline): ") and lines[1] == f"Warning: {said}" and lines[2].lower().startswith("pass rate: ")
+    with_own_verdicts(tmp_path, (None,), ("0.5",))
+    assert claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)[1] == f"Warning: {NOT_ON_RECORD}"
     with_own_verdicts(tmp_path, ("0.5",), ("0.5",))
     assert not any("DeepEval" in line for line in claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule))
     # Of cases that were not compared there is nothing to say.

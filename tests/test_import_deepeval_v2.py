@@ -86,6 +86,22 @@ def test_deepeval_without_a_verdict_is_told(lock_new):
     assert report["warnings"] == [f"DeepEval has no verdict on 1 of 3 cases of the reference file: part-crash.{rest}It counts as an error, and that is no pass."]
 
 
+@pytest.mark.parametrize("cases, each, more, holds", [
+    (2, 64, {}, None), (2, 65, {}, "up to 64 different ones, and this file has 65"),
+    # Not one of the limits that a user knows of: 63 different metrics are not too many.
+    (317, 63, {}, None), (320, 63, {}, "up to 20,000 for all its cases together, and this file has 20,160"),
+    (1, 1, {"name": "n" * 200}, None), (1, 1, {"name": "n" * 201}, "names of up to 200 characters, and this file has one with 201"),
+    (1, 1, {"threshold": 1.5e-40}, "thresholds of up to 40 characters, and this file has a longer one")])
+def test_metrics_that_will_not_fit_into_a_record_are_told_with_the_limit(lock_new, repo, cases, each, more, holds):
+    """A receipt holds no metric then, and not which limit it was. So the lock is the place to say it."""
+    metrics = [{"name": f"Metric {number}", "threshold": 0.5, "success": True, "score": 1.0, "flaky": False, **more} for number in range(each)]
+    (repo/"run.json").write_text(json.dumps({"testCases": [{"name": f"case-{number}", "success": True, "metricsData": metrics} for number in range(cases)]}))
+    code, report, _ = lock_new(V2, repo/"run.json")
+    assert code == 0 and report["warnings"] == ([] if holds is None else [
+        f"The metrics of the reference file do not fit into the record of a run. A run holds {holds}. So no comparison can show whether a metric or its "
+        "threshold changed. Give your test file to tallylock run with --dataset. Then a comparison says when that file is another one."])
+
+
 def test_a_reference_file_without_any_verdict_needs_a_rule(lock_new, repo):
     """DeepEval's file says success: true for each case, so "no row has success" would not help."""
     run = json.loads((FIXTURES/"deepeval"/"v2"/"batch.json").read_text())

@@ -10,6 +10,9 @@ from .terminal import named
 
 
 SHOWN_CASES, SHOWN_METRICS = 5, 5
+# In how many results of all cases together a metric has to be gone or new before that is said. The noise rule does not call a version
+# better for fewer, and in a small eval an agent that takes another path would often give a warning.
+FEWEST_RESULTS = 5
 # What the lock counts and what the tool says, in the order in which a person needs to hear it.
 _WORDS = {("fail", True): ("says fail", "says pass"), ("error", True): ("counts an error", "says pass"), ("pass", False): ("says pass", "says fail")}
 
@@ -117,55 +120,128 @@ def _runs(entries: list, word: str) -> str:
     return word if all(entry["outcome"] == "completed" for entry in entries) else f"completed {word}"
 
 
-def _yardsticks(lock: dict, results: dict) -> dict | None:
-    """The metrics of each case over all runs of a side, each with its thresholds. () stands for a metric that is marked flaky in
-    all of them and so never decides. None: they are not recorded."""
+def yardsticks(lock: dict, results: dict) -> dict:
+    """What decides about each case over all runs of a side. results: the case results of the completed runs by seq. For each case: in how
+    many runs it passed or failed, and its metrics by name, each with its thresholds and in how many of these runs that one decided. A
+    metric that is marked flaky in all runs never decides and has no threshold here.
+
+    A case that something else decided, such as an expectation, has no metric. One with nothing but errors and no metric, such as a crash
+    before any ran, is not here: it counts as failed, and no metric can have been easier. No case is here when the metrics of a run are
+    not on record: the other profiles never have them, and there can be more than a run holds."""
     found = {}
     for value in results.values():
-        tool = value.get("tool")
-        if tool is None or tool["metrics"] is None:
-            return None
-        for case, own in zip(lock["set"]["case_ids"], tool["case_metrics"]):
-            for metric in (tool["metrics"][place] for place in own or ()):
-                limits = found.setdefault(case, {}).setdefault(metric["name"], set())
+        metrics = value.get("tool", {}).get("metrics")
+        if metrics is None:
+            return {}
+        for case, word, own in zip(lock["set"]["case_ids"], value["verdict"], value["tool"]["case_metrics"]):
+            decided = word in ("pass", "fail")
+            if not own and not decided:
+                continue
+            runs, mine = found.get(case, (0, {}))
+            found[case] = runs + decided, mine
+            for metric in (metrics[place] for place in own):
+                limits = mine.setdefault(metric["name"], {})
                 if not metric["flaky"]:
-                    limits.add(metric["threshold"])
-    return {case: {name: tuple(sorted(limits, key=lambda limit: (limit is None, float(limit or 0), limit))) for name, limits in own.items()}
-            for case, own in found.items()}
+                    limits[metric["threshold"]] = limits.get(metric["threshold"], 0) + decided
+    return {case: (found[case][0], {name: dict(sorted(limits.items(), key=lambda item: _by_threshold(item[0]))) for name, limits in found[case][1].items()})
+            for case in lock["set"]["case_ids"] if case in found}
 
 
-def _limits(limits: tuple) -> str:
-    return " and ".join("no threshold" if limit is None else limit for limit in limits)
+def _by_threshold(limit: str | None) -> tuple:
+    return limit is None, float(limit or 0), limit
 
 
-def _change(name: str, was: tuple | None, now: tuple | None) -> str:
+def moved(was: dict, now: dict) -> list[tuple]:
+    """What does not decide in the same way about the cases that both sides have, two results of yardsticks, the most cases first: the
+    name of the metric, how it decided before and how it decides now, whether these are numbers, and in how many cases."""
+    both, found = [(was[case], now[case]) for case in was if case in now], []
+    for name in sorted({name for sides in both for _, own in sides for name in own}, key=lambda name: name.encode("utf-8")):
+        alone, rest = Counter(), []
+        for sides in both:
+            before, after = ((runs, own.get(name)) for runs, own in sides)
+            changes = _in_one_case(before, after)
+            alone.update(changes)
+            if not changes and before[0] and after[0]:
+                rest.append((before, after))
+        found += [(name, *change) for change in _in_all(rest)] + [(name, *change, count) for change, count in alone.items()]
+    return sorted(found, key=lambda change: -change[4])
+
+
+def _in_one_case(before: tuple, after: tuple) -> list[tuple]:
+    """How a metric decided before and how it decides now, and whether these are numbers, where one case alone shows a change. before,
+    after: in how many runs the case passed or failed, and the thresholds of the metric, each with the number of these runs in which it
+    decided. None: the metric is not there.
+
+    Another threshold always counts. A metric that is gone or new counts when it decided in every run of one side, and in half of the runs
+    of the other or fewer: the metrics of an agent's tools come and go with the path that it takes."""
+    (runs, old), (others, new) = before, after
+    if old and new and [*old] != [*new] or old and not new and runs in old.values() or new and not old and others in new.values():
+        return [(in_words(old), in_words(new), False)]
+    if not (old and new and runs and others):
+        return []
+    return [_numbers(old, limit, "in", count, runs, "run", new[limit], others) for limit, count in old.items()
+            if count == runs and 2 * new[limit] <= others or new[limit] == others and 2 * count <= runs]
+
+
+def _in_all(cases: list[tuple]) -> list[tuple]:
+    """The same for the results of many cases together, where no case alone shows a change, and in how many cases. Each threshold counts
+    over the cases that have it in some run of one side or the other. It is named when its share of their results differs by a fifth or
+    more, and by FEWEST_RESULTS or more on the side with more results."""
+    limits, found = {limit: None for sides in cases for _, own in sides for limit in own or ()}, []
+    for limit in sorted(limits, key=_by_threshold):
+        mine = [sides for sides in cases if any(limit in (own or ()) for _, own in sides)]
+        runs, others = (sum(sides[k][0] for sides in mine) for k in (0, 1))
+        old, new = (sum((sides[k][1] or {}).get(limit, 0) for sides in mine) for k in (0, 1))
+        apart = abs(old * others - new * runs)
+        if 5 * apart >= runs * others and apart >= FEWEST_RESULTS * min(runs, others):
+            found.append((*_numbers(limits, limit, "decided in", old, runs, "result", new, others), len(mine)))
+    return found
+
+
+def _numbers(limits: dict, limit: str | None, words: str, old: int, runs: int, noun: str, new: int, others: int) -> tuple:
+    which = f"{in_words([limit])} " if len(limits) > 1 else ""
+    return f"{which}{words} {old} of {_counted(runs, noun)}", f"in {new} of {others}", True
+
+
+def in_words(limits) -> str | None:
+    """The thresholds of a metric. "" for one that never decides, None for one that is not there."""
+    return None if limits is None else " and ".join("no threshold" if limit is None else limit for limit in limits)
+
+
+def _change(name: str, was: str | None, now: str | None) -> str:
     """One metric that does not decide in the same way on both sides, in words."""
     if was and now:
-        return f"{name} {_limits(was)} before, {_limits(now)} now"
-    if was == () or now == ():
+        return f"{name} {was} before, {now} now"
+    if was == "" or now == "":
         return f"{name} marked flaky {'now, not before' if was else 'before, not now'}"
     return f"{name} only {'before' if was else 'now'}"
 
 
-def metrics_changed(before_lock: dict, before: dict, now_lock: dict, now: dict, show=named) -> str | None:
-    """What to say when the DeepEval metrics that decide about the cases of both sides are not the same, or None. before, now: the case
-    results of the completed runs by seq. Only locks of deepeval-test-run-v2 have the metrics on record. show: as in disagree."""
-    was, is_ = _yardsticks(before_lock, before), _yardsticks(now_lock, now)
-    if was is None or is_ is None:
+_EASIER = "An easier metric can look like a better version, and a harder one like a worse version."
+
+
+def metrics_unknown(before: dict, now: dict) -> str | None:
+    """What to say when the metrics of a run are not in its case results, because they are more than those hold. before, now: the case
+    results of the completed runs by seq. The other profiles never have them."""
+    if not (before and now) or not any("tool" in value and value["tool"]["metrics"] is None for value in (*before.values(), *now.values())):
         return None
-    moved = Counter()
-    for case in (case for case in before_lock["set"]["case_ids"] if case in was and case in is_):
-        for name in sorted({*was[case], *is_[case]}, key=lambda name: name.encode("utf-8")):
-            one, other = was[case].get(name), is_[case].get(name)
-            if (one or ()) != (other or ()):
-                moved[name, one, other] += 1
-    if not moved:
+    from .imports.deepeval_v2 import MAX_ENTRIES, MAX_METRICS, MAX_NAME
+    return ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run "
+            f"holds up to {MAX_METRICS} different ones, with names of up to {MAX_NAME} characters, and up to {MAX_ENTRIES:,} for all its cases "
+            f"together. {_EASIER} If one changed, look at that first.")
+
+
+def metrics_changed(before_lock: dict, before: dict, now_lock: dict, now: dict, show=named) -> str | None:
+    """What to say when the DeepEval metrics that decide about the cases of both sides are not the same, or None. before, now: as in
+    metrics_unknown. Only locks of deepeval-test-run-v2 have the metrics on record. show: as in disagree."""
+    found = moved(yardsticks(before_lock, before), yardsticks(now_lock, now))
+    if not found:
         return None
     which = ""
     if show is not None:
-        each = [f"{_change(show(name), one, other)} ({_counted(count, 'case')})" for (name, one, other), count in moved.most_common()]
+        each = [f"{_change(show(name), old, new)} ({_counted(count, 'case')})" for name, old, new, _, count in found]
         more = f"; and {_counted(len(each) - SHOWN_METRICS, 'more change')}" if len(each) > SHOWN_METRICS else ""
         which = f": {'; '.join(each[:SHOWN_METRICS])}{more}"
-    what = "The thresholds of your DeepEval metrics" if all(one and other for _, one, other in moved) else "The DeepEval metrics of your cases"
-    return (f"{what} are not the same on both sides{which}. An easier metric can look like a better version, and a harder one like a worse "
-            "version. Look at that change first.")
+    only_thresholds = all(old and new and not numbers for _, old, new, numbers, _ in found)
+    what = "The thresholds of your DeepEval metrics" if only_thresholds else "The DeepEval metrics of your cases"
+    return f"{what} are not the same on both sides{which}. {_EASIER} Look at that change first."

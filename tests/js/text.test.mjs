@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scalarLength, isForbiddenCodePoint, passesTextRule, isTextField, escapeForDisplay } from '../../web/verify/text.js';
+import { scalarLength, isForbiddenCodePoint, passesTextRule, isTextField, escapeForDisplay, insideQuotes } from '../../web/verify/text.js';
 
 test('lengths count scalar values', () => {
   assert.equal(scalarLength('abc'), 3);
@@ -70,4 +70,17 @@ test('display escaping makes bidi and invisible characters visible', () => {
     if (/\p{Default_Ignorable_Code_Point}/u.test(c)) assert.equal(listed, true, cp.toString(16));
   }
   for (const { text, shown } of examples) assert.equal(escapeForDisplay(text), shown);
+});
+
+test('no mark inside a quote looks like its end', () => {
+  const { marks, examples } = JSON.parse(readFileSync(new URL('../vectors/display/quotation-marks.json', import.meta.url), 'utf8'));
+  const ranges = marks.map((r) => r.map((h) => parseInt(h, 16)));
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    const c = String.fromCodePoint(cp);
+    const listed = ranges.some(([from, to]) => cp >= from && cp <= to);
+    assert.equal(insideQuotes(c), listed ? "'" : c, cp.toString(16));
+    // Nobody takes one of these brackets for the end of a quote, and names in French or Japanese keep them.
+    if (/\p{Quotation_Mark}/u.test(c)) assert.equal(listed, !'«»‹›「」『』﹁﹂﹃﹄｢｣'.includes(c), cp.toString(16));
+  }
+  for (const { text, inside } of examples) assert.equal(insideQuotes(text), inside);
 });

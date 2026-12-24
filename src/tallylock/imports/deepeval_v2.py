@@ -123,15 +123,31 @@ def parse(values: list, lock: dict) -> Model:
     return model
 
 
-def tool(rows: list) -> dict:
-    """What the case results hold of DeepEval itself, for the rows of the locked cases (None: no row): its verdict on each, the
-    different metrics, and which of them each case had. Without the metrics when there are too many, or a name is too long."""
-    used = [None if row is None else {(metric["name"].encode("utf-8"), _json.decimal_text(metric["threshold"], exact=True)
+def _used(rows: list) -> list:
+    """The different metrics of each row by name, threshold and mark, None for no row."""
+    return [None if row is None else {(metric["name"].encode("utf-8"), _json.decimal_text(metric["threshold"], exact=True)
                                        if metric.get("threshold") is not None else "", metric.get("flaky") is True)
                                       for metric in row.metrics} for row in rows]
+
+
+def _too_much(used: list, every: list) -> str | None:
+    """Which limit of the case results these metrics are over, or None."""
+    entries, longest = sum(map(len, filter(None, used))), max((len(name.decode("utf-8")) for name, _, _ in every), default=0)
+    if len(every) > MAX_METRICS:
+        return f"up to {MAX_METRICS} different ones, and this file has {len(every):,}"
+    if entries > MAX_ENTRIES:
+        return f"up to {MAX_ENTRIES:,} for all its cases together, and this file has {entries:,}"
+    if longest > MAX_NAME:
+        return f"names of up to {MAX_NAME} characters, and this file has one with {longest:,}"
+    return f"thresholds of up to {MAX_LIMIT} characters, and this file has a longer one" if any(len(limit) > MAX_LIMIT for _, limit, _ in every) else None
+
+
+def tool(rows: list) -> dict:
+    """What the case results hold of DeepEval itself, for the rows of the locked cases (None: no row): its verdict on each, the
+    different metrics, and which of them each case had. Without the metrics when they are over a limit."""
+    used = _used(rows)
     every = sorted(set().union(*filter(None, used)))
-    kept = len(every) <= MAX_METRICS and sum(map(len, filter(None, used))) <= MAX_ENTRIES and all(
-        len(name.decode("utf-8")) <= MAX_NAME and len(limit) <= MAX_LIMIT for name, limit, _ in every)
+    kept = _too_much(used, every) is None
     at = {metric: place for place, metric in enumerate(every)}
     return {"success": [None if row is None else row.success for row in rows],
             "metrics": [{"name": name.decode("utf-8"), "threshold": limit or None, "flaky": flaky} for name, limit, flaky in every] if kept else None,
@@ -139,10 +155,14 @@ def tool(rows: list) -> dict:
 
 
 def advice(model: Model) -> list[str]:
-    """A case without a verdict would be an error in every run."""
-    silent = [row.case_id for row in model.rows if row.verdict is None]
-    if not silent:
-        return []
-    one = len(silent) == 1
-    return [f"DeepEval has no verdict on {len(silent)} of {len(model.rows)} cases of the reference file{':' if one else ', such as'} {example(silent)}. "
-            f"Nothing that can decide ran there: {_NOTHING}. {'It' if one else 'Each'} counts as an error, and that is no pass."]
+    """A case without a verdict would be an error in every run. With metrics over a limit, no comparison could show another threshold,
+    and a receipt does not hold which limit it was."""
+    found, silent, used = [], [row.case_id for row in model.rows if row.verdict is None], _used(model.rows)
+    if silent:
+        one = len(silent) == 1
+        found.append(f"DeepEval has no verdict on {len(silent)} of {len(model.rows)} cases of the reference file{':' if one else ', such as'} {example(silent)}. "
+                     f"Nothing that can decide ran there: {_NOTHING}. {'It' if one else 'Each'} counts as an error, and that is no pass.")
+    if (over := _too_much(used, sorted(set().union(*used)))) is not None:
+        found.append(f"The metrics of the reference file do not fit into the record of a run. A run holds {over}. So no comparison can show whether a metric "
+                     "or its threshold changed. Give your test file to tallylock run with --dataset. Then a comparison says when that file is another one.")
+    return found

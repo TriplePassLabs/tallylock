@@ -6,6 +6,12 @@ The list is the text rule of `docs/PROTOCOL.md` (controls, format characters, sp
 
 Each character is shown as `\u{` + its code point in upper case hex, at least 4 digits + `}`. `examples` has pairs. A place that needs other escapes too, such as Markdown, applies them after this one, and may write the escape in its own form, but the set of characters is this one.
 
+## Quotation marks
+
+`quotation-marks.json` holds the characters that can look like the end of a quote. `marks` lists them as ranges of code points in hex, both ends included: straight and curly marks, primes, accents and the like. The backtick is not one of them, and neither are guillemets and the corner brackets of Japanese, which nobody takes for the end of `“`, nor the voiced sound mark of half-width Japanese (U+FF9E), which is part of words. The list is fixed and does not depend on a Unicode version.
+
+The page and the board put the words of others between `“` and `”`. In such a text each run of these characters is shown as one `'`, and everything else as it is, so that the quote ends where the text ends. `examples` has pairs. The full text of a title stands under "Every detail" on the page, unchanged.
+
 ## A file that is no receipt file
 
 `no-receipt.json` holds small files that fail the check with `malformed`. `receipt_file` says whether such a file is a damaged receipt file: it holds the text `tallylock.receipt-file.v1`, or it is a strict JSON object with the fields `plan`, `ledger` and `attempts`. Every other one is no receipt file at all, and then `tallylock verify FILE`, `gate`, `compare --claims` and the page say `sentence` and `writes_one` in place of the words about a broken receipt. The codes stay. This file is written by hand.

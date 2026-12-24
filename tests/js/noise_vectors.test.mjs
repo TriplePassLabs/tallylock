@@ -208,7 +208,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const [title, cls] = compareHeadline(compareReceipts(a, b));
     // What speaks against the answer stands in the page's title, and in the gate's first reasons.
     const { reasons } = read(family, name, 'expected.json');
-    const why = [['errors', 'many results are errors'], ['dataset_changed', 'the file with the test cases differs'], ['metrics_changed', 'the DeepEval metrics differ']].filter(([code]) => reasons.some((r) => r.code === code)).map(([, what]) => what).join(' and ');
+    const why = [['errors', 'many results are errors'], ['dataset_changed', 'the file with the test cases differs'], ['metrics_changed', 'the DeepEval metrics differ'], ['metrics_unknown', 'the DeepEval metrics are not on record']].filter(([code]) => reasons.some((r) => r.code === code)).map(([, what]) => what).join(' and ');
     const said = why && title !== 'Not compared' ? title.replace(new RegExp(`, (?:but|and) ${why}$`), '') : title;
     if (why && title !== 'Not compared') assert.notEqual(said, title);
     ran.against += Number(said !== title);
@@ -312,7 +312,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     assert.equal(cut.length, got.reason === null && room.some((n) => n > 0) ? 1 : 0);
     ran.cut += cut.length;
     assert.deepEqual(compareWarnings(got).filter((w) => !few.test(w) && !lost.includes(w) && !cut.includes(w)).map(withoutMetrics),
-      ['errors', 'dataset_changed', 'metrics_changed'].flatMap((code) => reasons.filter((r) => r.code === code)).map((r) => asPage(r.detail)));
+      ['errors', 'dataset_changed', 'metrics_changed', 'metrics_unknown'].flatMap((code) => reasons.filter((r) => r.code === code)).map((r) => asPage(r.detail)));
     const numbers = (text) => (text ?? '').match(/\d+/g);
     const short = reasons.find((r) => /^Too few runs to judge: the baseline has \d+ completed/.test(r.detail));
     assert.deepEqual(numbers(compareWarnings(got).find((w) => few.test(w))), numbers(short?.detail));

@@ -1,6 +1,7 @@
 """Plans with a lock in the registry and on the Receipts Board (0.3): one claim set, one card, no number of its own."""
 import base64
 import copy
+import functools
 from fractions import Fraction
 import hashlib
 import html
@@ -471,13 +472,15 @@ def test_other_recorded_settings_make_a_ladder_of_their_own_on_the_same_axis(tmp
     _, page, data = built(reg, tmp_path/"site")
     found, = sections(page)
     ladders = found.split('<ol class="ladder">')[1:]
-    assert [list(cards(item)) for item in ladders] == [["a-warm", "b-warm"], ["a-cold"], ["unknown"]]
+    assert [list(cards(item)) for item in ladders] == [["a-warm", "b-warm"], ["unknown"], ["a-cold"]]
     assert [re.findall(r'class="rank">(\d+)<', item) for item in ladders] == [["1", "2"], ["1"], ["1"]]
     everything = "Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100 temperature"
-    assert settings(found) == [f"Settings: {everything} 0.7", f"Settings: {everything} 0", "Settings: not recorded"]
+    assert settings(found) == [f"Settings: {everything} 0.7", "Settings: not recorded", f"Settings: {everything} 0"]
     assert len(set(re.findall(r'<div class="axis".*?</div>', found))) == 1 and found.count('<div class="axis"') == 3
     versus = [text_of(item) for item in re.findall(r'<div class="versus">.*?</div>', found)]
     assert versus == ["Ahead of B warm beyond noise", "Behind A warm beyond noise"] and data["groups"] == []
+    # Only the profile deepeval-test-run-v2 has the metrics on record.
+    assert "With a lock, that is the same lock and the same recorded settings. Built with" in text_of(page) and "DeepEval metric" not in page
 
 
 def settings(section):
@@ -695,6 +698,163 @@ def test_groups_can_be_given_and_replace_the_ties_of_locked_plans_too(tmp_path):
         put(reg, doc)
     assert len(built(reg, tmp_path/"site")[2]["groups"]) == 1
     assert built(reg, tmp_path/"site", groups=[])[2]["groups"] == []
+
+
+# DeepEval's metrics, under a lock of deepeval-test-run-v2.
+
+def judged(specs, *metrics, used=lambda place, seq: None, held=True):
+    """These runs as that profile records them. metrics: names with a threshold, and with True when they are marked flaky, in the order
+    of the format. used: which of them a case had, by its place and the number of the run, or None for all. held: False when they did
+    not fit into the record."""
+    named = [{"name": name, "threshold": limit, "flaky": bool(flaky)} for name, limit, *flaky in metrics]
+
+    def edit(seq, value):
+        said = [None if word == "missing" else word == "pass" for word in value["verdict"]]
+        own = [None if item is None else [*range(len(named))] if used(place, seq) is None else used(place, seq) for place, item in enumerate(said)]
+        value["tool"] = {"success": said, "metrics": named if held else None, "case_metrics": own if held else None}
+        value["tool_disagreements"] = 0
+    return [{**spec, "edit": functools.partial(edit, seq)} if "verdict" in spec else spec for seq, spec in enumerate(specs, 1)]
+
+
+def ladders(tmp_path, *entries, folder="a"):
+    """The board of entries under one lock, (title, runs) or (title, runs, setup): the names on each ladder, what its line says, and the page."""
+    lock, reg = lock_of(profile="deepeval-test-run-v2"), tmp_path/folder
+    for title, specs, *setup in entries:
+        put(reg, plan(lock, specs, title=title, setup=setup[0] if setup else SETUP))
+    _, page, data = built(reg, tmp_path/f"site-{folder}")
+    found, = sections(page)
+    return [list(cards(item)) for item in found.split('<ol class="ladder">')[1:]], settings(found), found, page, data
+
+
+def metric(text):
+    return f"DeepEval metric {text}"
+
+
+STRICT, EASY, KNOWN = ("Correctness", "0.7"), ("Correctness", "0.5"), metric("“Correctness” 0.7 (20 cases)")
+POSES, IN_QUOTES = "Correctness” 0.7 (20 cases) and “Tone", "“Correctness' 0.7 (20 cases) and 'Tone”"
+
+
+def test_only_entries_with_the_same_deepeval_metrics_share_a_ranking(tmp_path):
+    """One of them asks for less, so its higher pass rate says nothing about the others. It is not on top either."""
+    better, worse = (18, 17, 18), (12, 13, 12)
+    places, said, found, page, data = ladders(tmp_path, ("Easy", judged(runs(*better), EASY)), ("Strict", judged(runs(*worse), STRICT)),
+                                              ("Strict too", judged(runs(10, 10, 10), STRICT)))
+    assert places == [["strict", "strict-too"], ["easy"]] and data["groups"] == []
+    assert re.findall(r'class="rank">([^<]*)<', found) == ["1", "2", "1"] and "Not ranked" not in found
+    assert said == [f"Settings: {KNOWN}", f"Settings: {metric('“Correctness” 0.5 (20 cases)')}"]
+    assert [text_of(item) for item in re.findall(r'<div class="versus">.*?</div>', found)] == ["Ahead of Strict too beyond noise", "Behind Strict beyond noise"]
+    assert "With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too." in text_of(page)
+    # What an entry did not record is still said.
+    places, said, *_ = ladders(tmp_path, ("Easy", judged(runs(*better), EASY), None), ("Strict", judged(runs(*worse), STRICT), None), folder="c")
+    assert sorted(said) == [f"Settings: not recorded {metric('“Correctness” 0.5 (20 cases)')}", f"Settings: not recorded {KNOWN}"]
+    # With one kind of metrics there is one ranking, and they stand among the settings.
+    places, said, found, *_ = ladders(tmp_path, ("One", judged(runs(*better), STRICT)), ("Two", judged(runs(*worse), STRICT)), folder="b")
+    assert places == [["one", "two"]] and said == [] and "Ahead of Two beyond noise" in found
+    assert text_of(re.search(r"<details class=.how.>.*?</details>", found, re.S)[0]).endswith(f" {KNOWN}")
+
+
+@pytest.mark.parametrize("one, two, lines", [
+    # Twelve cases have an expectation in place of the metric, in every run.
+    (([STRICT], None), ([STRICT], lambda place, seq: [] if place < 12 else None),
+     [KNOWN, f"{metric('none (12 cases)')} {metric('“Correctness” 0.7 (8 cases)')}"]),
+    (([STRICT, ("Style", "0.5")], None), ([STRICT], None), [metric("“Style” 0.5 (20 cases)"), metric("“Style” in no case")]),
+    # One that is marked flaky decides nothing.
+    (([STRICT], None), ([("Correctness", "0.7", True)], None), [KNOWN, metric("none (20 cases)")]),
+    (([("Fits", None)], None), ([("Fits", "0.5")], None), [metric("“Fits” no threshold (20 cases)"), metric("“Fits” 0.5 (20 cases)")]),
+    # As many cases of each kind, but other ones.
+    (([EASY, STRICT], lambda place, seq: [place % 2]), ([EASY, STRICT], lambda place, seq: [1 - place % 2]), ["differ in a detail that is not shown"] * 2),
+    # The most cases first, and in the order of the names when they stand in as many. In the other ranking no metric decides.
+    (([("A", "0.5"), ("B", "0.5")], lambda place, seq: [int(place > 4)]), ([], None), [f"{metric('“B” 0.5 (15 cases)')} {metric('“A” 0.5 (5 cases)')}", metric("none (20 cases)")]),
+    (([("A", "0.5"), ("B", "0.5")], lambda place, seq: [1 - place % 2]), ([], None), [f"{metric('“A” 0.5 (10 cases)')} {metric('“B” 0.5 (10 cases)')}", metric("none (20 cases)")]),
+    # A name that reads like a harder metric beside another one stays inside its quote.
+    (([STRICT, ("Tone", "0.1")], None), ([(POSES, "0.1")], None),
+     [f"{KNOWN} {metric('“Tone” 0.1 (20 cases)')} {metric(IN_QUOTES + ' in no case')}",
+      f"{metric(IN_QUOTES + ' 0.1 (20 cases)')} {metric('“Correctness” in no case')} {metric('“Tone” in no case')}"])])
+def test_what_differs_in_the_metrics_stands_in_the_line_above_each_ranking(tmp_path, one, two, lines):
+    entries = [(title, judged(runs(12, 14), *metrics, used=used or (lambda place, seq: None))) for title, (metrics, used) in (("One", one), ("Two", two))]
+    places, said, *_ = ladders(tmp_path, *entries)
+    assert {name: line for [name], line in zip(places, said)} == dict(zip(("one", "two"), (f"Settings: {text}" for text in lines)))
+
+
+@pytest.mark.parametrize("many", [5, 8])
+def test_many_metrics_are_counted_and_not_listed(tmp_path, many):
+    names = [f"Metric {number}" for number in range(1, many + 1)]
+    entries = [(limit, judged(runs(12, 14), *((name, limit) for name in names))) for limit in ("0.7", "0.5")]
+    more = " DeepEval metrics 3 more" if many == 8 else ""
+    assert sorted(ladders(tmp_path, *entries)[1]) == [
+        "Settings: " + " ".join(metric(f"“{name}” {limit} (20 cases)") for name in names[:5]) + more for limit in ("0.5", "0.7")]
+
+
+NEVER_KNOWN = "Not ranked: some cases of {} have only errors or no result, so nobody can see which DeepEval metrics decide there."
+
+
+@pytest.mark.parametrize("specs, line", [
+    # Eight cases have the metric in one run of the two, one has another threshold there, or an agent used a tool in one of them.
+    (judged(runs(19, 19), STRICT, used=lambda place, seq: [] if place < 8 and seq == 2 else None), "Not ranked: the DeepEval metrics of {} are not the same in every run."),
+    (judged(runs(19, 19), EASY, STRICT, used=lambda place, seq: [int((place, seq) != (3, 1))]), "Not ranked: the DeepEval metrics of {} are not the same in every run."),
+    (judged(runs(19, 19), STRICT, ("Tool", "0.5"), used=lambda place, seq: [0, 1] if (place, seq) == (3, 1) else [0]), "Not ranked: the DeepEval metrics of {} are not the same in every run."),
+    (judged(runs(19, 19), held=False), "Not ranked: the DeepEval metrics of {} did not fit into the record, so nobody knows them."),
+    # A case with nothing but errors, one without a result, and a record without a completed run.
+    (judged([{**spec, "verdict": ["error", *spec["verdict"][1:]], "errors": ["score_missing", *[None] * 19]} for spec in runs(19, 19)], STRICT), NEVER_KNOWN),
+    (judged([{**spec, "verdict": [*spec["verdict"][:19], "missing"]} for spec in runs(19, 19)], STRICT), NEVER_KNOWN),
+    ([FAILED, FAILED], NEVER_KNOWN)])
+def test_an_entry_whose_deepeval_metrics_can_be_easier_has_no_rank_and_the_board_says_why(tmp_path, specs, line):
+    """Strangers compete here. So what decides has to be on record, and the same in every run in which a case passed or failed."""
+    strict = judged(runs(12, 14), STRICT)
+    places, said, found, page, data = ladders(tmp_path, ("Odd", specs), ("Strict", strict), ("Strict too", judged(runs(12, 12), STRICT)))
+    assert places == [["strict", "strict-too"], ["odd"]] and said == [f"Settings: {KNOWN}", line.format("this entry")]
+    ranked, odd = found.split('<ol class="ladder">')[1:]
+    assert re.findall(r'class="rank">([^<]*)<', ranked) == ["1", "2"] and re.findall(r'class="rank">([^<]*)<', odd) == [""]
+    assert "against the others here" not in odd and "Odd" not in "".join(re.findall(r'<div class="versus">.*?</div>', ranked))
+    assert all(len(group["plan_ids"]) == 2 for group in data["groups"]) and len(data["groups"]) <= 1 and "With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too." in page
+    # Two of them share the sentence and no comparison, and another setup is still said.
+    cold = {**SETUP, "decoding": {"temperature": "0"}}
+    places, said, found, _, data = ladders(tmp_path, ("Odd", specs), ("Odd too", specs), ("Cold", specs, cold), folder="b")
+    assert places == [["odd", "odd-too"], ["cold"]] and data["groups"] == [] and COMPARED not in found and "tie-link" not in found and 'class="gap"' not in found
+    assert [text for text in said if text.startswith("Not ranked")] == [line.format("these entries"), line.format("this entry")]
+    assert [text.partition(" temperature ")[2] for text in said if text.startswith("Settings: ")] == ["0.7", "0"]
+
+
+def test_a_metric_that_is_marked_flaky_changes_nothing(tmp_path):
+    """It never decides. So an entry has its place among the others with one more of them, also when it comes and goes."""
+    entries = [("Strict", judged(runs(13, 13), STRICT)), ("One more", judged(runs(12, 12), STRICT, ("Style", "0.5", True))),
+               ("In some runs", judged(runs(11, 11), STRICT, ("Style", "0.5", True), used=lambda place, seq: [0, 1] if (place + seq) % 2 else [0]))]
+    places, said, found, *_ = ladders(tmp_path, *entries)
+    assert places == [["strict", "one-more", "in-some-runs"]] and said == [] and "Style" not in found.split('<ol class="ladder">')[0]
+
+
+def test_an_error_in_some_runs_does_not_cost_an_entry_its_rank(tmp_path):
+    """It counts as failed, and the runs in which the case passed or failed show what decides. A run without a result does not count either."""
+    first, second = runs(12, 14)
+    broken = {**first, "verdict": ["error", *first["verdict"][1:]], "errors": ["score_missing", *[None] * 19]}
+    odd = judged([broken, second, FAILED], STRICT, used=lambda place, seq: [] if (place, seq) == (0, 1) else None)
+    assert ladders(tmp_path, ("Whole", judged(runs(13, 13), STRICT)), ("Odd", odd))[0] == [["whole", "odd"]]
+
+
+def test_the_easiest_test_does_not_stand_on_top_and_the_ids_decide_nothing():
+    """The ranking with the most entries comes first, then the one with the oldest checked time, then the one with the lower score."""
+    def row(name, limit, score, *, why=None, setup=None, moment=None):
+        stamps = [{"state": "verified", "time": moment}] if moment else [{"state": "failed", "time": "2020-01-01T00:00:00Z"}]
+        return {"plan_id": name, "title": name, "setup": setup, "_scores": [] if score is None else [Fraction(score)], "_metrics": ((("C", limit, False),),), "_unranked": why,
+                "instant_timestamps": stamps, "lock": {"name": "x", "sha256": "0"}}
+    rows = [row("a", "0.1", 1), row("b", "0.7", 0), row("c", "0.7", "1/2"), row("d", "0.8", "1/3", moment="2026-01-02T00:00:00Z"),
+            row("e", "0.9", "1/4", moment="2026-01-01T00:00:00Z"), row("f", "0.1", "1/5", setup=SETUP), row("k", "0.6", "1/2"), row("l", "0.95", None),
+            row("m", "0.65", "1/2"), row("i", "", 1, why="varied"), row("H", "", "1/3", why="varied"), row("g", "", "2/3", why="varied"), row("j", "", 1, why="errors")]
+    for seed in range(40):
+        order = random.Random(seed).sample(rows, len(rows))
+        # Other IDs change nothing.
+        for given in (order, [{**item, "plan_id": chr(200 - ord(item["plan_id"]))} for item in order]):
+            assert ["".join(item["title"] for item in group) for group in boardlock._groups(given)] == ["cb", "e", "d", "l", "f", "k", "m", "a", "j", "gHi"]
+
+
+@pytest.mark.parametrize("folder", [False, True])
+def test_the_metrics_of_a_folder_entry_count_too(tmp_path, folder):
+    lock, reg = lock_of(profile="deepeval-test-run-v2"), tmp_path/"reg"
+    for number, kind in enumerate((STRICT, EASY), 1):
+        doc = plan(lock, judged(runs(12, 14, tag=kind[1]), kind), number=1, title=kind[1])
+        registry.add_entry(reg, repo_of(tmp_path/f"repo-{number}", doc), doc["plan_id"], {**META, "title": kind[1]}, folder=folder)
+    found, = sections(built(reg, tmp_path/"site")[1])
+    assert sorted(settings(found)) == [f"Settings: not recorded {metric('“Correctness” 0.5 (20 cases)')}", f"Settings: not recorded {KNOWN}"]
 
 
 def test_a_folder_entry_gives_the_card_of_the_receipt_entry(tmp_path):
