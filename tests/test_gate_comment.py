@@ -710,9 +710,9 @@ def test_cases_that_ran_for_the_anchor_and_not_now_have_that_advice_too(whole):
 
 # How small a drop the check can see.
 
-def limits(*names, **changes):
+def limits(*names, more=True, **changes):
     compare = claims("not-worse", **changes)
-    return gatecomment._limits([(name, compare[name]) for name in names], gatecomment._Runs(compare, "before"))
+    return gatecomment._limits([(name, compare[name]) for name in names], gatecomment._Runs(compare, "before"), more)
 
 
 def test_how_small_a_drop_it_can_see_is_in_sight_unless_the_answer_is_worse():
@@ -737,6 +737,9 @@ def test_the_limits_say_what_they_are_about():
     any_size = "Spread over many cases, a drop of any size can look like noise."
     assert limits("pass_rate", pass_rate__test__half_width=None) == [f"{any_size} More runs help: with 20 runs of each version, only one of less than about 3.5 points could."]
     assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__test__half_width_4x=None) == [any_size]
+    # What more runs could see is of no use beside a clear answer.
+    assert limits("pass_rate", more=False) == [f"A drop{drop.partition(' More runs')[0]}"]
+    assert limits("pass_rate", more=False, pass_rate__test__half_width=None) == [any_size]
     assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__state="worse") == [] == limits("pass_rate", pass_rate__runs__candidate=2)
     assert limits("pass_rate", pass_rate__observed__baseline="0") == []
     # Where all that could break may break unseen, that is said too.

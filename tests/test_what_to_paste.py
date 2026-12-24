@@ -473,6 +473,9 @@ def test_the_second_step_after_a_new_lock_is_said_at_once():
     assert f"A {SECOND}change the line with `on-lock-change` to this one:" in paragraphs(judged(gone, made(B), PASTE, on_lock_change="accept:none"))
     # Once every change passes, nobody has to accept one.
     assert "second step" not in gate.comment(judged(gone, made(B), PASTE, on_lock_change="accept"))
+    # The release has another lock already, and the comment has the whole line that accepts this one for it. Two lines would not fit into one file.
+    third = gate.comment(judged(gone, made(B), PASTE, anchor=made(A, rows(*["11111"] * 17))))
+    assert third.count("on-lock-change: accept:") == 1 and LINE not in third and "write a new lock" in third
     # A renamed case that made nothing worse, and new cases alone, which a gate compares without a word.
     renamed = judged(made(C, rows(*["11111"] * 15, "mmmmm"), unlocked=[1] * 5, human=False), made(B, rows(*["11111"] * 15, "00000"), human=False), PASTE, allow_unknown=("cost",))
     assert renamed["verdict"] == "pass" and f"A {SECOND}add this line:" in paragraphs(renamed) and "To count the case that is not in the lock, " in gate.comment(renamed)

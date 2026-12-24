@@ -926,5 +926,19 @@
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]}]},
+ "text": null},
+{"name": "a metric that is gone, and that only an error had",
+ "before": {"case_ids": ["a"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Style", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1]], "verdict": ["error"]}]},
+ "now": {"case_ids": ["a"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]}]},
  "text": null}
 ]

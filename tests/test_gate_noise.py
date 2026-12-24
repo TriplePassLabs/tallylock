@@ -2095,7 +2095,7 @@ def test_what_the_check_could_see_is_not_overstated():
     assert "cost" not in seen and re.search(r" [0-9]+ cases? broke, out of the [0-9]+ that passed every baseline run", seen)
 
 
-def seen(**claims):
+def seen(more_runs=None, **claims):
     """What this check could see, for claims given as (baseline, worse by, half width, the same with four times the runs)."""
     def evidence(rate, loss, half, four, *, state="not_worse", runs=(5, 5), notice=1, steady=11, direction="higher", p="0.4", drop=False,
                  broke=False):
@@ -2103,7 +2103,7 @@ def seen(**claims):
                 "broken": {"steady": steady, "significant": broke},
                 "observed": {"baseline": rate, "worse_by": loss}, "test": {"half_width": half, "half_width_4x": four, "p": p,
                                                                           "would_notice": notice, "significant": drop}}
-    return gatewords.could_see([(name, evidence(*values, **more)) for name, (values, more) in claims.items()])
+    return gatewords.could_see([(name, evidence(*values, **more)) for name, (values, more) in claims.items()], more_runs)
 
 
 BROKE = "What this check could see: it would usually notice if 1 case broke, out of the 11 that passed every baseline run."
@@ -2130,6 +2130,18 @@ def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words
     assert seen(pass_rate=(values, more)) == BROKE + THIN + words
 
 
+def test_what_more_runs_could_see_stands_only_beside_an_open_answer():
+    """compare has no first line that says which answer it is, so the claims decide. An unclear one is open whatever the others say."""
+    def one(state, better=False, held=False):
+        return {"state": state, "better": better, "observed": {"worse_by": "0.1" if held else "0"}, "test": {"significant": held}}
+    for states, wanted in (
+            ([one("not_worse")], True), ([one("unclear")], True), ([one("not_worse", better=True)], False), ([one("worse")], False),
+            ([one("not_worse", better=True), one("unclear")], True), ([one("worse"), one("unclear")], False),
+            ([one("not_worse", better=True), one("not_worse")], False), ([one("not_worse", held=True)], False),
+            ([one("not_worse", held=True), one("unclear")], False)):
+        assert gatewords.undecided([("pass_rate", item) for item in states]) is wanted, states
+
+
 def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
     """The number is then larger than all there is to lose: 6/7 of the pass rate, or 1/7 that the intervention rate can still rise."""
     human = "What this check could see: it would usually notice if 1 case needed a human in every candidate run, out of the 11 that needed none in any baseline run."
@@ -2146,6 +2158,9 @@ def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
             ("0.857143", "0.500000", {}, BROKE + " A drop of the pass rate under 85.8 points can look like noise when it is spread over many cases, and the drop "
                                          "here, 4.7 points, is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 50.0 points.")):
         assert seen(pass_rate=(("6/7", "0.0471", half, four), options)) == words, (half, four, options)
+    # Beside a clear answer nobody needs more runs.
+    for four in ("0.500000", None):
+        assert seen(more_runs=False, pass_rate=(("6/7", "0.0471", "0.857144", four), {})) == BROKE + any_drop
     # Nothing can get worse at all.
     assert seen(pass_rate=(("0", "0", "0.085715", "0.021429"), {"steady": 0})) is None
     assert seen(interventions=(("1", "0", "0.142858", "0.032143"), {"steady": 0})) is None
