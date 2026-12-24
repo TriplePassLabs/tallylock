@@ -272,5 +272,15 @@
     "results": 138
    }
   }
+ },
+ "new_lock": {
+  "command": "tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'LOCK_FILE'",
+  "fill_in": [
+   "RESULTS_FILE",
+   "PASS_RULE_FILE",
+   "COST_FILE",
+   "INTERVENTIONS_FILE",
+   "LOCK_FILE"
+  ]
  }
 }

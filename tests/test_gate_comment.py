@@ -683,10 +683,10 @@ def test_an_old_baseline_beside_another_answer_waits_in_the_fold():
 
 
 def test_cases_that_were_not_run_have_advice_of_their_own():
-    lock = "Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
-    for name, words in (("case-without-a-result", f"\n1 case has no result now. Was it taken out of the eval? {lock}\n"),
-                        ("cases-without-a-result-among-others", f"\n3 cases have no result now. Were they taken out of the eval? {lock}\n"),
-                        ("case-without-a-result-hidden", f"\n1 case has no result now. Was it taken out of the eval? {lock}\n")):
+    lock = "Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, "
+    for name, words in (("case-without-a-result", f"\n1 case has no result now. Did you take it out on purpose? {lock}"),
+                        ("cases-without-a-result-among-others", f"\n3 cases have no result now. Did you take them out on purpose? {lock}"),
+                        ("case-without-a-result-hidden", f"\n1 case has no result now. Did you take it out on purpose? {lock}")):
         assert parts(COMMENTS[name])[0].count(words) == 1, name
     assert "no result now" not in COMMENTS["case-without-a-result-on-either-side"]
 
@@ -694,8 +694,9 @@ def test_cases_that_were_not_run_have_advice_of_their_own():
 def test_cases_that_ran_for_the_anchor_and_not_now_have_that_advice_too(whole):
     report = whole("anchor-worse")
     report["anchor"]["compare"]["pass_rate"]["no_result"] = {"count": 2, "broken": 2, "cases": ["case-001", "case-002"]}
+    report["new_lock"] = {"command": "tallylock lock new", "fill_in": []}
     text = gate.comment(report)
-    assert "\n2 cases have no result now. Were they taken out of the eval? " in text and "Next: " not in text
+    assert "\n2 cases have no result now. Did you take them out on purpose? " in text and "Next: " not in text
     assert "- `case-002`: no result now\n- `case-003`\n" in text
 
 

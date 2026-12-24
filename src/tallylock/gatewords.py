@@ -315,16 +315,17 @@ def _gave(count: int, runs: int, who: str) -> str:
             f"The one {who}run gave no results")
 
 
-def wrong(found: dict, causes: bool = True) -> str:
-    """What the results of a side are that cannot be compared, and with causes what can be behind that: the record does not say it."""
+def wrong(found: dict, causes: bool = True, way: bool = True) -> str:
+    """What the results of a side are that cannot be compared, and with causes what can be behind that: the record does not say it. way: when
+    a new lock is the way out."""
     what = _unusable(found)[1]
     rule = not {*found["error_codes"]} & {"task_error", "metric_error"}
     kinds = [("errors", "is an error", "are errors", "the eval got no answer or no score there.", "That can be the key, the service, " + (
                  "a version that stops at these cases, or a pass rule in the lock that asks for another score." if rule else
                  "or a version that stops at these cases.")),
              ("missing", "is missing", "are missing", "the results file had no result for these cases.",
-              "That can be a run that stopped early or ran only some of the cases. If the others were taken out of the eval or have another name now, "
-              "write a new lock.")]
+              "That can be a run that stopped early or ran only some of the cases." + (
+                  " If the others were taken out of the eval or have another name now, write a new lock." if way else ""))]
     out = []
     for kind, one, many, said, cause in kinds:
         if kind in what:
@@ -867,6 +868,19 @@ def new_lock(lock: dict, context: dict | None) -> dict:
         add("content-sha256", None, "SHA256")
     add("out", path("lock_path", ".json"), "LOCK_FILE")
     return {"command": " ".join(words), "fill_in": fill_in}
+
+
+def of_other_cases(report: dict) -> bool:
+    """0.3.8: whether the lock can be that of another eval: no run gave a result for a case of it, or most results are missing."""
+    side, codes = report["candidate"], {item["code"] for item in report["reasons"]}
+    if "mostly_errors" in codes:
+        return "missing" in _unusable(side["results"])[1]
+    return "no_results" in codes and any(group["reason"] == "no_locked_case" for group in side["failures"])
+
+
+def asks_for_a_lock(report: dict) -> bool:
+    """0.3.8: whether the comment says to write a new lock."""
+    return any(item["code"] == "cases_not_locked" for item in report["reasons"]) or left_out(report) > 0 or of_other_cases(report)
 
 
 def lock_lines(reasons: list[dict], code) -> list[list[str]]:

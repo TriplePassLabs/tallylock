@@ -27,6 +27,8 @@ _VERDICTS = {"pass": "passed", "blocked": "**failed**", "recorded": "recorded, n
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
          "claim_unknown", "cases_broken", "drop_within_tolerance")
 _MARKS = {"no_result": "no result", "errored": "only errors or no result"}
+# An older TallyLock that is there already does not know --replace.
+_INSTALL = "python -m pip install --upgrade tallylock"
 
 
 # The first line.
@@ -261,7 +263,7 @@ def _nothing(report: dict, was: str, code) -> list[str]:
     if "no_results" in codes:
         return [" ".join(why)] if why else []
     if "mostly_errors" in codes:
-        return [" ".join([gatewords.wrong(now["results"]), *why])]
+        return [" ".join([gatewords.wrong(now["results"], way=False), *why])]
     if "few_results" in codes:
         if not why:
             return [f"Warning: There {'is' if count == 1 else 'are'} only {counted(count, 'run')}, and an answer needs at least 3 on each "
@@ -374,17 +376,32 @@ def _not_locked(report: dict, reason: dict, code, text) -> str:
     return said + ("" if "parts" in reason else names[where])
 
 
-def _new_lock(report: dict, code) -> list[str]:
-    """How to count them."""
-    found = next((item["new_lock"] for item in report["reasons"] if "new_lock" in item), None)
-    if found is None:
-        return []
-    which = "case that is" if found["cases"] == 1 else f"{found['cases']} cases that are"
-    there = "" if gatewords.place(report["context"]) == "here" else " in this pull request"
+def _new_lock(report: dict, start: str, code) -> list[str]:
+    """The commands that write a new lock, below a sentence that begins with start. A comment has them once."""
+    found, there = report["new_lock"], "" if gatewords.place(report["context"]) == "here" else " in this pull request"
     words = [code(word) for word in found["fill_in"]]
     fill_in = [f"Put your own {'value' if len(words) == 1 else 'values'} in place of {' and '.join([', '.join(words[:-1]), words[-1]] if len(words) > 1 else words)}."] if words else []
-    return [f"To count the {which} not in the lock, run your eval once, write a new lock with this command, and commit it{there}:",
-            f"```sh\n{found['command']}\n```", *fill_in]
+    return [f"{start}run your eval once, write a new lock with these commands, and commit it{there}:", f"```sh\n{_INSTALL}\n{found['command']}\n```", *fill_in]
+
+
+def _count_them(report: dict, code) -> list[str]:
+    """How to count the cases that the lock does not have."""
+    count = next((item["new_lock"]["cases"] for item in report["reasons"] if item["code"] == "cases_not_locked"), 0)
+    if not count or gatewords.of_other_cases(report):
+        return []
+    if gatewords.left_out(report):
+        return [f"The commands for a new lock in this comment count {'it' if count == 1 else 'them'} too."]
+    return _new_lock(report, f"To count the {'case that is' if count == 1 else f'{count} cases that are'} not in the lock, ", code)
+
+
+def _not_there(report: dict, count: int, code) -> list[str]:
+    """0.3.8: some cases of the lock have no result now. A new lock ends the comparison, so whoever writes it has to know first whether
+    anything else got worse."""
+    one, renamed = count == 1, any(item["code"] == "cases_not_locked" for item in report["reasons"])
+    them = "it" if one else "them"
+    return _new_lock(report, f"{counted(count, 'case')} {'has' if one else 'have'} no result now. Did you take {them} out on purpose"
+                     f"{f', or give {them} another name' if renamed else ''}? Then look first whether anything else got worse, because a new lock would hide "
+                     "that. After that, ", code)
 
 
 def _listed(report: dict, escape, code) -> list[str]:
@@ -418,7 +435,7 @@ def _listed(report: dict, escape, code) -> list[str]:
         out += _option(f"To let {counted(failed, 'failed run')} pass", "max-failed-runs", failed,
                        "Then one failed run passes in every later pull request too." if failed == 1 else
                        f"Then up to {failed} failed runs pass in every later pull request too.", report["policy"]["max_failed_runs"] > 0)
-    return [*out, *_new_lock(report, code)]
+    return [*out, *_count_them(report, code)]
 
 
 # The cases, and what to do.
@@ -519,7 +536,8 @@ def _next(report: dict, code) -> list[str]:
     """D10: one next step that is right for every claim, and the advice for a cause that is known. Beside that, only runs to be repaired
     have a step (see gatewords.next_step)."""
     step, count = gatewords.next_step(report, code), gatewords.left_out(report)
-    return [*([step] if step else []), *([gatewords.absent(count, "now")] if count else [])]
+    return [*([step] if step else []), *(_not_there(report, count, code) if count else
+                                         _new_lock(report, "If the lock names other cases than this eval has, ", code) if gatewords.of_other_cases(report) else [])]
 
 
 # What the check can see.

@@ -1067,6 +1067,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         if noisy:
             _error_reasons(report, cand, reasons)
             _few_results(report, cand, options, reasons)
+            if gatewords.asks_for_a_lock(report):
+                report["new_lock"] = gatewords.new_lock(cand.lock, context)
         elif not reasons.blocked() and (code := cand.unusable()) is not None:
             reasons.add(code, "block")
         blocked = reasons.blocked()

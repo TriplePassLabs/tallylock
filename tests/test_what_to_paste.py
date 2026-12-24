@@ -189,16 +189,21 @@ def grown(count=2, context=None, **more):
     return judged(made(C, unlocked=count, **more), made(B), {**PULL, **PATHS} if context is None else context)
 
 
+INSTALL = "python -m pip install --upgrade tallylock"
+END = "run your eval once, write a new lock with these commands, and commit it in this pull request:"
+
+
 def test_the_comment_has_the_command_for_a_new_lock():
     report = grown()
     [reason] = [item for item in report["reasons"] if item["code"] == "cases_not_locked"]
     command = ("tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from '.deepeval/.latest_run_full.json' --name 'golden set' "
                "--pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'evals/lock.json'")
     assert reason["new_lock"] == {"cases": 2, "command": command, "fill_in": ["PASS_RULE_FILE", "COST_FILE", "INTERVENTIONS_FILE"]}
+    assert report["new_lock"] == {key: value for key, value in reason["new_lock"].items() if key != "cases"}
     seen = paragraphs(report)
     assert "- Warning: 2 cases in the results are not in the lock, so they were not compared. The log of this check says which." in seen
-    place = seen.index("To count the 2 cases that are not in the lock, run your eval once, write a new lock with this command, and commit it in this pull request:")
-    assert seen[place + 1:place + 3] == [f"```sh\n{command}\n```", "Put your own values in place of `PASS_RULE_FILE`, `COST_FILE` and `INTERVENTIONS_FILE`."]
+    place = seen.index(f"To count the 2 cases that are not in the lock, {END}")
+    assert seen[place + 1:place + 3] == [f"```sh\n{INSTALL}\n{command}\n```", "Put your own values in place of `PASS_RULE_FILE`, `COST_FILE` and `INTERVENTIONS_FILE`."]
     # The terminal and the summary speak of the candidate, and hold no command.
     detail = "2 cases in the candidate's results are not in the lock, so they were not compared. To count them, write a new lock."
     assert said(report, "cases_not_locked") == [detail] and detail in gate.summary(report, {}) and "```sh" not in gate.summary(report, {})
@@ -219,7 +224,7 @@ def test_one_case_and_where_its_name_is():
     assert "so it was not compared. The log of the check that ran it says which.\n" in gate.comment(grown(1, {**STORED, **PATHS}))
     assert "so they were not compared. The log of the check that ran them says which.\n" in gate.comment(grown(2, {**STORED, **PATHS}))
     text = gate.comment(grown(1, PATHS))
-    assert "so it was not compared.\n" in text and "The log" not in text and "write a new lock with this command, and commit it:\n" in text
+    assert "so it was not compared.\n" in text and "The log" not in text and "write a new lock with these commands, and commit it:\n" in text
 
 
 @pytest.mark.parametrize("lock_path, import_path, out, file", [
@@ -278,8 +283,8 @@ def test_the_command_from_the_comment_works(locked, capsys):  # noqa: F811
     (locked/"context.json").write_text(json.dumps({**PULL, "lock_path": "lock.json", "import_path": "results.jsonl"}))
     gate_it = ["gate", "new.json", "--baseline", "old.json", "--no-require-timestamp", "--context", "context.json", "--comment-md", "comment.md", "--json"]
     assert call(capsys, *gate_it)[0] == 0
-    [command] = re.findall(r"^```sh\n(.*)\n```$", (locked/"comment.md").read_text(), re.MULTILINE)
-    assert command == "tallylock lock new --replace --profile 'cases-jsonl-v1' --cases-from 'results.jsonl' --name 'n' --out 'lock.json'"
+    [(install, command)] = re.findall(r"^```sh\n(.*)\n(.*)\n```$", (locked/"comment.md").read_text(), re.MULTILINE)
+    assert install == INSTALL and command == "tallylock lock new --replace --profile 'cases-jsonl-v1' --cases-from 'results.jsonl' --name 'n' --out 'lock.json'"
     subprocess.run([sys.executable, "cases.py", "results.jsonl", "14"], check=True)
     assert call(capsys, *shlex.split(command)[1:], "--json")[0] == 0
     (locked/"comment.md").unlink()
@@ -336,8 +341,94 @@ def test_a_real_export_with_a_result_without_a_name():
 
 
 def test_one_word_to_replace_is_one_value():
-    report = {"context": None, "reasons": [{"new_lock": {"cases": 1, "command": "tallylock lock new", "fill_in": ["COST_FILE"]}}]}
-    assert gatecomment._new_lock(report, "`{}`".format)[-1] == "Put your own value in place of `COST_FILE`."
+    report = {"context": None, "new_lock": {"command": "tallylock lock new", "fill_in": ["COST_FILE"]}}
+    assert gatecomment._new_lock(report, "To count it, ", "`{}`".format)[-1] == "Put your own value in place of `COST_FILE`."
+
+
+# The other places where a new lock is the way (0.3.8): the comment said "write a new lock" there, and not how.
+
+FEWER_NOW, NO_ROWS = rows(*["11111"] * 15, "mmmmm"), GENERATOR.lost(5, reason="import_no_rows", exit=0)
+PASTE = {**PULL, **PATHS}
+
+
+def shell(report):
+    return [text for kind, text in pasted(report) if kind == "sh"]
+
+
+def test_a_case_that_was_taken_out_has_the_commands_too():
+    report = judged(made(C, FEWER_NOW), made(B), PASTE)
+    seen = paragraphs(report)
+    place = seen.index("1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would "
+                       f"hide that. After that, {END}")
+    assert seen[place + 1] == f"```sh\n{INSTALL}\n{report['new_lock']['command']}\n```" and seen[place + 2].startswith("Put your own values in place of ")
+    assert " --cases-from '.deepeval/.latest_run_full.json' " in report["new_lock"]["command"] and len(shell(report)) == 1
+    assert "\nNext: " not in gate.comment(report) and "Was it taken out" not in gate.comment(report)
+    two = gate.comment(judged(made(C, rows(*["11111"] * 14, *["mmmmm"] * 2)), made(B), PATHS))
+    assert "\n2 cases have no result now. Did you take them out on purpose? Then look first " in two and "with these commands, and commit it:\n" in two
+    # The terminal and the summary say it in their own words, without commands.
+    detail = "1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
+    assert detail in "\n".join(gate.human_lines(report)) and detail in gate.summary(report, {}) and "```sh" not in gate.summary(report, {})
+
+
+@pytest.mark.parametrize("left_out, unlocked", [(1, 1), (2, 3)])
+def test_a_case_with_another_name_has_the_commands_once(left_out, unlocked):
+    """It has no result, and the one with the new name is not in the lock."""
+    report = judged(made(C, rows(*["11111"] * (16 - left_out), *["mmmmm"] * left_out), unlocked=unlocked), made(B), PASTE)
+    seen, one = paragraphs(report), left_out == 1
+    way = (f"{left_out} {'case has' if one else 'cases have'} no result now. Did you take {'it' if one else 'them'} out on purpose, or give {'it' if one else 'them'} "
+           f"another name? Then look first whether anything else got worse, because a new lock would hide that. After that, {END}")
+    assert seen[seen.index(way) + 1].startswith(f"```sh\n{INSTALL}\n") and len(shell(report)) == 1 and "To count the " not in "\n".join(seen)
+    warning = next(place for place, text in enumerate(seen) if "in the results" in text and "not in the lock" in text)
+    assert seen[warning + 1] == f"The commands for a new lock in this comment count {'it' if unlocked == 1 else 'them'} too."
+
+
+def test_a_lock_of_another_eval_has_the_commands_behind_the_next_step():
+    """No result names a case of the lock. That can be a wrong lock or a wrong results file, and the record does not tell which."""
+    way = f"If the lock names other cases than this eval has, {END}"
+    for before in (None, made(B)):
+        report = judged(made(C, [], extra=NO_ROWS), before, PASTE, on_no_baseline="pass")
+        seen = paragraphs(report)
+        assert seen[1] == "In 5 of 5 runs, the results file `.latest_run_full.json` had no result for any case in the lock."
+        assert seen[2].startswith("Next: open the log of this check. ") and seen[3] == way and seen[4] == f"```sh\n{INSTALL}\n{report['new_lock']['command']}\n```"
+    # One run of five with another file says nothing against the lock, and neither do runs that failed for another reason.
+    for now in (made(C, rows(*["1111"] * 16), extra=NO_ROWS[:1]), made(C, rows(*["11"] * 16), extra=NO_ROWS[:3]), made(C, [], dead=5)):
+        report = judged(now, made(B), PASTE)
+        assert report["verdict"] == "blocked" and "new_lock" not in report and not shell(report) and "other cases than" not in gate.comment(report)
+    assert way in paragraphs(judged(made(C, [], dead=2, extra=NO_ROWS[:3]), made(B), PASTE))
+
+
+def test_results_that_are_mostly_missing_have_the_commands():
+    way = f"If the lock names other cases than this eval has, {END}"
+    for cases, more in ((["1mmmm"] * 16, "The results file had no result for these cases."), (["mmmmm"] * 6 + ["eeeee"] * 6 + ["11111"] * 4, "30 are missing: the results file had no result for these cases.")):
+        report = judged(made(C, rows(*cases)), made(B), PASTE)
+        seen = paragraphs(report)
+        assert codes(report) == {"mostly_errors": "block"} and more in seen[1] and seen[2].startswith("Next: open the log of this check. ") and seen[3] == way
+        assert shell(report) == [f"{INSTALL}\n{report['new_lock']['command']}"]
+        # The sentence with the commands stands in place of this one, which the terminal keeps.
+        old = " If the others were taken out of the eval or have another name now, write a new lock."
+        assert old not in gate.comment(report) and old in said(report, "mostly_errors")[0]
+    report = judged(made(C, rows(*["eeeee"] * 16)), made(B), PASTE)
+    assert "new_lock" not in report and not shell(report)
+
+
+def test_no_comment_says_write_a_new_lock_without_the_commands():
+    seen = 0
+    for path in (VECTORS/"gate-noise").glob("*/expected-comment.md"):
+        parts = path.read_text().split("\n\n")
+        assert sum(part.startswith("```sh\n") for part in parts) == (count := sum("write a new lock" in part for part in parts)) <= 1, path.parent.name
+        for part, behind in zip(parts, parts[1:]):
+            if "write a new lock" in part:
+                assert part.endswith(":") and behind.startswith(f"```sh\n{INSTALL}\ntallylock lock new --replace --profile '"), path.parent.name
+        seen += count
+    assert seen >= 8
+
+
+def test_the_report_has_the_command_only_where_a_new_lock_is_the_way():
+    for now, before, options in ((made(C), made(B), {}), (made(C, rows(*["00000"] * 16)), made(B), {}), (made(C), None, {"on_no_baseline": "pass"}), (made(C, FEWER), made(B), {})):
+        assert "new_lock" not in judged(now, before, PASTE, **options)
+    assert "new_lock" not in judged(made(C, scores=SCORES), made(B, scores=SCORES), PASTE, score_direction="higher")
+    # Without a baseline, a missing result is said with the numbers, and nobody can tell whether it ever had one.
+    assert "new_lock" not in judged(made(C, FEWER_NOW), None, PASTE, on_no_baseline="pass")
 
 
 # lock new --replace.

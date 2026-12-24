@@ -12,7 +12,14 @@ Case that now always needs a human (1). It needed one in all 5 runs now and in n
 
 - `case-001`: no result now
 
-1 case has no result now. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
+
+```sh
+python -m pip install --upgrade tallylock
+tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'LOCK_FILE'
+```
+
+Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`.
 
 The cost per finished task could not be compared: the cost now is only a lower bound, because some tasks have no recorded cost.
 

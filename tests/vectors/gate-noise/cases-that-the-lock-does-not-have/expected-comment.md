@@ -8,9 +8,10 @@ A drop of the pass rate of less than 8.8 points can look like noise when it is s
 
 - Warning: 2 cases in the results are not in the lock, so they were not compared. The log of this check says which.
 
-To count the 2 cases that are not in the lock, run your eval once, write a new lock with this command, and commit it in this pull request:
+To count the 2 cases that are not in the lock, run your eval once, write a new lock with these commands, and commit it in this pull request:
 
 ```sh
+python -m pip install --upgrade tallylock
 tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from '.deepeval/.latest_run_full.json' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'evals/lock.json'
 ```
 

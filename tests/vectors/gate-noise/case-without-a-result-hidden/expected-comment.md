@@ -8,7 +8,14 @@ Broken case (1). It passed all 5 runs before and none of the 5 runs now:
 
 - `case-001`: no result now
 
-1 case has no result now. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
+
+```sh
+python -m pip install --upgrade tallylock
+tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --out 'LOCK_FILE'
+```
+
+Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE` and `LOCK_FILE`.
 
 A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
 
