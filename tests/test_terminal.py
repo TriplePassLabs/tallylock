@@ -260,6 +260,9 @@ def test_no_name_on_the_terminal_seems_to_end_its_own_quote():
         assert terminal.named(f"Fits{mark} 0.7 before {mark}Tone") == f"'Fits{escaped} 0.7 before {escaped}Tone'"
         # Between two letters it is an apostrophe. A digit is no letter, because numbers stand behind a name.
         assert [terminal.named(f"Chris{mark}s bot"), terminal.named(f"Fits{mark}0.7")] == [f"'Chris{mark}s bot'", f"'Fits{escaped}0.7'"]
+        # Chinese, Japanese or Thai have no space beside a quote and no apostrophe in a word.
+        assert [terminal.named(f"{a}{mark}{b}") for a, b in ("\u8bf4\u597d", "\u304b\u30ab", "\u0e01\u0e02", "a\u597d")] == [f"'{a}{escaped}{b}'" for a, b in ("\u8bf4\u597d", "\u304b\u30ab", "\u0e01\u0e02", "a\u597d")]
+    assert terminal.named("d\u2019\u00e9t\u00e9, \u043e\u0431\u2019\u0457\u0437\u0434, \u05e6\u05d4\u05f4\u05dc") == "'d\u2019\u00e9t\u00e9, \u043e\u0431\u2019\u0457\u0437\u0434, \u05e6\u05d4\u05f4\u05dc'"
     for name in ("Fits' 0.7 before, 0.7 now. 'Tone", "Fits\" 0.7 before \"Tone", "both ' and \"", "\\\u2019", "\u2019", "Fits\u201d\u201d\\'\u2019\"", "a\u2019b\u2019", "::\u201d", "Fits\u2019\u02bc 0.7"):
         shown = terminal.named(name)
         # The mark that opens a quote stands nowhere in it, but for one with a backslash in front, and the name can be read back.

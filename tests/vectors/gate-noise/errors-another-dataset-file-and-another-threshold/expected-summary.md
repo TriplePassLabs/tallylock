@@ -27,9 +27,9 @@ Broken cases (3). They passed every baseline run and no candidate run:
 
 What this check could see: it would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.4 points. A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
 
-Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 09474d512e3f50080b3e97795948e0a73321c569cad3a05a9a7fd0e95270c327; plan a5238528 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 ccc253f5288d1cf10ccdd2b8147687c4a947db0ca45b0f45513f621a51c7ebc4; plan a5238528 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 92e1b2bd at commit c0c0c0c0, set `golden set`, lock 4e88797e; 5 runs, 5 completed, 0 failed; file SHA-256 9a724a723e577ebf0fc2ebbb4a58e124ea9f3f792dec1757bd120dc9df85e8ae.
+Candidate: plan 92e1b2bd at commit c0c0c0c0, set `golden set`, lock 4e88797e; 5 runs, 5 completed, 0 failed; file SHA-256 b1c1bae8409c5d3e7086287949948ad8c3f02c269cab55ce05a84340d625e060.
 
 0 earlier plans since the baseline, 0 blocked.
 

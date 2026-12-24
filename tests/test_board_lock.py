@@ -1,6 +1,7 @@
 """Plans with a lock in the registry and on the Receipts Board (0.3): one claim set, one card, no number of its own."""
 import base64
 import copy
+import functools
 from fractions import Fraction
 import hashlib
 import html
@@ -702,17 +703,18 @@ def test_groups_can_be_given_and_replace_the_ties_of_locked_plans_too(tmp_path):
 
 # DeepEval's metrics, under a lock of deepeval-test-run-v2.
 
-def judged(specs, *metrics, used=lambda place: None, held=True):
+def judged(specs, *metrics, used=lambda place, seq: None, held=True):
     """These runs as that profile records them. metrics: names with a threshold, and with True when they are marked flaky, in the order
-    of the format. used: which of them a case had, by its place, or None for all. held: False when they did not fit into the record."""
+    of the format. used: which of them a case had, by its place and the number of the run, or None for all. held: False when they did
+    not fit into the record."""
     named = [{"name": name, "threshold": limit, "flaky": bool(flaky)} for name, limit, *flaky in metrics]
 
-    def edit(value):
+    def edit(seq, value):
         said = [None if word == "missing" else word == "pass" for word in value["verdict"]]
-        own = [None if item is None else [*range(len(named))] if used(place) is None else used(place) for place, item in enumerate(said)]
+        own = [None if item is None else [*range(len(named))] if used(place, seq) is None else used(place, seq) for place, item in enumerate(said)]
         value["tool"] = {"success": said, "metrics": named if held else None, "case_metrics": own if held else None}
         value["tool_disagreements"] = 0
-    return [{**spec, "edit": edit} if "verdict" in spec else spec for spec in specs]
+    return [{**spec, "edit": functools.partial(edit, seq)} if "verdict" in spec else spec for seq, spec in enumerate(specs, 1)]
 
 
 def ladders(tmp_path, *entries, folder="a"):
@@ -748,17 +750,20 @@ def test_entries_with_other_deepeval_metrics_are_not_ranked_against_each_other(t
 
 @pytest.mark.parametrize("one, two, apart", [
     # Twelve cases have an expectation in place of the metric.
-    (([STRICT], None), ([STRICT], lambda place: [] if place < 12 else None),
+    (([STRICT], None), ([STRICT], lambda place, seq: [] if place < 12 else None),
      [KNOWN, "DeepEval metric none (12 cases) DeepEval metric Correctness 0.7 (8 cases)"]),
     (([STRICT, ("Style", "0.5")], None), ([STRICT], None), ["DeepEval metric Style 0.5 (20 cases)", "DeepEval metric Style in no case"]),
     (([STRICT], None), ([("Correctness", "0.7", True)], None), [KNOWN, "DeepEval metric none (20 cases)"]),
     (([("Fits", None)], None), ([("Fits", None), ("Fits", "0.5")], None), ["DeepEval metric Fits no threshold (20 cases)", "DeepEval metric Fits 0.5 and no threshold (20 cases)"]),
     # As many cases of each kind, but other ones.
-    (([EASY, STRICT], lambda place: [place % 2]), ([EASY, STRICT], lambda place: [1 - place % 2]), ["differ in a detail that is not shown"] * 2),
+    (([EASY, STRICT], lambda place, seq: [place % 2]), ([EASY, STRICT], lambda place, seq: [1 - place % 2]), ["differ in a detail that is not shown"] * 2),
+    # Eight cases have the metric in one run of the two.
+    (([STRICT], None), ([STRICT], lambda place, seq: [] if place < 8 and seq == 2 else None),
+     [KNOWN, "DeepEval metric Correctness 0.7 (12 cases) DeepEval metric Correctness 0.7 in some runs (8 cases)"]),
     # A flaky metric decides nothing.
     (([STRICT, ("Style", "0.5", True)], None), ([STRICT], None), None)])
 def test_what_differs_in_the_metrics_stands_in_the_line_above_each_ladder(tmp_path, one, two, apart):
-    entries = [(title, judged(runs(12, 14), *metrics, used=used or (lambda place: None))) for title, (metrics, used) in (("One", one), ("Two", two))]
+    entries = [(title, judged(runs(12, 14), *metrics, used=used or (lambda place, seq: None))) for title, (metrics, used) in (("One", one), ("Two", two))]
     places, said, *_ = ladders(tmp_path, *entries)
     if apart is None:
         assert len(places) == 1 and said == []
@@ -777,7 +782,7 @@ def test_many_metrics_are_counted_and_not_listed(tmp_path):
 def test_a_case_that_an_entry_has_no_result_for_does_not_set_it_apart(tmp_path):
     """Nor does one that crashed. It counts as failed there, and no metric of it was easier."""
     crashed = [{**spec, "verdict": ["error", "missing", *spec["verdict"][2:]], "errors": ["score_missing", *[None] * 19]} for spec in runs(12, 14)]
-    whole, holed = judged(runs(13, 13), STRICT), judged(crashed, STRICT, used=lambda place: [] if place == 0 else None)
+    whole, holed = judged(runs(13, 13), STRICT), judged(crashed, STRICT, used=lambda place, seq: [] if place == 0 else None)
     assert ladders(tmp_path, ("Whole", whole), ("Holed", holed))[0] == [["whole", "holed"]]
 
 
@@ -803,18 +808,27 @@ def test_metrics_that_are_not_on_record_are_ranked_among_themselves_and_said(tmp
     ({"a": {"x": "0.7"}, "b": {"y": "0.5"}, "c": {"x": "0.5", "y": "0.5"}}, ["bc", "a"]),
     # C differs from b alone.
     ({"a": {"x": "0.7", "y": "0.5"}, "b": {"y": "0.5", "z": "0.5"}, "c": {"z": "0.7"}}, ["ab", "c"]),
+    # In case x, b has nothing but errors, and its metric gave them. So b does not know that a has it in every run and c in one of two.
+    ({"a": {"x": "0.7"}, "b": {"x": (0, 0)}, "c": {"x": (2, 1)}}, ["ab", "c"]), ({"a": {"x": (2, 1)}, "b": {"x": (0, 0)}, "c": {"x": "0.7"}}, ["ab", "c"]),
     # Without a completed run there is nothing that could differ. None: not on record.
     ({"a": {}, "b": {"x": "0.7"}, "c": {"x": "0.5"}}, ["ab", "c"]), ({"a": {}, "b": None, "c": None}, ["abc"]), ({"a": None, "b": {"x": "0.7"}}, ["a", "b"])])
 def test_the_ladders_do_not_depend_on_the_order_of_the_entries(entries, together):
-    """An entry can fit two others that do not fit each other."""
-    rows = [{"plan_id": name, "setup": None, "_scores": [], "_metrics": own and {case: {"M": (limit,)} for case, limit in own.items()}}
-            for name, own in entries.items()]
+    """An entry can fit two others that do not fit each other. A pair stands for the runs that count and those in which the metric decided."""
+    def case_of(what):
+        return (what[0], {"M": {"0.7": what[1]}}) if isinstance(what, tuple) else (2, {"M": {what: 2}})
+    rows = [{"plan_id": name, "setup": None, "_scores": [], "_metrics": own and {case: case_of(what) for case, what in own.items()}} for name, own in entries.items()]
     for order in itertools.permutations(rows):
         found = [[row["plan_id"] for row in group] for group in boardlock._groups(list(order))]
         assert {frozenset(group) for group in found} == {frozenset(group) for group in together}
         # The best first, and with equal scores the order of the entries.
         names = [row["plan_id"] for row in order]
         assert all(group == sorted(group, key=names.index) for group in found) and [group[0] for group in found] == sorted((group[0] for group in found), key=names.index)
+
+
+def test_the_line_above_a_ranking_knows_that_a_metric_is_not_in_every_run():
+    """Also where one of its entries has nothing but errors for that case, first or last."""
+    some, none = ({"_metrics": {"x": (runs, {"M": {"0.7": ran}, "Flaky": {}})}} for runs, ran in ((5, 1), (0, 0)))
+    assert [boardlock._decides(rows) for rows in ([some, none], [none, some], [none])] == [{"x": {"M": f"M 0.7{more}"}} for more in (" in some runs", " in some runs", "")]
 
 
 @pytest.mark.parametrize("folder", [False, True])

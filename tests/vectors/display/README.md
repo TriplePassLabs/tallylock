@@ -8,7 +8,7 @@ Each character is shown as `\u{` + its code point in upper case hex, at least 4 
 
 ## Quotation marks
 
-`quotation-marks.json` holds the characters that can look like the end of a quote. `marks` lists them as ranges of code points in hex, both ends included: straight and curly marks, primes, accents and the like. The backtick is not one of them, and neither are guillemets and the corner brackets of Japanese, which nobody takes for the end of `“`. The list is fixed and does not depend on a Unicode version.
+`quotation-marks.json` holds the characters that can look like the end of a quote. `marks` lists them as ranges of code points in hex, both ends included: straight and curly marks, primes, accents and the like. The backtick is not one of them, and neither are guillemets and the corner brackets of Japanese, which nobody takes for the end of `“`, nor the voiced sound mark of half-width Japanese (U+FF9E), which is part of words. The list is fixed and does not depend on a Unicode version.
 
 The page and the board put the words of others between `“` and `”`. In such a text each run of these characters is shown as one `'`, and everything else as it is, so that the quote ends where the text ends. `examples` has pairs. The full text of a title stands under "Every detail" on the page, unchanged.
 

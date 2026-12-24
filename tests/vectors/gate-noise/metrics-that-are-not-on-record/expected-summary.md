@@ -1,6 +1,6 @@
 ## TallyLock release check: passed, better.
 
-Warning: `metrics_unknown`. The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first.
+Warning: `metrics_unknown`. The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first.
 
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
@@ -24,9 +24,9 @@ No case broke. 20 of 30 cases passed every baseline run, and each of them passed
 
 What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000146 USD would look like noise. A drop of the pass rate under 8.7 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.9 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
 
-Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 48b354e8e8c3f5cf9f337519f4479ee7ff16e67d73cee31f975b802919cde5f3; plan 429eace5 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
+Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 e64c45cd469c8502e14113bc163a0516a180f9a2cba34af72990f9fb65f57e81; plan 429eace5 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
-Candidate: plan 0e67c68c at commit c0c0c0c0, set `golden set`, lock c70d1bfb; 5 runs, 5 completed, 0 failed; file SHA-256 60fa6789588bd06e46b00a01bb2eed6acb841dfa0823658a67c492fbc8044e4a.
+Candidate: plan 0e67c68c at commit c0c0c0c0, set `golden set`, lock c70d1bfb; 5 runs, 5 completed, 0 failed; file SHA-256 26aeec150722ebfc124431e4bbbc245ec15c464eab309191e8cbb51c5cbf9a1f.
 
 0 earlier plans since the baseline, 0 blocked.
 

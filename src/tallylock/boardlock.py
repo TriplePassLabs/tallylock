@@ -105,18 +105,17 @@ def _groups(rows: list[dict]) -> list[list[dict]]:
     """The rows of one lock by what they are measured with: their recorded settings, as the board groups plain plans, and the DeepEval
     metrics that decide, by the rule of tallylock gate. Each group best first.
 
-    A row without a result for a case can fit two rows that do not fit each other. So those with the most cases come first, and the
-    order of the rows decides nothing. One without any result fits everywhere."""
+    A row without a result for a case can fit two rows that do not fit each other. So a row has to fit each one of its group, those with
+    the most cases come first, and the order of the rows decides nothing. One without any result fits everywhere."""
     found, place = [], {row["plan_id"]: number for number, row in enumerate(rows)}
     for row in sorted(rows, key=lambda row: (row["_metrics"] == {}, -len(row["_metrics"] or ()), row["plan_id"])):
         key, own = board._benchmark_key(row["setup"]), row["_metrics"]
-        group = next((group for group in found if group["key"] == key and (own == {} or _same(group["metrics"], own))), None)
+        group = next((group for group in found if board._benchmark_key(group[0]["setup"]) == key
+                      and (own == {} or all(_same(other["_metrics"], own) for other in group))), None)
         if group is None:
-            found.append(group := {"key": key, "metrics": own, "rows": []})
-        group["rows"].append(row)
-        if own:
-            group["metrics"] = {**group["metrics"], **own}
-    groups = [sorted(group["rows"], key=lambda row: place[row["plan_id"]]) for group in found]
+            found.append(group := [])
+        group.append(row)
+    groups = [sorted(group, key=lambda row: place[row["plan_id"]]) for group in found]
     return [sorted(group, key=_mean, reverse=True) for group in sorted(groups, key=lambda group: place[group[0]["plan_id"]])]
 
 
@@ -195,20 +194,30 @@ def _settings(setup: dict | None) -> list[tuple[str, str]]:
 
 
 def _decides(rows: list[dict]) -> dict | None:
-    """The metrics of each case of one group: two rows of it agree about every case that both have. None: not on record."""
-    return None if any(row["_metrics"] is None for row in rows) else {case: own for row in rows for case, own in row["_metrics"].items()}
+    """The metrics of each case of one group by name, each in words: two rows of it agree about every case that both have. None: they are
+    not on record."""
+    if any(row["_metrics"] is None for row in rows):
+        return None
+    cases = {}
+    for case, (runs, own) in (item for row in rows for item in row["_metrics"].items()):
+        mine = cases.setdefault(case, {})
+        for name, limits in own.items():
+            # Of two rows only one can know that a metric is not in every run: in the other one the case has nothing but errors.
+            some = " in some runs" if runs and any(ran < runs for ran in limits.values()) else ""
+            if limits and (some or name not in mine):
+                mine[name] = f"{name} {evaltool.in_words(limits)}{some}"
+    return cases
 
 
 def _names(cases: dict | None) -> set[str]:
-    return {name for own in (cases or {}).values() for name, limits in own.items() if limits}
+    return {name for own in (cases or {}).values() for name in own}
 
 
 def _metrics(cases: dict | None, names: set[str]) -> list[tuple[str, str]]:
     """What decides in one group, beside its settings, the most cases first. names: the metrics that decide in any group of this lock."""
     if cases is None:
         return [("DeepEval metrics", "not recorded")]
-    count = Counter(text for own in cases.values()
-                    for text in [f"{name} {evaltool.in_words(limits)}" for name, limits in own.items() if limits] or ["none"])
+    count = Counter(text for own in cases.values() for text in own.values() or ["none"])
     texts = [f"{text} ({_counted(number, 'case')})" for text, number in sorted(count.items(), key=lambda item: (-item[1], item[0]))]
     if own := _names(cases):
         texts += [f"{name} in no case" for name in sorted(names - own)]

@@ -1,6 +1,6 @@
 ### TallyLock: better, so the check passes
 
-Warning: The DeepEval metrics of the cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first.
+Warning: The DeepEval metrics of the cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first.
 
 The pass rate rose from 77.3% to 90.7%, more than noise explains.
 

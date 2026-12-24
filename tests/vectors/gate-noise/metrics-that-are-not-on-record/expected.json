@@ -6,7 +6,7 @@
    "code": "metrics_unknown",
    "severity": "warn",
    "claim": null,
-   "detail": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
+   "detail": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
   },
   {
    "code": "identical_case_results",

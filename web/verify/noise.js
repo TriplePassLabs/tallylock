@@ -419,38 +419,58 @@ function places(a, b) {
 const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_kind === null && res.import.state !== 'inconsistent'
   && !differs(res.reimport);
 
-// How each DeepEval metric decided about each case in the runs of a side: { case: { name: its thresholds in words } }, with '' for
-// a metric that was always marked flaky and so never decides. A case that something else decided, such as an expectation, has none.
-// One with nothing but errors and no metric, such as a crash before any ran, is not here: it counts as failed.
+// What decides about each case of a deepeval-test-run-v2 lock over all runs of a side: in how many runs it passed or failed, and
+// its metrics by name, each with its thresholds and in how many of these runs that one decided. One that was always marked flaky
+// never decides and has no threshold here. A case that something else decided, such as an expectation, has no metric. One with
+// nothing but errors and no metric, such as a crash before any ran, is not here: it counts as failed.
 function yardsticks(lock, runs) {
   const found = new Map();
   for (const { cr: { tool, verdict } } of runs) {
     tool.case_metrics.forEach((own, k) => {
-      if (!own?.length && ['error', 'missing'].includes(verdict[k])) return;
+      const decided = ['pass', 'fail'].includes(verdict[k]) ? 1 : 0;
+      if (!own?.length && !decided) return;
       const id = lock.set.case_ids[k];
-      if (!found.has(id)) found.set(id, new Map());
+      if (!found.has(id)) found.set(id, { runs: 0, metrics: new Map() });
+      const mine = found.get(id);
+      mine.runs += decided;
       for (const { name, threshold, flaky } of own.map((i) => tool.metrics[i])) {
-        if (!found.get(id).has(name)) found.get(id).set(name, new Set());
-        if (!flaky) found.get(id).get(name).add(threshold);
+        if (!mine.metrics.has(name)) mine.metrics.set(name, new Map());
+        const limits = mine.metrics.get(name);
+        if (!flaky) limits.set(threshold, (limits.get(threshold) ?? 0) + decided);
       }
     });
   }
-  const inWords = (limits) => [...limits].sort((a, b) => (a === null) - (b === null) || a - b || utf8Compare(a, b)).map((limit) => limit ?? 'no threshold').join(' and ');
-  return new Map([...found].map(([id, own]) => [id, new Map([...own].map(([name, limits]) => [name, inWords(limits)]))]));
+  return found;
 }
+const inOrder = (limits) => [...limits.keys()].sort((a, b) => (a === null) - (b === null) || a - b || utf8Compare(a, b));
+const inWords = (limits) => limits.map((limit) => limit ?? 'no threshold').join(' and ');
 
-// metrics_changed: where the metrics that decide are not the same on both sides, most cases first: the name, how it decided before
-// and now (null: it is not there), and for how many of the cases that both sides have. metrics_unknown: those of a run are not in
-// its case results, because they are more than those hold. The other profiles never have them.
+// metrics_changed: what does not decide in the same way about the cases that both sides have, most cases first: the name of the
+// metric, how it decided before and now (null: it is not there, '': it never decides), whether these are numbers of runs, and for
+// how many cases. metrics_unknown: those of a run are not in its case results, because they are more than those hold. The other
+// profiles never have them.
 export function otherMetrics(A, B, later) {
   const metrics = [A.runs, later].map((side) => side.map(({ cr }) => cr.tool?.metrics));
   const [before, now] = metrics.flat().every(Boolean) ? [yardsticks(A.lock, A.runs), yardsticks(B.lock, later)] : [new Map(), new Map()];
   const moved = new Map();
+  const add = (name, was, is, runs) => {
+    const key = JSON.stringify([name, was, is]);
+    moved.set(key, { name, was, is, runs, cases: (moved.get(key)?.cases ?? 0) + 1 });
+  };
   for (const id of A.lock.set.case_ids.filter((x) => before.has(x) && now.has(x))) {
-    for (const name of [...new Set([...before.get(id).keys(), ...now.get(id).keys()])].sort(utf8Compare)) {
-      const [was, is] = [before, now].map((side) => side.get(id).get(name) ?? null);
-      const key = JSON.stringify([name, was, is]);
-      if ((was || '') !== (is || '')) moved.set(key, { name, was, is, cases: (moved.get(key)?.cases ?? 0) + 1 });
+    const both = [before.get(id), now.get(id)];
+    for (const name of [...new Set(both.flatMap(({ metrics: own }) => [...own.keys()]))].sort(utf8Compare)) {
+      const own = both.map((side) => side.metrics.get(name));
+      const [was, is] = own.map((limits) => (limits ? inWords(inOrder(limits)) : null));
+      if ((was || '') !== (is || '')) add(name, was, is, false);
+      // A metric that decides in every run of one side only. An agent's come and go with its path, so in some runs on both is no news.
+      else if (was && both.every(({ runs }) => runs)) {
+        for (const limit of inOrder(own[0])) {
+          const [there, here] = own.map((limits, i) => [limits.get(limit), both[i].runs]);
+          const which = own[0].size > 1 ? `${inWords([limit])} ` : '';
+          if ((there[0] === there[1]) !== (here[0] === here[1])) add(name, `${which}in ${there.join(' of ')} run${there[1] === 1 ? '' : 's'}`, `${which}in ${here.join(' of ')}`, true);
+        }
+      }
     }
   }
   return { metrics_changed: [...moved.values()].sort((a, b) => b.cases - a.cases), metrics_unknown: metrics.every((side) => side.length) && metrics.flat().includes(null) };
@@ -563,4 +583,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_c687c003 = true; // see version.js
+export const P_c5c86558 = true; // see version.js

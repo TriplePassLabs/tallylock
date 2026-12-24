@@ -776,7 +776,7 @@
     }
    ]
   },
-  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
+  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
  },
  {
   "name": "a metric that was skipped in one run",
@@ -868,7 +868,7 @@
     }
    ]
   },
-  "text": null
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Style in 2 of 2 runs before, in 1 of 2 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
  },
  {
   "name": "one metric with two thresholds in one case",
@@ -1308,7 +1308,7 @@
     }
    ]
   },
-  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
+  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
  },
  {
   "name": "a new metric that sorts before the old one",
@@ -1870,7 +1870,7 @@
     }
    ]
   },
-  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
+  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
  },
  {
   "name": "no run on one side, and metrics that are not on record on the other",
@@ -1923,5 +1923,1199 @@
    "runs": []
   },
   "text": null
+ },
+ {
+  "name": "a metric that decides in the first run only, and something else decides in the others",
+  "before": {
+   "case_ids": [
+    "a",
+    "b"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a",
+    "b"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [],
+     "case_metrics": [
+      [],
+      []
+     ]
+    },
+    {
+     "metrics": [],
+     "case_metrics": [
+      [],
+      []
+     ]
+    },
+    {
+     "metrics": [],
+     "case_metrics": [
+      [],
+      []
+     ]
+    },
+    {
+     "metrics": [],
+     "case_metrics": [
+      [],
+      []
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness in 5 of 5 runs before, in 1 of 5 now (2 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "a metric that decided in some runs and decides in every one now",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Style in 1 of 3 runs before, in 2 of 2 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "a metric that decides in some runs on both sides",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "every run of both sides has the metric, and one side has more runs",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "a run in which the case is an error counts neither for a metric that is not there",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ],
+     "verdict": [
+      "error"
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "nor for one that is",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ],
+     "verdict": [
+      "error"
+     ]
+    },
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness in 1 of 1 run before, in 0 of 1 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "a metric that decided in some runs, and nothing but errors now",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ],
+     "verdict": [
+      "error"
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ],
+     "verdict": [
+      "error"
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "marked flaky in some of the runs now",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": true
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": true
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness in 3 of 3 runs before, in 1 of 3 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "one of two metrics with the same name decides in some of the runs now",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      },
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      },
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      },
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness 0.7 in 2 of 2 runs before, 0.7 in 1 of 2 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "one of two metrics with the same name has no threshold and decides in some of the runs now",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Fits",
+       "threshold": null,
+       "flaky": false
+      },
+      {
+       "name": "Fits",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Fits",
+       "threshold": null,
+       "flaky": false
+      },
+      {
+       "name": "Fits",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Fits",
+       "threshold": null,
+       "flaky": false
+      },
+      {
+       "name": "Fits",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Fits",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Fits no threshold in 2 of 2 runs before, no threshold in 1 of 2 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "other numbers of runs in two cases, and another threshold in a third",
+  "before": {
+   "case_ids": [
+    "a",
+    "b",
+    "c"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a",
+    "b",
+    "c"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      },
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       1
+      ],
+      [
+       1
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      },
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [],
+      [
+       1
+      ],
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [],
+      [],
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness in 3 of 3 runs before, in 1 of 3 now (1 case); Correctness in 3 of 3 runs before, in 2 of 3 now (1 case); Correctness 0.7 before, 0.5 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
  }
 ]

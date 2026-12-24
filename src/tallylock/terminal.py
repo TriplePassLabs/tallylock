@@ -10,11 +10,12 @@ _ORDINARY = re.compile(r"[A-Za-z0-9._/-]+")
 _COMMAND = re.compile(r"^([^\S\n]*)::", re.MULTILINE)
 # What can be taken for a straight quotation mark: curly ones, primes, accents and the like. The list is fixed and does not depend on
 # a Unicode version (tests/vectors/display/quotation-marks.json).
-_LIKE_A_MARK = ("\u00b4\u02b9-\u02bd\u02c8\u02ca\u02dd\u02ee\u02f5-\u02f6\u0374\u0384\u055a-\u055b\u055d\u05f3-\u05f4"
-                "\u07f4-\u07f5\u1fbd\u1fbf\u1ffd-\u1ffe\u2018-\u201f\u2032-\u2037\u2057\u275b-\u2760\u2e42\u3003"
-                "\u301d-\u301f\ua78b-\ua78c\uff02\uff07\U0001f676-\U0001f678")
+_LIKE_A_MARK = ("\u00a8\u00b4\u02b9-\u02bd\u02c8\u02ca\u02dd\u02ee\u02f5-\u02f6\u0374\u0384\u055a-\u055b\u055d\u05f3-\u05f4"
+                "\u07f4-\u07f5\u1cd3\u1fbd\u1fbf\u1ffd-\u1ffe\u2018-\u201f\u2032-\u2037\u2057\u275b-\u2760\u2e42\u3003"
+                "\u301d-\u301f\u309b\ua78b-\ua78c\uff02\uff07\U0001f676-\U0001f678")
 _MARKS = re.compile(f"[\"'{_LIKE_A_MARK}]+")
-_LETTER = rf"(?![{_LIKE_A_MARK}])[^\W\d_]"
+# A letter of an alphabet that has marks inside its words. Chinese, Japanese or Thai have none, and no space beside a quote.
+_LETTER = rf"(?![{_LIKE_A_MARK}])[^\W\d_\u0800-\u1dff\u2000-\U0010ffff]"
 _SEEMS_TO_END = re.compile(f"(?<!{_LETTER})[{_LIKE_A_MARK}]|[{_LIKE_A_MARK}](?!{_LETTER})")
 
 

@@ -6,7 +6,7 @@ import re
 import pytest
 
 from tallylock import canonical, cli, evaltool, imports, importrow, ledger, receipt
-from tallylock.imports import lock as locks
+from tallylock.imports import deepeval_v2, lock as locks
 from test_ledger import FakeGit
 
 
@@ -145,8 +145,9 @@ def test_metrics_that_are_not_the_same_on_both_sides(vector):
 
 EASIER = " An easier metric can look like a better version, and a harder one like a worse version. "
 SAME = " are not the same on both sides." + EASIER + "Look at that change first."
-UNKNOWN = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed." + EASIER
-           + "If one changed, look at that first.")
+UNKNOWN = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to "
+           f"{deepeval_v2.MAX_METRICS} different ones, with names of up to {deepeval_v2.MAX_NAME} characters, and up to {deepeval_v2.MAX_ENTRIES:,} for all "
+           f"its cases together.{EASIER}If one changed, look at that first.")
 
 
 @pytest.mark.parametrize("vector", VECTORS, ids=lambda vector: vector["name"])

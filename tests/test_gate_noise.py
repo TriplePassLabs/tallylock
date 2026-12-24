@@ -1099,13 +1099,16 @@ def test_another_threshold_is_named_and_changes_no_answer(whole):
 
 LOST = ("The DeepEval metrics of your cases are not the same on both sides{}. An easier metric can look like a better version, and a "
         "harder one like a worse version. Look at that change first.")
-NOT_ON_RECORD = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An "
-                 "easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first.")
+NOT_ON_RECORD = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run "
+                 "holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric "
+                 "can look like a better version, and a harder one like a worse version. If one changed, look at that first.")
 
 
-def test_a_metric_that_cases_have_lost_is_named(whole):
-    """Twelve cases had an expectation that is always true in place of their only metric. The answer was "better", and nothing said why."""
-    name, moved = "a-metric-that-cases-have-lost", "only before (12 cases)"
+@pytest.mark.parametrize("name, moved", [("a-metric-that-cases-have-lost", "only before (12 cases)"),
+                                         ("a-metric-that-decides-in-one-run-only", "in 5 of 5 runs before, in 1 of 5 now (12 cases)")])
+def test_a_metric_that_cases_have_lost_is_named(whole, name, moved):
+    """Twelve cases had an expectation that is always true in place of their only metric, in every run or in all but the first. The answer
+    was "better", and nothing said why."""
     [reason] = coded(expected(name), "metrics_changed")
     assert reason == {"code": "metrics_changed", "severity": "warn", "claim": None, "detail": LOST.format(""), "parts": [
         LOST.partition("{}")[0] + ": ", "Correctness [GEval]", f" {moved}{LOST.partition('{}')[2]}"]}

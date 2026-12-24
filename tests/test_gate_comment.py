@@ -445,7 +445,8 @@ SAME = "Next: the code is the same on both sides, so look for the cause outside 
 
 
 def test_the_next_step_stands_where_the_cause_is_not_known(whole):
-    known = {"errors-in-every-result", "errors-among-others", "case-without-a-result", "cases-without-a-result-among-others", "cases-that-need-a-new-lock"}
+    known = {"errors-in-every-result", "errors-among-others", "case-without-a-result", "cases-without-a-result-among-others", "cases-that-need-a-new-lock",
+             "errors-another-dataset-file-and-another-threshold"}
     for name, text in COMMENTS.items():
         worse = text.startswith("### TallyLock: worse")
         # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
