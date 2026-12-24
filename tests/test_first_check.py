@@ -4,7 +4,8 @@ import re
 import pytest
 
 from gate_receipts import C, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows
-from tallylock import gate
+from tallylock import canonical, gate
+from tallylock.errors import TallyLockError
 
 
 FIRST = "### TallyLock: nothing to compare with yet, so the check passes"
@@ -81,6 +82,67 @@ def test_it_is_said_only_where_nothing_older_was_found_and_nothing_stops_the_che
     assert first(found) == old and "so this is not a first adoption" in gate.comment(found) and "ran 5 times" not in gate.comment(found)
     blocked = gate.evaluate(now, gate.Options(require_timestamp=False, on_no_baseline="block"), context=ON_MAIN)
     assert first(blocked) == "### TallyLock: not compared, so the check fails" and "no_baseline" in codes(blocked)
+
+
+# Releases without results (a check up to 0.3.6 could pass one when max-failed-runs allowed it).
+
+NO_RESULTS = {"tag": "v1", "draft": False, "prerelease": False, "ancestor": True, "has_asset": True, "no_results": True}
+
+
+def stored(folder, *reports):
+    """A ledger store with these gate reports, one for each plan: what is on record about the runs, and the verdict."""
+    for number, (verdict, candidate) in enumerate(reports, 1):
+        gates = folder/".tallylock"/"plans"/(f"{number:x}" * 64)/"gates"
+        gates.mkdir(parents=True)
+        (gates/f"{number}-1-release.json").write_bytes(canonical.dumps({"format": gate.NOISE_FORMAT, "verdict": verdict, "candidate": candidate}))
+    return folder
+
+
+def looked(releases, store=None, rule="noise", **options):
+    report = gate.evaluate(made(C), gate.Options(require_timestamp=False, rule=rule, **options), releases=releases, store=store, context=WORKFLOW)
+    [reason] = [item for item in report["reasons"] if item["code"] == "no_baseline"]
+    return report, reason["detail"]
+
+
+@pytest.mark.parametrize("rule, last", [("noise", "Nothing was compared."), ("exact", "No claim was compared.")])
+def test_a_release_without_results_is_no_earlier_one(rule, last, tmp_path):
+    """Its receipt cannot be a baseline, and the check said that a baseline was missing: no way out for the first real one."""
+    said = ("No release of any kind carries a receipt file with results for this gate and the ledger store holds no passing gate report with results for it, "
+            f"so this is a first adoption. {last}")
+    report, detail = looked([NO_RESULTS], rule=rule)
+    assert (report["verdict"], report["no_baseline"]["value"], detail) == ("pass", "first_adoption", said)
+    assert report["no_baseline"]["releases"] == [NO_RESULTS]
+    # The same for a report in the store. One that was blocked says nothing about a release.
+    empty, good = {"runs": 5, "completed": 0, "failed": 5}, {"runs": 5, "completed": 5, "failed": 0}
+    store = stored(tmp_path/"one", ("pass", empty), ("blocked", good))
+    report, detail = looked([], store, rule)
+    assert (report["verdict"], detail, report["no_baseline"]["stored_passing_reports"]) == ("pass", said, [])
+    # Nothing was passed over: the words of before.
+    for releases, folder in (([], None), ([{**NO_RESULTS, "has_asset": False}], None), ([], stored(tmp_path/"two", ("blocked", empty)))):
+        assert looked(releases, folder, rule)[1] == said.replace(" with results", "")
+
+
+def test_a_release_with_results_is_one():
+    plain = {key: value for key, value in NO_RESULTS.items() if key != "no_results"}
+    for older in (plain, {**plain, "no_results": False}):
+        report, detail = looked([NO_RESULTS, {**older, "tag": "v0.9"}])
+        assert report["verdict"] == "blocked" and detail.startswith("No baseline was found, but release v0.9 carries a receipt file for this gate")
+
+
+def test_a_stored_report_with_results_is_one(tmp_path):
+    report, detail = looked([NO_RESULTS], stored(tmp_path, ("pass", {"completed": 0}), ("pass", {"completed": 4}), ("pass", {"completed": 0})))
+    assert report["verdict"] == "blocked" and "a passing gate report for this gate (plan 22222222, run 2 attempt 1)" in detail
+    # Reports that do not say it count as before.
+    for number, candidate in enumerate((None, {}, {"completed": None}, [], {"completed": "0"})):
+        assert looked([], stored(tmp_path/str(number), ("pass", candidate)))[0]["verdict"] == "blocked"
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None, {}])
+def test_the_release_list_stays_closed(value):
+    assert gate.parse_releases([NO_RESULTS]) == [NO_RESULTS]
+    for item in ({**NO_RESULTS, "no_results": value}, {**NO_RESULTS, "results": False}):
+        with pytest.raises(TallyLockError, match="each --releases entry must be"):
+            gate.parse_releases([item])
 
 
 def test_the_name_of_the_branch_is_text_from_somebody_else():

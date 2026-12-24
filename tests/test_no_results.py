@@ -46,6 +46,16 @@ def test_an_eval_that_only_gave_errors_is_red_in_the_same_way():
     assert [item["code"] for item in judged(dead, None, rule="exact", record_only=True)["reasons"]] == ["mostly_errors"]
 
 
+def test_the_exact_rule_does_not_say_that_it_compared_them():
+    said = "One side has too few results that can be compared, so this check does not say whether anything got worse."
+    for bad in ([], rows(*["eeeee"] * 16)):
+        for report in (judged(made(C, bad, dead=5), None, rule="exact", record_only=True), judged(made(C, bad, dead=5), made(B), rule="exact", max_failed_runs=9),
+                       judged(made(C), made(B, bad, dead=5), rule="exact")):
+            assert report["verdict"] == "blocked"
+            assert report["trust"][0] == said or {"no_results", "mostly_errors", "baseline_no_results", "baseline_mostly_errors"}.isdisjoint(codes(report))
+    assert judged(made(C, [], dead=5), None, rule="exact", record_only=True)["trust"][0] == said
+
+
 @pytest.mark.parametrize("cases, most", [
     (["eeeee"] * 8 + ["11111"] * 8, False), (["eeeee"] * 8 + ["e1111"] + ["11111"] * 7, True),
     # With 1 of 16 cases in every results file, a first check was green and a later version was "better".

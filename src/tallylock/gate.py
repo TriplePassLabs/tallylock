@@ -101,13 +101,14 @@ def _invalid(message: str) -> TallyLockError:
 # Input files: each is a closed shape, refused with exit 2 otherwise.
 
 def parse_releases(value) -> list[dict]:
-    """The closed release list of B-1: [{tag, draft, prerelease, ancestor, has_asset}], newest first."""
+    """The closed release list of B-1: [{tag, draft, prerelease, ancestor, has_asset}], newest first. no_results (0.3.7) may be there too:
+    the caller found that the receipt of that release cannot be a baseline."""
     if not isinstance(value, list) or len(value) > 10000:
         raise _invalid("--releases must be a JSON array of release objects")
     for item in value:
-        if not (isinstance(item, dict) and set(item) == _RELEASE_KEYS and isinstance(item["tag"], str)
+        if not (isinstance(item, dict) and set(item) - {"no_results"} == _RELEASE_KEYS and isinstance(item["tag"], str)
                 and TAG.fullmatch(item["tag"])
-                and all(isinstance(item[key], bool) for key in _RELEASE_KEYS - {"tag"})):
+                and all(isinstance(item[key], bool) for key in set(item) - {"tag"})):
             raise _invalid("each --releases entry must be {tag, draft, prerelease, ancestor, has_asset} with a "
                            "plain tag and true or false values")
     return value
@@ -523,8 +524,10 @@ def stored_reports(store: Path, name: str) -> list[dict]:
             if value is None:
                 raise TallyLockError(f"the stored gate report {path.name} of plan {plan.name[:8]} cannot be read",
                                      code=5)
+            side = value.get("candidate")
             found.append({"plan_id": plan.name, "run_id": int(match.group(1)), "run_attempt": int(match.group(2)),
-                          "verdict": value["verdict"], "policy": value.get("policy")})
+                          "verdict": value["verdict"], "policy": value.get("policy"),
+                          "no_results": isinstance(side, dict) and side.get("completed") == 0})
     return sorted(found, key=lambda item: (item["run_id"], item["run_attempt"], item["plan_id"]))
 
 
@@ -535,8 +538,12 @@ def _no_baseline(options: Options, releases, reports) -> tuple[str, dict, str]:
         return "not_requested", {"value": "not_requested", "releases": None, "stored_passing_reports": []}, (
             f"No baseline was requested (baseline: none), so {nothing}.")
     releases = releases or []
-    with_asset = [item["tag"] for item in releases if item["has_asset"]]
-    passing = [item for item in reports if item["verdict"] == "pass"]
+    # Up to 0.3.6 a version whose runs all failed could pass, and it says nothing about the ones after it (0.3.7).
+    with_asset = [item["tag"] for item in releases if item["has_asset"] and not item.get("no_results")]
+    passing = [item for item in reports if item["verdict"] == "pass" and not item["no_results"]]
+    passed_over = any(item["has_asset"] and item.get("no_results") for item in releases) or any(
+        item["verdict"] == "pass" and item["no_results"] for item in reports)
+    usable = " with results" if passed_over else ""
     expected = next((item["tag"] for item in releases if not item["draft"] and not item["prerelease"]
                      and item["ancestor"]), None)
     obj = {"value": "first_adoption", "releases": releases,
@@ -555,8 +562,8 @@ def _no_baseline(options: Options, releases, reports) -> tuple[str, dict, str]:
                                   f"gate (plan {item['plan_id'][:8]}, run {item['run_id']} attempt "
                                   f"{item['run_attempt']}), so this is not a first adoption. Expected a baseline "
                                   f"on: {wanted}.")
-    return "first_adoption", obj, ("No release of any kind carries a receipt file for this gate and the ledger store "
-                                   "holds no passing gate report for it, so this is a first adoption. "
+    return "first_adoption", obj, (f"No release of any kind carries a receipt file{usable} for this gate and the ledger store "
+                                   f"holds no passing gate report{usable} for it, so this is a first adoption. "
                                    f"{nothing.capitalize()}.")
 
 
@@ -867,6 +874,7 @@ _NOT_COMPARABLE = {"candidate_no_lock", "baseline_no_lock", "compare_disagrees",
 _NO_ANSWER = {"too_few_runs", "claim_unknown", "claim_unclear", "runs_disagree", "unscored_runs"}
 # 0.3.7: one side has no results, or mostly errors, or the candidate has too few that anything could be compared with them.
 _NO_RESULTS = {"no_results", "mostly_errors", "few_results", "baseline_no_results", "baseline_mostly_errors"}
+_TOO_FEW_RESULTS = "One side has too few results that can be compared, so this check does not say whether anything got worse."
 _NOT_WORSE = ("Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the "
               "tolerance.")
 
@@ -910,7 +918,7 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
         return ("This check did not complete, because a receipt file could not be used. It does not say whether anything "
                 "got worse.")
     if codes & _NO_RESULTS:
-        return "One side has too few results that can be compared, so this check does not say whether anything got worse."
+        return _TOO_FEW_RESULTS
     if codes & _NOT_COMPARABLE:
         return "This check could not compare the two receipt files, so it does not say whether anything got worse."
     if "no_baseline" in codes:
@@ -949,6 +957,8 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
     elif compared and verdict == "pass":
         first = ("This check compared the claims in two receipt files under the locked rules: none of the gated "
                  "claims of this release's recorded runs was worse than the baseline's, by the baseline's tolerance.")
+    elif verdict == "blocked" and codes["block"] & _NO_RESULTS:  # 0.3.7: such a code of the exact rule is alone.
+        first = _TOO_FEW_RESULTS
     elif verdict == "blocked":
         first = ("This check compared the claims in two receipt files under the locked rules: at least one gated "
                  "claim was worse than the baseline's, could not be compared, or the check did not complete.")
