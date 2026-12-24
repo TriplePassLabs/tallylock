@@ -1,5 +1,7 @@
 ### TallyLock: recorded, not compared, so the check passes
 
+Your 16 cases ran 2 times: 96.9% passed.
+
 Warning: Only 2 of the 5 runs gave results, and an answer needs at least 3 on each side. In 3 of 5 runs, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read.
 
 <details><summary>More: the commits and the receipt</summary>
