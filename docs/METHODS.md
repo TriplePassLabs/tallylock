@@ -61,6 +61,19 @@ Welch's test, for costs and plain scores, is an approximation. With 3 runs on on
 
 `tallylock compare` looks both ways, for better and for worse, with a 95% range. Two equal versions looked different 4 to 6% of the time with 5 or more runs of each version, but 6 to 8% with 3 runs against 10 or 30, and 9 to 13% with 2 runs against 10 or 30. It warns when a side has fewer than 5. `tallylock gate` asks only whether the new version is worse, and that takes less evidence. So it can say `worse` where `compare` says tied, and `compare` tells you when that is so.
 
+**On real models.** The numbers above come from simulations. [The noise study](https://github.com/TriplePassLabs/tallylock-noise-study) tried the pass-rate rule on real answers: five small open models, GSM8K and 1,000 questions of MMLU-Pro, 20 runs each, and nothing changed between the runs. For each model and test, 1,000 random draws took two groups from these runs. The answers, in percent, as a mean over models and tests:
+
+| Runs of each version | 3 | 5 | 10 |
+| --- | ---: | ---: | ---: |
+| Nothing changed: `worse` | 1.8 | 2.0 | 2.0 |
+| Nothing changed: `unclear` | 46.5 | 47.7 | 47.0 |
+| Nothing changed: `not worse` | 51.7 | 50.3 | 51.0 |
+| Next weaker model: `worse` | 100 | 100 | 100 |
+| Next weaker model: `unclear` | 0 | 0 | 0 |
+| Next weaker model: `not worse` | 0 | 0 | 0 |
+
+For the pass rate alone the limit is 3.5%. Taken one by one, 1 of the 30 results behind them is above that limit, the highest with 3.7% (OLMo 2 1B on GSM8K, 3 runs of each version). The 8 swaps to the next weaker model cost 3.5 to 31.1 points, which is a large loss. All draws of a model come from the same 20 runs, so these shares describe those runs. They are not a new proof of the limits above.
+
 **Runs that go bad together.** The tests treat the runs of one side as independent. If whole runs swing together, because of a shared seed, a cache or a service that has good and bad hours, the first test is guarded and the second is not. With 400 cases, 3 runs of each version and a swing of 20 points shared by every flaky case, the rule says `worse` 7% of the time with nothing changed. With 5 runs of each version it is 3%. Spread the runs out, and use 5.
 
 **A very bad run in the baseline.** It pulls the baseline's average down, so a real drop can look like no drop at all. TallyLock looks at the lowest baseline runs, at most half of them. When one is far below the runs above it, both case by case at 0.5% and against their spread, and the candidate would be `worse` without it, the answer is `unclear`. The text names the run, so you can check it or record the baseline again. This is a warning and blocks nothing by default. In simulation, 30 of 100 steady cases fell to 70% and the baseline had bad runs: 1 of 3, 1 of 5 or 2 of 10. The warning came in 96 to 100% of the trials. In a mixed set of 100 cases with 1 bad run of 5 it came in 80%. When half of the cases are flaky, it came in 39% at 3 runs of each version and in 84% at 5. When most of the baseline's runs are bad, none of them stands apart and there is no warning. When nothing changed and the runs were independent, it came in at most 0.3%. When whole runs swing together, 2 to 8% of unchanged versions with 100 cases get it at 3 or 4 runs of each version, 15% with 400 cases, 3 runs and a swing of 20 points, and at most 3% from 5 runs on. When a tenth of all runs are real outages, up to 12% get it at 20 runs of each version, and there the warning is right.
