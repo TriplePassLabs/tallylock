@@ -29,7 +29,7 @@ No case broke against the baseline. 22 of 37 cases passed every baseline run, an
 Other case that passed more often (1). One case alone can also move by chance:
 - `case-024`: 4 of 5 runs before, 5 of 5 now
 
-What this check could see: it would usually notice if 2 of 37 cases that always passed broke, or if 1 of 37 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000070 USD would look like noise. A drop of the pass rate under 7.6 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points. A rise of the human intervention rate under 4.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.3 points.
+What this check could see: it would usually notice if 2 of 37 cases that always passed broke, or if 1 of 37 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000070 USD would look like noise. A drop of the pass rate under 7.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points. A rise of the human intervention rate under 4.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.3 points.
 
 Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 8bb4e35f8816ff9b5e292fb2f709ea60fe3e5803717170a24d45d2f7dc660eaa; plan 01a2222a at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

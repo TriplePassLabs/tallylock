@@ -2,7 +2,7 @@
 
 Not shown to be worse. The score went from 0.900 to 0.892, and this check cannot tell that from noise: with nothing changed, a drop this large shows up about 15 times in 100.
 
-A drop of less than 0.013 can look like noise. With 16 runs a side the limit would be about 0.007. Five runs a side can see smaller changes than three.
+A drop of less than 0.013 can look like noise. With 16 runs of each version the limit would be about 0.007. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

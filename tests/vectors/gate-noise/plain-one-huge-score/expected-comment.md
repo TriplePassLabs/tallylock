@@ -2,7 +2,7 @@
 
 This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 426.029 would look like noise. Record more runs.
 
-A drop of less than 426.029 can look like noise. With four times as many runs the limit would be about 213.015. Five runs a side can see smaller changes than three.
+A drop of less than 426.029 can look like noise. With four times as many runs the limit would be about 213.015. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

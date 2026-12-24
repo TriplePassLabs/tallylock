@@ -1,6 +1,6 @@
 ### TallyLock: not enough runs, so the check fails
 
-Too few runs to judge: 5 completed runs before and 0 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 runs a side.
+Too few runs to judge: 5 completed runs before and 0 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 runs of each version.
 
 - Warning: The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
 

@@ -61,7 +61,7 @@ Needed a human less often:
 
 - `case-010`: 4 of 5 runs before, 1 of 5 now
 
-This check would usually notice if 1 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000062 USD can look like noise. A rise of the human intervention rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.7 points.
+This check would usually notice if 1 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000062 USD can look like noise. A rise of the human intervention rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.7 points.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0.
 

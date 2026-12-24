@@ -356,7 +356,7 @@ def few_results(side: dict, name: str, where: str, show) -> str:
     """few_results, and too_few_runs when runs failed: what one side has, and why it is no more. name and where: see unusable."""
     count, needs = failures.gave(side), f"an answer needs at least {FEWEST_RUNS} on each side."
     if not side.get("failures"):
-        return f"There {'is' if count == 1 else 'are'} {f'only {count}' if count else 'no'} {name} run{'' if count == 1 else 's'}, and {needs} Record 5 runs a side."
+        return f"There {'is' if count == 1 else 'are'} {f'only {count}' if count else 'no'} {name} run{'' if count == 1 else 's'}, and {needs} Record 5 runs of each version."
     return " ".join([f"{_gave(count, side['runs'], f'{name} ')}, and {needs}",
                      *failures.sentences(side["failures"], side["runs"], who=f"{name} ", show=show), *_again(name, where)])
 
@@ -431,7 +431,7 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
         if sides is not None and (short := short_of_results(sides)):
             return " ".join(few_results(sides[name], side if name == "baseline" else name, where, show) for name in short) + again
         return (f"Too few runs to judge: the {side} has {counted(runs['baseline'], f'{what} run')} and the candidate "
-                f"has {runs['candidate']}, and each side needs at least 3.{again} Record 5 runs a side.")
+                f"has {runs['candidate']}, and each side needs at least 3.{again} Record 5 runs of each version.")
     if name == "cost" and min(evidence["compared_runs"].values()) < 3:
         usable = evidence["compared_runs"]
         return (f"Too few runs to judge the cost per finished task: {usable['baseline']} {side} and "
@@ -457,7 +457,7 @@ def too_weak(name: str, evidence: dict, min_detectable: str, alone: bool, asks: 
     enough = runs_needed(others, most, broken["level"])
     what = "broke outright" if name == "pass_rate" else "now always needed a human"
     return (f"{start} If {most} of {counted(cases, 'case')} {what}, it might not notice, and {asks} asks it to. Record at least "
-            f"{enough} runs a side to notice that.")
+            f"{enough} runs of each version to notice that.")
 
 
 def _ceiling(value: str, name: str) -> Fraction:
@@ -613,7 +613,7 @@ def _here(name: str, evidence: dict) -> str:
 
 def _four_times(evidence: dict) -> str:
     left, right = evidence["runs"].values()
-    return f"With {f'{4 * left} runs a side' if left == right else 'four times as many runs'}"
+    return f"With {f'{4 * left} runs of each version' if left == right else 'four times as many runs'}"
 
 
 def _limit_4x(name: str, evidence: dict) -> str:
@@ -695,9 +695,9 @@ def fewest_runs(compare: dict) -> int | None:
 
 
 def advice(compare: dict) -> str | None:
-    """N-17: five runs a side."""
+    """N-17: five runs of each version."""
     fewest = fewest_runs(compare)
-    return "Five runs a side can see smaller changes than three." if fewest in (3, 4) else None
+    return "Five runs of each version can see smaller changes than three." if fewest in (3, 4) else None
 
 
 _DID = {"pass_rate": "passed", "interventions": "needed a human"}

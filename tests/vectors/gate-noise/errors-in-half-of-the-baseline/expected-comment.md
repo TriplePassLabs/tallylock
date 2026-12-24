@@ -8,7 +8,7 @@ The pass rate rose from 50.0% to 92.9%, more than noise explains.
 
 No case broke. 4 of 14 cases passed every run before, and each of them passed at least one run now.
 
-A drop of the pass rate of less than 20.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 8.6 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
+A drop of the pass rate of less than 20.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 8.6 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

@@ -17,7 +17,7 @@ tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESU
 
 Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE` and `LOCK_FILE`.
 
-A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
+A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

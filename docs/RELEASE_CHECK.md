@@ -127,7 +127,7 @@ If you use v1 of the action: the tag `v1` stays on v1.2.0, so nothing changes un
 
 ## Check two receipt files yourself
 
-`tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Record 5 runs a side; under 3 it does not judge at all. Here it runs on two receipt files from the test vectors (`tests/vectors/gate-noise/not-worse/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
+`tallylock gate` reads files only. It runs no git, no network and no eval, so anyone can rerun it on the two receipt files of a release. Record 5 runs of each version; under 3 it does not judge at all. Here it runs on two receipt files from the test vectors (`tests/vectors/gate-noise/not-worse/`), renamed. They carry test timestamps, so the example turns the timestamp rule off:
 
 ```text
 $ tallylock gate v1.4.0.tallylock.json --baseline v1.3.0.tallylock.json --no-require-timestamp --human
@@ -137,7 +137,7 @@ cost per finished task: not worse; candidate 0.001163, worst 0.001250; baseline 
 human intervention rate: not worse; candidate 0.0%, worst 0.0%; baseline 0.0%, worst 0.0%; tolerance 0.
 Note (identical_case_results): 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed every candidate run too.
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise. A drop of the pass rate under 8.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000227 USD would look like noise. A drop of the pass rate under 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 Baseline: a receipt file that was given to this check; whether it is the right one was not checked; file SHA-256 4c05c7d25bc904ab1a15ffe2e8703d3c0b04c7d7b831590b2a3bc6be9d3e4a56; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 Candidate: plan d291afba at commit c0c0c0c0, set golden set, lock 4bfa3ecc; 5 runs, 5 completed, 0 failed; file SHA-256 633a3afbb465e7fc89aeafd19908568a77583f81cfa8034663407c6183737a4a.
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other. It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened. It cannot know whether the baseline was a fair one.
@@ -161,7 +161,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 2 cases failed every baseline run and passed every candidate run:
 - case-004
 - case-005
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise. A drop of the pass rate under 9.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.0 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000170 USD would look like noise. A drop of the pass rate under 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.0 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 (trimmed)
 Exit code 3: blocked.
 ```

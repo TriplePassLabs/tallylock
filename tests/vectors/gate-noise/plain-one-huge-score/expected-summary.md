@@ -12,7 +12,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
 What this check could see: a drop of the score under 426.029 would look like noise. With four times as many runs the limit would be about 213.015.
-Five runs a side can see smaller changes than three.
+Five runs of each version can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 0bdcd3206d80404b82826d5c3eaac20d56428e9b0995ef7ce4106e38f9ad750a; plan 032f024e at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.
 

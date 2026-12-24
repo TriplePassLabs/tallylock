@@ -195,7 +195,7 @@ def test_beside_an_anchor_the_side_before_is_the_baseline():
 # One or two runs with results.
 
 def test_too_few_runs_with_results_are_not_too_few_runs():
-    """Five runs were asked for and two gave results. "Record 5 runs a side" was no help."""
+    """Five runs were asked for and two gave results. "Record 5 runs of each version" was no help."""
     now, why = made(C, rows(*["11"] * 16), dead=3), f"In 3 of 5 {{}}runs{{}}, {MISSING}."
     report = judged(now, made(B))
     said = f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. {why.format('candidate ', '', '')}"
@@ -203,19 +203,19 @@ def test_too_few_runs_with_results_are_not_too_few_runs():
     assert first(report) == "### TallyLock: only 2 of the 5 runs gave results, so the check fails"
     assert paragraphs(report)[1] == ("An answer needs at least 3 runs with results on each side, and there are 5 before and 2 now. "
                                      + why.format("", " now", LATEST))
-    assert "Record 5 runs a side" not in "\n".join([gate.comment(report), gate.summary(report, {}), *gate.human_lines(report)])
+    assert "Record 5 runs of each version" not in "\n".join([gate.comment(report), gate.summary(report, {}), *gate.human_lines(report)])
     # The other side.
     report = judged(made(C), made(B, rows(*["11"] * 16), dead=3))
     assert paragraphs(report)[1] == ("An answer needs at least 3 runs with results on each side, and there are 2 before and 5 now. "
                                      + why.format("", " before", LATEST))
     # Nobody asked for more, on the other side: then that is said too.
     report = judged(now, made(B, rows(*["11"] * 16)))
-    assert paragraphs(report)[1].endswith(f"{why.format('', ' now', LATEST)} Record 5 runs a side.")
+    assert paragraphs(report)[1].endswith(f"{why.format('', ' now', LATEST)} Record 5 runs of each version.")
     assert next(item["detail"] for item in report["reasons"] if item["code"] == "too_few_runs") == (
-        f"{said} There are only 2 baseline runs, and an answer needs at least 3 on each side. Record 5 runs a side.")
+        f"{said} There are only 2 baseline runs, and an answer needs at least 3 on each side. Record 5 runs of each version.")
     # And where nothing failed, the old words stay.
     report = judged(made(C, rows(*["11"] * 16)), made(B))
-    assert paragraphs(report)[1] == "Too few runs to judge: 5 completed runs before and 2 now, and each side needs at least 3. Record 5 runs a side."
+    assert paragraphs(report)[1] == "Too few runs to judge: 5 completed runs before and 2 now, and each side needs at least 3. Record 5 runs of each version."
 
 
 @pytest.mark.parametrize("options, lost, severity", [
@@ -228,7 +228,7 @@ def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(opti
     assert codes(report)["few_results"] == severity and (report["verdict"] == "blocked") is (severity == "block")
     [item] = [item for item in report["reasons"] if item["code"] == "few_results"]
     words = (f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. In 3 of 5 candidate runs, {MISSING.format('')}."
-             if lost else "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side.")
+             if lost else "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs of each version.")
     assert item["detail"] == words
     if options == {"record_only": True}:  # A warning is not the answer.
         assert first(report) == "### TallyLock: recorded, not compared, so the check passes"
@@ -561,7 +561,7 @@ def test_compare_has_no_step_where_only_two_runs_were_asked_for(tmp_path, capsys
         (tmp_path/name).write_bytes(data)
     assert cli.main(["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", "--human"]) == 3
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1] == "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side."
+    assert lines[1] == "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs of each version."
     assert lines[2].startswith("None of the 5 baseline runs gave results, ") and "Next: " not in "\n".join(lines)
 
 

@@ -24,7 +24,7 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "interventions",
-   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that."
+   "detail": "This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs of each version to notice that."
   }
  ],
  "claims": {

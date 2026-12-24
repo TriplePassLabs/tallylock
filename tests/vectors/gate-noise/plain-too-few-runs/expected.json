@@ -12,7 +12,7 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "score",
-   "detail": "Too few runs to judge: the baseline has 4 scored runs and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 4 scored runs and the candidate has 1, and each side needs at least 3. Record 5 runs of each version."
   }
  ],
  "claims": {

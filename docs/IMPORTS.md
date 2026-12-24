@@ -146,7 +146,7 @@ TallyLock release check: passed, no clear change.
 pass rate: not worse; candidate 91.7%, worst 91.7%; baseline 91.7%, worst 91.7%; tolerance 0.
 cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0.
 No case broke. 11 of 12 cases passed every baseline run, and each of them passed every candidate run too.
-What this check could see: it would usually notice if 1 of 12 cases that always passed broke. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.5 points.
+What this check could see: it would usually notice if 1 of 12 cases that always passed broke. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.5 points.
 Exit code 0: passed.
 ```
 
@@ -230,7 +230,7 @@ Broken case (1). It passed every baseline run and no candidate run:
 Other cases that passed less often (2). The largest moves come first, and one case alone can also move by chance:
 - return-parcel-cost: 5 of 5 runs before, 3 of 5 now
 - refund-time: 5 of 5 runs before, 4 of 5 now
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.8 points.
+What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.8 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.
@@ -404,7 +404,7 @@ tallylock: warning: 1 of 7 results is an error: the eval got no answer or no sco
 
 ### Compare a candidate with a baseline
 
-`tallylock compare BASELINE CANDIDATE --claims` takes two receipt files (or two plan IDs in one repository) made under the same lock, apart from tolerance, or under a newer lock that only adds cases. When the locks differ in another way, it names the cases that are new or gone, and says what to record for a comparison. Its first line names the two records with their commits, and a warning follows when git shows that the second one is the older version. Then it says, for each claim type, `worse`, `unclear`, `not_worse`, `unknown` or `not_comparable`. It uses the baseline's tolerance. A claim is `worse` only when run-to-run noise does not explain the difference; [METHODS.md](METHODS.md#when-is-a-new-result-worse) says how. It exits 3 when a claim is worse, unknown or not comparable, else 0. Record at least 3 runs a side, better 5: with fewer, every claim is `unknown`.
+`tallylock compare BASELINE CANDIDATE --claims` takes two receipt files (or two plan IDs in one repository) made under the same lock, apart from tolerance, or under a newer lock that only adds cases. When the locks differ in another way, it names the cases that are new or gone, and says what to record for a comparison. Its first line names the two records with their commits, and a warning follows when git shows that the second one is the older version. Then it says, for each claim type, `worse`, `unclear`, `not_worse`, `unknown` or `not_comparable`. It uses the baseline's tolerance. A claim is `worse` only when run-to-run noise does not explain the difference; [METHODS.md](METHODS.md#when-is-a-new-result-worse) says how. It exits 3 when a claim is worse, unknown or not comparable, else 0. Record at least 3 runs of each version, better 5: with fewer, every claim is `unknown`.
 
 Here the two files come from the test vectors (`tests/vectors/compare-noise/worse/`), renamed. Each holds 5 runs of 30 cases:
 
@@ -426,7 +426,7 @@ Other cases that passed less often (6). The largest moves come first, and one ca
 - case-006: 5 of 5 runs before, 3 of 5 now
 - case-008: 5 of 5 runs before, 3 of 5 now
 - case-010: 5 of 5 runs before, 3 of 5 now
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.
@@ -539,7 +539,7 @@ tallylock compare OLD_ID NEW_ID --claims
 
 The answer looks like the one [above](#deepeval-deepeval-test-run-v2), with the IDs of your samples as the names of the cases.
 
-**What it costs.** 5 runs are five times your model calls. With 14 samples that is 70 calls for each version, and more with a grader model. 5 runs a side are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
+**What it costs.** 5 runs are five times your model calls. With 14 samples that is 70 calls for each version, and more with a grader model. 5 runs of each version are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
 
 Good to know:
 
@@ -636,13 +636,13 @@ Broken case (1). It passed every baseline run and no candidate run:
 - refund-after-20-days
 Other case that passed less often (1). One case alone can also move by chance:
 - refund-time: 5 of 5 runs before, 3 of 5 now
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.8 points.
+What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.8 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.
 ```
 
-**What it costs.** 5 runs are five times your model calls. With 14 tests that is 70 calls for each version. 5 runs a side are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
+**What it costs.** 5 runs are five times your model calls. With 14 tests that is 70 calls for each version. 5 runs of each version are made for cases that break outright; [a small drop over many cases needs more](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need).
 
 Good to know:
 

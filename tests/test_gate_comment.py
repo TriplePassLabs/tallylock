@@ -289,11 +289,11 @@ def test_the_answer_in_the_words_of_the_comment():
                                                   "tasks have no recorded cost.\n"),
             ("case-without-a-result", "\nThe cost per finished task could not be compared: the cost now is only a lower bound, "),
             ("nothing-can-get-worse", "\nThe cost per finished task could not be compared: no run before finished a task.\n"),
-            ("one-run-a-side", "\nToo few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. Record 5 runs a side.\n"),
-            ("plain-too-few-runs", "\nToo few runs to judge: 4 scored runs before and 1 now, and each side needs at least 3. Record 5 runs a side.\n"),
+            ("one-run-a-side", "\nToo few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. Record 5 runs of each version.\n"),
+            ("plain-too-few-runs", "\nToo few runs to judge: 4 scored runs before and 1 now, and each side needs at least 3. Record 5 runs of each version.\n"),
             ("same-plan-one-later-run", " 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 "),
             ("too-few-cases", "\nThis check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke "
-                              "outright, it might not notice, and this project asks it to. Record at least 5 runs a side to notice that.\n"),
+                              "outright, it might not notice, and this project asks it to. Record at least 5 runs of each version to notice that.\n"),
             ("run-guard-disagrees", "more than case noise explains, but only some of the runs show it.\n"),
             ("run-guard-disagrees", "\nThe runs disagree with each other about the pass rate, even when the worst runs now are left out. Something such as an outage "
                                     "may have hit some of them. Run it again.\n"),
@@ -722,12 +722,12 @@ def test_how_small_a_drop_it_can_see_is_in_sight_unless_the_answer_is_worse():
 
 
 def test_the_limits_say_what_they_are_about():
-    drop = " of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.5 points."
+    drop = " of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points."
     assert limits("pass_rate") == [f"A drop{drop}"] and limits("pass_rate", "cost") == [
         f"A drop of the pass rate{drop}", "A rise of the cost per finished task of less than 0.000227 USD can look like noise."]
     # A drop of any size, when the rate cannot fall so far or when no drop would do.
     any_size = "Spread over many cases, a drop of any size can look like noise."
-    assert limits("pass_rate", pass_rate__test__half_width=None) == [f"{any_size} With 20 runs a side, only one of less than about 3.5 points could."]
+    assert limits("pass_rate", pass_rate__test__half_width=None) == [f"{any_size} With 20 runs of each version, only one of less than about 3.5 points could."]
     assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__test__half_width_4x=None) == [any_size]
     assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__state="worse") == [] == limits("pass_rate", pass_rate__runs__candidate=2)
     assert limits("pass_rate", pass_rate__observed__baseline="0") == []
@@ -736,8 +736,8 @@ def test_the_limits_say_what_they_are_about():
     assert limits("pass_rate", "interventions", **few)[-1] == (
         "This check might not notice if the 1 case that always passed broke, or if the 1 case that never needed a human now always needed one.")
     score = expected("plain-unclear")["compare"]
-    assert gatecomment._limits([("score", score["score"])]) == ["A drop of less than 0.013 can look like noise. With 16 runs a side the limit would be about 0.007."]
-    assert "Five runs a side can see smaller changes than three.\n" in parts(COMMENTS["plain-unclear"])[0]
+    assert gatecomment._limits([("score", score["score"])]) == ["A drop of less than 0.013 can look like noise. With 16 runs of each version the limit would be about 0.007."]
+    assert "Five runs of each version can see smaller changes than three.\n" in parts(COMMENTS["plain-unclear"])[0]
 
 
 # The table.

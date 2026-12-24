@@ -12,7 +12,7 @@
    "code": "few_results",
    "severity": "warn",
    "claim": null,
-   "detail": "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side."
+   "detail": "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs of each version."
   }
  ],
  "claims": {

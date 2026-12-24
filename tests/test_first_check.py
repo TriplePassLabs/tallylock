@@ -35,7 +35,7 @@ def test_the_first_comment_has_the_numbers_that_there_are(cases, said):
     report = begun(*cases)
     assert first(report) == FIRST and paragraphs(report)[1] == said
     assert paragraphs(report)[2:] == ([BASELINE] if len(cases[0]) > 1 else [
-        "Warning: There is only 1 run, and an answer needs at least 3 on each side. Record 5 runs a side."])
+        "Warning: There is only 1 run, and an answer needs at least 3 on each side. Record 5 runs of each version."])
     # The other two keep the reason. Whoever reads them knows the gate.
     for text in (gate.summary(report, {}), "\n".join(gate.human_lines(report))):
         assert "There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared." in text

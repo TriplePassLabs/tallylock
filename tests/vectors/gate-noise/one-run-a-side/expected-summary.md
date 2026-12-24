@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not enough runs | 0.001176, worst 0.001176 | 0.001053, worst 0.001053 | 0 |
 | human intervention rate | not enough runs | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Blocked: `too_few_runs`. Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side.
+- Blocked: `too_few_runs`. Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs of each version.
 
 Possibly broken cases (3). They passed every baseline run and no candidate run, which chance can do with this many runs:
 - `case-001`

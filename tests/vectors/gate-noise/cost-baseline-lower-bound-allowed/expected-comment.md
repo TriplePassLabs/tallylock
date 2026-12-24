@@ -4,7 +4,7 @@ The cost per finished task could not be compared: the cost before is only a lowe
 
 No case broke. All 20 cases passed every run, before and now.
 
-A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 1.9 points. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 2.9 points. Five runs a side can see smaller changes than three.
+A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 1.9 points. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 2.9 points. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

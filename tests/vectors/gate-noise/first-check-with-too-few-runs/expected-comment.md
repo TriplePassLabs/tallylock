@@ -2,7 +2,7 @@
 
 Your 16 cases ran 2 times: 96.9% passed.
 
-Warning: There are only 2 runs, and an answer needs at least 3 on each side. Record 5 runs a side.
+Warning: There are only 2 runs, and an answer needs at least 3 on each side. Record 5 runs of each version.
 
 <details><summary>More: the commits and the receipt</summary>
 

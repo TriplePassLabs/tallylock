@@ -12,7 +12,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Blocked: `claim_worse`. The pass rate fell from 100.0% to 0.0%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 10 of 10 cases passed every baseline run and no candidate run.
 - Blocked: `claim_worse`. No candidate run finished a task, so the cost per finished task has no upper limit. The baseline runs finished some.
-- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs a side to notice that.
+- Blocked: `too_few_runs`. This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at least 5 runs of each version to notice that.
 - Note: `identical_case_results`. 3 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
 Broken cases (10). They passed every baseline run and no candidate run:
@@ -27,8 +27,8 @@ Broken cases (10). They passed every baseline run and no candidate run:
 - `plain name`
 - `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one. A drop of the pass rate under 32.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 13.8 points. A rise of the human intervention rate under 22.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 5.7 points.
-Five runs a side can see smaller changes than three.
+What this check could see: it would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one. A drop of the pass rate under 32.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 13.8 points. A rise of the human intervention rate under 22.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 5.7 points.
+Five runs of each version can see smaller changes than three.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 

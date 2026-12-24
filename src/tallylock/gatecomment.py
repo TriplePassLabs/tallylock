@@ -147,9 +147,9 @@ def _too_few(name: str, item: dict, was: str, report: dict, alone: bool, code) -
                                                                          when=" now" if side == "candidate" else f" {was}")]
             return " ".join([f"An answer needs at least 3 runs with results on each side, and there are {item['runs']['baseline']} {was} and "
                              f"{item['runs']['candidate']} now.{again}", *why,
-                             *([] if all(sides[side]["failures"] for side in short) else ["Record 5 runs a side."])])
+                             *([] if all(sides[side]["failures"] for side in short) else ["Record 5 runs of each version."])])
         return (f"Too few runs to judge: {both(item['runs'], 'scored run' if name == 'score' else 'completed run')}, and each side needs "
-                f"at least 3.{again} Record 5 runs a side.")
+                f"at least 3.{again} Record 5 runs of each version.")
     if name == "cost" and min(item["compared_runs"].values()) < 3:
         return (f"Too few runs to judge the cost per finished task: {both(item['compared_runs'], 'run')} finished a task with every cost "
                 f"known, and each side needs at least 3. {gatewords.more_runs(alone)}")
@@ -267,7 +267,7 @@ def _nothing(report: dict, was: str, code) -> list[str]:
     if "few_results" in codes:
         if not why:
             return [f"Warning: There {'is' if count == 1 else 'are'} only {counted(count, 'run')}, and an answer needs at least 3 on each "
-                    "side. Record 5 runs a side."]
+                    "side. Record 5 runs of each version."]
         needs = ("An answer needs at least 3 runs with results on each side." if codes["few_results"] == "block" and not out else
                  f"{'' if codes['few_results'] == 'block' else 'Warning: '}Only {count} of the {now['runs']} runs{end} gave results, and an answer needs at "
                  "least 3 on each side.")

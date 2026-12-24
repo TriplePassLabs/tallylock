@@ -128,7 +128,7 @@ def test_the_number_of_runs_counts_every_case_that_can_change_next_time():
     side = [[1] * 10, [1] * 5 + [0] * 5, [1] * 5 + [0] * 5]
     claim = noise.pass_rate(side, side, "0", [f"case-{number}" for number in range(10)])
     assert (claim["reason"], claim["broken"]["eligible"], claim["test"]["informative_cases"]) == ("too_few_runs", 0, 5)
-    assert "Record at least 6 runs a side to notice that." in gatewords.too_few("pass_rate", claim, "baseline", "0.10", False, True)
+    assert "Record at least 6 runs of each version to notice that." in gatewords.too_few("pass_rate", claim, "baseline", "0.10", False, True)
 
 
 @pytest.mark.parametrize("name, code, words", [
@@ -145,10 +145,10 @@ def test_the_number_of_runs_counts_every_case_that_can_change_next_time():
     # Enough for that one case, and for nothing else: "that should be enough" was read as enough for any drop. And it does not say
     # what the check would notice "only": the average can fall far enough without a case that always passed.
     ("too-few-cases", "too_few_runs", "That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and "
-                                      "the policy asks it to. Record at least 5 runs a side to notice that."),
+                                      "the policy asks it to. Record at least 5 runs of each version to notice that."),
     ("too-few-cases", "too_few_runs", "If 1 of 10 cases now always needed a human, it might not notice, and the policy asks it to. Record at "
-                                      "least 5 runs a side to notice that."),
-    ("ten-flaky-cases", "too_few_runs", "asks it to. Record at least 7 runs a side to notice that."),
+                                      "least 5 runs of each version to notice that."),
+    ("ten-flaky-cases", "too_few_runs", "asks it to. Record at least 7 runs of each version to notice that."),
     ("plain-too-uneven", "too_few_runs", "a drop of 0.209 would look like noise"),
     ("plain-one-huge-score", "too_few_runs", "The runs differ so much that a drop of"),
     ("plain-no-direction", "candidate_no_lock", "pass --score-direction higher or lower"),
@@ -2105,18 +2105,18 @@ THIN = " A drop of the pass rate under 11.4 points can look like noise when it i
 
 
 @pytest.mark.parametrize("values, more, words", [
-    (("6/7", "0.0471", "0.113100", "0.038400"), {}, ", and the drop here, 4.7 points, is under that. With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "0", "0.113100", "0.038400"), {}, ". With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "-0.0471", "0.113100", "0.038400"), {}, ". With 20 runs a side the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {}, ", and the drop here, 4.7 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0", "0.113100", "0.038400"), {}, ". With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "-0.0471", "0.113100", "0.038400"), {}, ". With 20 runs of each version the limit would be about 3.9 points."),
     # A drop that a test did see is not one that hides: worse, or inside the tolerance, or only the broken cases, or only some of the runs.
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "worse", "drop": True}, ". With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"broke": True}, ". With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "unclear", "drop": True}, ". With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "0.1131", "0.113100", "0.038400"), {}, ". With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "0.1131", "0.113101", "0.038400"), {}, ", and the drop here, 11.3 points, is under that. With 20 runs a side the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "worse", "drop": True}, ". With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"broke": True}, ". With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "unclear", "drop": True}, ". With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.1131", "0.113100", "0.038400"), {}, ". With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.1131", "0.113101", "0.038400"), {}, ", and the drop here, 11.3 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
     # Never the same number twice, and never no drop at all.
-    (("6/7", "0.1139", "0.113999", "0.038400"), {}, ", and the drop here, 11.39 points, is under that. With 20 runs a side the limit would be about 3.9 points."),
-    (("6/7", "0.0002", "0.113100", "0.038400"), {}, ", and the drop here, 0.02 points, is under that. With 20 runs a side the limit would be about 3.9 points."),
+    (("6/7", "0.1139", "0.113999", "0.038400"), {}, ", and the drop here, 11.39 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0002", "0.113100", "0.038400"), {}, ", and the drop here, 0.02 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
     (("6/7", "0.0471", "0.113100", "0.038400"), {"runs": (5, 10)}, ", and the drop here, 4.7 points, is under that. With four times as many runs the limit "
                                                                     "would be about 3.9 points.")])
 def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words):
@@ -2127,7 +2127,7 @@ def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words
 def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
     """The number is then larger than all there is to lose: 6/7 of the pass rate, or 1/7 that the intervention rate can still rise."""
     human = "What this check could see: it would usually notice if 1 of 14 cases that never needed a human now always needed one."
-    any_drop, more = " Spread over many cases, a drop of the pass rate of any size can look like noise.", " With 20 runs a side, only one under about 50.0 points could."
+    any_drop, more = " Spread over many cases, a drop of the pass rate of any size can look like noise.", " With 20 runs of each version, only one under about 50.0 points could."
     for half, four, options, words in (
             ("0.857144", "0.500000", {}, BROKE + any_drop + more), ("1.000000", "0.857142", {}, BROKE + any_drop + more.replace("50.0", "85.8")),
             ("1.000000", "0.857143", {}, BROKE + any_drop), ("1.000000", "0.500000", {"notice": None}, (any_drop + more)[1:]),
@@ -2135,19 +2135,19 @@ def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
             (None, "0.500000", {}, BROKE + any_drop + more), (None, None, {}, BROKE + any_drop),
             # Beside a drop that was found this would be false.
             (None, "0.500000", {"state": "worse", "drop": True}, BROKE),
-            ("1.000000", "0.500000", {"runs": (5, 10)}, BROKE + any_drop + more.replace("With 20 runs a side", "With four times as many runs")),
+            ("1.000000", "0.500000", {"runs": (5, 10)}, BROKE + any_drop + more.replace("With 20 runs of each version", "With four times as many runs")),
             # 6/7 itself, rounded up: who loses everything is noticed. A number that is reached is no longer "any".
             ("0.857143", "0.500000", {}, BROKE + " A drop of the pass rate under 85.8 points can look like noise when it is spread over many cases, and the drop "
-                                         "here, 4.7 points, is under that. With 20 runs a side the limit would be about 50.0 points.")):
+                                         "here, 4.7 points, is under that. With 20 runs of each version the limit would be about 50.0 points.")):
         assert seen(pass_rate=(("6/7", "0.0471", half, four), options)) == words, (half, four, options)
     # Nothing can get worse at all.
     assert seen(pass_rate=(("0", "0", "0.085715", "0.021429"), {"steady": 0})) is None
     assert seen(interventions=(("1", "0", "0.142858", "0.032143"), {"steady": 0})) is None
     assert seen(interventions=(("6/7", "0.1", "0.128572", "0.032143"), {})) == (
         human + " A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases, and the rise here, 10.0 "
-        "points, is under that. With 20 runs a side the limit would be about 3.3 points.")
+        "points, is under that. With 20 runs of each version the limit would be about 3.3 points.")
     assert seen(interventions=(("6/7", "0.1", "0.142859", "0.032143"), {})) == (
-        human + " Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one under "
+        human + " Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs of each version, only one under "
         "about 3.3 points could.")
     # One case passed 4 of 5 runs and passes none now. That is worse, so nothing is said about drops that hide.
     comment, summary = texts("the-only-case-that-passed")
@@ -2179,7 +2179,7 @@ def test_cases_that_could_not_break_are_not_promised():
 
 def test_a_plain_score_says_the_same():
     assert seen(score=(("0.9", "0.03", "0.103100", "0.051550"), {})) == (
-        "What this check could see: a drop of the score under 0.104 would look like noise, and the drop here, 0.030, is under that. With 20 runs a side "
+        "What this check could see: a drop of the score under 0.104 would look like noise, and the drop here, 0.030, is under that. With 20 runs of each version "
         "the limit would be about 0.052.")
     assert seen(score=(("0.9", "-0.03", "0.103100", "0.051550"), {"direction": "lower", "runs": (3, 4)})) == (
         "What this check could see: a rise of the score under 0.104 would look like noise. With four times as many runs the limit would be about 0.052.")
@@ -2190,9 +2190,9 @@ def test_a_plain_score_says_the_same():
 def test_the_vectors_say_how_small_a_drop_they_could_have_seen():
     for name, words in (
             ("few-errors", "A drop of the pass rate under 11.5 points can look like noise when it is spread over many cases, and the drop here, 2.9 points, "
-                           "is under that. With 20 runs a side the limit would be about 4.3 points."),
+                           "is under that. With 20 runs of each version the limit would be about 4.3 points."),
             ("better-with-cases-that-moved", "With four times as many runs the limit would be about"),
-            ("plain-unclear", "is under that. With 16 runs a side the limit would be about"),
+            ("plain-unclear", "is under that. With 16 runs of each version the limit would be about"),
             # Three broken cases that a tolerance hides: the check did see this drop.
             ("tolerance-hides-broken-cases", "A drop of the pass rate under 9.4 points can look like noise when it is spread over many cases. With 20")):
         assert words in texts(name)[1], name

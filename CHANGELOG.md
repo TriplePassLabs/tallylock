@@ -2,6 +2,11 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.8 (not released yet)
+
+- **The comment has the commands for a new lock wherever it says to write one.** It had them for new cases only. Now they also stand below a case that was taken out of the eval, and where the lock seems to be the one of another eval. The first line installs TallyLock. The JSON report has the command in `new_lock`.
+- "20 runs a side" is "20 runs of each version" now, in the comment, on the terminal, in the job summary, on the check page and in the guides.
+
 ## 0.3.7 (2026-12-24)
 
 - **An eval that gave no results never passes a check.** With `--max-failed-runs 5`, a version passed whose five runs had all failed. A first version passed with nothing but errors, and beside a baseline full of errors every version looked better. Now a side without usable results blocks, whatever any option says, with and without a baseline and also when a version is only recorded: none of its runs gave results, or more than half of all its results are errors or missing. The new codes are `no_results`, `mostly_errors` and, for the baseline, `baseline_no_results` and `baseline_mostly_errors`. `--rule exact` has them too.

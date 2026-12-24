@@ -38,8 +38,8 @@ Other cases that needed a human more often (11). The largest moves come first, a
 - `case-019`: 0 of 3 runs before, 1 of 3 now
 - `case-020`: 0 of 3 runs before, 1 of 3 now
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 1.7 points. A rise of the human intervention rate under 22.3 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 9.2 points.
-Five runs a side can see smaller changes than three.
+What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 1.7 points. A rise of the human intervention rate under 22.3 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 9.2 points.
+Five runs of each version can see smaller changes than three.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 

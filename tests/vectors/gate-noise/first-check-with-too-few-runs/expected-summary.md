@@ -10,7 +10,7 @@ It used only the runs recorded in these files. It does not show that the runs we
 | human intervention rate | not compared | 0.0%, worst 0.0% |  | none |
 
 - Warning: `no_baseline`. There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared.
-- Warning: `few_results`. There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side.
+- Warning: `few_results`. There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs of each version.
 
 Candidate: plan feb0eea5 at commit c0c0c0c0, set `golden set`, lock 0c93914c; 2 runs, 2 completed, 0 failed; file SHA-256 e9068d55204a91c0ee23bb98c6b798db6383b8c761e0425ae8f191bc34882457.
 
