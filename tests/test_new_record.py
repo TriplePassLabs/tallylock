@@ -315,6 +315,8 @@ def test_a_record_that_both_copies_went_on_with_and_the_way_for_the_others(tmp_p
     run(capsys)
     other = tmp_path/"other"
     shutil.copytree(folder, other, ignore=shutil.ignore_patterns("run.lock"))
+    # Another score there. Else the two second runs are the same bytes when both take as many milliseconds, and nothing is refused.
+    (other/"eval.py").write_text((folder/"eval.py").read_text().replace("sys.argv[1])\nsys", "sys.argv[1] + '1')\nsys"))
     run(capsys)
     monkeypatch.setattr(cli, "_repo", lambda: other)
     run(capsys)
