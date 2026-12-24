@@ -8,6 +8,8 @@ The human intervention rate fell from 14.0% to 6.7%, more than noise explains.
 
 No case broke. 24 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now.
 
+4 cases passed none of the 5 runs before and all 5 runs now: `case-001` (no result before), `case-002` (no result before), `case-003` and `case-004`.
+
 Passed none of the 5 runs before and none of the 5 runs now: `case-005`.
 
 A drop of the pass rate of less than 7.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.4 points.
@@ -21,10 +23,6 @@ A drop of the pass rate of less than 7.4 points can look like noise when it is s
 <details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 30 cases each.
-
-2 cases failed all 5 runs before and passed all 5 runs now.
-
-2 cases had no result in any of the 5 runs before and passed all 5 runs now.
 
 2 cases had no result in any of the 5 runs before and needed a human in none of the 5 runs now.
 

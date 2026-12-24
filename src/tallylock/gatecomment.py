@@ -583,6 +583,23 @@ def _none_broke(runs: _Runs) -> list[str]:
     return [f"{start}{many} passed {before}, and {they} passed {now if every else runs.any(item, 'candidate').replace('any', 'at least one', 1)}."]
 
 
+def _repaired(runs: _Runs, code) -> tuple[list[str], list[str]]:
+    """0.3.9: the cases that passed none of the runs before and all of them now, for whoever repaired one: a sentence with their names, or with their
+    number and a list for the fold. A few runs can say that by chance, and _fixed_cases tells it then."""
+    item = runs.compare["pass_rate"]
+    if item is None or item["broken"] is None or not item["fixed"]["count"] or min(item["runs"].values()) < gatewords.FEWEST_RUNS:
+        return [], []
+    found, did, count = item["fixed"], f"passed {runs.none(item, 'baseline')} and {runs.every(item, 'candidate')}", item["fixed"]["count"]
+    # Without an answer before, an outage may be over, and nobody repaired anything.
+    had = [(found[key]["count"], f"{words} {runs.was}", found[key]["cases"]) for key, words in _MARKS.items() if key in found]
+    marks, whole = {case: words for _, words, cases in had for case in cases}, [f"They had {words}." for some, words, _ in had if some == count > 1]
+    if count > NAMED:
+        lines = gatewords._case_lines(f"Cases that {did} ({count}):", found, gatewords.COMMENT_CASES, code, {case: f": {words}" for case, words in marks.items()})
+        return [" ".join([f"{count} cases {did}.", *(whole or [f"{some} of them had {words}." for some, words, _ in had])])], [_block(lines)]
+    names = [code(case) + (f" ({marks[case]})" if case in marks and not whole else "") for case in found["cases"]]
+    return [" ".join([f"{counted(count, 'case')} {did}: {gatewords.listed(names)}.", *whole])], []
+
+
 def _before(report: dict, code) -> list[str]:
     """0.3.7: what was worse on the base branch before this version, compared with the anchor. This version did not cause it, and nobody
     can put it right by leaving this version out."""
@@ -742,7 +759,7 @@ def _moved(compare: dict, runs: _Runs, code) -> list[str]:
         if name not in _BROKE or item["broken"] is None:
             continue
         above = item["state"] == "worse" and not item["broken"]["significant"]
-        said += _fixed_cases(name, item, runs)
+        said += _fixed_cases(name, item, runs) if name != "pass_rate" or min(item["runs"].values()) < gatewords.FEWEST_RUNS else _repaired(runs, code)[1]
         named = named or bool(item["broken"]["count"] or item["fixed"]["count"] or above and item["fell"]["count"])
         for key in ("fell", "rose"):
             if item[key]["count"] and not (key == "fell" and above):
@@ -841,7 +858,7 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
         later += _cases(compare, runs, code, False)
     if tested:
         later = [*_failed(compare, was, _causes(report, was, code)), *later]
-        (later if worse else cases).extend(_on_either_side(report, runs, code))
+        (later if worse else cases).extend([*_repaired(runs, code)[0], *_on_either_side(report, runs, code)])
     if anchor is not None:
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], f"in {_release(report, code)}"), code, True,
                         [item["claim"] for item in report["reasons"] if _softened(report, item)])

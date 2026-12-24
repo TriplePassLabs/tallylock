@@ -248,6 +248,72 @@ def test_the_sentence_is_true_of_errors_too():
         assert "Your 12 cases ran 5 times: 83.3% passed. Passed none of the 5 runs: `case-011` and `case-012`." in gate.comment(begun(*cases))
 
 
+# A case that passed none before and all now (0.3.9).
+
+NOW = "passed none of the 5 runs before and all 5 runs now"
+
+
+def test_a_repaired_case_stands_in_sight_with_its_name():
+    """Whether the repair worked is the one question of a pull request that repairs a case. The comment had "1 case failed all 5 runs before and
+    passed all 5 runs now" in the fold, and no name."""
+    report = pair([*FINE, "11111", BAD], [*FINE, BAD, BAD])
+    seen, fold = paragraphs(report), gate.comment(report).partition("<details>")[2]
+    place = seen.index("No case broke. 15 of 17 cases passed all 5 runs before, and each of them passed all 5 runs now.")
+    assert seen[place + 1:place + 3] == [f"1 case {NOW}: `case-016`.", f"{NONE}: `case-017`.{SAME}"]
+    assert "case-016" not in fold and "and passed all" not in fold
+    # One that passes most of the runs is no such case, and neither is one that passed once before.
+    for now, before in (("11110", BAD), ("11111", "00001")):
+        assert "and all 5 runs now:" not in gate.comment(pair([*FINE, now], [*FINE, before]))
+
+
+def test_up_to_five_repaired_cases_are_named():
+    five, six = (pair([*FINE, *["11111"] * count], [*FINE, *[BAD] * count]) for count in (5, 6))
+    assert f"\n5 cases {NOW}: `case-016`, `case-017`, `case-018`, `case-019` and `case-020`.\n" in gate.comment(five) and f"Cases that {NOW}" not in gate.comment(five)
+    seen, _, fold = gate.comment(six).partition("<details>")
+    assert f"\n6 cases {NOW}.\n" in seen and "`case-016`" not in seen and f"\nCases that {NOW} (6):\n\n- `case-016`\n- `case-017`\n" in fold
+    many = gate.comment(pair([*FINE, *["11111"] * 13], [*FINE, *[BAD] * 13])).partition("<details>")[2]
+    assert "- `case-025`\n- and 3 more\n" in many
+
+
+def test_a_repaired_case_that_had_no_answer_before_says_so():
+    """An outage on the base branch is over then, and nobody repaired the case."""
+    before = [*FINE, "mmmmm", "emeem", "0em0e"]
+    text = gate.comment(pair([*FINE, *["11111"] * 3], before))
+    assert f"\n3 cases {NOW}: `case-016` (no result before), `case-017` (only errors or no result before) and `case-018`.\n" in text
+    text = gate.comment(pair([*FINE, *["11111"] * 6], [*before, BAD, BAD, BAD]))
+    assert "- `case-016`: no result before\n- `case-017`: only errors or no result before\n- `case-018`\n" in text
+    assert f"\n6 cases {NOW}. 1 of them had no result before. 1 of them had only errors or no result before.\n" in text
+    # What is true of all of them stands there once.
+    for count, names_ in ((2, ": `case-016` and `case-017`"), (6, "")):
+        for silent, had in (("mmmmm", "no result"), ("eeeee", "only errors or no result")):
+            text = gate.comment(pair([*FINE, *["11111"] * count], [*FINE, *[silent] * count]))
+            assert f"\n{count} cases {NOW}{names_}. They had {had} before.\n" in text and " result before)" not in text
+    alone = gate.comment(pair([*FINE, "11111"], [*FINE, "mmmmm"], anchor=made(A, rows(*FINE, BAD))))
+    assert "\n1 case passed none of the 5 runs in the baseline and all 5 runs now: `case-016` (no result in the baseline).\n" in alone
+
+
+def test_beside_a_worse_answer_a_repaired_case_waits_too():
+    report = pair([*["11111"] * 10, *["00000"] * 5, "11111"], [*FINE, BAD])
+    seen = paragraphs(report)
+    order = [next(place for place, text in enumerate(seen) if text.startswith(start)) for start in ("The pass rate fell ", "Broken cases (5).", "Next: ", f"1 case {NOW}: `case-016`.")]
+    assert first(report) == "### TallyLock: worse, so the check fails" and order == sorted(order)
+
+
+def test_a_repaired_case_beside_a_release_and_beside_failed_runs():
+    release = pair([*FINE, "11111"], [*FINE, BAD], anchor=made(A, rows(*FINE, BAD)))
+    assert "\n1 case passed none of the 5 runs in the baseline and all 5 runs now: `case-016`.\n" in gate.comment(release)
+    lost, now = made(B, rows(*[case[:4] for case in (*FINE, BAD)]), dead=1), made(C, rows(*["111"] * 16))
+    assert "\n1 case passed none of the 4 compared runs before and all 3 runs now: `case-016`.\n" in gate.comment(judged(now, lost, PULL))
+
+
+@pytest.mark.parametrize("now, before, said", [("11", "00", "1 case failed both runs before and passed both runs now."), ("1", "0", "1 case failed the one run before and passed the one run now."),
+                                               ("11", "000", "1 case failed all 3 runs before and passed both runs now.")])
+def test_with_fewer_than_three_runs_on_a_side_it_stays_in_the_fold(now, before, said):
+    """So few can be chance, and the check gives no answer then."""
+    seen, _, fold = gate.comment(pair([*["1" * len(now)] * 15, now], [*["1" * len(before)] * 15, before])).partition("<details>")
+    assert "case-016" not in seen and f"\n{said}\n" in fold
+
+
 PAST = re.compile(r"(?<!now )\b([Nn]ever|[Aa]lways) (pass|need)|\b([Ee]very|[Nn]o|[Aa]ny)( compared| completed)? runs? (before|in the baseline|in release|in the older release|on `)")
 
 

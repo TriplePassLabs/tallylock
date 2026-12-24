@@ -8,6 +8,8 @@ Broken cases (3). They passed all 5 runs before and none of the 5 runs now:
 - `case-002`
 - `case-003`
 
+3 cases passed none of the 5 runs before and all 5 runs now: `case-004`, `case-005` and `case-006`.
+
 A drop of the pass rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.2 points. A rise of the cost per finished task of less than 0.000174 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
 | | Result | Before | Now |
@@ -16,11 +18,9 @@ A drop of the pass rate of less than 9.4 points can look like noise when it is s
 | cost per finished task | not worse | 0.001240 | 0.001240 |
 | human help | not worse | 0.0% | 0.0% |
 
-<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 30 cases each.
-
-3 cases failed all 5 runs before and passed all 5 runs now.
 
 This check would usually notice if 2 cases broke, out of the 21 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs before.
 

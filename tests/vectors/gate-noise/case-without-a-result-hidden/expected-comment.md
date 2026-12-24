@@ -8,6 +8,8 @@ Broken case (1). It passed all 5 runs before and none of the 5 runs now:
 
 - `case-001`: no result now
 
+1 case passed none of the 5 runs before and all 5 runs now: `case-002`.
+
 1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
 
 ```sh
@@ -24,11 +26,9 @@ A drop of the pass rate of less than 9.0 points can look like noise when it is s
 | pass rate | not worse | 95.0% | 95.0% |
 | cost per finished task | unknown | 0.001053 | at least 0.001000 |
 
-<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 20 cases each.
-
-1 case failed all 5 runs before and passed all 5 runs now.
 
 This check would usually notice if 1 case broke, out of the 19 that passed all 5 runs before.
 

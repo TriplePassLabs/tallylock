@@ -14,6 +14,8 @@ Case that now always needs a human (1). It needed one in all 5 runs now and in n
 
 - `case-005`: no result now
 
+2 cases passed none of the 5 runs before and all 5 runs now: `case-001` (only errors or no result before) and `case-006`.
+
 Passed none of the 5 runs before and none of the 5 runs now: `case-004` and `case-005`.
 
 1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
@@ -38,10 +40,6 @@ A drop of the pass rate of less than 6.7 points can look like noise when it is s
 5 runs before and 5 now, with 30 cases each.
 
 7 of 142 results before are errors and count as failed. 8 of 138 results now are errors and count as failed.
-
-1 case failed all 5 runs before and passed all 5 runs now.
-
-1 case had an error or no result in all 5 runs before and passed all 5 runs now.
 
 1 case had no result in any of the 5 runs before and needed a human in none of the 5 runs now.
 

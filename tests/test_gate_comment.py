@@ -1052,7 +1052,7 @@ def test_the_fold_leaves_out_what_is_named_above():
     assert [text.splitlines()[0] for text in folded(pass_rate=(3, 1, {"state": "worse", "broken": 2, "significant": True}))] == [
         "Other cases" + CHANCE, "Passed less often:", "Passed more often:"]
     fixed = folded(pass_rate=(3, 1, {"fixed": 1}))
-    assert fixed[:2] == ["1 case failed all 5 runs before and passed all 4 runs now.", "Other cases" + CHANCE]
+    assert fixed[0] == "Other cases" + CHANCE  # The one that was repaired stands in sight (tests/test_never_passed.py).
     assert folded(interventions=(0, 0, {"fixed": 2})) == ["2 cases needed a human in all 5 runs before and in none of the 4 runs now."]
     # A case that broke or was fixed is no other case.
     assert "`case-001`" not in parts(COMMENTS["errors-among-others"])[1]
