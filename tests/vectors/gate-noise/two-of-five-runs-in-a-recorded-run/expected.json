@@ -1,0 +1,30 @@
+{
+ "verdict": "recorded",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "too_many_failed_runs",
+   "severity": "warn",
+   "claim": null,
+   "detail": "The candidate plan holds 3 failed attempts; at most 0 are allowed."
+  },
+  {
+   "code": "few_results",
+   "severity": "warn",
+   "claim": null,
+   "detail": "Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. In 3 of 5 candidate runs, the results file was missing, was older than the run, or could not be read.",
+   "parts": [
+    "Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. In 3 of 5 candidate runs, the results file ",
+    ".latest_run_full.json",
+    " was missing, was older than the run, or could not be read."
+   ]
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": null
+}

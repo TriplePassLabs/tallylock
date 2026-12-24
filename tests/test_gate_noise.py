@@ -57,6 +57,8 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     report = json.loads(capsys.readouterr().out)
     # The command says first which records it compares. This repository does not have their commits.
     sides, order, moved = report.pop("sides"), report.pop("order"), report.pop("lock_changed", None)
+    assert ("failures" in report) == (wanted["reason"] is None and any(wanted[side]["failed"] for side in ("baseline", "candidate")))
+    report.pop("failures", None)
     assert report == {**wanted, "code": code}
     assert (sides is None) == (wanted["reason"] == "not_valid") and order is None and (moved is None) == (wanted["reason"] != "different_lock")
     states = {wanted[name]["state"] for name in noisecompare.CLAIMS if wanted[name] is not None}
@@ -255,8 +257,8 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
              "cases_broken", "cases_not_locked", "cases_added", "candidate_damaged_timestamp", "baseline_damaged_timestamp",
              "drop_within_tolerance", "setup_differs", "dataset_unknown", "errors", "dataset_changed",
              "policy_changed", "metrics_changed", "metrics_unknown", "tool_disagrees"}
-    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
-                                                                             "earlier_plans_blocked"}
+    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | gate._NO_RESULTS | {"claim_worse", "no_baseline",
+                                                                                               "earlier_plans_blocked"}
     assert codes - sorted_in == other and sorted_in <= codes
 
 
@@ -582,14 +584,15 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
     assert "6 runs, 5 completed, 1 failed" in text and "every run on both sides" not in text
     text = (CASES/"all-passed-beside-a-failed-run"/"expected-comment.md").read_text()
     assert "All 8 cases passed every run before, and each of them passed at least one run now." in text
-    assert "\n1 run now failed, so it was not compared, and these numbers do not show it.\n" in text
+    why = "In 1 of 6 runs {}, the results file `export.json` had no result for any case in the lock."
+    assert f"\n1 run now failed, so it was not compared, and these numbers do not show it. {why.format('now')}\n" in text
     # With one in the baseline, "every baseline run" would not be true either.
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-summary.md").read_text()
     assert "All 8 cases passed every completed baseline run, and each of them passed at least one candidate run." in text
     assert "6 runs, 5 completed, 1 failed" in text
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-comment.md").read_text()
     assert "All 8 cases passed every compared run before, and each of them passed at least one run now." in text
-    assert "\n1 run before failed, so it was not compared, and these numbers do not show it.\n" in text
+    assert f"\n1 run before failed, so it was not compared, and these numbers do not show it. {why.format('before')}\n" in text
 
 
 @pytest.mark.parametrize("name, words", [("case-gone-in-a-pull-request", DECIDE), ("case-gone-in-a-merge-queue", DECIDE),
@@ -965,7 +968,7 @@ def test_the_help_says_what_min_detectable_is():
 
 def test_errors_are_counted_and_the_cases_with_nothing_else_are_named():
     """42 of 42 results were errors after a wrong key, and the check named nine broken cases and no error."""
-    compare = expected("errors-in-every-result")["compare"]
+    compare = json.loads((VECTORS/"compare-noise"/"errors-in-every-result"/"expected.json").read_text())
     assert compare["error_results"] == {"baseline": {"errors": 0, "results": 42}, "candidate": {"errors": 42, "results": 42}}
     names = [f"case-{number:03d}" for number in range(1, 14)]  # case-014 never passed, so no list names it.
     assert compare["pass_rate"]["errored"] == {"count": 14, "broken": 9, "cases": names}
@@ -1037,7 +1040,7 @@ def test_another_dataset_file_is_named_and_changes_no_answer(whole):
         assert claim_lines(name)[0] == f"Warning: {OTHER_FILE}"
     assert texts("dataset-changed")[0].startswith("### TallyLock: better, so the check passes\n")
     # Errors come before it: with a wrong key there is nothing else to look at.
-    both = whole("errors-in-every-result")
+    both = whole("errors-among-others")
     both["reasons"] = [{"code": "dataset_changed", "severity": "warn", "claim": None, "detail": OTHER_FILE}, *both["reasons"]]
     assert [line.split(")")[0] for line in shown(both)[1:3]] == ["Warning (errors", "Warning (dataset_changed"]
     assert gate.comment(both).splitlines()[4] == f"Warning: {OTHER_FILE}" and gate.summary(both, {}).splitlines()[4].endswith(OTHER_FILE)
@@ -1345,9 +1348,8 @@ def texts(name):
 
 
 @pytest.mark.parametrize("name, side, words", [
-    ("errors-in-every-result", "candidate", WRONG_KEY.format("42 of 42")),
     ("errors-among-others", "candidate", WRONG_KEY.format("18 of 145")),
-    ("errors-in-a-recorded-run", "candidate", WRONG_KEY.format("42 of 42")),
+    ("some-errors-in-a-recorded-run", "candidate", WRONG_KEY.format("15 of 80")),
     ("errors-in-half-of-the-baseline", "baseline", "35 of 70 baseline results are errors and count as failed, so the baseline may look worse than "
                                                    "it was. Record it again before you trust this answer."),
     # An old release cannot be recorded again.
@@ -1360,8 +1362,8 @@ def test_errors_stand_right_under_the_answer(name, side, words, whole):
     for old, new in SIDES.items():
         here = here.replace(old, new)
     # A new key alone changes nothing: these runs stay in the record. The comment is for pull requests, where they do not.
-    words += f" These runs {STAYS['store']}" if side == "candidate" else ""
-    here = words if name == "errors-in-a-recorded-run" else here
+    words += f" These runs {STAYS['store']}" if name == "errors-among-others" else ""
+    here = words if name == "some-errors-in-a-recorded-run" else here
     assert comment.splitlines()[1:4] == ["", f"Warning: {here}", ""] and "make a new commit" not in here.replace(words, "")
     assert summary.splitlines()[1:4] == ["", f"Warning: `{code}`. {words}", ""]
     assert lines[1] == f"Warning ({code}): {words}"
@@ -1846,13 +1848,14 @@ def test_a_failed_run_has_a_way_out(context, one, more):
         report = judged("not-worse", context, **options)
         return [item["detail"] for item in report["reasons"] if item["code"] == "too_many_failed_runs"]
     holds = f"The candidate {'record' if 'stays' in one else 'plan'} holds "  # One word for it in one message.
-    assert said(failed=1) == [f"{holds}1 failed attempt; at most 0 are allowed. {one}"]
-    assert said(failed=2) == [f"{holds}2 failed attempts; at most 0 are allowed. {more}"]
-    assert said(failed=2, max_failed_runs=1) == [f"{holds}2 failed attempts; at most 1 are allowed. {more}"]
+    why = "candidate runs, the results file had no result for any case in the lock."
+    assert said(failed=1) == [f"{holds}1 failed attempt; at most 0 are allowed. In 1 of 6 {why} {one}"]
+    assert said(failed=2) == [f"{holds}2 failed attempts; at most 0 are allowed. In 2 of 7 {why} {more}"]
+    assert said(failed=2, max_failed_runs=1) == [f"{holds}2 failed attempts; at most 1 are allowed. In 2 of 7 {why} {more}"]
     # What the sentence names lets it pass.
     assert said(failed=1, max_failed_runs=1) == said(failed=2, max_failed_runs=2) == []
     # A run that is only recorded fails nothing, so it needs no way out. The rule of 0.2 keeps its sentence.
-    assert said(failed=1, record_only=True) == ["The candidate plan holds 1 failed attempt; at most 0 are allowed."]
+    assert said(failed=1, record_only=True) == [f"The candidate plan holds 1 failed attempt; at most 0 are allowed. In 1 of 6 {why}"]
     assert said(failed=1, rule="exact") == ["The candidate plan holds 1 failed attempts; at most 0 are allowed."]
 
 
@@ -1864,7 +1867,7 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     def said(name, code):
         return next(item["detail"] for item in judged(name, context)["reasons"] if item["code"] == code)
     assert said("run-guard-disagrees", "runs_disagree").endswith(f"Something such as an outage may have hit some of them. {again}")
-    assert said("errors-in-every-result", "errors") == WRONG_KEY.format("42 of 42") + (again != "Run it again.") * f" {again.replace('They', 'These runs')}"
+    assert said("errors-among-others", "errors") == WRONG_KEY.format("18 of 145") + (again != "Run it again.") * f" {again.replace('They', 'These runs')}"
     assert said("baseline-run-far-below", "runs_disagree").endswith(f" got worse. Check that run, or record the baseline again{as_new}.")
     assert said("errors-in-half-of-the-baseline", "errors").endswith(f" worse than it was. Record it again{f'{as_new},' if as_new else ''} before you trust this "
                                                                      "answer.")

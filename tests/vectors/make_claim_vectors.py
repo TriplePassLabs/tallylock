@@ -105,10 +105,10 @@ def attempt(manifest, seq, spec):
                  for path, data in files.items()}
     built = records.build(manifest, f"run-{seq}", inventory, outcome, reason)
     argv = manifest["metadata"]["tallylock_plan"]["argv"]
-    info = {"format": ledger.ATTEMPT_FORMAT, "argv": argv, "executed_argv": argv, "seed": seq, "exit_code": 0,
+    info = {"format": ledger.ATTEMPT_FORMAT, "argv": argv, "executed_argv": argv, "seed": seq, "exit_code": spec.get("exit", 0),
             "duration_ms": 10 + seq, "score": score,
             "score_source": None if score is None else f"import:{lock['profile']}", "streams": None,
-            "outputs": None, "mode": "file", "import_names": ["export.json"]}
+            "outputs": None, "mode": "file", "import_names": spec.get("names", ["export.json"])}
     score_entry = None if raw is None else {"path": "case-results.json", "sha256": sha(raw), "bytes": len(raw),
                                             "profile": "recorded-only-v1", "aggregate": score}
     result = {"format": "prove.result.v1", "registration_id": canonical.digest(manifest), "attempt_id": f"run-{seq}",
@@ -116,7 +116,7 @@ def attempt(manifest, seq, spec):
               "records": built.metadata, "resources": built.resources, "score": score_entry,
               "metadata": {"tallylock_attempt": info}}
     return {"result": canonical.dumps(result), "records": built.data, "score": raw, "files": files,
-            "outcome": outcome, "value": value, "score_value": score}
+            "outcome": outcome, "value": value, "score_value": score, "entry": {"exit_code": spec.get("exit", 0)}}
 
 
 def unrecorded(manifest, seq):

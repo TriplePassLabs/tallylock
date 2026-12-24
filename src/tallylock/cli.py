@@ -1238,7 +1238,7 @@ def _tally(command, args, phase):
         report, getattr(args, 'render_context', {})['next'] = folder.listed(repo)
         return report
     if command == 'score':
-        from . import folder
+        from . import failures, folder
         plans = ledger.list_plans(repo)
         if not plans and not args.plan:
             raise TallyLockError("No runs recorded yet. Start with: tallylock run -- YOUR_COMMAND", code=3)
@@ -1251,6 +1251,8 @@ def _tally(command, args, phase):
         report = {'format': 'tallylock.score.v1', 'code': 0, 'plan': summary, 'half_display': half,
                   'plans_in_repo': overview['count'], 'claim': claim, 'aborted': ledger.aborted(repo, plan_id),
                   'records_note': tally.other_records(repo, plan_id)}
+        if why := failures.in_plan(repo, plan_id):
+            report['failures'] = why
         manifest = ledger.load_plan(repo, plan_id)
         report['command'] = manifest['metadata']['tallylock_plan']['argv']
         if summary['best'] is None and summary['attempts']:
@@ -1445,6 +1447,9 @@ def _claims_compare(args, phase):
         if result['reason'] is None:
             old, new = ((info['lock'], compare.results_in(data)) for (_, info), data in zip(plans, sides))
             found |= gate.metrics(*old, *new, plans[0][0] == plans[1][0])
+            after = result['baseline']['runs'] if result['same_plan'] else 0  # Only the later runs of one plan are the candidate's.
+            why = {'baseline': compare.failures_in(sides[0]), 'candidate': compare.failures_in(sides[1], after)}
+            found |= {'failures': why} if any(why.values()) else {}
         return found
     if args.rule == 'exact':
         if args.min_detectable is not None:

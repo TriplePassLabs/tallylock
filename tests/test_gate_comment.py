@@ -281,7 +281,7 @@ def test_the_answer_in_the_words_of_the_comment():
             ("tolerance-passed", "\nThe pass rate fell from 90.7% to 67.3%, beyond the tolerance of 0.1 (10.0 points). That is more than noise: "),
             ("tolerance-holds-a-real-drop", "\nThe pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the "
                                             "tolerance of 0.25 (25.0 points).\n"),
-            ("errors-in-every-result", "\nNo run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
+            ("no-task-finished", "\nNo run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
             ("cost-baseline-lower-bound-unknown", "\nThe cost per finished task could not be compared: the cost before is only a lower bound, because some "
                                                   "tasks have no recorded cost.\n"),
             ("case-without-a-result", "\nThe cost per finished task could not be compared: the cost now is only a lower bound, "),
@@ -453,7 +453,8 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
         since = {"anchor-worse": "commit `a0a0a0a0`", "a-baseline-with-uncommitted-changes": "the baseline (commit `c0c0c0c0` and uncommitted changes)"}
         words = SAME if name.startswith("same-plan") else NEXT.format(since.get(name, "commit `b0b0b0b0`"))
         assert (words in parts(text)[0]) is (worse and name not in known), name
-        assert text.count("Next: ") == (worse and name not in known), name
+        repair = "\n\nNext: open the log of this check. It " in text
+        assert text.count("Next: ") == (worse and name not in known or repair) and not (worse and repair), name
     # One commit on both sides, such as a run every night: nothing changed since then, unless it is in no commit.
     first = whole("worse")
     report = copy.deepcopy(first)
@@ -501,7 +502,7 @@ def test_the_terminal_and_the_summary_have_the_same_next_step(whole):
         lines = (CASES/name/"expected-summary.md").read_text().splitlines()
         assert [line for line in lines if line.startswith("Next: ")] == step, name
         if step:
-            assert lines.index(step[0]) < next(place for place, line in enumerate(lines) if line.startswith("Baseline: "))
+            assert lines.index(step[0]) < next(place for place, line in enumerate(lines) if line.startswith(("Baseline: ", "Candidate: ")))
             said += 1
     assert said > 10
     report = whole("worse")
@@ -751,7 +752,7 @@ def test_the_table_is_narrow_enough_for_a_phone():
             ("worse", ["| | Result | Before | Now |", "|---|---|---|---|", "| pass rate | worse | 90.7% | 67.3% |",
                        "| cost per finished task | worse | 0.001103 | 0.001485 |", "| human help | not worse | 0.0% | 0.0% |\n"]),
             ("anchor-worse", ["| | Result | Baseline | Now |"]), ("plain-unclear", ["| score | unclear | 0.900 | 0.892 |\n"]),
-            ("errors-in-every-result", ["| cost per finished task | worse | 0.001273 | none |"]),
+            ("no-task-finished", ["| cost per finished task | worse | 0.001000 | none |"]),
             ("cost-baseline-lower-bound-unknown", ["| cost per finished task | unknown | at least 0.001975 | 0.002000 |"]),
             ("errors-among-others", ["| cost per finished task | worse | 0.001056 | at least 0.001294 |"]),
             ("too-few-cases", ["| pass rate | not enough runs |"])):

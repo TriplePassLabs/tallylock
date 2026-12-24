@@ -6,7 +6,12 @@
    "code": "too_many_failed_runs",
    "severity": "block",
    "claim": null,
-   "detail": "The candidate plan holds 1 failed attempt; at most 0 are allowed. If it failed for a reason outside the version, such as an outage, run the workflow again, or set max-failed-runs: 1 (on the command line, --max-failed-runs 1)."
+   "detail": "The candidate plan holds 1 failed attempt; at most 0 are allowed. In 1 of 6 candidate runs, the results file had no result for any case in the lock. If it failed for a reason outside the version, such as an outage, run the workflow again, or set max-failed-runs: 1 (on the command line, --max-failed-runs 1).",
+   "parts": [
+    "The candidate plan holds 1 failed attempt; at most 0 are allowed. In 1 of 6 candidate runs, the results file ",
+    "export.json",
+    " had no result for any case in the lock. If it failed for a reason outside the version, such as an outage, run the workflow again, or set max-failed-runs: 1 (on the command line, --max-failed-runs 1)."
+   ]
   },
   {
    "code": "identical_to_baseline",

@@ -1,0 +1,19 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "no_results",
+   "severity": "block",
+   "claim": null,
+   "detail": "None of the 5 candidate runs gave results, so there is nothing to compare. In 5 of 5 candidate runs, the command gave no score."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_compared"
+ },
+ "compare": null
+}

@@ -216,6 +216,10 @@ def _failed_runs(seq, failed, them):
         return ''
     if failed == seq:
         return ' It failed.' if seq == 1 else ' All of them failed.'
+    from .noise import FEWEST_RUNS
+    if seq - failed < FEWEST_RUNS:  # The option alone does not help.
+        return (f' {failed} of {them} failed. tallylock gate needs at least {FEWEST_RUNS} finished runs, and --max-failed-runs {failed}, to let this '
+                'version pass.')
     return f' {failed} of {them} failed, so tallylock gate needs --max-failed-runs {failed} to let this version pass.'
 
 
@@ -396,6 +400,10 @@ def _score(report, context):
     lines = [f"Plan {plan['plan_id'][:8]}: {_runs(plan, report['aborted'])}"]
     if plan['best'] is not None:
         lines.append(_best(plan, report['half_display'], locked='import' in report))
+    if report.get('failures'):
+        from . import failures
+        none = ['None of these runs gave results.'] if report.get('import') and not plan['completed'] else []
+        lines.append(' '.join([*none, *failures.sentences(report['failures'], plan['attempts'], show=named)]))
     lines += filter(None, (report.get('tool_note'), report['records_note'], context.get('environment')))
     if report['plans_in_repo'] > 1:
         lines += [f"Command: {_one_line(report['command'], 1000)}",

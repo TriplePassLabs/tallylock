@@ -8,6 +8,7 @@ caller (the action) and passed in as arguments, and the report shows it as decla
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
@@ -16,7 +17,8 @@ import hashlib
 from pathlib import Path
 import re
 
-from . import __version__, claimcompare, claims, evaltool, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt, tally
+from . import (__version__, claimcompare, claims, evaltool, failures, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt,
+               tally)
 from .errors import TallyLockError
 from .imports import lock as locks
 from .terminal import named, no_command
@@ -148,7 +150,8 @@ def parse_verdicts(value) -> list[dict]:
 # One receipt file, read the way G-1 and G-9 read it.
 
 class _Side:
-    def __init__(self, data: bytes, roots=None) -> None:
+    def __init__(self, data: bytes, roots=None, scores: bool = False) -> None:
+        """scores: whether plain scores are compared, so that a run of a plan without a lock needs one."""
         self.data = data
         self.sha256 = hashlib.sha256(data).hexdigest()
         self.report, self.state = receipt.verify_state(data, check_proofs=True, roots=roots)
@@ -156,6 +159,7 @@ class _Side:
         info = self.state["manifest"]["metadata"]["tallylock_plan"] if self.state else None
         self.info = info
         self.lock = info.get("lock") if info else None
+        self.scores = scores and self.lock is None
         self.attempts = None
         if self.state is not None and self.lock is not None and self.report["import"]["state"] == "consistent":
             self.attempts = claims.Attempts(self.lock, self.state["entries"], self.state["import"]["case_results"])
@@ -184,6 +188,31 @@ class _Side:
         completed = (len(self.attempts.completed) if self.attempts is not None
                      else sum(entry["outcome"] == "completed" for entry in entries))
         return {"runs": len(entries), "completed": completed, "failed": len(entries) - completed}
+
+    def failures(self, after: int = 0) -> list[dict]:
+        """0.3.7: why runs behind ledger line `after` gave no results."""
+        return failures.groups(self.state["entries"][after:], [result for result, _ in self.state["results"][after:]], scores=self.scores,
+                               profile=self.lock["profile"] if self.lock is not None else None)
+
+    def unusable(self) -> str | None:
+        """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors."""
+        if len(self.state["entries"]) == sum(group["runs"] for group in self.failures()):
+            return "no_results"
+        found = self.results() or {}
+        return "mostly_errors" if 2 * found.get("errors", 0) > found.get("results", 0) else None
+
+    def results(self) -> dict | None:
+        """0.3.7: what the runs gave, for a check that compares them with nothing."""
+        if self.scores:
+            scores = noisecompare.scored(self.state)[0]
+            return {"runs": len(scores), "mean": tally._display(tally.statistics(scores)["mean"])} if scores else None
+        if self.attempts is None or not self.attempts.completed:
+            return None
+        columns, cases = [value for _, value in self.completed_results()], self.lock["set"]["case_count"]
+        found, codes = (Counter(item for value in columns for item in value[name]) for name in ("verdict", "error"))
+        return {"runs": len(columns), "cases": cases, "results": len(columns) * cases - found["missing"], "passed": found["pass"],
+                "errors": found["error"], "missing": found["missing"],
+                "error_codes": {code: codes[code] for code in sorted(code for code in codes if code is not None)}}
 
     def facts(self) -> dict:
         out = {"file_sha256": self.sha256, "plan_id": None, "head": None, "diff_clean": None, "lock8": None,
@@ -292,6 +321,11 @@ def _detail(code: str, values: dict) -> str:
         "baseline_damaged_timestamp": "A timestamp in the {side} is damaged or not genuine. Its recorded runs are intact. "
                                       "tallylock verify shows which one.",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
+        "no_results": "No attempt of the candidate plan completed, so there is nothing to compare.",
+        "mostly_errors": "More than half of the candidate's case results are errors, so there is nothing to compare.",
+        "few_results": "{text}",
+        "baseline_no_results": "No attempt of the {side} plan completed, so there is nothing to compare with.",
+        "baseline_mostly_errors": "More than half of the {side}'s case results are errors, so there is nothing to compare with.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
         "no_baseline": "{no_baseline_text}",
         "baseline_not_valid": "The {side} receipt file is not valid: its integrity, proofs, claim or import row "
@@ -559,6 +593,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             out["stopped"] = True
             return out
     out["valid"] = True
+    if noisy and (why := other.failures()):
+        out["facts"]["failures"] = why
     if noisy and receipt.damaged(other.report["time"]):
         add("baseline_damaged_timestamp", "warn")
     # G-10
@@ -573,6 +609,12 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("same_plan", "warn", plan8=cand.state["doc"]["plan_id"][:8])
     if mutable:
         add("baseline_mutable", "block" if options.require_immutable_baseline else "warn", stated=mutable == "stated")
+    if noisy and (code := other.unusable()) is not None:  # 0.3.7
+        side = prefix.rstrip("_") or "baseline"
+        out["facts"].update({"results": found} if (found := other.results()) is not None else {})
+        add(f"baseline_{code}", "block", **_text(lambda show: gatewords.unusable(code, out["facts"], side, where, show)))
+        out["stopped"] = True
+        return out
     # G-11
     compare = (_noise(other.checked(), cand.checked(), options) if noisy
                else claimcompare.compare(other.data, cand.data))
@@ -593,8 +635,12 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
         out["stopped"] = True
         return out
+    # How many runs of each side could be compared, and why the others gave no results.
+    after = other.counts()["runs"] if own else 0
+    sides = {"baseline": {"runs": other.counts()["runs"], "failures": other.failures()},
+             "candidate": {"runs": cand.counts()["runs"] - after, "failures": cand.failures(after)}} if noisy else None
     if cand.lock is None:
-        _against_scores(compare, options, add, prefix.rstrip("_") or "baseline", where)
+        _against_scores(compare, options, add, prefix.rstrip("_") or "baseline", where, sides)
         out["claims"] = _states(compare, cand.lock, options.rule)
         out["stopped"] = compare["reason"] is not None
         return out
@@ -649,7 +695,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     # G-16
     out["claims"] = _states(compare, cand.lock, options.rule)
     if noisy:
-        _noise_reasons(compare, options, add, prefix.rstrip("_") or "baseline", where)
+        _noise_reasons(compare, options, add, prefix.rstrip("_") or "baseline", where, sides)
         return out
     for name in CLAIMS:
         state = out["claims"][name]
@@ -657,6 +703,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             add("claim_worse", "block", name)
         elif state == "unknown":
             add("claim_unknown", "warn" if name in options.allow_unknown else "block", name)
+    if reasons is not None and not reasons.blocked() and (code := other.unusable()) is not None:  # 0.3.7
+        add(f"baseline_{code}", "block")
     return out
 
 
@@ -671,6 +719,12 @@ def metrics(old: dict, before: dict, new: dict, now: dict, same_plan: bool = Fal
     return {code: found for code, found in said.items() if found is not None}
 
 
+def _text(say) -> dict:
+    """A sentence with names from a file (see gatewords.with_names), as _Reasons.add takes it."""
+    said = gatewords.with_names(say)
+    return {"text": said["detail"], "parts": said["parts"]}
+
+
 def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
     return noisecompare.compare_sides(base, cand, options.score_direction, options.score_tolerance,
                                       options.min_detectable, options.on_command_change == "accept")
@@ -683,7 +737,9 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
         return {} if compare is None else compare.get("error_results", {})
 
     compare, anchor = report["compare"], (report["anchor"] or {}).get("compare")
-    if compare is None or compare["reason"] is not None:
+    if any(item["code"] == "mostly_errors" for item in reasons.items):
+        sides = []  # That says it already.
+    elif compare is None or compare["reason"] is not None:
         sides = [("candidate", noisecompare.errors(cand.attempts))] if cand.attempts is not None else []
     else:
         sides = [(side, found(compare)[side]) for side in ("candidate", "baseline") if found(compare)]
@@ -694,11 +750,27 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
                         text=gatewords.errors_first(side, count, where=gatewords.place(report.get("context"))))
 
 
-def _noise_reasons(compare: dict, options: Options, add, side: str, where: str = "here") -> None:
+def _few_results(report: dict, cand: _Side, options: Options, reasons: _Reasons) -> None:
+    """0.3.7: nothing was compared, and with 1 or 2 runs nothing could be. That is no reason to stop when so few were asked for, or when
+    nobody wants a comparison."""
+    compare = report["compare"]
+    if cand.problem() is not None or cand.lock is None and not cand.scores or compare is not None and compare["reason"] is None:
+        return
+    found, lost = failures.gave(report["candidate"]), "failures" in report["candidate"]
+    if not 0 < found < noise.FEWEST_RUNS or any(item["code"] == "mostly_errors" for item in reasons.items) or not lost and reasons.blocked():
+        return
+    wanted = not options.record_only and options.baseline != "not_requested"
+    reasons.add("few_results", "block" if lost and wanted else "warn", **_text(
+        lambda show: gatewords.few_results(report["candidate"], "candidate", gatewords.place(report["context"]), show)))
+
+
+def _noise_reasons(compare: dict, options: Options, add, side: str, where: str = "here", sides: dict | None = None) -> None:
     """G-16 with the noise rule (N-15): claim_worse, claim_unclear, too_few_runs or claim_unknown, then the warnings
-    runs_disagree and cases_broken and the note drop_within_tolerance."""
+    runs_disagree and cases_broken and the note drop_within_tolerance. sides: see gatewords.too_few."""
+    start = "Compared with the anchor: " if side == "anchor" else ""
+
     def say(code, severity, name, text):
-        add(code, severity, name, text=f"Compared with the anchor: {text}" if side == "anchor" else text)
+        add(code, severity, name, text=f"{start}{text}")
 
     absent = gatewords.not_run(compare)
     few = [name for name in noisecompare.CLAIMS
@@ -713,17 +785,17 @@ def _noise_reasons(compare: dict, options: Options, add, side: str, where: str =
         elif item["state"] == "unclear":
             say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item, side) + absent(item))
         elif item["state"] == "unknown":
-            text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone)
-                    if name in few else gatewords.unknown(item, side))
             # N-2: nothing waives the three runs a side.
             allowed = name in options.allow_unknown and min(item["runs"].values()) >= noise.FEWEST_RUNS
-            say("too_few_runs" if name in few else "claim_unknown", "warn" if allowed else "block", name, text)
+            add("too_few_runs" if name in few else "claim_unknown", "warn" if allowed else "block", name, **_text(
+                lambda show: start + (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone, sides, where, show)
+                                      if name in few else gatewords.unknown(item, side))))
         for code, text in gatewords.notes(name, item, side, where):
             say(code, "note" if code == "drop_within_tolerance" else "warn", name, text + (absent(item) if code == "cases_broken" else ""))
 
 
-def _against_scores(compare: dict, options: Options, add, side: str, where: str = "here") -> None:
-    """0.3 C-2 to C-4: the reasons a plain-score comparison adds."""
+def _against_scores(compare: dict, options: Options, add, side: str, where: str = "here", sides: dict | None = None) -> None:
+    """0.3 C-2 to C-4: the reasons a plain-score comparison adds. sides: see gatewords.too_few."""
     setup = compare["setup"]
     if setup is None or setup["blocking"]:
         add("setup_changed", "block", "score", fields=", ".join(setup["blocking"]) if setup else None)
@@ -746,7 +818,7 @@ def _against_scores(compare: dict, options: Options, add, side: str, where: str 
         # A new commit does nothing for the runs of an old version.
         stays = gatewords.stays("Such a run stays", where) if unscored["candidate"] or where == "here" else ""
         add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"], stays=stays)
-    _noise_reasons(compare, options, add, side)
+    _noise_reasons(compare, options, add, side, where, sides)
 
 
 def _policy_changed(store: Path, options: Options) -> dict | None:
@@ -768,6 +840,8 @@ _NOT_VALID = {"candidate_not_valid", "candidate_unsupported", "baseline_not_vali
 _NOT_COMPARABLE = {"candidate_no_lock", "baseline_no_lock", "compare_disagrees", "lock_changed", "setup_changed",
                    "command_changed", "scores_too_long"}
 _NO_ANSWER = {"too_few_runs", "claim_unknown", "claim_unclear", "runs_disagree", "unscored_runs"}
+# 0.3.7: one side has no results, or mostly errors, or the candidate has too few that anything could be compared with them.
+_NO_RESULTS = {"no_results", "mostly_errors", "few_results", "baseline_no_results", "baseline_mostly_errors"}
 _NOT_WORSE = ("Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the "
               "tolerance.")
 
@@ -804,11 +878,13 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
     if codes & _NOT_VALID:
         return ("This check did not complete, because a receipt file could not be used. It does not say whether anything "
                 "got worse.")
+    if codes & _NO_RESULTS:
+        return "One side has too few results that can be compared, so this check does not say whether anything got worse."
     if codes & _NOT_COMPARABLE:
         return "This check could not compare the two receipt files, so it does not say whether anything got worse."
     if "no_baseline" in codes:
         return "This check had no baseline to compare with, so it does not say whether anything got worse."
-    if main & (_NOT_VALID | _NOT_COMPARABLE) or "anchor_wrong_commit" in codes:
+    if main & (_NOT_VALID | _NOT_COMPARABLE | _NO_RESULTS) or "anchor_wrong_commit" in codes:
         return f"{done} It could not compare the candidate with the anchor."
     if found is not None:
         done = f"{done} {found}"
@@ -905,8 +981,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     """Run G-1 to G-18 in order and return the release-gate report (v2, or v1 with the exact rule). figures, when
     given, receives each side's headline and worst values for the summary table."""
     reasons = _Reasons()
-    cand = _Side(candidate, roots)
     noisy, where = options.rule == "noise", gatewords.place(context)
+    scores = noisy and options.score_direction is not None
+    cand = _Side(candidate, roots, scores)
 
     def numbers(side, after=0):
         if noisy and options.score_direction is not None and side.lock is None:
@@ -933,6 +1010,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     def finish():
         if noisy:
             _error_reasons(report, cand, reasons)
+            _few_results(report, cand, options, reasons)
+        elif not reasons.blocked() and (code := cand.unusable()) is not None:
+            reasons.add(code, "block")
         blocked = reasons.blocked()
         report["verdict"] = "blocked" if blocked else "recorded" if options.record_only else "pass"
         report["code"] = 3 if blocked else 0
@@ -979,10 +1059,16 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     if told:
         reasons.add("tool_disagrees", "note", text=told["detail"], parts=told["parts"])
     # G-5
+    if noisy and (why := cand.failures()):
+        report["candidate"]["failures"] = why
+    if noisy and (code := cand.unusable()) is not None:  # 0.3.7: whatever an option says.
+        report["candidate"].update({"results": found} if (found := cand.results()) is not None else {})
+        reasons.add(code, "block", **_text(lambda show: gatewords.unusable(code, report["candidate"], "candidate", where, show)))
+        return finish()
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
-        reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs,
-                    text=gatewords.failed_runs(counts["failed"], options.max_failed_runs, where if soft == "block" else None) if noisy else None)
+        reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs, **(_text(
+            lambda show: gatewords.failed_runs(report["candidate"], options.max_failed_runs, where if soft == "block" else None, show)) if noisy else {}))
     report["identical_case_results"] = [{"seq": item["seq"], "same_as": {"side": "candidate", "seq": item["same_as"]}}
                                         for item in cand.report["identical_case_results"]]
     # G-6
@@ -1006,7 +1092,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("no_baseline", _NO_BASELINE[options.on_no_baseline][value], no_baseline_text=text)
         return finish()
     # G-9 to G-16
-    base_side = _Side(baseline, roots)
+    base_side = _Side(baseline, roots, scores)
     if figures is not None:
         figures["baseline"] = numbers(base_side)
     # With --require-immutable-baseline, anything but a declared "true" counts as mutable and blocks.
@@ -1021,6 +1107,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     report["compare"] = main["compare"]
     report["claims"] = main["claims"]
     compared = main["compare"] is not None and main["compare"]["reason"] is None
+    if noisy and compared and main["compare"]["same_plan"] and report["candidate"].pop("failures", None):
+        if why := cand.failures(base_side.counts()["runs"]):  # The older runs are the baseline's.
+            report["candidate"]["failures"] = why
     if main["tolerance"] is not None:
         report["tolerance"] = main["tolerance"]
     elif base_side.lock is not None and base_side.problem() is None:
@@ -1038,7 +1127,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         return finish()
     # G-17
     if anchor is not None:
-        anchor_side = _Side(anchor, roots)
+        anchor_side = _Side(anchor, roots, scores)
         tag = (context or {}).get("anchor_tag")
         bound = options.anchor_ancestor and options.anchor_commit is not None
         if not bound:
@@ -1049,7 +1138,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         report["anchor"] = {"file_sha256": anchor_side.sha256, "plan_id": result["facts"]["plan_id"],
                             "head": result["facts"]["head"], "tag": tag, "lock8": result["facts"]["lock8"],
                             "compare": result["compare"], "claims": result["claims"],
-                            **({"diff_clean": result["facts"]["diff_clean"]} if noisy else {})}
+                            **({"diff_clean": result["facts"]["diff_clean"]} if noisy else {}),
+                            **{key: result["facts"][key] for key in ("runs", "failures", "results") if noisy and "failures" in result["facts"]
+                               and key in result["facts"]}}
     # G-18
     if earlier:
         plans = []
@@ -1217,7 +1308,7 @@ _VERDICT_LINE = {"pass": "TallyLock release check: passed.", "blocked": "TallyLo
 def _first_line(report: dict) -> str:
     """The verdict line; with the noise rule it also says better, worse or no clear change (A-5 wording)."""
     line = _VERDICT_LINE[report["verdict"]]
-    if report["format"] == FORMAT or report["compare"] is None:
+    if report["format"] == FORMAT or report["compare"] is None and gatewords.without_results(report, gatewords.SIDES) is None:
         return line
     return f"{line[:-1]}, {gatewords.headline(report)}."
 
@@ -1272,8 +1363,8 @@ def summary(report: dict, figures: dict) -> str:
         for block in [*gatewords.lock_lines(report["reasons"], code),
                       *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
             out += [*block, ""]
-        if step := gatewords.next_step(report, code, new):
-            out += [step, ""]
+        out += [text for part in (failures.hint(report["candidate"].get("failures", [])), gatewords.next_step(report, code, new)) if part
+                for text in (part, "")]
     old = gatewords.old_baseline(report, new) if noisy else None
     for line in (parts["base"], parts["cand"], old, parts["earlier"]):
         if line:

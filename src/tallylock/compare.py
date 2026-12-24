@@ -11,7 +11,8 @@ from pathlib import Path
 import re
 import shlex
 
-from . import canonical, ledger, registry as registry_module, tally
+from . import canonical, failures, ledger, registry as registry_module, tally
+from .terminal import named
 
 
 FORMAT = "tallylock.compare.v1"
@@ -173,6 +174,14 @@ def results_in(data: bytes) -> dict[int, dict]:
     return {seq: json.loads(base64.b64decode(item["score_artifact"])) for seq, (item, ok) in enumerate(zip(doc["attempts"], done), 1) if ok}
 
 
+def failures_in(data: bytes, after: int = 0) -> list[dict]:
+    """Why runs behind ledger line `after` gave no results (see failures.groups), from a receipt file that passed its check."""
+    doc = json.loads(data)
+    lock = json.loads(doc["plan"])["metadata"]["tallylock_plan"].get("lock")
+    return failures.groups(*([json.loads(line) for line in lines[after:]] for lines in (
+        doc["ledger"], [item["result"] for item in doc["attempts"]])), profile=lock["profile"] if lock is not None else None)
+
+
 def _metrics(sides: tuple, infos: tuple) -> dict:
     """What tallylock gate warns of too, for two plans of this repository."""
     from . import gate
@@ -301,6 +310,11 @@ def compare(left, right) -> dict:
         verdict = "not enough runs to tell"
         plain.append("Each side needs at least 2 scored runs to tell a real difference from noise.")
         plain.append(f"Plan {old} has {len(scores_a)} scored {'run' if len(scores_a) == 1 else 'runs'} and plan {new} has {len(scores_b)}.")
+        for (repo, plan_id), scores in ((left, scores_a), (right, scores_b)):
+            why = failures.in_plan(Path(repo), plan_id, scores=True)
+            if len(scores) < 2 and why:
+                plain.append(" ".join(failures.sentences(why, len(scores) + sum(group["runs"] for group in why),
+                                                         when=f" of plan {plan_id[:8]}", show=named)))
     else:
         result = welch(scores_a, scores_b)
         difference = result["difference"]

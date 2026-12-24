@@ -1,8 +1,6 @@
-## TallyLock release check: recorded, not compared.
+## TallyLock release check: blocked, every case ended in an error in all 3 candidate runs.
 
-Warning: `errors`. 42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases. These runs stay in the stored record when the workflow runs again, so make a new commit.
-
-This check did not compare claims with a baseline, so it does not say whether any claim got worse.
+One side has too few results that can be compared, so this check does not say whether anything got worse.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
 
 | Claim | State | Candidate | Baseline | Baseline tolerance |
@@ -10,6 +8,10 @@ It used only the runs recorded in these files. It does not show that the runs we
 | pass rate | not compared | 0.0%, worst 0.0% |  | none |
 | cost per finished task | not compared | none, worst unbounded |  | none |
 | human intervention rate | not compared | 0.0%, worst 0.0% |  | none |
+
+- Blocked: `mostly_errors`. 42 of 42 candidate results are errors, so there is nothing to compare: the eval got no answer or no score there. That can be the key, the service, a version that stops at these cases, or a pass rule in the lock that asks for another score.
+
+Next: open the log of this check. It holds what your eval printed. These runs stay in the stored record when the workflow runs again, so repair it and make a new commit.
 
 Candidate: plan e647459e at commit c0c0c0c0, set `golden set`, lock 842b2f6f; 3 runs, 3 completed, 0 failed; file SHA-256 41ed9350599a0cb5fb808fd27c5993a3f9f03fc50262c5a8d211765fd5a3f2b2.
 

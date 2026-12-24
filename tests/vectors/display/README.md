@@ -31,3 +31,12 @@ The page and the board put the words of others between `“` and `”`. In such 
 The order in which the sentences are chosen is in `docs/PROTOCOL.md`, "The first line".
 
 `full-plan.tallylock.json` is a real receipt of a toy eval, recorded with `tallylock run --repeat 5 --max-attempts 5` and signed by two public timestamp services. It is the only one here that has all of it: a lock, every run that its record has room for, and a checked time on the newest one. So its first line can say that all runs are here and since when they have not changed.
+
+## Why runs gave no results
+
+`failures.json` holds what `tallylock gate`, `compare --claims`, `score` and the page say about runs that gave no results, as far as the record knows the reason. It is written by `tests/vectors/make_failure_vectors.py`. Each case has the runs of one side:
+
+- `lock`: whether the plan has one. Without a lock a finished run needs a score.
+- `runs`: `outcome` and `exit_code` of the ledger line, `reason` of the result, `scored`, and `files`, the names of the results files as the run was asked for them.
+- `when`: the word behind the runs, such as `before`, or null.
+- `says`: one sentence for each reason, the most frequent one first. From the fourth on they are put together. The name of a results file is left out here. A reader who shows it puts it behind "the results file", but only when all runs of that reason have the same one.

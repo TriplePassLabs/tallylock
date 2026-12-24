@@ -411,10 +411,11 @@ class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None) -> bytes:
+                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None, profile=None) -> bytes:
         """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2."""
-        names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
-        lock = build.make_lock(*(["deepeval-test-run-v2"] if own else []), case_ids=names, tolerance=tolerance, interventions=human)
+        names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]) if side else 16)]
+        lock = build.make_lock(*(["deepeval-test-run-v2"] if own else [profile] if profile else []), case_ids=names, tolerance=tolerance,
+                               interventions=human)
         specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
         if own:
             each = own if isinstance(own, list) else [own] * len(specs)
@@ -456,6 +457,11 @@ def own_verdicts(spec, limit, passes=(), without=0):
             value["tool"].update(metrics=None, case_metrics=None)
         value["tool_disagreements"] = sum(item is not None and item != (word == "pass") for item, word in zip(said, spec["verdict"]))
     return {**spec, "edit": edit}
+
+
+def lost(count, *, reason="import_unreadable", exit=1, names=(".latest_run_full.json",)):
+    """Runs that gave no results, as after an eval that stopped before it wrote its file."""
+    return [{"failed": reason, "exports": [], "exit": exit, "names": [*names]} for _ in range(count)]
 
 
 @contextmanager
@@ -791,9 +797,9 @@ def gate_cases(files: Files):
     for name in ("errors-in-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",
                  "nothing-can-get-worse", "one-case-that-always-passed"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
-    # A run of the base branch is only recorded, and it is the baseline of the next pull request.
+    # A run of the base branch is only recorded, and it would be the baseline of the next pull request.
     yield "errors-in-a-recorded-run", {CAND: found["errors-in-every-result"][1], "context.json": {**branch, "event": "push"}}, [
-        "./candidate.tallylock.json", "--candidate-commit", c, "--record-only", "--context", "./context.json", *both], "recorded"
+        "./candidate.tallylock.json", "--candidate-commit", c, "--record-only", "--context", "./context.json", *both], "blocked"
     before, after = rows(*["1e1e1/11111"] * 7, *["11111/11111"] * 7)
     yield "errors-in-the-anchor", *case(files.imports(after, b), files.imports(after, c, tag="c"), [
         *both, "--allow-unknown", "cost", "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD, "--anchor-ancestor"],
@@ -828,6 +834,39 @@ def gate_cases(files: Files):
     # In no single case does it decide in half of the runs or fewer.
     yield "a-metric-that-decides-in-three-of-five-runs", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(
         BETTER[1], c, tag="c", own=[("0.7",)] * 3 + [("0.7", (), 16)] * 2), both, **pull), "pass"
+
+    # Runs that gave no results (0.3.7). Without a baseline, the action gives an empty list of releases.
+    first = {"releases.json": [], **pull}
+    alone = ["./candidate.tallylock.json", "--releases", "./releases.json", "--candidate-commit", c, "--context", "./context.json", *both]
+    record = [alone[0], *alone[3:5], "--record-only", *alone[5:]]
+    push = {"context.json": {**branch, "event": "push", "ledger_store": "none"}}
+    sixteen = rows(*["11111/11111"] * 15, "11110/10111")
+
+    def dead(head, **more):
+        return files.imports([], head, extra=lost(5, **more), tag="d")
+    yield "no-results", *case(files.imports(sixteen[0], b), dead(c), both, **pull), "blocked"
+    yield "no-results-and-nothing-to-compare-with", {CAND: dead(c), **first}, [*alone, "--max-failed-runs", "5"], "blocked"
+    unwritten = files.imports([], c, extra=lost(5, exit=127, names=["results.jsonl"]), profile="cases-jsonl-v1")
+    yield "no-results-in-a-recorded-run", {CAND: unwritten, **push}, record, "blocked"
+    some = files.imports(sixteen[1][:2], c, tag="c", extra=lost(3))
+    yield "two-of-five-runs-gave-results", *case(files.imports(sixteen[0], b), some, both, **pull), "blocked"
+    yield "two-of-five-runs-and-nothing-to-compare-with", {CAND: some, **first}, [*alone, "--max-failed-runs", "3"], "blocked"
+    yield "two-of-five-runs-in-a-recorded-run", {CAND: some, **push}, record, "recorded"
+    yield "a-baseline-without-results", *case(dead(b), files.imports(sixteen[1], c, tag="c"), both), "blocked"
+    old = files.imports(sixteen[0][:2], b, extra=[*lost(2), *lost(1, exit=137)])
+    new = files.imports(sixteen[1][:1], c, tag="c", extra=[*lost(3), *lost(1, reason="import_malformed_json")])
+    yield "too-few-results-on-both-sides", *case(old, new, both, **pull), "blocked"
+    sides = rows(*["11111/eeeee"] * 9, *["11111/11eee"] * 3, *["11111/11111"] * 4)
+    yield "most-results-are-errors", *case(files.imports(sides[0], b), files.imports(sides[1], c, tag="c"), both, **pull), "blocked"
+    yield "most-results-of-the-baseline-are-errors", *case(files.imports(sides[1], b), files.imports(sides[0], c, tag="c"), both), "blocked"
+    half = rows(*["11111/eemee"] * 12, *["11111/mmmmm"] * 4)[1]
+    yield "errors-and-missing-results-only", {CAND: files.imports(half, c, tag="c", extra=lost(1)), **first}, alone, "blocked"
+    # A tenth of the results and no more than half.
+    yield "some-errors-in-a-recorded-run", {CAND: files.imports(rows(*["11111/11111"] * 13, *["11111/eeeee"] * 3)[1], c, tag="c"), **push}, record, "recorded"
+    yield "no-task-finished", *case(*(files.imports(side, head, tag=tag) for side, head, tag in zip(rows(*["11111/00000"] * 16), (b, c), "bc")), both), "blocked"
+    stopped = [{"exit": 1} for _ in range(5)]
+    yield "plain-no-results", *plain(high, [], [*up, *both], c_={"setup": setup, "extra": stopped}), "blocked"
+    yield "plain-no-scores", {CAND: files.plain([None] * 5, c, setup=setup), **first}, [*alone, *up], "blocked"
 
 
 def expected_gate(report: dict) -> dict:

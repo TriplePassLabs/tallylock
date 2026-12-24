@@ -10,7 +10,8 @@ from fractions import Fraction
 from math import ceil
 import re
 
-from .noise import SHOWN_CASES, fewest_lost, runs_needed
+from . import failures
+from .noise import FEWEST_RUNS, SHOWN_CASES, fewest_lost, runs_needed
 from .terminal import named
 
 
@@ -221,16 +222,113 @@ def stays(stay: str, where: str) -> str:
     return f" {kept}, so {way}." if kept else ""
 
 
-def failed_runs(failed: int, limit: int, where: str | None) -> str:
-    """too_many_failed_runs, and the way out when it was not the version's fault. where: see place; None when nothing blocks."""
+def failed_runs(side: dict, limit: int, where: str | None, show) -> str:
+    """too_many_failed_runs: why they failed, and the way out when it was not the version's fault. side: the candidate in the report.
+    where: see place; None when nothing blocks. show: see failures.sentences."""
+    failed, why = side["failed"], failures.failed(side) if failures.gave(side) >= FEWEST_RUNS else []  # Else few_results or too_few_runs says it.
     kept, way = ("", "") if where is None else _anew("It stays" if failed == 1 else "They stay", where)
-    text = f"The candidate {'record' if kept else 'plan'} holds {counted(failed, 'failed attempt')}; at most {limit} are allowed."
+    text = " ".join([f"The candidate {'record' if kept else 'plan'} holds {counted(failed, 'failed attempt')}; at most {limit} are allowed.",
+                     *failures.sentences(why, side["runs"], who="candidate ", show=show)])
     if where is None:
         return text
     option = f"--max-failed-runs {failed}"
-    option = f"pass {option}" if where == "here" else f"set max-failed-runs: {failed} (on the command line, {option})"
+    option = f", or pass {option}" if where == "here" else f", or set max-failed-runs: {failed} (on the command line, {option})"
+    # With fewer runs left nothing could be compared, whatever the option says.
     return (f"{text}{f' {kept}.' if kept else ''} If {'it' if failed == 1 else 'they'} failed for a reason outside the version, such as an outage, "
-            f"{way}, or {option}.")
+            f"{way}{option if failures.gave(side) >= FEWEST_RUNS else ''}.")
+
+
+# 0.3.7: a side without results that can be compared. who and when say which side it is: "candidate " in front of the word run, as on the
+# terminal, or " before" behind it, as in the comment.
+
+SIDES = {"candidate": ("candidate ", ""), "baseline": ("baseline ", "")}
+
+
+def nothing(runs: int, who: str, when: str) -> str:
+    """The answer when no run of a side gave results."""
+    return "no results from " + (f"any of the {runs} {who}runs" if runs > 2 else f"either of the 2 {who}runs" if runs == 2 else f"the only {who}run") + when
+
+
+def only(count: int, runs: int, who: str, when: str) -> str:
+    """The answer when too few runs of a side gave results, because others failed."""
+    return f"only {count} of the {runs} {who}runs{when} gave results"
+
+
+def erring(side: dict, who: str, when: str) -> str:
+    """The answer when most results of a side in the report are errors. A case without a result neither passed nor failed."""
+    found = side["results"]
+    if found["errors"] < found["results"]:
+        return f"most {who}results{when} are errors ({found['errors']} of {found['results']})"
+    runs, end = found["runs"], when if found["runs"] == side["runs"] else f"{when} that finished"
+    if found["missing"]:
+        return "no case passed or failed in " + (f"any of the {runs} {who}runs" if runs > 2 else f"either of the 2 {who}runs" if runs == 2 else
+                                                 f"the {'only' if end == when else 'one'} {who}run") + end
+    return "every case ended in an error in " + (f"all {runs} {who}runs" if runs > 2 else f"both {who}runs" if runs == 2 else
+                                                 f"the {'only' if end == when else 'one'} {who}run") + end
+
+
+def _gave(count: int, runs: int, who: str) -> str:
+    """The start of a sentence: how many runs of a side gave results, when not all did."""
+    if count:
+        return f"Only {count} of the {runs} {who}runs gave results"
+    return (f"None of the {runs} {who}runs gave results" if runs > 2 else f"Neither of the 2 {who}runs gave results" if runs == 2 else
+            f"The one {who}run gave no results")
+
+
+def causes(found: dict) -> str:
+    """What can be behind errors. The record knows the kind of an error and not its cause."""
+    rule = not {*found["error_codes"]} & {"task_error", "metric_error"}
+    return ("That can be the key, the service, " + ("a version that stops at these cases, or a pass rule in the lock that asks for another score."
+                                                    if rule else "or a version that stops at these cases."))
+
+
+def unusable(code: str, side: dict, name: str, where: str, show) -> str:
+    """no_results and mostly_errors for a side of the report. name: "candidate", "baseline" or "anchor". where: see place."""
+    end = "so there is nothing to compare" + ("" if name == "candidate" else " with")
+    said = ([f"{_errors_are(f'{name} results', side['results'])}, {end}: the eval got no answer or no score there.",
+             *([causes(side["results"])] if name == "candidate" else [])] if code == "mostly_errors" else
+            [f"{_gave(0, side['runs'], f'{name} ')}, {end}.", *failures.sentences(side["failures"], side["runs"], who=f"{name} ", show=show)])
+    return " ".join([*said, *_again(name, where)])
+
+
+def _again(name: str, where: str) -> list[str]:
+    """The step for a side that is an old version and not a release."""
+    return [f"Record the baseline again{as_new(where)}."] if name == "baseline" and where == "here" else []
+
+
+def few_results(side: dict, name: str, where: str, show) -> str:
+    """few_results, and too_few_runs when runs failed: what one side has, and why it is no more. name and where: see unusable."""
+    count, needs = failures.gave(side), f"an answer needs at least {FEWEST_RUNS} on each side."
+    if not side.get("failures"):
+        return f"There {'is' if count == 1 else 'are'} {f'only {count}' if count else 'no'} {name} run{'' if count == 1 else 's'}, and {needs} Record 5 runs a side."
+    return " ".join([f"{_gave(count, side['runs'], f'{name} ')}, and {needs}",
+                     *failures.sentences(side["failures"], side["runs"], who=f"{name} ", show=show), *_again(name, where)])
+
+
+def without_results(report: dict, names: dict) -> str | None:
+    """The answer of a check that has too few results on one side, because runs failed or gave only errors. names: who and when (see above)
+    for each side."""
+    codes = {item["code"] for item in report["reasons"] if item["severity"] == "block"}
+    for prefix, name in (("", "candidate"), ("baseline_", "baseline")):
+        side = report[name]
+        if f"{prefix}no_results" in codes:
+            return nothing(side["runs"], *names[name])
+        if f"{prefix}mostly_errors" in codes:
+            return erring(side, *names[name])
+    if not codes & {"few_results", "too_few_runs"}:
+        return None
+    for name in ("candidate", "baseline"):
+        if report[name] is not None and (found := died(report, name)) is not None:
+            return only(*found, *names[name]) if found[0] else nothing(found[1], *names[name])
+    return None
+
+
+def died(report: dict, name: str) -> tuple[int, int] | None:
+    """(how many runs of a side gave results, how many there are), when these are too few because others gave none."""
+    side, compare = report[name], report["compare"]
+    runs = side["runs"] - (report["baseline"]["runs"] if name == "candidate" and compare and compare["same_plan"] else 0)
+    count = failures.gave({**side, "runs": runs})
+    return (count, runs) if side.get("failures") and count < FEWEST_RUNS else None
 
 
 def _look_at(name: str, evidence: dict, whose: str, others: str = "its other runs", again: str | None = None, new: str = "") -> str:
@@ -257,13 +355,26 @@ def unclear(name: str, evidence: dict, side: str) -> str:
             f"shows up {_often(test, False)}.")
 
 
-def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan: bool, alone: bool = False) -> str:
+def short_of_results(sides: dict) -> list[str]:
+    """The sides with too few results, when that is because runs failed. sides: runs and failures of the two sides."""
+    short = [name for name in ("candidate", "baseline") if failures.gave(sides[name]) < FEWEST_RUNS]
+    return short if any(sides[name]["failures"] for name in short) else []
+
+
+def _one_plan(side: str) -> str:
+    return f"Both files hold the same plan, so only its runs after the {side}'s last one count for the candidate."
+
+
+def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan: bool, alone: bool = False, sides: dict | None = None,
+            where: str = "here", show=None) -> str:
     """too_few_runs: not enough runs, or a check too weak to call anything safe (N-2, N-7, N-8a, C-3). alone: the cost
-    is the only claim in the way, so the sentence names the policy option too."""
+    is the only claim in the way, so the sentence names the policy option too. sides: how many runs there are on each side, and why some gave
+    no results. where and show: see few_results."""
     runs, what = evidence["runs"], "scored" if name == "score" else "completed"
     if min(runs.values()) < 3:
-        again = (f" Both files hold the same plan, so only its runs after the {side}'s last one count for the "
-                 "candidate.") if same_plan else ""
+        again = f" {_one_plan(side)}" if same_plan else ""
+        if sides is not None and (short := short_of_results(sides)):
+            return " ".join(few_results(sides[name], side if name == "baseline" else name, where, show) for name in short) + again
         return (f"Too few runs to judge: the {side} has {counted(runs['baseline'], f'{what} run')} and the candidate "
                 f"has {runs['candidate']}, and each side needs at least 3.{again} Record 5 runs a side.")
     if name == "cost" and min(evidence["compared_runs"].values()) < 3:
@@ -749,6 +860,8 @@ def headline(report: dict) -> str:
     codes = {item["code"] for item in report["reasons"] if item["severity"] == "block"}
     if report["verdict"] == "recorded":
         return "recorded, not compared"
+    if (word := without_results(report, SIDES)) is not None:
+        return word
     if "worse" in states:
         return "worse"
     if "anchor_claim_worse" in codes:
@@ -785,9 +898,30 @@ def left_out(report: dict) -> int:
     return 0
 
 
+_REPAIR = f"Next: repair it and record the runs again, as a new record ({_NEW_RECORD})."
+
+
+def _repair(report: dict) -> str | None:
+    """The step when the runs of the candidate gave no results, or mostly errors (0.3.7). A caller puts a link on "the log of this check"."""
+    codes, where = {item["code"] for item in report["reasons"] if item["severity"] == "block"}, place(report["context"])
+    erred = "mostly_errors" in codes
+    if not (erred or codes & {"no_results", "few_results"} or "too_few_runs" in codes and died(report, "candidate")):
+        return None
+    if where == "here":
+        return _REPAIR
+    # A stored record can hold runs of an earlier workflow run.
+    said = ("It holds what your eval printed." if erred else "It says for each run what was wrong." if where == "workflow" else
+            "It says what was wrong in each run that it made.")
+    kept, way = _anew("These runs stay", where)
+    return f"Next: open the log of this check. {said} " + (f"{kept}, so repair it and {way}." if kept else
+                                                           f"Repair it and push again, or {way} if it was an outage.")
+
+
 def next_step(report: dict, code, again: str = "") -> str | None:
-    """One step that is right for every claim that is worse. None beside another answer, and when errors now or cases that nobody
-    ran are to be looked at first. again: see old_baseline."""
+    """One step that is right for every claim that is worse, or for a candidate without results. None beside another answer, and when
+    errors now or cases that nobody ran are to be looked at first. again: see old_baseline."""
+    if (step := _repair(report)) is not None:
+        return step
     side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(headline(report))
     if side is None or left_out(report) or many_errors(_compared(report, side).get("error_results", {}).get("candidate", {"errors": 0})):
         return None
@@ -897,11 +1031,33 @@ def metrics_lines(report: dict) -> list[str]:
     return [f"Warning: {told(report[code], named)}" for code in ("metrics_changed", "metrics_unknown") if report.get(code)]
 
 
+def _run_counts(report: dict) -> list[str]:
+    return [f"{side.capitalize()}: {counted(report[side]['runs'], 'run')}, {report[side]['completed']} completed, {report[side]['failed']} failed."
+            for side in ("baseline", "candidate")]
+
+
+def _too_few_lines(report: dict) -> list[str]:
+    """What compare --claims says when a side has too few results because its runs failed: that alone, and once for all claims."""
+    if (why := report.get("failures")) is None:
+        return []
+    old, lines = report["baseline"]["runs"], []
+    sides = {"baseline": {"runs": old, "failures": why["baseline"]},
+             "candidate": {"runs": report["candidate"]["runs"] - old * report["same_plan"], "failures": why["candidate"]}}
+    for name in (short := short_of_results(sides)):
+        gave = failures.gave(sides[name]) or not sides[name]["failures"]
+        lines.append(few_results(sides[name], name, "here", named) if gave else unusable("no_results", sides[name], name, "here", named))
+        if name == "candidate":
+            lines += [*([_one_plan("baseline")] if report["same_plan"] else []), *([_REPAIR] if sides[name]["failures"] else [])]
+    return [*lines, *_run_counts(report), f"Exit code {report['code']}: nothing was compared."] if short else []
+
+
 def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     """The terminal form of compare --claims with the noise rule. foreign: the sides that are no receipt file."""
     if report["reason"] is not None:
         why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."
         return [f"Not comparable: {why}", *new_lock_lines(report, plain), f"Exit code {report['code']}: nothing was compared."]
+    if short := _too_few_lines(report):
+        return short
     lines, absent = [f"Warning: {errors_first(side, count, where='here')}" for side, count in report.get("error_results", {}).items()
                      if many_errors(count)], not_run(report)
     if report.get("dataset_changed"):
@@ -925,10 +1081,7 @@ def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
         one = report["added_cases"] == 1
         lines.append(f"{counted(report['added_cases'], 'case')} {'is' if one else 'are'} new in the candidate. The baseline does not "
                      f"have {'it, so it was' if one else 'them, so they were'} not compared.")
-    for side in ("baseline", "candidate"):
-        counts = report[side]
-        lines.append(f"{side.capitalize()}: {counted(counts['runs'], 'run')}, {counts['completed']} completed, "
-                     f"{counts['failed']} failed.")
+    lines += _run_counts(report)
     whose = _whose_runs({"compare": report})
     lines.append(f"Exit code 0: nothing is worse beyond the noise{f', but {whose}' if whose else ''}."
                  if report["code"] == 0 else
