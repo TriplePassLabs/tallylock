@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.6 (not released yet)
+## 0.3.6 (2026-12-24)
 
 - **`compare` begins with what it compares.** It gave an answer and did not say which version was which, so two records in the wrong order looked like "better" for a version that got worse. Now the first line names both records with their commits, and says "and changes" for one that was recorded with uncommitted changes. When git shows that the second record is the older version, a warning gives the command the other way round. The JSON report has both in `sides` and `order`.
 - **DeepEval's own verdict counts, without a rule file.** A new import profile, `deepeval-test-run-v2`, takes a case as passed when DeepEval says that it passed. So cases with different metrics fit under one lock. Under a rule with the names of metrics, a case that lacks one of them is an error. A metric that gave no answer still makes its case an error. So does a case in which nothing ran that can decide, although DeepEval's file says passed. A lock with this profile needs TallyLock 0.3.6 or later, and version 2.1.4 or later of the GitHub Action, and `lock new` says so, in JSON as `needs`. `deepeval-test-run-v1` works as before.
