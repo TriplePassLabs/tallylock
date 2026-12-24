@@ -16,11 +16,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT/"README.md").read_text(encoding="utf-8")
 QUICKSTART = (ROOT/"docs"/"QUICKSTART.md").read_text(encoding="utf-8")
+# Six of the thirty cases pass by chance. The chance is the same in every run of these tests: without --seed the number of
+# the eval's run is the seed. With real dice, one test in about a hundred found a harmless change worse.
 EVAL = '''
-import argparse, json, random
+import argparse, json, os, random
 BROKEN = {}
 parser = argparse.ArgumentParser(); parser.add_argument("--seed"); seed = parser.parse_args().seed
-draw = random.Random(seed)
+with open(os.environ["EVAL_RUNS"], "a+") as runs:
+    runs.write("."); nth = runs.tell()
+draw = random.Random(int(seed or nth))
 cases = {f"case-{n:02}": n not in BROKEN and (n % 5 > 0 or draw.random() < 0.5) for n in range(30)}
 with open("results.jsonl", "w") as out:
     for name, passed in cases.items():
@@ -51,7 +55,7 @@ def shell(tmp_path):
     (tools/"tallylock").chmod(0o755)
     env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "GIT_CONFIG_GLOBAL": os.devnull,
            "GIT_AUTHOR_NAME": "Reader", "GIT_AUTHOR_EMAIL": "reader@example.com", "GIT_COMMITTER_NAME": "Reader",
-           "GIT_COMMITTER_EMAIL": "reader@example.com"}
+           "GIT_COMMITTER_EMAIL": "reader@example.com", "EVAL_RUNS": str(tools/"runs")}
 
     def run(line, expect=0):
         line = line.replace("tallylock run ", "tallylock run --no-anchor --no-tsa ")
