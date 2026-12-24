@@ -277,7 +277,7 @@ def test_a_finished_run_says_why_its_command_ended_with_a_code(repo, capsys, pro
                 "rule.json", "--out", "lock.json")[0] == 0
     copies = f"open('out.json', 'wb').write(open({str(IMPORTS/fixture)!r}, 'rb').read()); raise SystemExit({code})"
     ended, out, _ = run(capsys, "--lock", "lock.json", "--import", f"{profile}:out.json", "--", sys.executable, "-c", copies)
-    assert ended == code and out.startswith("Run 1 finished. ") and said in out.splitlines()
+    assert ended == code and out.startswith("Run 1 of this record finished.\n") and said in out.splitlines()
 
 
 def test_the_place_that_was_looked_at_is_named_as_the_user_sees_it(locked, capsys, monkeypatch):
@@ -336,7 +336,7 @@ def test_the_list_of_plans_ends_with_the_comparison_that_names_cases(locked, cap
 
 def test_a_failed_command_gets_no_advice_about_scores(repo, capsys):
     code, out, _ = run(capsys, "--", sys.executable, "-c", "import nothere")
-    assert code == 1 and "Run 1 failed (exit code 1)" in out and "Score" not in out
+    assert code == 1 and "Run 1 of this record failed (exit code 1)" in out and "Score" not in out
 
 
 def test_cases_that_the_lock_does_not_know_are_named(locked, capsys):
@@ -362,12 +362,15 @@ TAKEN_OUT = "Did you take {} out of the eval? Then write a new lock with tallylo
 
 @pytest.mark.parametrize("repeat, out, said", [
     ("1", {"3": "1"}, ["1 case of the lock has no result in run 1, so it counts as failed: 3. " + TAKEN_OUT.format("it")]),
-    ("3", {"3": "123"}, ["1 case of the lock has no result in any of the 3 runs, so it counts as failed: 3. " + TAKEN_OUT.format("it")]),
+    ("3", {"3": "123"}, ["Run 1 gave no result for 1 case of the lock (3). It counts as failed.",
+                         "1 case of the lock has no result in any of the 3 runs, so it counts as failed: 3. " + TAKEN_OUT.format("it")]),
     ("3", {"3": "2"}, ["1 case of the lock has no result in 1 of the 3 runs, so it counts as failed there: 3."]),
     ("3", {"3": "13", "10": "2", "5": "123"}, [
+        "Run 1 gave no result for 2 cases of the lock (3, 5). They count as failed.",
         "1 case of the lock has no result in any of the 3 runs, so it counts as failed: 5. " + TAKEN_OUT.format("it"),
         "2 cases of the lock have no result in some of the 3 runs, so they count as failed there: 10 (1 run), 3 (2 runs)."]),
-    ("2", {str(n): "12" for n in range(7)}, ["7 cases of the lock have no result in any of the 2 runs, so they count as failed: "
+    ("2", {str(n): "12" for n in range(7)}, ["Run 1 gave no result for 7 cases of the lock (0, 1, 2 and 4 more). They count as failed.",
+                                             "7 cases of the lock have no result in any of the 2 runs, so they count as failed: "
                                              "0, 1, 2, 3, 4 and 2 more. " + TAKEN_OUT.format("them")]),
     ("2", {}, []),
 ])
@@ -943,7 +946,7 @@ def test_compare_begins_with_its_two_sides(locked, capsys, claims):
     (locked/"models.py").write_text(MODELS + "# four\n")
     fourth = kept("fourth")
     listed = human(capsys, "score", "--all")[1]
-    words = [re.search(rf"^  {plan} .*  (commit {two} and changes, changes [0-9a-f]{{8}})  ", listed.replace("\n", "\n  "), re.M).group(1) for plan in (third, fourth)]
+    words = [re.search(rf"^  {plan} .*  (commit {two} and changes \([0-9a-f]{{8}}\))  ", listed.replace("\n", "\n  "), re.M).group(1) for plan in (third, fourth)]
     assert words[0] != words[1]
     assert said(third, fourth)[0] == f"{before}: record {third}, {words[0]}. {now}: record {fourth}, {words[1]}.{CANNOT_SAY}"
     # One record on both sides has no order.

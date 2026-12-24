@@ -24,12 +24,12 @@ OPTIONS = ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl"]
 
 
 @pytest.mark.parametrize("missing, errors, said", [
-    ([3], [], "In run 1, 1 case of the lock has no result (3). It counts as failed."),
-    ([3, 7], [], "In run 1, 2 cases of the lock have no result (3, 7). They count as failed."),
-    ([1, 2, 3, 4], [], "In run 1, 4 cases of the lock have no result (1, 2, 3 and 1 more). They count as failed."),
-    ([], [5], "In run 1, 1 case of the lock is an error (5). It counts as failed."),
-    ([3], [5], "In run 1, 1 case of the lock has no result (3) and 1 is an error (5). They count as failed."),
-    ([3], [4, 5], "In run 1, 1 case of the lock has no result (3) and 2 are errors (4, 5). They count as failed."),
+    ([3], [], "Run 1 gave no result for 1 case of the lock (3). It counts as failed."),
+    ([3, 7], [], "Run 1 gave no result for 2 cases of the lock (3, 7). They count as failed."),
+    ([1, 2, 3, 4], [], "Run 1 gave no result for 4 cases of the lock (1, 2, 3 and 1 more). They count as failed."),
+    ([], [5], "Run 1 gave an error for 1 case of the lock (5). It counts as failed."),
+    ([3], [5], "Run 1 gave no result for 1 case of the lock (3) and an error for 1 (5). They count as failed."),
+    ([3], [4, 5], "Run 1 gave no result for 1 case of the lock (3) and an error for 2 (4, 5). They count as failed."),
     ([], [], None),
 ])
 def test_after_the_first_run_the_cases_without_a_result_are_named(locked, capsys, missing, errors, said):
@@ -42,7 +42,7 @@ def test_after_the_first_run_the_cases_without_a_result_are_named(locked, capsys
         assert between.startswith(f"tallylock: warning: {said}\n") and GOES_ON.format("2 runs start") in err
     # The last run has no other one behind it, and one run alone none at all.
     err = run(capsys, *command)[2]
-    assert "press Ctrl-C" not in err and "In run " not in err
+    assert "press Ctrl-C" not in err and " gave " not in err
 
 
 def test_the_warning_between_two_runs_counts_one(locked, capsys):
@@ -53,7 +53,7 @@ def test_the_warning_between_two_runs_counts_one(locked, capsys):
 def test_after_a_first_run_that_failed_no_case_is_named(locked, capsys):
     script = f"import sys\nif sys.argv[1] == '1':\n    print('{{', file=open('results.jsonl', 'w'))\nelse:\n    exec({LEAVES_OUT!r})"
     code, out, err = run(capsys, "--repeat", "2", *OPTIONS, "--", sys.executable, "-c", script, "{seed}", "[]", "[]")
-    assert code == 3 and "Ran 2 times: 1 finished, 1 failed." in out and "In run " not in err and "press Ctrl-C" not in err
+    assert code == 3 and "Ran 2 times: 1 finished, 1 failed." in out and " gave " not in err and "press Ctrl-C" not in err
 
 
 def test_a_long_name_of_a_case_is_cut(repo, capsys):
@@ -63,7 +63,7 @@ def test_a_long_name_of_a_case_is_cut(repo, capsys):
     subprocess.run([sys.executable, "-c", script, "0"], check=True)
     assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n", "--out", "lock.json")[0] == 0
     err = run(capsys, "--repeat", "2", *OPTIONS, "--", sys.executable, "-c", script, "{seed}")[2]
-    assert f"1 case of the lock has no result ('{name[:57]}...')." in err
+    assert f"Run 1 gave no result for 1 case of the lock ('{name[:57]}...')." in err
 
 
 FAILS = "import sys\nif sys.argv[1] in sys.argv[2:]:\n    sys.exit(4)\nprint('tallylock: score=0.5')"
@@ -186,6 +186,13 @@ def test_with_a_lock_score_is_a_pass_rate_in_percent_and_one_line_to_paste(locke
     report = call(capsys, "score", "--json")[1]
     assert report["claim"].startswith("0.917 best of 3 runs; adjusted 0.833 ") and report["claim_set"] == lines[-1]
     assert report["plan"]["mean_display"] == "0.833" and human(capsys, "check", report["claim"])[0] == 0 == human(capsys, "check", report["claim_set"])[0]
+
+
+@pytest.mark.parametrize("segments, said", [(1, "- worst: claimed 0.9, recorded 0.8"), (2, "- segment 2 worst: claimed 0.9, recorded 0.8")])
+def test_check_names_the_part_of_a_line_that_has_several(segments, said):
+    from tallylock import render
+    reasons = [{"segment": segments, "field": "worst", "claimed": "0.9", "actual": "0.8"}]
+    assert render._check({"verdict": "mismatch", "reasons": reasons, "segments": [{}] * segments}) == ["Claim does not match the recorded runs:", said]
 
 
 def test_only_all_or_nothing_reads_as_that(locked, capsys):

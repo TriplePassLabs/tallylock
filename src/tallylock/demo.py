@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import filesystem, ledger, tally
+from . import filesystem, ledger
 from .command import Interrupted
 from .errors import TallyLockError
 
@@ -132,12 +132,12 @@ def _story(demo: _Demo, repo: Path) -> None:
              "toy questions", "--out", "lock.json", lines=2)
     demo.say(f"2. Run it {RUNS} times. The model is a little random, so no single run is the real score.")
     first = version()
-    demo.say("3. The real score is the average with its range, not the best run.")
+    demo.say("3. The real score is the average pass rate with its range, not the best run.")
     demo.run("score", lines=4)
-    claim = tally.format_claim(tally.plan_summary(repo, first), tally.repo_summary(repo))
-    demo.say("4. Anyone can check the claim line. A line with a changed number fails.")
+    claim = demo.steps[-1]["output"].splitlines()[-1]
+    demo.say("4. The last line of score is a claim to paste. Anyone can check it, and a line with a changed number fails.")
     demo.run("check", claim)
-    demo.run("check", claim.replace(f"best of {RUNS} runs", "best of 1 runs"), expect=3)
+    demo.run("check", claim.replace("pass rate 0.910", "pass rate 0.950"), expect=3)
     demo.run("export", first[:8], "--format", "receipt", "--out", "version-a.json", lines=1)
 
     def release(name, change, expect):

@@ -347,6 +347,7 @@ def _points(text):
 
 def _listed(plan):
     """What the list says of one record: its ID, when its last run started, its runs, its score, and its commit with the title."""
+    from .compare import made_from
     from .local import when
     last, title = when({'started_at': plan['last_run_at']}), plan['commit_title']
     if plan['state'] != 'valid':
@@ -358,8 +359,8 @@ def _listed(plan):
         score = ('no score' if plan['mean'] is None else
                  f"score {plan['mean_display']}{'' if half is None else f' ± {half}'}" if plan['lock8'] is None else
                  f"pass rate {_rate(plan['mean'])}{'' if half is None else f' ± {_points(half)}'}")
-    return (plan['plan_id'][:8], time, runs, score, f"commit {plan['commit'][:8]}{' and changes' if plan['uncommitted_changes'] else ''}"
-            + ''.join(f', {item}' for item in plan['differs'] if not item.startswith(('lock ', 'no lock'))),
+    words = [item for item in plan['differs'] if not item.startswith(('lock ', 'no lock'))]  # The line above says the lock.
+    return (plan['plan_id'][:8], time, runs, score, ', '.join(made_from(plan['commit'], plan['uncommitted_changes'], words)),
             '' if title is None else f'"{title if len(title) <= 50 else title[:47] + "..."}"')
 
 
@@ -431,8 +432,8 @@ def _check(report):
     broken = next((item['detail'] for item in report['reasons'] if 'detail' in item), None)
     if broken is not None:
         return ['Claim not checked: the record itself fails its check, so its numbers cannot be trusted.', f'- {broken}']
-    lines = ['Claim does not match the recorded runs:']
-    lines += [f"- {'segment ' + str(item['segment']) + ' ' if 'segment' in item else ''}{item['field']}: "
+    lines, several = ['Claim does not match the recorded runs:'], len(report.get('segments', ())) > 1
+    lines += [f"- {'segment ' + str(item['segment']) + ' ' if several else ''}{item['field']}: "
               f"claimed {item['claimed']}, recorded {item['actual']}" for item in report['reasons']]
     if all(item['field'] == 'plans' for item in report['reasons']):
         lines.append('Everything else in this line matches. The count of records can differ because one was deleted or is in another '

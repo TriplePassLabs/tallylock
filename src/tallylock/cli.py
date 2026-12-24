@@ -1026,16 +1026,16 @@ def _first_run(repo, result, lock, path):
     if result['outcome'] != 'completed':
         return None
     verdicts, parts = ledger.case_results(repo, result)['verdict'], []
-    for word, one, many in (('missing', 'has no result', 'have no result'), ('error', 'is an error', 'are errors')):
+    for word, gave in (('missing', 'no result'), ('error', 'an error')):
         cases = [case for case, verdict in zip(lock['set']['case_ids'], verdicts) if verdict == word]
         if cases:
             names = ', '.join(example([case]) for case in cases[:3]) + (f' and {len(cases) - 3} more' if len(cases) > 3 else '')
             of = '' if parts else f" case{'' if len(cases) == 1 else 's'} of the lock"
-            parts.append(f"{len(cases)}{of} {one if len(cases) == 1 else many} ({names})")
+            parts.append(f"{gave} for {len(cases)}{of} ({names})")
     if not parts:
         return None
     alone = sum(verdict in ('missing', 'error') for verdict in verdicts) == 1
-    return (f"tallylock: warning: In run {result['seq']}, {' and '.join(parts)}. {'It counts' if alone else 'They count'} as failed.\n"
+    return (f"tallylock: warning: Run {result['seq']} gave {' and '.join(parts)}. {'It counts' if alone else 'They count'} as failed.\n"
             + (_run_errors(repo, [result], path) or ''))
 
 
