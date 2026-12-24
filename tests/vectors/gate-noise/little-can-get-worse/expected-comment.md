@@ -6,7 +6,7 @@ No case broke. 1 of 10 cases passed all 5 runs before, and it passed all 5 runs 
 
 9 cases passed none of the 5 runs before and none of the 5 runs now.
 
-Spread over many cases, a drop of the pass rate of any size can look like noise. With 20 runs of each version, only one of less than about 3.0 points could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs of each version, only one of less than about 4.5 points could.
+Spread over many cases, a drop of the pass rate of any size can look like noise. More runs help: with 20 runs of each version, only one of less than about 3.0 points could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. More runs help: with 20 runs of each version, only one of less than about 4.5 points could.
 
 | | Result | Before | Now |
 |---|---|---|---|

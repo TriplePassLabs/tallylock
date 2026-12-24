@@ -150,8 +150,8 @@ def gave(values: list[dict], cases: int) -> dict:
 
 
 def mostly_errors(found: dict) -> bool:
-    """Whether more than half of what gave() counted are errors or missing, so that nothing can be compared with the rest."""
-    return 2 * (found["errors"] + found["missing"]) > found["results"]
+    """Whether half of what gave() counted or more are errors or missing, so that nothing can be compared with the rest."""
+    return 0 < found["results"] <= 2 * (found["errors"] + found["missing"])
 
 
 def without_answer(result: dict, found: dict) -> dict:

@@ -60,9 +60,10 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     assert ("failures" in report) == (wanted["reason"] is None and any(wanted[side]["failed"] for side in ("baseline", "candidate")))
     report.pop("failures", None)
     # A side that gave mostly errors is compared in this file, and the command says nothing of the claims then (0.3.7).
-    assert ("results" in report) == (case.name == "errors-in-every-result")
+    assert ("results" in report) == (case.name in ("errors-in-every-result", "errors-in-half-of-the-baseline"))
     if "results" in report:
-        assert report.pop("results")["candidate"]["errors"] == wanted.pop("error_results")["candidate"]["errors"] == 42
+        side = "candidate" if case.name == "errors-in-every-result" else "baseline"
+        assert report.pop("results")[side]["errors"] == wanted.pop("error_results")[side]["errors"] == {"candidate": 42, "baseline": 35}[side]
         wanted["candidate"]["compared"] = 0
         wanted |= {"reason": "mostly_errors", "min_detectable": None, **{name: {"state": "not_comparable"} for name in noisecompare.CLAIMS[:3]}}
     assert report == {**wanted, "code": code}
@@ -388,7 +389,9 @@ def test_the_comment_fits_one_screen_and_names_at_most_ten_cases(tmp_path):
     assert text.splitlines()[0] == "### TallyLock: worse, so the check fails"
     for case in CASE_DIRS:
         if (case/"expected-comment.md").exists():
-            assert len(open_part((case/"expected-comment.md").read_text()).splitlines()) <= 45, case.name
+            text = open_part((case/"expected-comment.md").read_text())
+            # A new lock without some of the old cases has a second step, with a line to copy (0.3.10).
+            assert len(text.splitlines()) <= 45 + 8 * (" second step follows, " in text), case.name
 
 
 @pytest.mark.parametrize("name, line", [
@@ -1025,11 +1028,11 @@ def test_errors_and_no_result_together_are_no_failure_either():
 
 def test_a_case_that_only_gave_errors_before_was_not_fixed():
     """Half of the baseline's calls failed, and the report said that 5 cases "failed every baseline run" and pass now."""
-    fixed = expected("errors-in-half-of-the-baseline")["compare"]["pass_rate"]["fixed"]
+    fixed = expected("errors-in-almost-half-of-the-baseline")["compare"]["pass_rate"]["fixed"]
     names = [f"case-{number:03d}" for number in range(1, 6)]
     assert fixed == {"count": 5, "cases": names, "left_out": 0, "errored": {"count": 5, "cases": names}}
     words = "5 cases had an error or no result in every baseline run and passed every candidate run"
-    comment, summary = texts("errors-in-half-of-the-baseline")
+    comment, summary = texts("errors-in-almost-half-of-the-baseline")
     assert ("\n5 cases passed none of the 5 runs before and all 5 runs now: `case-001`, `case-002`, `case-003`, `case-004` and `case-005`. They had only errors or no result "
             "before.\n") in comment
     assert f"\n{words}:" in summary and "failed every baseline run" not in summary and "failed all" not in comment
@@ -1340,9 +1343,9 @@ def test_names_in_a_sentence_are_no_markdown_and_no_command(tmp_path):
 
 
 def test_only_a_comparison_with_errors_has_the_new_fields():
-    for key, names in (("error_results", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden",
+    for key, names in (("error_results", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-in-almost-half-of-the-baseline", "errors-among-others", "errors-hidden",
                                    "errors-in-one-of-ten", "few-errors", "errors-and-no-result"}),
-                       ("errored", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-among-others", "errors-hidden",
+                       ("errored", {"errors-in-every-result", "errors-in-half-of-the-baseline", "errors-in-almost-half-of-the-baseline", "errors-among-others", "errors-hidden",
                                     "errors-and-no-result"})):
         assert {path.parent.name for path in (VECTORS/"compare-noise").glob("*/expected.json") if f'"{key}": {{' in path.read_text()} == names
 
@@ -1375,7 +1378,7 @@ def texts(name):
 @pytest.mark.parametrize("name, side, words", [
     ("errors-among-others", "candidate", WRONG_KEY.format("18 of 145")),
     ("some-errors-in-a-recorded-run", "candidate", WRONG_KEY.format("15 of 80")),
-    ("errors-in-half-of-the-baseline", "baseline", "35 of 70 baseline results are errors and count as failed, so the baseline may look worse than "
+    ("errors-in-almost-half-of-the-baseline", "baseline", "34 of 70 baseline results are errors and count as failed, so the baseline may look worse than "
                                                    "it was. Record it again before you trust this answer."),
     # An old release cannot be recorded again.
     ("errors-in-the-anchor", "anchor", "14 of 70 anchor results are errors and count as failed, so the anchor may look worse than it was.")])
@@ -1894,7 +1897,7 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     assert said("run-guard-disagrees", "runs_disagree").endswith(f"Something such as an outage may have hit some of them. {again}")
     assert said("errors-among-others", "errors") == WRONG_KEY.format("18 of 145") + (again != "Run it again.") * f" {again.replace('They', 'These runs')}"
     assert said("baseline-run-far-below", "runs_disagree").endswith(f" got worse. Check that run, or record the baseline again{as_new}.")
-    assert said("errors-in-half-of-the-baseline", "errors").endswith(f" worse than it was. Record it again{f'{as_new},' if as_new else ''} before you trust this "
+    assert said("errors-in-almost-half-of-the-baseline", "errors").endswith(f" worse than it was. Record it again{f'{as_new},' if as_new else ''} before you trust this "
                                                                      "answer.")
     # Compared with an anchor, the candidate's runs are the same ones.
     data = {side: (VECTORS/"compare-noise"/"run-guard-disagrees"/f"{side}.tallylock.json").read_bytes() for side in ("baseline", "candidate")}
@@ -1905,7 +1908,7 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     # The comment is for pull requests, where every run begins a new record.
     report = judged("run-guard-disagrees", context)
     assert "may have hit some of them. Run it again.\n" in gate.comment(report) and "--new-record" not in gate.comment(report)
-    for name in ("baseline-run-far-below", "errors-in-half-of-the-baseline"):
+    for name in ("baseline-run-far-below", "errors-in-almost-half-of-the-baseline"):
         assert "--new-record" not in gate.comment(judged(name, context))
 
 
@@ -1933,7 +1936,7 @@ def test_a_run_without_a_score_has_a_way_out(context, only_before, stays):
 def test_compare_on_files_names_a_new_record_too():
     """Whoever types compare --claims records on this computer."""
     assert f"or record the baseline again{AS_NEW}." in " ".join(claim_lines("baseline-run-far-below"))
-    assert f"Record it again{AS_NEW}, before you trust this answer." in claim_lines("errors-in-half-of-the-baseline")[0]
+    assert f"Record it again{AS_NEW}, before you trust this answer." in claim_lines("errors-in-almost-half-of-the-baseline")[0]
     assert "so start a new record with tallylock run --new-record." in " ".join(claim_lines("run-guard-disagrees"))
 
 
@@ -2096,7 +2099,7 @@ def seen(**claims):
     """What this check could see, for claims given as (baseline, worse by, half width, the same with four times the runs)."""
     def evidence(rate, loss, half, four, *, state="not_worse", runs=(5, 5), notice=1, steady=11, direction="higher", p="0.4", drop=False,
                  broke=False):
-        return {"state": state, "reason": None, "cases": 14, "runs": dict(zip(("baseline", "candidate"), runs)), "direction": direction,
+        return {"state": state, "reason": None, "better": False, "cases": 14, "runs": dict(zip(("baseline", "candidate"), runs)), "direction": direction,
                 "broken": {"steady": steady, "significant": broke},
                 "observed": {"baseline": rate, "worse_by": loss}, "test": {"half_width": half, "half_width_4x": four, "p": p,
                                                                           "would_notice": notice, "significant": drop}}
@@ -2108,19 +2111,19 @@ THIN = " A drop of the pass rate under 11.4 points can look like noise when it i
 
 
 @pytest.mark.parametrize("values, more, words", [
-    (("6/7", "0.0471", "0.113100", "0.038400"), {}, ", and the drop here, 4.7 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0", "0.113100", "0.038400"), {}, ". With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "-0.0471", "0.113100", "0.038400"), {}, ". With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {}, ", and the drop here, 4.7 points, is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0", "0.113100", "0.038400"), {}, ". More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "-0.0471", "0.113100", "0.038400"), {}, ". More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
     # A drop that a test did see is not one that hides: worse, or inside the tolerance, or only the broken cases, or only some of the runs.
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "worse", "drop": True}, ". With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"broke": True}, ". With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "unclear", "drop": True}, ". With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0.1131", "0.113100", "0.038400"), {}, ". With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0.1131", "0.113101", "0.038400"), {}, ", and the drop here, 11.3 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "worse", "drop": True}, "."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"broke": True}, ". More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"state": "unclear", "drop": True}, ". More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.1131", "0.113100", "0.038400"), {}, ". More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.1131", "0.113101", "0.038400"), {}, ", and the drop here, 11.3 points, is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
     # Never the same number twice, and never no drop at all.
-    (("6/7", "0.1139", "0.113999", "0.038400"), {}, ", and the drop here, 11.39 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0.0002", "0.113100", "0.038400"), {}, ", and the drop here, 0.02 points, is under that. With 20 runs of each version the limit would be about 3.9 points."),
-    (("6/7", "0.0471", "0.113100", "0.038400"), {"runs": (5, 10)}, ", and the drop here, 4.7 points, is under that. With four times as many runs the limit "
+    (("6/7", "0.1139", "0.113999", "0.038400"), {}, ", and the drop here, 11.39 points, is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0002", "0.113100", "0.038400"), {}, ", and the drop here, 0.02 points, is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 3.9 points."),
+    (("6/7", "0.0471", "0.113100", "0.038400"), {"runs": (5, 10)}, ", and the drop here, 4.7 points, is under that. More runs find smaller drops: with four times as many runs the limit "
                                                                     "would be about 3.9 points.")])
 def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words):
     """The front page says so of each answer, and with cases it named only how many of them would have to break."""
@@ -2130,7 +2133,7 @@ def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words
 def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
     """The number is then larger than all there is to lose: 6/7 of the pass rate, or 1/7 that the intervention rate can still rise."""
     human = "What this check could see: it would usually notice if 1 case needed a human in every candidate run, out of the 11 that needed none in any baseline run."
-    any_drop, more = " Spread over many cases, a drop of the pass rate of any size can look like noise.", " With 20 runs of each version, only one under about 50.0 points could."
+    any_drop, more = " Spread over many cases, a drop of the pass rate of any size can look like noise.", " More runs help: with 20 runs of each version, only one under about 50.0 points could."
     for half, four, options, words in (
             ("0.857144", "0.500000", {}, BROKE + any_drop + more), ("1.000000", "0.857142", {}, BROKE + any_drop + more.replace("50.0", "85.8")),
             ("1.000000", "0.857143", {}, BROKE + any_drop), ("1.000000", "0.500000", {"notice": None}, (any_drop + more)[1:]),
@@ -2138,19 +2141,19 @@ def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
             (None, "0.500000", {}, BROKE + any_drop + more), (None, None, {}, BROKE + any_drop),
             # Beside a drop that was found this would be false.
             (None, "0.500000", {"state": "worse", "drop": True}, BROKE),
-            ("1.000000", "0.500000", {"runs": (5, 10)}, BROKE + any_drop + more.replace("With 20 runs of each version", "With four times as many runs")),
+            ("1.000000", "0.500000", {"runs": (5, 10)}, BROKE + any_drop + more.replace("with 20 runs of each version", "with four times as many runs")),
             # 6/7 itself, rounded up: who loses everything is noticed. A number that is reached is no longer "any".
             ("0.857143", "0.500000", {}, BROKE + " A drop of the pass rate under 85.8 points can look like noise when it is spread over many cases, and the drop "
-                                         "here, 4.7 points, is under that. With 20 runs of each version the limit would be about 50.0 points.")):
+                                         "here, 4.7 points, is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 50.0 points.")):
         assert seen(pass_rate=(("6/7", "0.0471", half, four), options)) == words, (half, four, options)
     # Nothing can get worse at all.
     assert seen(pass_rate=(("0", "0", "0.085715", "0.021429"), {"steady": 0})) is None
     assert seen(interventions=(("1", "0", "0.142858", "0.032143"), {"steady": 0})) is None
     assert seen(interventions=(("6/7", "0.1", "0.128572", "0.032143"), {})) == (
         human + " A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases, and the rise here, 10.0 "
-        "points, is under that. With 20 runs of each version the limit would be about 3.3 points.")
+        "points, is under that. More runs find smaller rises: with 20 runs of each version the limit would be about 3.3 points.")
     assert seen(interventions=(("6/7", "0.1", "0.142859", "0.032143"), {})) == (
-        human + " Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs of each version, only one under "
+        human + " Spread over many cases, a rise of the human intervention rate of any size can look like noise. More runs help: with 20 runs of each version, only one under "
         "about 3.3 points could.")
     # One case passed 4 of 5 runs and passes none now. That is worse, so nothing is said about drops that hide.
     comment, summary = texts("the-only-case-that-passed")
@@ -2187,10 +2190,10 @@ def test_cases_that_could_not_break_are_not_promised():
 
 def test_a_plain_score_says_the_same():
     assert seen(score=(("0.9", "0.03", "0.103100", "0.051550"), {})) == (
-        "What this check could see: a drop of the score under 0.104 would look like noise, and the drop here, 0.030, is under that. With 20 runs of each version "
+        "What this check could see: a drop of the score under 0.104 would look like noise, and the drop here, 0.030, is under that. More runs find smaller drops: with 20 runs of each version "
         "the limit would be about 0.052.")
     assert seen(score=(("0.9", "-0.03", "0.103100", "0.051550"), {"direction": "lower", "runs": (3, 4)})) == (
-        "What this check could see: a rise of the score under 0.104 would look like noise. With four times as many runs the limit would be about 0.052.")
+        "What this check could see: a rise of the score under 0.104 would look like noise. More runs find smaller rises: with four times as many runs the limit would be about 0.052.")
     # Without any spread there is no such number.
     assert seen(score=(("0.9", "0.03", "0.000000", "0.000000"), {"p": None})) is None
 
@@ -2198,13 +2201,16 @@ def test_a_plain_score_says_the_same():
 def test_the_vectors_say_how_small_a_drop_they_could_have_seen():
     for name, words in (
             ("few-errors", "A drop of the pass rate under 11.5 points can look like noise when it is spread over many cases, and the drop here, 2.9 points, "
-                           "is under that. With 20 runs of each version the limit would be about 4.3 points."),
-            ("better-with-cases-that-moved", "With four times as many runs the limit would be about"),
-            ("plain-unclear", "is under that. With 16 runs of each version the limit would be about"),
+                           "is under that. More runs find smaller drops: with 20 runs of each version the limit would be about 4.3 points."),
+            ("not-worse", "More runs find smaller drops: with 20 runs of each version the limit would be about"),
+            ("plain-unclear", "is under that. More runs find smaller drops: with 16 runs of each version the limit would be about"),
             # Three broken cases that a tolerance hides: the check did see this drop.
-            ("tolerance-hides-broken-cases", "A drop of the pass rate under 9.4 points can look like noise when it is spread over many cases. With 20")):
+            ("tolerance-hides-broken-cases", "A drop of the pass rate under 9.4 points can look like noise when it is spread over many cases.")):
         assert words in texts(name)[1], name
     assert "under that" not in texts("worse")[1]
+    # What more runs could see is of no use beside a clear answer (0.3.10).
+    for name in ("worse", "better-with-cases-that-moved", "tolerance-holds-a-real-drop"):
+        assert "runs of each version the limit" not in texts(name)[1] and "as many runs the limit" not in texts(name)[1], name
 
 
 def test_interventions_name_their_cases():

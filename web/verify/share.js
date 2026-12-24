@@ -60,14 +60,25 @@ const STATUS = {
   429: 'GitHub is limiting requests from your network. Try again later.',
 };
 
-// deps: {fetch, signal, onBytes}. Returns the file's bytes, at most `limit`, or throws ShareError.
+// GitHub sometimes refuses for a moment, or has a fault. Then the same request goes out again after these pauses, and no other one.
+const PAUSES = [2000, 6000];
+const later = (status) => status === 429 || (status >= 500 && status <= 599);
+
+// deps: {fetch, sleep, signal, onBytes, onWait}. sleep(ms) ends early with an error when signal does. onWait(ms) comes before a pause.
+// Returns the file's bytes, at most `limit`, or throws ShareError.
 export async function loadShared(ref, limit, deps) {
   let reply;
   try {
-    reply = await deps.fetch(ref.url, {
-      method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
-      cache: 'no-store', signal: deps.signal,
-    });
+    for (const pause of [...PAUSES, null]) {
+      reply = await deps.fetch(ref.url, {
+        method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+        cache: 'no-store', signal: deps.signal,
+      });
+      if (!later(reply.status) || pause === null) break;
+      reply.body?.cancel().catch(() => {});
+      if (deps.onWait) deps.onWait(pause);
+      await deps.sleep(pause);
+    }
   } catch {
     throw new ShareError('The file could not be loaded from GitHub. Check your connection, or download the file and choose it here.');
   }
@@ -104,4 +115,4 @@ export async function loadShared(ref, limit, deps) {
 // the address never shows who wrote the file.
 export const sourceLine = (ref) => `Loaded from GitHub, addressed through ${ref.owner}/${ref.repo}. This does not show that ${ref.owner} published it.`;
 export const fileLine = (ref, size) => `File: ${ref.path} at commit ${ref.commit} (${size} bytes)`;
-export const P_1790aba7 = true; // see version.js
+export const P_2858efbb = true; // see version.js

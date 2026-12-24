@@ -2,7 +2,7 @@
 
 The score rose from 0.700 to 0.900, more than noise explains.
 
-A drop of less than 0.012 can look like noise. With 16 runs of each version the limit would be about 0.006. Five runs of each version can see smaller changes than three.
+A drop of less than 0.012 can look like noise. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

@@ -460,14 +460,14 @@ function inOneCase([runs, old], [others, now]) {
 
 // The same for the results of many cases together, where no case alone shows a change, and in how many cases. Each threshold counts
 // over the cases that have it in some run of one side or the other. It is named when its share of their results differs by a fifth or
-// more, and by 5 or more on the side with more results.
-function inAll(cases) {
+// more, and by 5 or more on the side with more results. gone: no case has the metric now. Then it is named however seldom it decided.
+function inAll(cases, gone) {
   const limits = new Map(cases.flat().flatMap(([, own]) => [...own?.keys() ?? []]).map((limit) => [limit]));
   return inOrder(limits).flatMap((limit) => {
     const mine = cases.filter((sides) => sides.some(([, own]) => own?.has(limit)));
     const [[runs, a], [others, b]] = [0, 1].map((k) => mine.reduce(([n, ran], sides) => [n + sides[k][0], ran + (sides[k][1]?.get(limit) ?? 0)], [0, 0]));
     const apart = Math.abs(a * others - b * runs);
-    return 5 * apart >= runs * others && apart >= 5 * Math.min(runs, others) ? [[...inNumbers(limits, limit, 'decided in', a, runs, 'result', b, others), mine.length]] : [];
+    return (gone && a > 0) || (5 * apart >= runs * others && apart >= 5 * Math.min(runs, others)) ? [[...inNumbers(limits, limit, 'decided in', a, runs, 'result', b, others), mine.length]] : [];
   });
 }
 
@@ -489,7 +489,8 @@ export function otherMetrics(A, B, later) {
       }
       if (!changes.length && sides[0][0] && sides[1][0]) rest.push(sides);
     }
-    for (const [was, is, numbers, cases] of [...inAll(rest), ...alone.values()]) found.push({ name, was, is, numbers, cases });
+    const gone = !both.some(([, side]) => side.metrics.has(name));
+    for (const [was, is, numbers, cases] of [...inAll(rest, gone), ...alone.values()]) found.push({ name, was, is, numbers, cases });
   }
   return { metrics_changed: found.sort((a, b) => b.cases - a.cases), metrics_unknown: metrics.every((side) => side.length) && metrics.flat().includes(null) };
 }
@@ -603,4 +604,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_1790aba7 = true; // see version.js
+export const P_2858efbb = true; // see version.js

@@ -34,6 +34,14 @@ tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESU
 
 Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
 
+A second step follows, and it fits into the same commit: nothing can be compared with the old lock then, so the next check fails until the new lock is accepted. For that, add this line:
+
+```yaml
+on-lock-change: accept:DIGEST
+```
+
+The second command prints this line with the digest of the new lock in place of `DIGEST`.
+
 Passed none of the 5 runs before and none of the 5 runs now: `case-007`.
 
 | | Result | Before | Now |
@@ -63,7 +71,7 @@ Needed a human less often:
 
 - `case-010`: 4 of 5 runs before, 1 of 5 now
 
-This check would usually notice if 1 case broke, out of the 27 that passed all 5 runs before, or if 2 cases needed a human in all 5 runs now, out of the 29 that needed none in the 5 runs before. A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000062 USD can look like noise. A rise of the human intervention rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.7 points.
+This check would usually notice if 1 case broke, out of the 27 that passed all 5 runs before, or if 2 cases needed a human in all 5 runs now, out of the 29 that needed none in the 5 runs before. A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. A rise of the cost per finished task of less than 0.000062 USD can look like noise. A rise of the human intervention rate of less than 9.4 points can look like noise when it is spread over many cases.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0.
 

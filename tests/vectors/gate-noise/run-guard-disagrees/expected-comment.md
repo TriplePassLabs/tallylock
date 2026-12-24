@@ -6,7 +6,7 @@ The pass rate fell from 100.0% to 90.0%. The drop is more than case noise explai
 
 The runs disagree with each other about the pass rate, even when the worst runs now are left out. Something such as an outage may have hit some of them. Run it again.
 
-A drop of the pass rate of less than 6.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.7 points. A rise of the human intervention rate of less than 4.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.2 points.
+A drop of the pass rate of less than 6.5 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 2.7 points. A rise of the human intervention rate of less than 4.5 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 1.2 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

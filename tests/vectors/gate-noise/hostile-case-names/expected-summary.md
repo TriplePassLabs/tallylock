@@ -27,7 +27,7 @@ Broken cases (10). They passed every baseline run and no candidate run:
 - `plain name`
 - `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-What this check could see: it would usually notice if 2 cases broke, out of the 10 that passed every baseline run, or if 2 cases needed a human in every candidate run, out of the 10 that needed none in any baseline run. A drop of the pass rate under 32.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 13.8 points. A rise of the human intervention rate under 22.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 5.7 points.
+What this check could see: it would usually notice if 2 cases broke, out of the 10 that passed every baseline run, or if 2 cases needed a human in every candidate run, out of the 10 that needed none in any baseline run. A drop of the pass rate under 32.5 points can look like noise when it is spread over many cases. A rise of the human intervention rate under 22.5 points can look like noise when it is spread over many cases.
 Five runs of each version can see smaller changes than three.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.

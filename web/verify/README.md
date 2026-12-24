@@ -103,7 +103,7 @@ Keep the other headers of that block as they are. The page loads no `data:` addr
 `https://triplepasslabs.com/tallylock/verify/#gh=OWNER/REPO/COMMIT/PATH` opens one receipt from a public GitHub repository. `#gh=CANDIDATE&base=BASELINE` opens two and compares them.
 
 - The part after `#` is never sent to the page's own server.
-- The page makes one GET request for each file, to `https://raw.githubusercontent.com/OWNER/REPO/COMMIT/PATH`, with no cookies and no referrer, and follows no redirect. GitHub sees your IP address and which file you opened. "Stop" cancels it.
+- The page makes one GET request for each file, to `https://raw.githubusercontent.com/OWNER/REPO/COMMIT/PATH`, with no cookies and no referrer, and follows no redirect. GitHub sees your IP address and which file you opened. When GitHub answers with 429 or a 5xx status, the page says that it waits and makes the same request again, after 2 and after 6 seconds, and no more. "Stop" cancels it, also in a pause.
 - COMMIT must be a full commit hash, so the file behind a link cannot change. Nothing in a link is decoded: a link with a percent sign, a space or any other character outside the grammar in `share.js` is refused before any request.
 - The page says "Loaded from GitHub, addressed through OWNER/REPO. This does not show that OWNER published it.", because GitHub serves a commit of a fork under the name of the original repository.
 - A file from a link gets the same checks and the same size limit as a dropped file.

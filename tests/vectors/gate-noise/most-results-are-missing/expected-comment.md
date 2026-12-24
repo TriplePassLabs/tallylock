@@ -13,6 +13,14 @@ tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESU
 
 Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
 
+When `main` has results with the old lock, a second step follows, and it fits into the same commit: nothing can be compared with the old lock then, so the next check fails until the new lock is accepted. For that, add this line:
+
+```yaml
+on-lock-change: accept:DIGEST
+```
+
+The second command prints this line with the digest of the new lock in place of `DIGEST`.
+
 <details><summary>More: the commits and the receipt</summary>
 
 The candidate: plan 3602af60 at commit c0c0c0c0.

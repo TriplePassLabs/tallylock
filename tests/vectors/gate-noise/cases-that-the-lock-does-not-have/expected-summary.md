@@ -16,7 +16,7 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 
 No case broke. 15 of 16 cases passed every baseline run, and each of them passed every candidate run too.
 
-What this check could see: it would usually notice if 1 case broke, out of the 15 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 16 that needed none in any baseline run, and a rise of the cost per finished task under 0.000064 USD would look like noise. A drop of the pass rate under 8.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate under 11.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points.
+What this check could see: it would usually notice if 1 case broke, out of the 15 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 16 that needed none in any baseline run, and a rise of the cost per finished task under 0.000064 USD would look like noise. A drop of the pass rate under 8.8 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate under 11.3 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 2.9 points.
 
 Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 b1d96b4e9e644c2c243e385ae78059f099cbc8ee0aadf50920796832a8fd5066; plan 0898a7d1 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

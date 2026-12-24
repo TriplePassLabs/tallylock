@@ -206,4 +206,4 @@ export function verifyEvidence(ev, view, minimum = 6) {
 }
 
 export const noWitness = () => new ProofError('no_witness', 'proof contains no supported Bitcoin or pending witness');
-export const P_1790aba7 = true; // see version.js
+export const P_2858efbb = true; // see version.js

@@ -13,7 +13,7 @@ Broken cases (4). They passed all 5 runs before and none of the 5 runs now:
 - `case-003`
 - `case-004`
 
-A drop of the pass rate of less than 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points. A rise of the cost per finished task of less than 0.000239 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
+A drop of the pass rate of less than 10.0 points can look like noise when it is spread over many cases. A rise of the cost per finished task of less than 0.000239 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases.
 
 | | Result | Before | Now |
 |---|---|---|---|

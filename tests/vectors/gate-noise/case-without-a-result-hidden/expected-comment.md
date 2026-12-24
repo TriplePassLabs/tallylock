@@ -19,7 +19,15 @@ tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESU
 
 Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE` and `LOCK_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
 
-A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
+A second step follows, and it fits into the same commit: nothing can be compared with the old lock then, so the next check fails until the new lock is accepted. For that, add this line:
+
+```yaml
+on-lock-change: accept:DIGEST
+```
+
+The second command prints this line with the digest of the new lock in place of `DIGEST`.
+
+A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 3.3 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

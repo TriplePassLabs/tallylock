@@ -1109,6 +1109,15 @@ def _read_export(path: Path) -> tuple[bytes | None, str | None]:
     return data, "import_too_large" if len(data) > _IMPORT_LIMIT else None
 
 
+def _unreadable(path: Path) -> str:
+    """Why an export file could not be read, right after that (0.3.10)."""
+    try:
+        mode = os.lstat(path).st_mode
+    except OSError:
+        return "the export file is missing"
+    return "the export file is a link" if stat.S_ISLNK(mode) else "the export file cannot be read"
+
+
 def _written(path: Path) -> tuple | None:
     """What changes when a command writes this path (0.3 import profiles, 1.9), or None when nothing is there. Not the
     change time: chmod changes that too."""
@@ -1226,7 +1235,7 @@ def _import(request: ImportRequest, prior: list, staging: Path, start: _Start | 
         if problem is not None and reason is None:
             reason = problem
             message = missed if missed is not None else f"{named(Path(path).name)}: " + (
-                "the export file is missing, unreadable or a link" if problem == "import_unreadable"
+                _unreadable(Path(path)) if problem == "import_unreadable"
                 else "the export file is over 64 MiB")
             lasting = problem == "import_unreadable"  # A command that came to its end does not write there.
         files.append(data)

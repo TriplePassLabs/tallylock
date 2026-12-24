@@ -128,7 +128,7 @@ export function roundHalfEvenThousandths(n, d) {
 export function unanswered(runs) {
   const all = runs.flatMap((cr) => cr.verdict);
   const [errors, missing] = ['error', 'missing'].map((what) => all.filter((v) => v === what).length);
-  return { errors, missing, all: all.length, mostly: 2 * (errors + missing) > all.length };
+  return { errors, missing, all: all.length, mostly: all.length > 0 && 2 * (errors + missing) >= all.length };
 }
 
 export function formatThousandths(k) {
@@ -375,4 +375,4 @@ export function compareClaimSet(claim, x) {
   const fields = segments.length === 1 ? segments[0].fields : segments.flatMap((s, i) => s.fields.map((f) => `${i + 1}.${f}`));
   return { status: fields.length ? 'mismatch' : 'match', fields, segments };
 }
-export const P_1790aba7 = true; // see version.js
+export const P_2858efbb = true; // see version.js

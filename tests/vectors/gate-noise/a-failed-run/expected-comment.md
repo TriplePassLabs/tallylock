@@ -16,7 +16,7 @@ No case broke. 21 of 30 cases passed all 5 runs before, and each of them passed 
 
 1 run now failed, so it was not compared, and these numbers do not show it. In 1 of 6 runs now, the results file `export.json` had no result for any case in the lock.
 
-A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000227 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
+A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000227 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 1.5 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

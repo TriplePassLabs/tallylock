@@ -106,6 +106,7 @@ async function run(engine) {
   const dark = engine === 'firefox' ? await playwright.firefox.launch({ firefoxUserPrefs: { 'layout.css.prefers-color-scheme.content-override': 0 } }) : browser;
   const requests = [];
   const problems = [];
+  const asked = {};
   const watch = (tab) => {
     tab.on('request', (r) => requests.push([r.url(), r.headers()]));
     tab.on('pageerror', (e) => problems.push(String(e)));
@@ -130,6 +131,10 @@ async function run(engine) {
       const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
       if (Object.hasOwn(PROVIDERS, url)) return route.fulfill({ status: 200, headers, body: PROVIDERS[url][0].body });
       if (name === 'slow.json') return undefined;
+      if (name === 'busy.json' || name === 'moody.json') {
+        asked[name] = (asked[name] ?? 0) + 1;
+        return name === 'moody.json' && asked[name] === 2 ? route.fulfill({ status: 200, headers, body: Buffer.from(SAMPLE) }) : route.fulfill({ status: 429, headers, body: '<b>no</b>' });
+      }
       const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
       return file === null ? route.fulfill({ status: 404, headers, body: '<b>no</b>' }) : route.fulfill({ status: 200, headers, body: Buffer.from(file) });
     });
@@ -322,6 +327,23 @@ async function run(engine) {
   await page.click('#stop');
   await checked(page, 'This page could not check the linked file: you stopped the download.');
   assert.deepEqual([await page.isHidden('#stop'), await page.evaluate(() => document.activeElement.id)], [true, 'pick']);
+  // GitHub refuses for a moment: the page says that it waits, asks again and shows the file. Stop ends a pause too.
+  const waits = (seconds) => page.waitForFunction((n) => document.getElementById('status').textContent === `GitHub did not give the file yet. This page asks again in ${n} seconds…`, seconds);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('moody.json')}`);
+  await waits(2);
+  assert.equal(await page.isVisible('#stop'), true);
+  await onPage(page, 'moody.json');
+  assert.deepEqual([asked['moody.json'], await verdict(page), await text(page, '#status')], [2, SAMPLE_SAYS, '']);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('busy.json')}`);
+  await waits(6);
+  await page.click('#stop');
+  await checked(page, 'This page could not check the linked file: you stopped the download.');
+  assert.equal(asked['busy.json'], 2);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('r/busy.json')}`);
+  await checked(page, 'This page could not check the linked file: GitHub is limiting requests from your network. Try again later.');
+  assert.equal(asked['busy.json'], 5);
+  // The browser writes its own line about each refusal.
+  problems.splice(0, problems.length, ...problems.filter((p) => !/429/.test(p)));
   // Two servers whose blocks contradict a proof: the good heading goes.
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('wrong-online.json')}`);
   await onPage(page, 'wrong-online');

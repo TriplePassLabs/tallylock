@@ -6,7 +6,7 @@ The cost per finished task went from 0.001842 to 0.001892 USD, and this check ca
 
 No case broke. 1 of 14 cases passed all 5 runs before, and it passed all 5 runs now.
 
-A drop of the pass rate of less than 22.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 9.7 points. A rise of the cost per finished task of less than 0.000291 USD can look like noise. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points. This check might not notice if 1 case broke, the only one that passed all 5 runs before.
+A drop of the pass rate of less than 22.9 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 9.7 points. A rise of the cost per finished task of less than 0.000291 USD can look like noise. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 3.3 points. This check might not notice if 1 case broke, the only one that passed all 5 runs before.
 
 | | Result | Before | Now |
 |---|---|---|---|

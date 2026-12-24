@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_1790aba7 as PAGE } from './version.js';
+import { P_2858efbb as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -522,7 +522,9 @@ async function readShared(ref, run) {
   links.add(run);
   $('stop').hidden = false;
   try {
-    const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal });
+    const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal,
+      sleep: async (ms) => { await sleep(ms, run.signal); if (run.current()) say('Asking GitHub again…'); },
+      onWait: (ms) => { if (run.current()) say(`GitHub did not give the file yet. This page asks again in ${ms / 1000} seconds…`); } });
     return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), from: fromGitHub(ref), shared: true };
   } catch (e) {
     throw run.stopped ? new Error('you stopped the download.') : e;

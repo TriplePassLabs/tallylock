@@ -28,7 +28,7 @@ Broken cases on `main` (13). They passed all 5 runs in release `v1.0.1` and none
 
 Look for the cause in what changed on `main` since commit `a0a0a0a0`, or in something outside the code, such as the model itself.
 
-A drop of the pass rate of less than 7.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points. A rise of the cost per finished task of less than 0.000070 USD can look like noise. A rise of the human intervention rate of less than 4.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.3 points.
+A drop of the pass rate of less than 7.6 points can look like noise when it is spread over many cases. A rise of the cost per finished task of less than 0.000070 USD can look like noise. A rise of the human intervention rate of less than 4.9 points can look like noise when it is spread over many cases.
 
 | | Result | Baseline | Now |
 |---|---|---|---|

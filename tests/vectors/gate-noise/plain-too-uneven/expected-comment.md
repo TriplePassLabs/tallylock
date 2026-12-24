@@ -2,7 +2,7 @@
 
 This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 0.209 would look like noise. Record more runs.
 
-A drop of less than 0.209 can look like noise. With 16 runs of each version the limit would be about 0.105. Five runs of each version can see smaller changes than three.
+A drop of less than 0.209 can look like noise. More runs find smaller drops: with 16 runs of each version the limit would be about 0.105. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

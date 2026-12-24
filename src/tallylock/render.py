@@ -805,6 +805,8 @@ def _lock_new(report):
         from .gatewords import SHOWN_CASES, moved_lines
         moved = moved_lines(report['cases'], 'the old lock', str, SHOWN_CASES)
         lines += [line for block in moved for line in block] or ['The cases are the same as in the old lock.']
+        if report['cases']['gone']['count']:
+            lines += ['A check that has the old lock as its baseline accepts this one with the line:', f"on-lock-change: accept:{report['lock_sha256']}"]
     lines += [report['needs']] if report['needs'] else []
     lines += [f"Warning: {text}" for text in report['warnings']]
     lines.append(f"Next: tallylock run --repeat 5 --lock {located(report['out'])} --import {report['profile']}:RESULTS -- YOUR EVAL")

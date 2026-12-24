@@ -30,7 +30,7 @@ Next: look for the cause in what changed since commit `b0b0b0b0`, or in somethin
 
 5 runs before and 5 now, with 16 cases each.
 
-This check would usually notice if 1 case broke, out of the 16 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 16 that needed none in the 5 runs before. A drop of the pass rate of less than 21.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 9.4 points. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points.
+This check would usually notice if 1 case broke, out of the 16 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 16 that needed none in the 5 runs before. A drop of the pass rate of less than 21.3 points can look like noise when it is spread over many cases. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 3602af60 at commit c0c0c0c0.
 

@@ -435,7 +435,7 @@ def _accept_the_lock(report: dict) -> list[str]:
 def _not_locked(report: dict, reason: dict, code, text) -> str:
     """The sentence about cases that the lock does not have, and where to find their names."""
     count, where = reason["new_lock"]["cases"], gatewords.place(report["context"])
-    log = "says which" if count <= gatewords.LOCK_CASES else "names up to five of them"
+    log = "says which" if count <= gatewords.OUTSIDE else "names up to ten of them"
     names = {"here": "", "workflow": f" The log of this check {log}.", "store": f" The log of the check that ran {'it' if count == 1 else 'them'} {log}."}
     said = gatewords.told(reason, code, lambda part: text(re.sub(r" To count (it|them), write a new lock\.$", "", part.replace("the candidate's results", "the results"))))
     return said + ("" if "parts" in reason else names[where])
@@ -452,6 +452,18 @@ def _new_lock(report: dict, start: str, code) -> list[str]:
             "lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment."]
 
 
+def _second_step(report: dict, code) -> list[str]:
+    """0.3.10: that a new lock without some of the old cases has to be accepted, for whoever writes it now. Else the next check is red once more. Its
+    digest is not known before it is written, and tallylock lock new prints the whole line."""
+    now, branch = report["policy"]["on_lock_change"], (report["context"] or {}).get("baseline_branch")
+    if now == "accept" or _accept_the_lock(report) or report["baseline"] is None and not branch:
+        return []
+    start = "A" if report["baseline"] is not None else f"When {code(branch)} has results with the old lock, a"
+    return _option(f"{start} second step follows, and it fits into the same commit: nothing can be compared with the old lock then, so the next check fails until "
+                   "the new lock is accepted. For that", "on-lock-change", "accept:DIGEST",
+                   "The second command prints this line with the digest of the new lock in place of `DIGEST`.", now != "block")
+
+
 def _count_them(report: dict, code) -> list[str]:
     """How to count the cases that the lock does not have."""
     count = next((item["new_lock"]["cases"] for item in report["reasons"] if item["code"] == "cases_not_locked"), 0)
@@ -459,7 +471,9 @@ def _count_them(report: dict, code) -> list[str]:
         return []
     if gatewords.left_out(report):
         return [f"The commands for a new lock in this comment count {'it' if count == 1 else 'them'} too."]
-    return _new_lock(report, f"To count the {'case that is' if count == 1 else f'{count} cases that are'} not in the lock, ", code)
+    lost = "no_result" in ((report["compare"] or {}).get("pass_rate") or {})  # A case can have another name now.
+    return [*_new_lock(report, f"To count the {'case that is' if count == 1 else f'{count} cases that are'} not in the lock, ", code),
+            *(_second_step(report, code) if lost else [])]
 
 
 def _not_there(report: dict, count: int, code) -> list[str]:
@@ -467,9 +481,9 @@ def _not_there(report: dict, count: int, code) -> list[str]:
     anything else got worse."""
     one, renamed = count == 1, any(item["code"] == "cases_not_locked" for item in report["reasons"])
     them = "it" if one else "them"
-    return _new_lock(report, f"{counted(count, 'case')} {'has' if one else 'have'} no result now. Did you take {them} out on purpose"
+    return [*_new_lock(report, f"{counted(count, 'case')} {'has' if one else 'have'} no result now. Did you take {them} out on purpose"
                      f"{f', or give {them} another name' if renamed else ''}? Then look first whether anything else got worse, because a new lock would hide "
-                     "that. After that, ", code)
+                     "that. After that, ", code), *_second_step(report, code)]
 
 
 def _listed(report: dict, escape, code) -> tuple[list[str], list[str]]:
@@ -484,7 +498,8 @@ def _listed(report: dict, escape, code) -> tuple[list[str], list[str]]:
     if _first_one(report) and (report["context"] or {}).get("baseline_branch"):
         told.add("no_baseline")  # So does the first line, and what looked for a release says what it looked for.
     rest = gatewords.blocks_first(item for item in report["reasons"] if item["code"] not in {*gatewords.FIRST, *told}
-                                  and item["severity"] != "note" and not _leads(report, item) and not _softened(report, item))
+                                  and item["severity"] != "note" and not _leads(report, item) and not _softened(report, item)
+                                  and not gatewords.old_news(report, item))
 
     def said(item):
         def text(part):
@@ -505,7 +520,7 @@ def _listed(report: dict, escape, code) -> tuple[list[str], list[str]]:
         out += _option(f"To let {counted(failed, 'failed run')} pass", "max-failed-runs", failed,
                        "Then one failed run passes in every later pull request too." if failed == 1 else
                        f"Then up to {failed} failed runs pass in every later pull request too.", report["policy"]["max_failed_runs"] > 0)
-    return [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(report["reasons"], code, _release(report, code) if report["anchor"] else ""))], [*out, *_count_them(report, code)]
+    return [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(gatewords.news(report), code, _release(report, code) if report["anchor"] else ""))], [*out, *_count_them(report, code)]
 
 
 # The cases, and what to do.
@@ -630,7 +645,8 @@ def _next(report: dict, code) -> list[str]:
     step = gatewords.next_step(report, code, anchor=_release(report, code) if report["anchor"] else None)
     count = gatewords.left_out(report)
     return [*([step] if step else []), *(_not_there(report, count, code) if count else
-                                         _new_lock(report, "If the lock names other cases than this eval has, ", code) if gatewords.of_other_cases(report) else [])]
+                                         [*_new_lock(report, "If the lock names other cases than this eval has, ", code), *_second_step(report, code)]
+                                         if gatewords.of_other_cases(report) else [])]
 
 
 # What the check can see.
@@ -644,30 +660,31 @@ def _breaks(runs: _Runs):
     return said
 
 
-def _limits(tested: list[tuple[str, dict]], runs: _Runs) -> list[str]:
-    """What this check can miss. A cost with too few runs has said it already."""
+def _limits(tested: list[tuple[str, dict]], runs: _Runs, more: bool = True) -> list[str]:
+    """What this check can miss, and with more what more runs could see. A cost with too few runs has said it already."""
     out, alone = [], len(tested) == 1
     for name, item in gatewords.answers(tested):
         test, what = item["test"], _move(name, item)[1] + ("" if alone else f" of the {TITLES[name]}")
-        more = gatewords._four_times(item)
+        many = gatewords._four_times(item)
+        smaller = f" More runs find smaller {_move(name, item)[1]}s: {many} the limit would be about"
         if name in _BROKE and (found := gatewords.hides(name, item)) is not None:
             limit, four = found
-            out.append(f"A {what} of less than {limit} can look like noise when it is spread over many cases. {more} the limit would be "
-                       f"about {four}." if limit else
+            out.append(f"A {what} of less than {limit} can look like noise when it is spread over many cases."
+                       + (f"{smaller} {four}." if more else "") if limit else
                        f"Spread over many cases, a {what} of any size can look like noise."
-                       + (f" {more}, only one of less than about {four} could." if four else ""))
+                       + (f" More runs help: {many}, only one of less than about {four} could." if four and more else ""))
         elif name not in _BROKE and test["p"] is not None and (name == "score" or item["reason"] is None):
             out.append(f"A {what} of less than {gatewords._up(test['half_width'], name)} can look like noise."
-                       + (f" {more} the limit would be about {gatewords._up(test['half_width_4x'], name)}." if name == "score" else ""))
+                       + (f"{smaller} {gatewords._up(test['half_width_4x'], name)}." if name == "score" and more else ""))
     if missed := gatewords.noticed(tested, _breaks(runs))[1]:
         out.append(f"This check might not notice if {', or if '.join(missed)}.")
     return out
 
 
-def _open(tested: list[tuple[str, dict]], runs: _Runs) -> list[str]:
-    """What to know beside an answer that is not "worse": what this check can miss, and the advice on the number of runs."""
+def _open(tested: list[tuple[str, dict]], runs: _Runs, word: str) -> list[str]:
+    """What this check can miss, and the advice on the number of runs. word: the answer."""
     more = gatewords.advice(runs.compare)
-    return [*_limits(tested, runs), *([more] if more else [])]
+    return [*_limits(tested, runs, gatewords.asks_for_runs(word)), *([more] if more else [])]
 
 
 def _notices(tested: list[tuple[str, dict]], runs: _Runs) -> list[str]:
@@ -791,6 +808,8 @@ def _origins(report: dict, code) -> list[str]:
             found = (gatewords.own_run(branch, info, code) if branch else
                      f"{('' if side == 'anchor' else 'release ') + code(tag) if tag else 'plan ' + info['plan_id'][:8]}{number}{where}")
             out.append(f"{name}: {found}.")
+    if any(gatewords.old_news(report, item) for item in report["reasons"]):
+        out.append("It has another lock, so nothing was compared with it.")
     return [" ".join(out)] if out else []
 
 
@@ -823,7 +842,7 @@ def _fold(report: dict, runs: _Runs | None, code, worse: bool) -> list[str]:
         parts["the runs"] = [_counts(compare, runs.was), *_twins(report, runs.was), *([old] if old else []), *_joined(few)]
         parts["cases that moved"] = _moved(compare, runs, code)
         parts["cases that passed none of the runs"] = _all_that_never_passed(report, f", {runs.was} or now", code)
-        parts["what this check can see"] = _joined([*_notices(tested, runs), *(_open(tested, runs) if worse else [])])
+        parts["what this check can see"] = _joined([*_notices(tested, runs), *(_open(tested, runs, _word(report)) if worse else [])])
     else:
         parts["cases that passed none of the runs"] = _all_that_never_passed(report, "", code)
     parts["the commits"] = _origins(report, code)
@@ -862,7 +881,7 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     if anchor is not None:
         cases += _cases(anchor["compare"], _Runs(anchor["compare"], f"in {_release(report, code)}"), code, True,
                         [item["claim"] for item in report["reasons"] if _softened(report, item)])
-    seen = _joined(_open(tested, runs)) if tested and not worse else []
+    seen = _joined(_open(tested, runs, _word(report))) if tested and not worse else []
     # Whoever decides about a changed lock sees the numbers first.
     answer = [*answer, *ways] if early and not tested and anchor is None else [*ways, *answer] if early else answer
     out = [line, *_warnings(report, was, code), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *_before(report, code), *seen,

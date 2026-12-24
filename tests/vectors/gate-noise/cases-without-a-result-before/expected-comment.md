@@ -12,7 +12,7 @@ No case broke. 24 of 30 cases passed all 5 runs before, and each of them passed 
 
 Passed none of the 5 runs before and none of the 5 runs now: `case-005`.
 
-A drop of the pass rate of less than 7.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.4 points.
+A drop of the pass rate of less than 7.4 points can look like noise when it is spread over many cases. A rise of the human intervention rate of less than 8.7 points can look like noise when it is spread over many cases.
 
 | | Result | Before | Now |
 |---|---|---|---|

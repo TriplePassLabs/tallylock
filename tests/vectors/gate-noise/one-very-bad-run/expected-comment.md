@@ -27,7 +27,7 @@ This check is too weak to say that the cost per finished task held. That is not 
 
 5 runs before and 5 now, with 100 cases each.
 
-This check would usually notice if 1 case broke, out of the 100 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 100 that needed none in the 5 runs before. A drop of the pass rate of less than 4.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.1 points. A rise of the human intervention rate of less than 1.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 0.5 points.
+This check would usually notice if 1 case broke, out of the 100 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 100 that needed none in the 5 runs before. A drop of the pass rate of less than 4.4 points can look like noise when it is spread over many cases. A rise of the human intervention rate of less than 1.8 points can look like noise when it is spread over many cases.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 14a27673 at commit c0c0c0c0.
 

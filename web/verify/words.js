@@ -345,12 +345,13 @@ const the = (got, side) => `the ${got.runs[side] === 1 ? 'one' : got.runs[side]}
 const every = (got, side) => the(got, side).replace(/^the (\d+)/, (_, n) => (n === '2' ? 'both' : `all ${n}`));
 const none = (got, side, lead = '') => `${got.runs[side] === 1 ? `not ${lead}` : `${lead}none of `}${the(got, side)}`;
 
-// The title when a side leaves too little to compare, else ''. It names one kind of result when that alone is more than half.
+// The title when a side leaves too little to compare, else ''. It names one kind of result when there is no other, or when that alone is more than half.
 function poor({ runs, lost_runs: lost, results }, side) {
   const [n, failed, { errors, missing, all, mostly }, when] = [runs[side], lost[side].length, results[side], ` ${WHEN[side]}`];
   if (!mostly) return !failed || n >= RUNS_MIN ? '' : n ? `Only ${n} of the ${n + failed} runs${when} gave results` : `No results from ${anyOf(failed, when)}`;
-  const [what, k] = [['errors', errors], ['missing', missing], ['errors or missing', errors + missing]].find((x) => 2 * x[1] > all);
-  if (errors + missing < all) return `Most results${when} are ${what} (${k} of ${all})`;
+  const both = errors + missing;
+  const [what, k] = [['errors', errors], ['missing', missing]].find((x) => x[1] === both || 2 * x[1] > all) ?? ['errors or missing', both];
+  if (both < all) return `${2 * k === all ? 'Half of the' : 'Most'} results${when} are ${what} (${k} of ${all})`;
   const run = failed ? 'finished run' : 'run';
   if (missing) return `No case passed or failed in ${anyOf(n, when, run)}`;
   return `Every case ended in an error in ${n > 1 ? `${n > 2 ? `all ${n}` : 'both'} ${run}s${when}` : anyOf(n, when, run)}`;
@@ -507,7 +508,7 @@ export function caseLists(got) {
   });
 }
 
-// As in the gate, errors are counted without the missing results, unless most are one or the other. A tenth is many.
+// As in the gate, errors are counted without the missing results, unless half are one or the other. A tenth is many.
 const there = (found) => found.all - (found.mostly ? 0 : found.missing);
 const many = (found) => found.errors && found.errors * 10 >= there(found);
 const areSome = (n, all, side, what) => `${n} of ${all} results ${side ? `${WHEN[side]} ` : ''}${n === 1 ? 'is' : 'are'} ${what}`;
@@ -602,7 +603,8 @@ function here({ test, broken, drop, half_width: least }, limit, word) {
   return '';
 }
 // What the two counting claims could have seen: cases that break, and a loss that is spread over many cases (N-17).
-function couldSee(got) {
+// more: whether the answer is "no clear change" or "not enough runs". Only then is it of use what more runs could see.
+function couldSee(got, more) {
   const { claims, runs: { baseline: a, candidate: b } } = got;
   const on = ['pass_rate', 'interventions'].flatMap((key, k) => (claims[key] ? [[claims[key], key, k]] : []));
   // Only cases that were good in every baseline run can break. When there are too few of them, all of them may break unseen.
@@ -619,13 +621,13 @@ function couldSee(got) {
   for (const [c, key, k] of on) {
     const room = k ? [c.baseline[1] - c.baseline[0], c.baseline[1]] : c.baseline;
     if (room[0] <= 0n) continue;
-    const [limit, more] = [c.half_width, c.half_width_4x].map((f) => f && decimals(hundred(f), 1, 'up'));
+    const [limit, four] = [c.half_width, c.half_width_4x].map((f) => f && decimals(hundred(f), 1, 'up'));
     const [word, runs] = [k ? 'rise' : 'drop', a === b ? `${4 * a} runs of each version` : 'four times as many runs'];
     // The limit is rounded up, by less than one millionth.
     if (c.half_width && under([c.half_width[0] - 1n, c.half_width[1]], room)) {
-      out.push(`A ${word} of the ${NAMES[key]} under ${limit} points can look like noise when it is spread over many cases${here(c, limit, word)}. With ${runs} the limit would be about ${more} points.`);
+      out.push(`A ${word} of the ${NAMES[key]} under ${limit} points can look like noise when it is spread over many cases${here(c, limit, word)}.${more ? ` More runs find smaller ${word}s: with ${runs} the limit would be about ${four} points.` : ''}`);
     } else if (c.state !== 'worse') { // Nothing is large enough, or the rate cannot move so far.
-      out.push(`Spread over many cases, a ${word} of the ${NAMES[key]} of any size can look like noise.${c.half_width_4x && under(c.half_width_4x, room) ? ` With ${runs}, only one under about ${more} points could.` : ''}`);
+      out.push(`Spread over many cases, a ${word} of the ${NAMES[key]} of any size can look like noise.${more && c.half_width_4x && under(c.half_width_4x, room) ? ` More runs help: with ${runs}, only one under about ${four} points could.` : ''}`);
     }
   }
   return out;
@@ -655,7 +657,7 @@ export function compareNotes(got) {
   if (got.copies.length > COPIES_MAX) out.push(`And ${count(got.copies.length - COPIES_MAX, 'more run')} like these.`);
   if (!enoughRuns(got)) return out;
   for (const [side, found] of Object.entries(got.results)) if (found.errors && !many(found)) out.push(`${areErrors(found, side)} and ${theyCount(found.errors)}.`);
-  out.push(...couldSee(got));
+  out.push(...couldSee(got, /^(?:No clear change|Not enough runs)/.test(theAnswer(got)[0])));
   if (Math.min(a, b) < 5) out.push('Five runs of each version can see smaller changes than three.');
   out.push('When nothing changed, the runs are independent and both sides have equally many, at most 5 comparisons in 100 say "worse". Runs that go bad together, as in an outage, can raise that.');
   return out;
@@ -668,4 +670,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_1790aba7 = true; // see version.js
+export const P_2858efbb = true; // see version.js

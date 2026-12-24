@@ -4,7 +4,7 @@ This check is too weak to say that the pass rate held. That is not a finding tha
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001919 USD would look like noise. Record more runs.
 
-A drop of the pass rate of less than 28.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 12.0 points. A rise of the human intervention rate of less than 18.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points.
+A drop of the pass rate of less than 28.0 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 12.0 points. A rise of the human intervention rate of less than 18.0 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 4.5 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

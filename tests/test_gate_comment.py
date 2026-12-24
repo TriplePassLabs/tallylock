@@ -730,12 +730,12 @@ def test_how_small_a_drop_it_can_see_is_in_sight_unless_the_answer_is_worse():
 
 
 def test_the_limits_say_what_they_are_about():
-    drop = " of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points."
+    drop = " of less than 8.0 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 3.5 points."
     assert limits("pass_rate") == [f"A drop{drop}"] and limits("pass_rate", "cost") == [
         f"A drop of the pass rate{drop}", "A rise of the cost per finished task of less than 0.000227 USD can look like noise."]
     # A drop of any size, when the rate cannot fall so far or when no drop would do.
     any_size = "Spread over many cases, a drop of any size can look like noise."
-    assert limits("pass_rate", pass_rate__test__half_width=None) == [f"{any_size} With 20 runs of each version, only one of less than about 3.5 points could."]
+    assert limits("pass_rate", pass_rate__test__half_width=None) == [f"{any_size} More runs help: with 20 runs of each version, only one of less than about 3.5 points could."]
     assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__test__half_width_4x=None) == [any_size]
     assert limits("pass_rate", pass_rate__test__half_width=None, pass_rate__state="worse") == [] == limits("pass_rate", pass_rate__runs__candidate=2)
     assert limits("pass_rate", pass_rate__observed__baseline="0") == []
@@ -745,8 +745,26 @@ def test_the_limits_say_what_they_are_about():
         "This check might not notice if 1 case broke, the only one that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, the only one that needed none "
         "in the 5 runs before.")
     score = expected("plain-unclear")["compare"]
-    assert gatecomment._limits([("score", score["score"])], gatecomment._Runs(score, "before")) == ["A drop of less than 0.013 can look like noise. With 16 runs of each version the limit would be about 0.007."]
+    assert gatecomment._limits([("score", score["score"])], gatecomment._Runs(score, "before")) == ["A drop of less than 0.013 can look like noise. More runs find smaller drops: with 16 runs of each version the limit would be about 0.007."]
+    assert gatecomment._limits([("score", score["score"])], gatecomment._Runs(score, "before"), False) == ["A drop of less than 0.013 can look like noise."]
     assert "Five runs of each version can see smaller changes than three.\n" in parts(COMMENTS["plain-unclear"])[0]
+
+
+def test_what_more_runs_could_see_stands_only_beside_an_answer_that_is_open(whole):
+    """0.3.10: the sentence stood nearly everywhere, and nobody knew what to do with it."""
+    seen = {True: 0, False: 0}
+    for name, text in COMMENTS.items():
+        line = text.partition("\n")[0]
+        there, wanted = bool(re.search("More runs (?:find smaller|help)", text)), ": no clear change" in line or ": not enough runs" in line
+        assert wanted or not there, name
+        assert "With 20 runs" not in text and "With four times" not in text, name
+        seen[wanted] += "can look like noise" in text and there is wanted
+    assert min(seen.values()) > 10, seen
+    # The terminal and the summary do the same, and the anchor counts as well.
+    for name, there in (("better", False), ("worse", False), ("not-worse", True), ("anchor-worse", False), ("tolerance-holds-a-real-drop", False)):
+        report = whole(name)
+        for text in (gate.summary(report, {}), "\n".join(gate.human_lines(report))):
+            assert "can look like noise" in text and ("More runs find smaller drops: with " in text) is there, name
 
 
 # The table.
@@ -757,7 +775,7 @@ def test_a_cost_with_too_few_runs_is_not_said_twice(whole):
         assert text.count(limit) == 1 and f"The runs differ so much that a rise of {limit} USD would look like noise." in text, name
     # Of a score there is more to say: what more runs would do.
     text = gate.comment(whole("plain-too-uneven"))
-    assert re.search(r"so much that a (drop|rise) of ([0-9.]+) would look like noise\. .*\n\nA \1 of less than \2 can look like noise\. With .* the limit would be about", text)
+    assert re.search(r"so much that a (drop|rise) of ([0-9.]+) would look like noise\. .*\n\nA \1 of less than \2 can look like noise\. More runs find smaller \1s: with .* the limit would be about", text)
 
 
 def test_the_table_is_narrow_enough_for_a_phone():

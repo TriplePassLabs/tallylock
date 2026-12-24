@@ -6,7 +6,7 @@ No average got worse.
 
 No case broke against the baseline. All 14 cases passed all 5 runs in the baseline and all 5 runs now.
 
-A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
+A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 3.3 points.
 
 - Warning: Compared with the older release: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
 

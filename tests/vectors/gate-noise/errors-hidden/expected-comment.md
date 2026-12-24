@@ -8,7 +8,7 @@ Broken case (1). It passed all 5 runs before and none of the 5 runs now:
 
 1 case passed none of the 5 runs before and all 5 runs now: `case-002`.
 
-A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
+A drop of the pass rate of less than 9.0 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 3.3 points.
 
 | | Result | Before | Now |
 |---|---|---|---|

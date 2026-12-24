@@ -96,12 +96,22 @@ def test_a_check_of_one_export_wants_its_real_name(locked, capsys):
     assert code == 2 and "--check reads one file, so give its name with the number in place of {seed}" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("script, said", [
+    ("pass", "missing"), ("import os; os.symlink('lock.json', 'out.jsonl')", "a link"), ("import os; os.mkdir('out.jsonl')", "cannot be read")])
+def test_a_run_says_what_is_wrong_with_the_results_file(locked, capsys, script, said):
+    """It said "missing, unreadable or a link" of all three."""
+    code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--lock", "lock.json", "--import", "cases-jsonl-v1:out.jsonl",
+                           "--", sys.executable, "-c", script)
+    verb = "" if said.startswith("cannot") else "is "
+    assert (code, report["reason"], report["import_message"]) == (3, "import import_unreadable", f"out.jsonl: the export file {verb}{said}")
+
+
 def test_a_repeat_says_why_its_runs_failed(locked, capsys):
     # The eval broke. That can be different in the next run, so all three ran.
     code, out, _ = run(capsys, "--repeat", "3", "--lock", "lock.json", "--import", "cases-jsonl-v1:nofile.jsonl", "--",
                        sys.executable, "-c", "raise SystemExit(4)")
     assert code == 4 and "Ran 3 times: 0 finished, 3 failed." in out
-    assert "Runs 1, 2 and 3: import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link" in out
+    assert "Runs 1, 2 and 3: import_unreadable. nofile.jsonl: the export file is missing" in out
     code, out, _ = run(capsys, "--repeat", "2", "--", sys.executable, "-c", "raise SystemExit(4 if '{seed}' == '2' else 0)")
     assert code == 4 and "Run 2: exit code 4." in out
 
@@ -118,7 +128,7 @@ STAYS = (" If only --import changes, the runs go on in this record. Its failed r
 @pytest.mark.parametrize("path, script, said, way, stays", [
     # The wrong file, or the wrong lock: with the right file the same plan goes on.
     ("results.jsonl", OTHER_NAMES, NOT_LOCKED, "", STAYS),
-    ("nofile.jsonl", "pass", "import_unreadable. nofile.jsonl: the export file is missing, unreadable or a link",
+    ("nofile.jsonl", "pass", "import_unreadable. nofile.jsonl: the export file is missing",
      " TallyLock looked for nofile.jsonl. Give --import the file that your command writes.", STAYS),
     # The file of the first run by hand is still there.
     ("results.jsonl", "pass", "import_unreadable. The command did not write results.jsonl during this run",

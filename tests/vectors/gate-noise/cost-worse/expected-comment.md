@@ -16,7 +16,7 @@ No case broke. All 20 cases passed all 4 runs before and all 4 runs now.
 
 4 runs before and 4 now, with 20 cases each.
 
-This check would usually notice if 2 cases broke, out of the 20 that passed all 4 runs before, or if 2 cases needed a human in all 4 runs now, out of the 20 that needed none in the 4 runs before. A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 1.9 points. A rise of the cost per finished task of less than 0.000215 USD can look like noise. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 2.9 points. Five runs of each version can see smaller changes than three.
+This check would usually notice if 2 cases broke, out of the 20 that passed all 4 runs before, or if 2 cases needed a human in all 4 runs now, out of the 20 that needed none in the 4 runs before. A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. A rise of the cost per finished task of less than 0.000215 USD can look like noise. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. Five runs of each version can see smaller changes than three.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 3ff0b35a at commit c0c0c0c0.
 

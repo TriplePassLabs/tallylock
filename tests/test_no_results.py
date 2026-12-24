@@ -57,13 +57,14 @@ def test_the_exact_rule_does_not_say_that_it_compared_them():
 
 
 @pytest.mark.parametrize("cases, most", [
-    (["eeeee"] * 8 + ["11111"] * 8, False), (["eeeee"] * 8 + ["e1111"] + ["11111"] * 7, True),
+    # Exactly half is enough since 0.3.10, and one result less is not.
+    (["eeeee"] * 8 + ["11111"] * 8, True), (["eeeee"] * 7 + ["eeee1"] + ["11111"] * 8, False), (["eeeee"] * 8 + ["e1111"] + ["11111"] * 7, True),
     # With 1 of 16 cases in every results file, a first check was green and a later version was "better".
-    (["mmmmm"] * 15 + ["11111"], True), (["mmmmm"] * 8 + ["11111"] * 8, False), (["mmmmm"] * 8 + ["m1111"] + ["11111"] * 7, True),
+    (["mmmmm"] * 15 + ["11111"], True), (["mmmmm"] * 8 + ["11111"] * 8, True), (["mmmmm"] * 7 + ["mmmm1"] + ["11111"] * 8, False), (["mmmmm"] * 8 + ["m1111"] + ["11111"] * 7, True),
     # Both together.
-    (["mmmmm"] * 4 + ["eeeee"] * 4 + ["11111"] * 8, False), (["mmmmm"] * 4 + ["eeeee"] * 4 + ["m0000"] + ["11111"] * 7, True),
+    (["mmmmm"] * 4 + ["eeeee"] * 4 + ["11111"] * 8, True), (["mmmmm"] * 4 + ["eeeee"] * 3 + ["eeee1"] + ["11111"] * 8, False), (["mmmmm"] * 4 + ["eeeee"] * 4 + ["m0000"] + ["11111"] * 7, True),
     (["mmmmm"] * 15 + ["eeeee"], True)])
-def test_more_than_half_of_the_results_decide(cases, most):
+def test_half_of_the_results_decides(cases, most):
     for rule in ("noise", "exact"):
         now, before = judged(made(C, rows(*cases)), None, rule=rule, baseline="not_requested"), judged(made(C), made(B, rows(*cases)), rule=rule)
         assert ("mostly_errors" in codes(now)) is most
@@ -76,7 +77,7 @@ def test_a_baseline_full_of_errors_makes_nothing_better():
     """Every candidate looked better beside it, with a warning only."""
     old = made(B, rows(*["eeeee"] * 9, *["11111"] * 7))
     for rule, words in (("noise", "45 of 80 baseline results are errors, so there is nothing to compare with: the eval got no answer or no score there."),
-                        ("exact", "More than half of the baseline's case results are errors or missing, so there is nothing to compare with.")):
+                        ("exact", "Half or more of the baseline's case results are errors or missing, so there is nothing to compare with.")):
         report = judged(made(C), old, rule=rule)
         assert report["verdict"] == "blocked"
         assert [item["detail"] for item in report["reasons"] if item["code"] == "baseline_mostly_errors"] == [words]
@@ -106,6 +107,17 @@ RUN = f"{CUT} If the others were taken out of the eval or have another name now,
      f"25 are errors: the eval got no answer or no score there. {KEY} 25 are missing: the results file had no result for these cases. {CUT}",
      "50 of 80 candidate results are errors or missing, so there is nothing to compare. 25 are errors: the eval got no answer or no score there. "
      f"{KEY} 25 are missing: the results file had no result for these cases. {RUN}"),
+    # At exactly half, "most" would not be true. Half of them are missing here, and with the errors it is most of them.
+    (["mmmmm"] * 8 + ["11111"] * 8, "half of the results are missing (40 of 80)", f"The results file had no result for these cases. {CUT}",
+     f"40 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
+    (["mmmmm"] * 4 + ["eeeee"] * 4 + ["11111"] * 8, "half of the results are errors or missing (40 of 80)",
+     f"20 are errors: the eval got no answer or no score there. {KEY} 20 are missing: the results file had no result for these cases. {CUT}",
+     "40 of 80 candidate results are errors or missing, so there is nothing to compare. 20 are errors: the eval got no answer or no score there. "
+     f"{KEY} 20 are missing: the results file had no result for these cases. {RUN}"),
+    (["mmmmm"] * 8 + ["1111e", *["11111"] * 7], "most results are errors or missing (41 of 80)",
+     f"1 is an error: the eval got no answer or no score there. {KEY} 40 are missing: the results file had no result for these cases. {CUT}",
+     "41 of 80 candidate results are errors or missing, so there is nothing to compare. 1 is an error: the eval got no answer or no score there. "
+     f"{KEY} 40 are missing: the results file had no result for these cases. {RUN}"),
     # One kind alone is more than half, so it is the one to look at.
     (["mmmmm"] * 14 + ["1111e", "11111"], "most results are missing (70 of 80)", f"The results file had no result for these cases. {CUT}",
      f"70 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
@@ -538,8 +550,10 @@ def test_compare_says_nothing_of_the_claims_when_most_results_are_none(tmp_path,
     # Too few runs, and what they gave are errors: that is what the gate says first.
     lines = said(made(B), made(C, rows(*["ee"] * 16), dead=3))[2]
     assert lines[1].startswith("32 of 32 candidate results are errors") and lines[2].startswith("2 of 5 candidate runs gave results. In 3 of 5 candidate runs, ")
-    # Half of them are not most, and the exact rule stays as it is.
+    # Half of them are enough (0.3.10), one less is not, and the exact rule stays as it is.
     codes, report, lines = said(made(B), made(C, rows(*["eeeee"] * 8, *["11111"] * 8)))
+    assert codes == [3, 3] and report["reason"] == "mostly_errors" and lines[1].startswith("40 of 80 candidate results are errors, so there is nothing to compare: ")
+    codes, report, lines = said(made(B), made(C, rows(*["eeeee"] * 7, "eeee1", *["11111"] * 8)))
     assert report["reason"] is None and report["pass_rate"]["state"] == "worse" and "results" not in report and codes == [3, 3]
     assert "results" not in said(made(B), wrong, "--rule", "exact")[1]
 

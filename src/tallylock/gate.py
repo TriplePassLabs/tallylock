@@ -230,7 +230,7 @@ class _Side:
         return all(found == names[0] for found in names)
 
     def unusable(self) -> str | None:
-        """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors or missing."""
+        """0.3.7: the code for a side without results that can be compared: none at all, or half of them or more errors or missing."""
         if len(self.state["entries"]) == sum(group["runs"] for group in self.failures()):
             return "no_results"
         return "mostly_errors" if self.attempts is not None and noisecompare.mostly_errors(self.results()) else None
@@ -352,10 +352,10 @@ def _detail(code: str, values: dict) -> str:
                                       "tallylock verify shows which one.",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
         "no_results": "No attempt of the candidate plan completed, so there is nothing to compare.",
-        "mostly_errors": "More than half of the candidate's case results are errors or missing, so there is nothing to compare.",
+        "mostly_errors": "Half or more of the candidate's case results are errors or missing, so there is nothing to compare.",
         "few_results": "{text}",
         "baseline_no_results": "No attempt of the {side} plan completed, so there is nothing to compare with.",
-        "baseline_mostly_errors": "More than half of the {side}'s case results are errors or missing, so there is nothing to compare with.",
+        "baseline_mostly_errors": "Half or more of the {side}'s case results are errors or missing, so there is nothing to compare with.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
         "no_baseline": "{no_baseline_text}",
         "baseline_not_valid": "The {side} receipt file is not valid: its integrity, proofs, claim or import row "
@@ -466,7 +466,8 @@ def _after_a_lock_change(options: Options, side: str, decides: bool, old: dict |
     if now == "accept":
         return "on-lock-change: accept allows that."
     if now == accept:
-        return f"The option on-lock-change accepts {'a version without a lock' if new is None else 'this lock'}."
+        what = f"the option on-lock-change accepts {'a version without a lock' if new is None else 'this lock'}."
+        return f"For that comparison, {what}" if side == "anchor" else f"T{what[1:]}"
     only = "which accepts a version without a lock and no other change" if new is None else "which accepts this lock and no other"
     other = [said] if (said := gatewords.accepts_another(now, accept)) else []
     if decides:
@@ -1407,6 +1408,10 @@ def _first_line(report: dict) -> str:
 _SEVERITY = {"block": "Blocked", "warn": "Warning", "note": "Note"}
 
 
+def _severity(report: dict, item: dict) -> str:
+    return _SEVERITY["note" if report["format"] == NOISE_FORMAT and gatewords.old_news(report, item) else item["severity"]]
+
+
 def _listed(report: dict) -> list[dict]:
     """The reasons as they are shown: with the noise rule, one line when several claims share a sentence, and what blocks
     first. Some stand right under the answer. Equal runs are worth a note only when the answer could come from a run that
@@ -1449,12 +1454,13 @@ def summary(report: dict, figures: dict) -> str:
     if listed := _listed(report):
         def text(value):
             return gatewords.unlinked(escape(value, 10000)) if noisy else escape(value, 10000)
-        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, text, release)}" for item in listed]
+        out += [f"- {_severity(report, item)}: `{item['code']}`. {gatewords.told(item, code, text, release)}" for item in listed]
         out.append("")
     if noisy:
         hint = failures.hint(report["candidate"].get("failures", []))
-        for block in [*([line] for line in (*gatewords.dead_runs(report, code), hint) if line), *gatewords.lock_lines(report["reasons"], code, gatewords.the_anchor(report, code)),
-                      *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
+        for block in [*([line] for line in (*gatewords.dead_runs(report, code), hint) if line), *gatewords.lock_lines(gatewords.news(report), code, gatewords.the_anchor(report, code)),
+                      *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None,
+                                                runs=gatewords.asks_for_runs(gatewords.headline(report)))]:
             out += [*block, ""]
         if step := gatewords.next_step(report, code, new):
             out += [step, ""]
@@ -1501,7 +1507,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     release = gatewords.anchor_release(report, plain) if report["format"] == NOISE_FORMAT else None
 
     def said(items):
-        return [f"{_SEVERITY[item['severity']]} ({item['code']}): {gatewords.told(item, named, release=release)}" for item in items]
+        return [f"{_severity(report, item)} ({item['code']}): {gatewords.told(item, named, release=release)}" for item in items]
 
     out = [_first_line(report), *said(gatewords.first(report["reasons"]))]
     for name, state, own, other, tolerance in parts["rows"]:
@@ -1514,9 +1520,10 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     out += said(_listed(report))
     if report["format"] == NOISE_FORMAT:
         out += gatewords.dead_runs(report, plain)
-        out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain, gatewords.the_anchor(report, plain)), ", use --json.")
+        out += gatewords.whole_lists(gatewords.lock_lines(gatewords.news(report), plain, gatewords.the_anchor(report, plain)), ", use --json.")
         out += gatewords.whole_lists(
-            gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None),
+            gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None,
+                                     runs=gatewords.asks_for_runs(gatewords.headline(report))),
             f": tallylock compare {' '.join(files)} --claims")
         out.append(gatewords.next_step(report, plain, new))
     earlier = parts["earlier"] if report["earlier_plans"]["count"] else None

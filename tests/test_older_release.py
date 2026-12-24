@@ -1,11 +1,13 @@
 """The comment names the release that a version is compared with, and says nothing of an "anchor" (0.3.8). That is the word of the option and of
 the codes, and whoever reads a comment never typed it."""
+import json
 import re
 
 import pytest
 
 from gate_receipts import A, B, C, GENERATOR, HERE, ON_MAIN, VECTORS, codes, first, judged, made, paragraphs, rows, said
 from tallylock import gate, gatewords
+from tallylock.imports import lock as locks
 
 
 TAGGED = {**ON_MAIN, "event": "pull_request", "anchor_tag": "v1.1.1"}
@@ -39,7 +41,7 @@ MANY = [*["11111"] * 30, *["00000"] * 5, *["11111"] * 6]
     (made(A, (), dead=5), {}, f"{FAILS}None of the 5 runs of {RELEASE} gave results, so there is nothing to compare with. In 5 of 5 runs of that release, {LOST.replace('`', '').replace(' .latest_run_full.json', '')}"),
     (made(A, rows(*["eeeee"] * 16)), {}, f"{FAILS}80 of 80 results of {RELEASE} are errors, so there is nothing to compare with: the eval got no answer or no score there."),
     (made(A, rows(*["11111"] * 17)), {}, f"{FAILS}The lock changed since {RELEASE} (1 case is gone), so nothing was compared with it."),
-    (made(A, rows(*["11111"] * 17)), {"on_lock_change": "accept"}, f"{WARNS}The lock changed since {RELEASE} (1 case is gone), so nothing was compared with it. on-lock-change: accept allows that."),
+    (made(A, rows(*["11111"] * 17)), {"on_lock_change": "accept", "main": made(B, rows(*["11111"] * 18))}, f"{WARNS}The lock changed since {RELEASE} (1 case is gone), so nothing was compared with it. on-lock-change: accept allows that."),
     (made(A, scores=SCORES), {}, f"{FAILS}The candidate has a lock and {RELEASE} has none, so nothing was compared with it."),
     (made(B), {}, f"{FAILS}The runs of {RELEASE} were not shown to be recorded at the commit of that release, or that commit was not shown to be an ancestor of the candidate commit, "
                   "so nothing was compared with them."),
@@ -184,3 +186,37 @@ def test_a_tag_stays_a_name(tag):
     assert WARNS in gate.comment(listed[0]) and gate.comment(listed[0]) == gate.comment(listed[1]).replace("`v1.1.1`", span)
     outside = re.sub(r"(`+)[^`].*?(?<!`)\1(?!`)", "", gate.comment(report).replace(span, ""))
     assert "@team" not in outside and "\u202e" not in gate.comment(report)
+
+
+# A release with another lock (0.3.10). A pull request that changed one line of the README got a warning and six names.
+
+def test_a_lock_that_changed_before_this_version_is_no_warning():
+    accept = f"accept:{locks.digest(json.loads(json.loads(made(C))['plan'])['metadata']['tallylock_plan']['lock'])}"
+    older = made(A, rows(*["11111"] * 17))
+    report = judged(made(C), made(B), TAGGED, anchor=older, on_lock_change=accept)
+    text = plain(gate.comment(report))
+    assert "The lock changed" not in text and "case-017" not in text and "on-lock-change" not in text and WARNS not in text
+    seen, _, fold = text.partition("<details>")
+    assert " The older release: `v1.1.1` at commit a0a0a0a0. It has another lock, so nothing was compared with it.\n" in fold and "another lock" not in seen
+    # The verdict and the report stay as they are, and the other texts call it a note.
+    assert report["verdict"] == "pass" and codes(report)["anchor_lock_changed"] == "warn"
+    said_there = "The lock changed since the anchor, release {} (1 case is gone), so nothing was compared with it. For that comparison, the option on-lock-change accepts this lock."
+    assert f"- Note: `anchor_lock_changed`. {said_there.format('`v1.1.1`')}" in plain(gate.summary(report, {})) and "case-017" not in gate.summary(report, {})
+    terminal = "\n".join(gate.human_lines(report))
+    assert f"Note (anchor_lock_changed): {said_there.format('v1.1.1')}" in terminal and "case-017" not in terminal
+    # When it stops the check, or when this version itself has another lock than its baseline, everything stands there as before.
+    stops = judged(made(C), made(B), TAGGED, anchor=older)
+    assert stops["verdict"] == "blocked" and f"{FAILS}The lock changed since {RELEASE} (1 case is gone), so nothing was compared with it." in plain(gate.comment(stops))
+    assert "Case that is gone since release `v1.1.1` (1):" in gate.comment(stops) and "It has another lock" not in gate.comment(stops)
+    own = judged(made(C), made(B, rows(*["11111"] * 18)), TAGGED, anchor=older, on_lock_change=accept)
+    found = plain(gate.comment(own))
+    assert f"{WARNS}The lock changed since the baseline (2 cases are gone), so nothing was compared. The option on-lock-change accepts this lock." in found
+    assert (f"{WARNS}The lock changed since {RELEASE} (1 case is gone), so nothing was compared with it. For that comparison, the option on-lock-change accepts this lock.") in found
+    assert "Case that is gone since release `v1.1.1` (1):" in found and "It has another lock" not in found
+
+
+def test_a_version_without_a_lock_beside_a_release_with_one():
+    """Nobody can say that its lock is the one of the baseline."""
+    report = judged(made(C, scores=SCORES), made(B, scores=SCORES), TAGGED, anchor=made(A), on_lock_change="accept:none", score_direction="higher")
+    assert codes(report)["anchor_lock_changed"] == "warn"
+    assert f"{WARNS}{RELEASE[0].upper()}{RELEASE[1:]} has a lock and the candidate has none, so nothing was compared with it. For that comparison, the option on-lock-change accepts a version without a lock." in plain(gate.comment(report))

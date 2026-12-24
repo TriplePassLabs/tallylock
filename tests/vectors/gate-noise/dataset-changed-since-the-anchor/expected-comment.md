@@ -4,7 +4,7 @@ Not shown to be worse. No average got worse.
 
 No case broke against the baseline. All 14 cases passed all 5 runs in the baseline and all 5 runs now.
 
-A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
+A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 3.3 points.
 
 | | Result | Baseline | Now |
 |---|---|---|---|

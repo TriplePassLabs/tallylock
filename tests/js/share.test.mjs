@@ -157,10 +157,45 @@ test('the size limit holds while reading, whatever the headers say', async () =>
   assert.equal((await loadShared(file, 8, { fetch: async () => new Response(stream([new Uint8Array(4), new Uint8Array(4)])) })).length, 8);
 });
 
+test('a refusal for a moment gets the same request twice more, after 2 and 6 seconds', async () => {
+  // Each status in turn, then the file. What went on is a list of the requests, the words about a pause and the pauses.
+  const went = async (statuses, stop = null) => {
+    const log = [];
+    const ctrl = new AbortController();
+    const deps = {
+      signal: ctrl.signal,
+      fetch: async (url, options) => {
+        assert.deepEqual([url, options.signal, options.credentials], [file.url, ctrl.signal, 'omit']);
+        if (ctrl.signal.aborted) throw ctrl.signal.reason;
+        log.push('GET');
+        return new Response(new Uint8Array([7]), { status: statuses.shift() ?? 200 });
+      },
+      onWait: (ms) => log.push(`says ${ms}`),
+      sleep: async (ms) => { log.push(ms); if (ms === stop) { ctrl.abort(); throw ctrl.signal.reason; } },
+    };
+    return [await loadShared(file, 10, deps).then((bytes) => [...bytes], (e) => { assert.ok(e instanceof ShareError); return e.message; }), log];
+  };
+  assert.deepEqual(await went([429]), [[7], ['GET', 'says 2000', 2000, 'GET']]);
+  assert.deepEqual(await went([503, 500]), [[7], ['GET', 'says 2000', 2000, 'GET', 'says 6000', 6000, 'GET']]);
+  // Three times is the end, with the sentence of the last answer.
+  const all = ['GET', 'says 2000', 2000, 'GET', 'says 6000', 6000, 'GET'];
+  assert.deepEqual(await went([500, 502, 429, 200]), ['GitHub is limiting requests from your network. Try again later.', all]);
+  assert.deepEqual(await went([429, 429, 599, 200]), ['GitHub answered with status 599.', all]);
+  // Any other answer is one: nothing is asked again.
+  for (const [status, words] of [[404, /^GitHub has no public file/], [403, /^GitHub refused the request\./], [206, /status 206/], [418, /status 418/], [499, /status 499/]]) {
+    const [said, log] = await went([status]);
+    assert.match(said, words);
+    assert.deepEqual(log, ['GET']);
+  }
+  // Stop ends a pause, and no request follows.
+  assert.deepEqual((await went([429], 2000))[1], ['GET', 'says 2000', 2000]);
+  assert.deepEqual((await went([500, 500], 6000))[1], ['GET', 'says 2000', 2000, 'GET', 'says 6000', 6000]);
+});
+
 test('failures are plain sentences and never hold server text', async () => {
   const reason = async (fetch) => {
     try {
-      await loadShared(file, 10, { fetch });
+      await loadShared(file, 10, { fetch, sleep: async () => {} });
     } catch (e) {
       assert.ok(e instanceof ShareError, String(e));
       return e.message;

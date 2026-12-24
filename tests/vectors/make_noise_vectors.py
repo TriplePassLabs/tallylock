@@ -646,6 +646,9 @@ def compare_pairs(files: Files):
                                              *["11111/11111"] * 24))
     # What blocks here is the cost. The broken case alone is inside the tolerance.
     yield "a-broken-case-inside-the-tolerance", *pair(rows("11111/00000", *["11111/11111"] * 39), tolerance=pairs.tol("0.05"))
+    # Exactly half leaves nothing to compare with since 0.3.10. With one error less there is.
+    yield "errors-in-almost-half-of-the-baseline", *pair(rows(*["eeeee/11111"] * 5, *["1e1e1/11111"] * 4, "1e111/11111", "11111/01010", "11111/10110",
+                                                              *["11111/11111"] * 2))
     files.builder.forge.serial = serial
 
 
@@ -804,7 +807,8 @@ def gate_cases(files: Files):
                          ("few-errors", "pass"), ("better-with-cases-that-moved", "pass"), ("dataset-changed", "pass"),
                          ("dataset-changed-with-added-cases", "pass"), ("dataset-recorded-on-one-side", "pass")):
         yield name, *case(*found[name], both), intent
-    for name in ("errors-in-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",
+    yield "errors-in-half-of-the-baseline", *case(*found["errors-in-half-of-the-baseline"], [*both, "--allow-unknown", "cost"]), "blocked"
+    for name in ("errors-in-almost-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",
                  "nothing-can-get-worse", "one-case-that-always-passed"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
     # A run of the base branch is only recorded, and it would be the baseline of the next pull request.

@@ -2,6 +2,18 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.10 (not released yet)
+
+- **The first red comment names the second step.** Whoever took a case out of the eval, or gave it another name, was told to write a new lock. The next check was red again, and only that one said that the new lock has to be accepted. Now the first comment has that line too, `on-lock-change: accept:` with a place for the digest, and `tallylock lock new --replace` prints it complete when a case is gone. So both changes fit into one commit.
+- **Exactly half is enough.** When half of the results of a side are errors or missing, such as 50 of 100, nothing is compared any more, and the check fails. It took more than half before. The answer is "half of the results are errors (50 of 100)". `--rule exact` and the check page do the same.
+- **A metric that is gone is named in however few runs it decided.** A DeepEval metric that decided in 4 of 5 runs of a case could be taken out without a word, when no other case had it. Now the warning says "Style decided in 4 of 5 results before, in 0 of 5 now (1 case)". It is a warning only. A metric that some cases still have needs the rules of 0.3.7 as before.
+- **What more runs could see stands only where it helps:** beside "no clear change" and "not enough runs". It says what to do with it: "More runs find smaller drops: with 20 runs of each version the limit would be about 3.0 points." The terminal, the job summary and the check page do the same.
+- **A lock that changed before this version is no warning.** When the last release had another lock, and the pull request did not change it, the comment warned and named up to ten cases. Now one line in the fold says that the release has another lock, so nothing was compared with it. The job summary and the terminal call it a note. The verdict and the JSON report are as before.
+- The sentences about `on-lock-change` say which comparison they are about: "For that comparison, the option on-lock-change accepts this lock."
+- Of the cases that are not in the lock, up to ten are named, not five.
+- When an eval left no results, the message of `run` says which it was: the results file is missing, it is a link, or it cannot be read. It said "missing, unreadable or a link".
+- The check page asks GitHub again when it answers a share link with 429 or a 5xx status: two more times, after 2 and 6 seconds. It says that it waits, and "Stop" ends that too.
+
 ## 0.3.9 (2026-12-24)
 
 - **The comment says in which runs a case did not pass.** It said "Never passed, before or now: `refund-time`", also of a case that had passed every run of the base branch until the last merge broke it. It meant the runs that it compares. Now it says "Passed none of the 5 runs before and none of the 5 runs now: `refund-time`", and the first comment says "Passed none of the 5 runs: `price-total`". That is true of errors and missing results too, so "had no result or never passed" is gone. In the JSON report the key is still `never_passed`.

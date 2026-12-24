@@ -68,7 +68,7 @@ Cases that passed less often (70). The largest moves come first, and one case al
 - `case-067`: 5 of 5 runs before, 4 of 5 now
 - and 20 more
 
-What this check could see: it would usually notice if 1 case broke, out of the 100 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 100 that needed none in any baseline run, and a rise of the cost per finished task under 0.001411 USD would look like noise. A drop of the pass rate under 4.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.1 points. A rise of the human intervention rate under 1.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 0.5 points.
+What this check could see: it would usually notice if 1 case broke, out of the 100 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 100 that needed none in any baseline run, and a rise of the cost per finished task under 0.001411 USD would look like noise. A drop of the pass rate under 4.4 points can look like noise when it is spread over many cases. A rise of the human intervention rate under 1.8 points can look like noise when it is spread over many cases.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 

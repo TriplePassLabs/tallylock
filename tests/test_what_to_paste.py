@@ -213,9 +213,9 @@ def test_the_comment_has_the_command_for_a_new_lock():
     assert said(report, "cases_not_locked") == [detail] and detail in gate.summary(report, {}) and "```sh" not in gate.summary(report, {})
 
 
-def test_the_log_names_no_more_than_five():
+def test_the_log_names_no_more_than_ten():
     """As run and import do. Some results have no name at all, so it can be fewer."""
-    for count, log in ((5, "says which"), (6, "names up to five of them")):
+    for count, log in ((10, "says which"), (11, "names up to ten of them")):
         assert f"are not in the lock, so they were not compared. The log of this check {log}.\n" in gate.comment(grown(count))
         assert f"The log of the check that ran them {log}.\n" in gate.comment(grown(count, {**STORED, **PATHS}))
 
@@ -369,16 +369,27 @@ def test_the_command_from_the_comment_works(locked, capsys):  # noqa: F811
     assert code == 0 and "cases_added" in codes(report) and "```" not in (locked/"comment.md").read_text()
 
 
+def test_the_command_prints_the_line_that_accepts_the_new_lock(locked, capsys):  # noqa: F811
+    """Only when a case is gone: a lock with more cases is compared as it is."""
+    write = ["lock", "new", "--replace", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n", "--out", "lock.json"]
+    for count, there in (("9", True), ("14", False), ("14", False)):
+        subprocess.run([sys.executable, "cases.py", "results.jsonl", count], check=True)
+        assert cli.main([*write, "--human"]) == 0
+        lines = capsys.readouterr().out.splitlines()
+        line = f"on-lock-change: accept:{locks.digest(json.loads((locked/'lock.json').read_text()))}"
+        assert (line in lines) is there and ("A check that has the old lock as its baseline accepts this one with the line:" in lines) is there
+
+
 def test_a_receipt_with_its_outputs_has_the_names(locked, capsys):  # noqa: F811
-    for name, count, outputs in (("old.json", 12, []), ("new.json", 19, ["--with-outputs"]), ("one.json", 13, ["--with-outputs"])):
+    for name, count, outputs in (("old.json", 12, []), ("new.json", 24, ["--with-outputs"]), ("one.json", 13, ["--with-outputs"])):
         recorded(capsys, name, count, outputs=outputs)
     (locked/"context.json").write_text(json.dumps(PULL))
     gate_it = ["--baseline", "old.json", "--no-require-timestamp", "--context", "context.json", "--comment-md", "comment.md"]
     code, report, _ = call(capsys, "gate", "new.json", *gate_it, "--json")
     [reason] = [item for item in report["reasons"] if item["code"] == "cases_not_locked"]
-    assert code == 0 and reason["detail"] == "7 cases in the candidate's results are not in the lock, so they were not compared. To count them, write a new lock."
-    assert reason["parts"][1::2] == ["12", "13", "14", "15", "16"]
-    assert ("- Warning: 7 cases in the results are not in the lock, so they were not compared: `12`, `13`, `14`, `15`, `16` and 2 more.\n"
+    assert code == 0 and reason["detail"] == "12 cases in the candidate's results are not in the lock, so they were not compared. To count them, write a new lock."
+    assert reason["parts"][1::2] == [str(number) for number in range(12, 22)]
+    assert ("- Warning: 12 cases in the results are not in the lock, so they were not compared: `12`, `13`, `14`, `15`, `16`, `17`, `18`, `19`, `20`, `21` and 2 more.\n"
             in (locked/"comment.md").read_text())
     (locked/"comment.md").unlink()
     cli.main(["gate", "one.json", *gate_it, "--human"])
@@ -390,7 +401,7 @@ def test_the_log_names_the_cases_that_are_not_in_the_lock(locked, capsys):  # no
     options = ["--repeat", "2", "--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--", sys.executable, "cases.py", "results.jsonl"]
     for count, words in ((13, "1 case in the results is not in the lock, so it does not count: 12. To count it, write a new lock"),
                          (14, "2 cases in the results are not in the lock, so they do not count: 12, 13. To count them, write a new lock"),
-                         (18, "6 cases in the results are not in the lock, so they do not count: 12, 13, 14, 15, 16 and 1 more. To count them, write a new lock")):
+                         (23, "11 cases in the results are not in the lock, so they do not count: 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 1 more. To count them, write a new lock")):
         assert f"tallylock: warning: {words} with tallylock lock new. A gate still compares the old cases then.\n" in run(capsys, *options, str(count))[2]
     subprocess.run([sys.executable, "cases.py", "results.jsonl", "15"], check=True)
     cli.main(["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", "--no-anchor", "--no-tsa", "--human"])
@@ -401,8 +412,8 @@ def test_the_log_names_the_cases_that_are_not_in_the_lock(locked, capsys):  # no
 
 
 @pytest.mark.parametrize("cases, count, words", [
-    (["a"], 1, ": a"), (["a", "b"], 2, ": a, b"), ([*"abcde"], 5, ": a, b, c, d, e"), ([*"abcdefg"], 7, ": a, b, c, d, e and 2 more"),
-    (["a"], 2, ": a and 1 without a name"), ([*"abcdef"], 8, ": a, b, c, d, e, 1 more and 2 without a name"), ([], 0, ""), ([], 3, "")])
+    (["a"], 1, ": a"), (["a", "b"], 2, ": a, b"), ([*"abcde"], 5, ": a, b, c, d, e"), ([*"abcdefghij"], 10, ": a, b, c, d, e, f, g, h, i, j"), ([*"abcdefghijkl"], 12, ": a, b, c, d, e, f, g, h, i, j and 2 more"),
+    (["a"], 2, ": a and 1 without a name"), ([*"abcdefghijk"], 13, ": a, b, c, d, e, f, g, h, i, j, 1 more and 2 without a name"), ([], 0, ""), ([], 3, "")])
 def test_a_result_without_a_name_is_counted_and_not_named(cases, count, words):
     assert gatewords.unlocked(cases, count, str) == words
 
@@ -445,6 +456,31 @@ def test_a_case_that_was_taken_out_has_the_commands_too():
     # The terminal and the summary say it in their own words, without commands.
     detail = "1 case has no result in any candidate run. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it."
     assert detail in "\n".join(gate.human_lines(report)) and detail in gate.summary(report, {}) and "```sh" not in gate.summary(report, {})
+
+
+SECOND = ("second step follows, and it fits into the same commit: nothing can be compared with the old lock then, so the next check fails until the new lock is "
+          "accepted. For that, ")
+LINE, PRINTS = "```yaml\non-lock-change: accept:DIGEST\n```", "The second command prints this line with the digest of the new lock in place of `DIGEST`."
+
+
+def test_the_second_step_after_a_new_lock_is_said_at_once():
+    """0.3.10: whoever wrote the new lock got a second red check, and only that one said that the lock has to be accepted too."""
+    gone = made(C, FEWER_NOW)
+    seen = paragraphs(judged(gone, made(B), PASTE))
+    place = seen.index(f"A {SECOND}add this line:")
+    assert seen[place - 1].endswith(BEHIND) and seen[place + 1:place + 3] == [LINE, PRINTS]
+    # A second line with that name would be an error.
+    assert f"A {SECOND}change the line with `on-lock-change` to this one:" in paragraphs(judged(gone, made(B), PASTE, on_lock_change="accept:none"))
+    # Once every change passes, nobody has to accept one.
+    assert "second step" not in gate.comment(judged(gone, made(B), PASTE, on_lock_change="accept"))
+    # A renamed case that made nothing worse, and new cases alone, which a gate compares without a word.
+    renamed = judged(made(C, rows(*["11111"] * 15, "mmmmm"), unlocked=[1] * 5, human=False), made(B, rows(*["11111"] * 15, "00000"), human=False), PASTE, allow_unknown=("cost",))
+    assert renamed["verdict"] == "pass" and f"A {SECOND}add this line:" in paragraphs(renamed) and "To count the case that is not in the lock, " in gate.comment(renamed)
+    assert "second step" not in gate.comment(grown())
+    # Most cases have another name. Then nothing was compared, and nobody knows whether there is a baseline.
+    other = made(C, rows(*["mmmmm"] * 15, "11111"))
+    assert f"When `main` has results with the old lock, a {SECOND}add this line:" in paragraphs(judged(other, made(B), PASTE))
+    assert "second step" not in gate.comment(judged(other, None, {**PASTE, "baseline_branch": None}))
 
 
 @pytest.mark.parametrize("left_out, unlocked", [(1, 1), (2, 3)])

@@ -12,7 +12,7 @@ Next: look for the cause in what changed since commit `b0b0b0b0`, or in somethin
 
 4 runs before and 4 now.
 
-A drop of less than 0.012 can look like noise. With 16 runs of each version the limit would be about 0.006. Five runs of each version can see smaller changes than three.
+A drop of less than 0.012 can look like noise. Five runs of each version can see smaller changes than three.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan afb5e1c6 at commit c0c0c0c0.
 

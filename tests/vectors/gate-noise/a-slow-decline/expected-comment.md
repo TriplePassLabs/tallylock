@@ -42,7 +42,7 @@ Passed less often:
 - `case-027`: 4 of 5 runs in the baseline, 3 of 5 now
 - `case-028`: 4 of 5 runs in the baseline, 3 of 5 now
 
-This check would usually notice if 1 case broke, out of the 27 that passed all 5 runs in the baseline, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs in the baseline. A drop of the pass rate of less than 6.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.7 points. A rise of the cost per finished task of less than 0.000078 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
+This check would usually notice if 1 case broke, out of the 27 that passed all 5 runs in the baseline, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs in the baseline. A drop of the pass rate of less than 6.7 points can look like noise when it is spread over many cases. A rise of the cost per finished task of less than 0.000078 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases.
 
 The baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0. The older release: `v1.0.1` at commit a0a0a0a0.
 

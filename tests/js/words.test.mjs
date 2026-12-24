@@ -246,8 +246,9 @@ test('errors and missing results stand beside the number, because both count as 
   assert.deepEqual(await say(...five(E(20))), ['0.0%', [`100 of 100 results are errors: ${NO_ANSWER}`], []]);
   assert.deepEqual(await say(...three(M(20))), ['0.0%', ['60 of 60 results are missing and count as failed.'], []]);
   assert.deepEqual(await say(...three(E(12) + M(8))), ['0.0%', [`36 of 60 results are errors: ${NO_ANSWER}`, '24 of 60 results are missing and count as failed.'], []]);
-  // As in the gate, errors are counted of the results that are there, and of all of them when most are errors or missing.
-  assert.deepEqual(await say(E(6) + M(4) + P(10)), ['50.0%', [`6 of 16 results are errors: ${NO_ANSWER}`, '4 of 20 results are missing and count as failed.'], []]);
+  // As in the gate, errors are counted of the results that are there, and of all of them when half or more are errors or missing.
+  assert.deepEqual(await say(E(5) + M(4) + P(11)), ['55.0%', [`5 of 16 results are errors: ${NO_ANSWER}`, '4 of 20 results are missing and count as failed.'], []]);
+  assert.deepEqual(await say(E(6) + M(4) + P(10)), ['50.0%', [`6 of 20 results are errors: ${NO_ANSWER}`, '4 of 20 results are missing and count as failed.'], []]);
   assert.deepEqual(await say(E(6) + M(5) + P(9)), ['45.0%', [`6 of 20 results are errors: ${NO_ANSWER}`, '5 of 20 results are missing and count as failed.'], []]);
   // From a tenth of the results on it is a warning, as in a comparison, and before that a quiet line. Both kinds count together.
   assert.deepEqual(await say(E(2) + P(18), P(20), E(4) + P(16)), ['90.0%', [`6 of 60 results are errors: ${NO_ANSWER}`], []]);
@@ -617,10 +618,15 @@ test('a side with more errors than answers: the title says it, in place of an an
   assert.equal((await title(three(M(8) + E(2) + P(4)), three(P(14))))[0], 'Most results before are missing (24 of 42)');
   assert.equal((await title(three(P(14)), three(E(6) + M(3) + P(5))))[0], 'Most results now are errors or missing (27 of 42)');
   assert.equal((await title(three(P(14)), three(E(7) + M(7))))[0], 'No case passed or failed in any of the 3 runs now');
-  // Half of them is an answer, with a word on the errors.
-  assert.equal((await title(three(P(14)), three(E(7) + P(7))))[0], 'Worse, but many results are errors');
-  assert.equal((await title(three(P(14)), three(E(4) + M(3) + P(7))))[0], 'Worse, but many results are errors');
-  assert.equal((await title(three(P(14)), three(M(7) + P(7))))[0], 'Worse');
+  // Exactly half is enough since 0.3.10, and "most" would not be true of it.
+  assert.deepEqual(await title(three(P(14)), three(E(7) + P(7))), ['Half of the results now are errors (21 of 42)', 'state-warn']);
+  assert.equal((await title(three(E(4) + M(3) + P(7)), three(P(14))))[0], 'Half of the results before are errors or missing (21 of 42)');
+  assert.equal((await title(three(P(14)), three(M(7) + P(7))))[0], 'Half of the results now are missing (21 of 42)');
+  assert.equal((await title(three(P(14)), [E(7) + M(1) + P(6), E(7) + P(7), E(7) + P(7)]))[0], 'Most results now are errors or missing (22 of 42)');
+  // One less is an answer, with a word on the errors.
+  assert.equal((await title(three(P(14)), [E(6) + P(8), E(7) + P(7), E(7) + P(7)]))[0], 'Worse, but many results are errors');
+  assert.equal((await title(three(P(14)), [E(3) + M(3) + P(8), E(4) + M(3) + P(7), E(4) + M(3) + P(7)]))[0], 'Worse, but many results are errors');
+  assert.equal((await title(three(P(14)), [M(6) + P(8), M(7) + P(7), M(7) + P(7)]))[0], 'Worse');
   // Fewer errors on the other side are nothing to speak of: there is no answer that they could change.
   assert.equal((await title(three(E(2) + P(12)), three(E(14))))[0], 'Every case ended in an error in all 3 runs now');
   assert.equal((await title(three(E(14)), three(E(14))))[0], 'Every case ended in an error in all 3 runs now');
@@ -629,7 +635,7 @@ test('a side with more errors than answers: the title says it, in place of an an
     const { got, rows, notes } = await say(three(a), three(b));
     assert.deepEqual([rows, caseLists(got), notes], [[], [], ['3 runs before and 3 now, with 14 cases each.']]);
   }
-  assert.deepEqual((await say(three(P(14)), three(E(7) + P(7)))).rows.map((row) => row.word), ['Worse.']);
+  assert.deepEqual((await say(three(P(14)), three(E(6) + P(8)))).rows.map((row) => row.word), ['Worse.']);
 });
 
 test('a side with mostly errors or missing results: below the title stands what they are, with its numbers', async () => {
@@ -656,8 +662,8 @@ test('a side with mostly errors or missing results: below the title stands what 
   assert.deepEqual(await more(E(14) + P(16)), ['Worse, but many results are errors', `42 of 42 results now are errors: ${erred}`]);
   assert.deepEqual(await more(P(14) + E(2) + P(8)), ['No clear change']);
   // With an answer in the title, the rows name the cases without a result, and nothing more is said of them.
-  assert.deepEqual(await said(three(P(14)), three(M(7) + P(7))), [[], []]);
-  assert.deepEqual(await said(three(M(7) + P(7)), three(P(14))), [[], []]);
+  assert.deepEqual(await said(three(P(14)), three(M(6) + P(8))), [[], []]);
+  assert.deepEqual(await said(three(M(6) + P(8)), three(P(14))), [[], []]);
   assert.equal((await said([P(3)], ['EMP']))[0][0], `There is nothing to compare. 1 of 3 results now is an error: ${errors} ${look} 1 of 3 results now is missing: ${missing} ${early}`);
 });
 
@@ -765,7 +771,7 @@ test('a case that the baseline never ran did not fail there', async () => {
     [[`Cases without a result before | ${id(0)} | ${id(1)}`], [`Fixed cases | ${id(0)} | ${id(1)}`]]);
   // Names stop after 50. Each list counts its own, also when none of its names is left.
   const many = async (text) => caseLists((await say(three(text), three(P(70)))).got).filter((l) => l.title).map(({ title, rows, more }) => [title, rows.length, more]);
-  assert.deepEqual(await many(F(20) + M(35) + P(15)), [['Fixed cases', 20, 0], ['Cases without a result before', 30, 5]]);
+  assert.deepEqual(await many(F(25) + M(30) + P(15)), [['Fixed cases', 25, 0], ['Cases without a result before', 25, 5]]);
   assert.deepEqual(await many(F(55) + M(5) + P(10)), [['Fixed cases', 50, 5], ['Cases without a result before', 0, 5]]);
 });
 
@@ -793,7 +799,7 @@ test('N-17: what the comparison could have seen', async () => {
     '3 runs before and 3 now, with 30 cases each.',
     'No file with the test cases was recorded, so this cannot show whether they changed.',
     'This check would usually notice if 2 cases broke, out of the 30 that passed all 3 runs before.',
-    'A drop of the pass rate under 8.9 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 3.1 points.',
+    'A drop of the pass rate under 8.9 points can look like noise when it is spread over many cases.',
     'Five runs of each version can see smaller changes than three.',
     'When nothing changed, the runs are independent and both sides have equally many, at most 5 comparisons in 100 say "worse". Runs that go bad together, as in an outage, can raise that.',
   ]);
@@ -805,8 +811,9 @@ test('N-17: which drop can hide, beside the one of this comparison', async () =>
   const told = (claim, more, runs = got.runs) => compareNotes({ ...got, runs, claims: { pass_rate: { ...pass_rate, seen: null }, interventions: null, [claim]: { ...got.claims[claim], ...more } } })
     .filter((n) => /usually notice|look like noise|can only see/.test(n));
   const m = (n) => [BigInt(n), 1000000n];
-  const [limit, more] = [{ half_width: m(40000), half_width_4x: m(10000) }, 'With 20 runs of each version the limit would be about 1.0 points.'];
-  const under = (here) => `A drop of the pass rate under 4.0 points can look like noise when it is spread over many cases${here}. ${more}`;
+  const [limit, more] = [{ half_width: m(40000), half_width_4x: m(10000) }, ' More runs find smaller drops: with 20 runs of each version the limit would be about 1.0 points.'];
+  const alone = 'A drop of the pass rate under 4.0 points can look like noise when it is spread over many cases';
+  const under = (here) => `${alone}${here}.${more}`;
   const quiet = { ...limit, seen: null };
   assert.deepEqual(told('pass_rate', { ...quiet, drop: m(12345) }), [under(', and the drop here, 1.2 points, is under that')]);
   // A gain, no change, a drop as large as the number, and one that a test saw, also inside a tolerance: nothing to set beside it.
@@ -818,21 +825,25 @@ test('N-17: which drop can hide, beside the one of this comparison', async () =>
   // Rounded up: 3.9001 points are not promised as 3.9, and a drop of 3.95 points is not under them.
   assert.deepEqual(told('pass_rate', { ...quiet, half_width: m(39001), drop: m(39500) }), [under('')]);
   assert.match(told('pass_rate', { ...quiet, half_width: m(39001), half_width_4x: m(1), drop: [0n, 1n] })[0], / under 4\.0 points .* about 0\.1 points\.$/);
-  assert.match(told('pass_rate', { ...quiet, drop: [0n, 1n] }, { baseline: 5, candidate: 6 })[0], / With four times as many runs the limit would be about 1\.0 points\.$/);
+  assert.match(told('pass_rate', { ...quiet, drop: [0n, 1n] }, { baseline: 5, candidate: 6 })[0], /\. More runs find smaller drops: with four times as many runs the limit would be about 1\.0 points\.$/);
   // The rate can fall as far as the limit, less far, and not as far as the limit with more runs either. When nothing passed before, nothing can fall.
   const from = (baseline, more) => told('pass_rate', { ...quiet, baseline, drop: [0n, 1n], ...more });
   const any = 'Spread over many cases, a drop of the pass rate of any size can look like noise.';
-  const fewer = `${any} With 20 runs of each version, only one under about 1.0 points could.`;
+  const fewer = `${any} More runs help: with 20 runs of each version, only one under about 1.0 points could.`;
   assert.deepEqual([from(m(40000)), from(m(39999)), from(m(10000)), from([0n, 1n])], [[under('')], [fewer], [any], []]);
   // Not even a loss of all would do, now and with more runs. And nothing of the kind stands beside a claim that is worse.
   assert.deepEqual([from(m(500000), { half_width: null }), from(m(500000), { half_width: null, half_width_4x: null }), from(m(39999), { state: 'worse' }), from(m(500000), { half_width: null, state: 'worse' }), from(m(40000), { state: 'worse' })],
-    [[fewer], [any], [], [], [under('')]]);
+    [[fewer], [any], [], [], [`${alone}.`]]);
+  // What more runs could see is of no use beside a clear answer: worse, better, or a drop inside the tolerance.
+  for (const other of [{ state: 'worse' }, { better: true }, { notes: ['drop_within_tolerance'] }]) assert.deepEqual(from(m(500000), other), [`${alone}.`]);
+  assert.deepEqual(from(m(500000), { better: true, half_width: null }), [any]);
+  assert.deepEqual(from(m(500000), { state: 'unclear', better: false }), [under('')]);
   // The third claim reads the other way: it can rise by what is left above it.
   const people = (more) => told('interventions', { ...limit, seen: 2, drop: [0n, 1n], ...more });
   const notice = 'This check would usually notice if 2 cases needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs before.';
   assert.deepEqual(people({ drop: m(12345), baseline: m(100000) }).filter((n) => !n.includes('pass rate')),
-    [notice, `A rise of the human intervention rate under 4.0 points can look like noise when it is spread over many cases, and the rise here, 1.2 points, is under that. ${more}`]);
-  assert.equal(people({ baseline: m(970000) }).at(-1), 'Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs of each version, only one under about 1.0 points could.');
+    [notice, `A rise of the human intervention rate under 4.0 points can look like noise when it is spread over many cases, and the rise here, 1.2 points, is under that.${more.replace('drops', 'rises')}`]);
+  assert.equal(people({ baseline: m(970000) }).at(-1), 'Spread over many cases, a rise of the human intervention rate of any size can look like noise. More runs help: with 20 runs of each version, only one under about 1.0 points could.');
   assert.ok(!people({ baseline: [1n, 1n] }).some((n) => n.includes('intervention')));
   // Only cases that were good in every baseline run can break, and all of them may be too few to be noticed.
   const steady = (n, k = 0) => ({ ...(k ? interventions : pass_rate), seen: 2, broken: { ...pass_rate.broken, steady: n } });
@@ -853,12 +864,12 @@ test('errors are no answers: a warning right under the headline, or a quiet line
   const [E, id] = [(n) => 'E'.repeat(n), (i) => `case-${String(i).padStart(4, '0')}`];
   const all = await say(three(P(14)), three(E(14)));
   assert.deepEqual(all.got.results, { baseline: { errors: 0, missing: 0, all: 42, mostly: false }, candidate: { errors: 42, missing: 0, all: 42, mostly: true } });
-  const half = await say(three(P(14)), three(E(7) + P(7)));
-  assert.deepEqual(compareWarnings(half.got), ['21 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']);
-  assert.deepEqual(caseLists(half.got)[0].rows.map(([, what]) => what), Array(7).fill(': only errors or no result now'));
-  const before = await say([E(7) + P(7), E(7) + P(7), E(7) + P(7)], three(P(14)));
+  const part = await say(three(P(14)), three(E(6) + P(8)));
+  assert.deepEqual(compareWarnings(part.got), ['18 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']);
+  assert.deepEqual(caseLists(part.got)[0].rows.map(([, what]) => what), Array(6).fill(': only errors or no result now'));
+  const before = await say(three(E(6) + P(8)), three(P(14)));
   assert.equal(before.head[0], 'Better, but many results are errors');
-  assert.deepEqual(compareWarnings(before.got), ['21 of 42 results before are errors and count as failed, so that side may look worse than it was. Record it again before you trust this answer.']);
+  assert.deepEqual(compareWarnings(before.got), ['18 of 42 results before are errors and count as failed, so that side may look worse than it was. Record it again before you trust this answer.']);
   // One in ten is enough for the warning. Below that, one line stands among the notes.
   const some = async (...runs) => { const { got, notes } = await say(three(P(10)), runs); return [compareWarnings(got), notes.filter((n) => / results /.test(n))]; };
   assert.deepEqual(await some(E(1) + P(9), P(10), E(2) + P(8)), [['3 of 30 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.'], []]);
@@ -870,8 +881,8 @@ test('errors are no answers: a warning right under the headline, or a quiet line
   assert.match(compareWarnings((await say(three(P(20)), [E(5) + M(10) + P(5), P(20), P(20)])).got)[0], /^5 of 50 results now are errors: /);
   assert.deepEqual(await some(E(2) + M(1) + P(7), P(10), P(10)), [[], ['2 of 29 results now are errors and count as failed.']]);
   // Both sides: the candidate first, because its cases are listed below.
-  const both = await say(three(E(5) + P(5)), three(E(2) + P(8)));
-  assert.deepEqual(compareWarnings(both.got).map((w) => w.split(/ (?:are|is an) error/)[0]), ['6 of 30 results now', '15 of 30 results before']);
+  const both = await say(three(E(4) + P(6)), three(E(2) + P(8)));
+  assert.deepEqual(compareWarnings(both.got).map((w) => w.split(/ (?:are|is an) error/)[0]), ['6 of 30 results now', '12 of 30 results before']);
   // A case with nothing but errors is not called broken in the headline, and the lists say what it was.
   const one = await say(five(P(1) + F(1) + P(28)), five(E(1) + P(29)));
   assert.deepEqual([one.head[0], one.got.claims.pass_rate.errored, listed(one.got)[0]],

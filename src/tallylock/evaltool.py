@@ -163,7 +163,8 @@ def moved(was: dict, now: dict) -> list[tuple]:
             alone.update(changes)
             if not changes and before[0] and after[0]:
                 rest.append((before, after))
-        found += [(name, *change) for change in _in_all(rest)] + [(name, *change, count) for change, count in alone.items()]
+        gone = all(name not in own for _, (_, own) in both)
+        found += [(name, *change) for change in _in_all(rest, gone)] + [(name, *change, count) for change, count in alone.items()]
     return sorted(found, key=lambda change: -change[4])
 
 
@@ -183,17 +184,18 @@ def _in_one_case(before: tuple, after: tuple) -> list[tuple]:
             if count == runs and 2 * new[limit] <= others or new[limit] == others and 2 * count <= runs]
 
 
-def _in_all(cases: list[tuple]) -> list[tuple]:
+def _in_all(cases: list[tuple], gone: bool) -> list[tuple]:
     """The same for the results of many cases together, where no case alone shows a change, and in how many cases. Each threshold counts
     over the cases that have it in some run of one side or the other. It is named when its share of their results differs by a fifth or
-    more, and by FEWEST_RESULTS or more on the side with more results."""
+    more, and by FEWEST_RESULTS or more on the side with more results. gone: no case has the metric now. Then it is named in however few results it
+    decided (0.3.10): somebody can have taken it out."""
     limits, found = {limit: None for sides in cases for _, own in sides for limit in own or ()}, []
     for limit in sorted(limits, key=_by_threshold):
         mine = [sides for sides in cases if any(limit in (own or ()) for _, own in sides)]
         runs, others = (sum(sides[k][0] for sides in mine) for k in (0, 1))
         old, new = (sum((sides[k][1] or {}).get(limit, 0) for sides in mine) for k in (0, 1))
         apart = abs(old * others - new * runs)
-        if 5 * apart >= runs * others and apart >= FEWEST_RESULTS * min(runs, others):
+        if gone and old or 5 * apart >= runs * others and apart >= FEWEST_RESULTS * min(runs, others):
             found.append((*_numbers(limits, limit, "decided in", old, runs, "result", new, others), len(mine)))
     return found
 

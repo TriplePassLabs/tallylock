@@ -6,7 +6,7 @@ This check is too weak to say that the human intervention rate held. That is not
 
 No case broke. All 10 cases passed all 3 runs before and all 3 runs now.
 
-A drop of the pass rate of less than 20.0 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 5.0 points. A rise of the human intervention rate of less than 30.0 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 7.5 points. Five runs of each version can see smaller changes than three.
+A drop of the pass rate of less than 20.0 points can look like noise when it is spread over many cases. More runs find smaller drops: with 12 runs of each version the limit would be about 5.0 points. A rise of the human intervention rate of less than 30.0 points can look like noise when it is spread over many cases. More runs find smaller rises: with 12 runs of each version the limit would be about 7.5 points. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

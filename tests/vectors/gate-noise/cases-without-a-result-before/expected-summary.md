@@ -30,7 +30,7 @@ No case broke. 24 of 30 cases passed every baseline run, and each of them passed
 Other case that needed a human less often (1). One case alone can also move by chance:
 - `case-004`: 2 of 5 runs before, 0 of 5 now
 
-What this check could see: it would usually notice if 2 cases broke, out of the 24 that passed every baseline run, or if 2 cases needed a human in every candidate run, out of the 25 that needed none in any baseline run. A drop of the pass rate under 7.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate under 8.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.4 points.
+What this check could see: it would usually notice if 2 cases broke, out of the 24 that passed every baseline run, or if 2 cases needed a human in every candidate run, out of the 25 that needed none in any baseline run. A drop of the pass rate under 7.4 points can look like noise when it is spread over many cases. A rise of the human intervention rate under 8.7 points can look like noise when it is spread over many cases.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 390cace816ae837c43eb5222de473b7a7151d64af04ecb7f1be1a0f2a1472f32; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

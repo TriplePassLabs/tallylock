@@ -37,7 +37,7 @@ Cases that passed less often (20). The largest moves come first, and one case al
 - `case-019`: 5 of 5 runs before, 4 of 5 now
 - `case-020`: 5 of 5 runs before, 4 of 5 now
 
-What this check could see: it would usually notice if 1 case broke, out of the 40 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 40 that needed none in any baseline run, and a rise of the cost per finished task under 0.000921 USD would look like noise. A drop of the pass rate under 6.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.7 points. A rise of the human intervention rate under 4.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.2 points.
+What this check could see: it would usually notice if 1 case broke, out of the 40 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 40 that needed none in any baseline run, and a rise of the cost per finished task under 0.000921 USD would look like noise. A drop of the pass rate under 6.5 points can look like noise when it is spread over many cases. More runs find smaller drops: with 20 runs of each version the limit would be about 2.7 points. A rise of the human intervention rate under 4.5 points can look like noise when it is spread over many cases. More runs find smaller rises: with 20 runs of each version the limit would be about 1.2 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 53162e12921b58cdfc4f05b1636d6addf5c7916ec4cfc13e826155c9c09c280e; plan a28e5219 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

@@ -11,7 +11,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Blocked: `too_few_runs`. This check is too weak to say that the score held. That is not a finding that it got worse. The runs differ so much that a drop of 426.029 would look like noise. Record more runs.
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
-What this check could see: a drop of the score under 426.029 would look like noise. With four times as many runs the limit would be about 213.015.
+What this check could see: a drop of the score under 426.029 would look like noise. More runs find smaller drops: with four times as many runs the limit would be about 213.015.
 Five runs of each version can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 0bdcd3206d80404b82826d5c3eaac20d56428e9b0995ef7ce4106e38f9ad750a; plan 032f024e at commit b0b0b0b0; 3 runs, 3 completed, 0 failed.

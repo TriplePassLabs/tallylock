@@ -383,7 +383,12 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const notes = compareNotes(got);
     assert.deepEqual(notes.filter((n) => /^\d+ of \d+ results /.test(n)), (summary.match(/^\d+ of \d+ \w+ results .* as failed\.$/gm) ?? []).map(asPage));
     const sees = (/^What this check could see: (.*)$/m.exec(summary)?.[1] ?? '').replace(/(?:, and )?a rise of the cost per finished task under [\d.]+ USD would look like noise/, '').replace(/^\. ?/, '');
-    assert.equal(notes.filter((n) => /usually notice if|might not notice if| look like noise/.test(n)).join(' ').replace('This check', 'it'), sees && inRuns(sees, got));
+    const hidden = notes.filter((n) => /usually notice if|might not notice if| look like noise/.test(n)).join(' ').replace('This check', 'it');
+    // What more runs could see stands beside an answer that is open. The page has no --allow-unknown, so there its answer can be another one.
+    const bare = (text) => (args.includes('--allow-unknown') ? text.replace(/ More runs (?:find smaller \w+|help): .*? points(?: could)?\./g, '') : text);
+    assert.equal(bare(hidden), sees && bare(inRuns(sees, got)));
+    if (!/^(?:No clear change|Not enough runs)/.test(compareHeadline(got)[0])) assert.ok(!hidden.includes('More runs'), name);
+    else ran.more = (ran.more ?? 0) + (hidden.includes('More runs') ? 1 : 0);
     if (sees) ran.sees += 1;
     ran.errors += compareWarnings(got).length - cut.length;
     // A check that is too weak: how many cases could break unseen, and how many runs would show it. The page has the default policy.
@@ -417,7 +422,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
   });
 }
 test('the words of the past are found where they stand', () => assert.ok(['Cases that never passed, before or now', '1 of 30 cases that always passed broke', 'had no result in any run before', 'passed every compared run before'].every((text) => PAST.test(text)) && !PAST.test('Case that now always needs a human')));
-test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.never >= 10 && ran.titles >= 3 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
+test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.never >= 10 && ran.titles >= 3 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50 && ran.more >= 20, JSON.stringify(ran)));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');
