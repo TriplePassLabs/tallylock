@@ -1061,14 +1061,14 @@ def dead_runs(report: dict, show) -> list[str]:
         if f"{prefix}no_results" in codes or count < FEWEST_RUNS and few in codes or name == "candidate" and (
                 "few_results" in codes or "too_many_failed_runs" in codes and failures.gave(side) >= FEWEST_RUNS):
             continue
-        out += _who_gave(name, runs, side["failures"], show)
+        out.append(_who_gave(name, runs, side["failures"], show))
     return out
 
 
-def _who_gave(name: str, runs: int, found: list[dict], show) -> list[str]:
+def _who_gave(name: str, runs: int, found: list[dict], show) -> str:
     """How many runs of a side gave results, and why the others did not."""
     count = failures.gave({"runs": runs, "failures": found})
-    return [" ".join([f"{count} of {counted(runs, f'{name} run')} gave results.", *failures.sentences(found, runs, who=f"{name} ", show=show)])]
+    return " ".join([f"{count} of {counted(runs, f'{name} run')} gave results.", *failures.sentences(found, runs, who=f"{name} ", show=show)])
 
 
 def _repair(report: dict, code, again: str) -> str | None:
@@ -1214,24 +1214,27 @@ def _run_counts(report: dict) -> list[str]:
 def _no_answer_lines(report: dict) -> list[str]:
     """What compare --claims says when a side has too few results because its runs failed, or mostly errors: that alone, and once for all
     claims."""
-    why, erred = report.get("failures", {"baseline": [], "candidate": []}), report.get("results", {})
-    if not erred and "failures" not in report:
+    why, erred = report.get("failures", {}), report.get("results", {})
+    if not (why or erred):
         return []
-    old, lines = report["baseline"]["runs"], []
-    sides = {"baseline": {"runs": old, "failures": why["baseline"]},
-             "candidate": {"runs": report["candidate"]["runs"] - old * report["same_plan"], "failures": why["candidate"]}}
-    if not (short := [name for name in short_of_results(sides) if name not in erred]) and not erred:
-        return []
-    for name in [name for name in ("candidate", "baseline") if name in erred or name in short]:
-        side, bad = sides[name], name in erred or sides[name]["failures"]
+    old = report["baseline"]["runs"]
+    sides = {"baseline": {"runs": old, "failures": why.get("baseline", [])},
+             "candidate": {"runs": report["candidate"]["runs"] - old * report["same_plan"], "failures": why.get("candidate", [])}}
+    short, lines = short_of_results(sides), []
+    for name in ("candidate", "baseline"):
+        side = sides[name]
         if name in erred:
             lines.append(unusable("mostly_errors", {**side, "results": erred[name]}, name, "here", named))
-            lines += _who_gave(name, side["runs"], side["failures"], named) if side["failures"] else []
+            if side["failures"]:
+                lines.append(_who_gave(name, side["runs"], side["failures"], named))
+        elif name in short:
+            lines.append(unusable("no_results", side, name, "here", named) if side["failures"] and not failures.gave(side) else
+                         few_results(side, name, "here", named))
         else:
-            lines.append(few_results(side, name, "here", named) if failures.gave(side) or not bad else unusable("no_results", side, name, "here", named))
+            continue
         if name == "candidate":
-            lines += [*([_one_plan("baseline")] if report["same_plan"] else []), *([_REPAIR] if bad else [])]
-    return [*lines, *_run_counts(report), f"Exit code {report['code']}: nothing was compared."]
+            lines += [*([_one_plan("baseline")] if report["same_plan"] else []), *([_REPAIR] if name in erred or side["failures"] else [])]
+    return [*lines, *_run_counts(report), f"Exit code {report['code']}: nothing was compared."] if lines else []
 
 
 def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
