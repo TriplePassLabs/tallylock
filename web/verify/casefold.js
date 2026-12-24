@@ -92,4 +92,4 @@ for (const [code, text] of FOLD) {
 }
 UNASSIGNED.forEach(add);
 if (sum !== 413382882) throw new Error("This page's Unicode tables are damaged.");
-export const P_f47c8db4 = true; // see version.js
+export const P_795986ec = true; // see version.js

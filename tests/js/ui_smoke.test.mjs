@@ -754,8 +754,8 @@ test('an eval that got no answer: the warning is there with the comparison, and 
     await until(() => !nodes.comparison.hidden && nodes['comparison-notes'].textContent.includes(first));
     return nodes['comparison-warnings'].children.map((n) => [n.tag, n.className, n.textContent]);
   };
-  assert.deepEqual(await warned('errors-in-every-result', 'with 14 cases'), [['p', 'state-warn', '42 of 42 results now are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.']]);
-  assert.match(nodes.moved.textContent, /^Broken cases: 9 They passed all 3 runs before and none of the 3 runs now\. case-\d+: only errors or no result now /);
+  assert.deepEqual(await warned('errors-in-every-result', 'with 14 cases'), [['p', 'state-warn', 'There is nothing to compare. 42 of 42 results now are errors: the eval got no answer or no score there. Check the key, the service and its limits.']]);
+  assert.deepEqual([nodes.claims.textContent, nodes.moved.textContent], ['', '']);
   assert.equal(nodes['comparison-title'].textContent, 'Every case ended in an error in all 3 runs now');
   assert.deepEqual(await warned('worse', 'with 30 cases'), []);
   assert.match(nodes['comparison-files'].textContent, /^Before: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\. Now: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\.$/);
