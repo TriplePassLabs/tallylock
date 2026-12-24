@@ -770,7 +770,11 @@ def test_the_table_is_narrow_enough_for_a_phone():
     ("score", "0.5", "0.5004", (0, 0), ["0.5000", "0.5004"]), ("cost", "0.001", "0.0010001", (0, 0), ["0.0010000", "0.0010001"]),
     # Only a lower bound is rounded down.
     ("cost", "0.0010009", "0.0020009", (1, 1), ["at least 0.001000", "at least 0.002000"]), ("cost", "0.0010009", "0.0020009", (0, 0), ["0.001001", "0.002001"]),
-    ("cost", None, "0.0010009", (0, 1), ["none", "at least 0.001000"]), ("cost", "0.0010009", None, (0, 0), ["0.001001", "none"])])
+    ("cost", None, "0.0010009", (0, 1), ["none", "at least 0.001000"]), ("cost", "0.0010009", None, (0, 0), ["0.001001", "none"]),
+    # A side whose runs all failed has no rate, and the other one is a rate as everywhere: "0.988" stood beside "98.8%".
+    ("pass_rate", "79/80", None, (0, 0), ["98.8%", "none"]), ("pass_rate", None, "1999/2000", (0, 0), ["none", "99.95%"]),
+    ("interventions", None, "1/16", (0, 0), ["none", "6.2%"]), ("interventions", "0", None, (0, 0), ["0.0%", "none"]),
+    ("score", None, "0.9", (0, 0), ["none", "0.900"])])
 def test_the_cells_of_a_row(name, before, now, least, cells):
     item = {"observed": {"baseline": before, "candidate": now}, "at_least": {"baseline": bool(least[0]), "candidate": bool(least[1])}}
     assert gatecomment._cells(name, item) == cells
@@ -852,7 +856,7 @@ def test_what_blocks_or_warns_is_never_in_the_fold():
     listed = 0
     for name, text in COMMENTS.items():
         seen, fold = parts(text.replace("\\", ""))
-        assert not re.search(r"Warning|Fails the check|ossibly broken|same results as|Earlier checks|is new in|are new in", fold), name
+        assert not re.search(r"Warning|Fails the check|ossibly broken|Earlier checks|is new in|are new in", fold), name
         # What a first line says of runs without results is not said again, and neither is that there is nothing to compare with yet.
         answer = {*gatecomment._LEAD, *gate._NO_RESULTS, *(["no_baseline"] if ": nothing to compare with yet, so " in text else [])}
         if any(item["code"] == "few_results" for item in expected(name)["reasons"]) or re.match(r"### TallyLock: (no results|only \d)", text):
@@ -891,18 +895,21 @@ def test_new_cases_are_in_sight_with_how_they_did():
     assert f"\n{said[0]}\n" in parts(COMMENTS["added-cases"])[0]
 
 
-def test_a_new_version_that_may_never_have_run_is_in_sight(whole):
+def test_a_new_version_that_may_never_have_run_is_named_in_the_fold(whole):
+    """It is normal most of the time, and in a green comment it made people doubt."""
     words = ("5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it "
              "surprises you, check that the new version really ran and wrote a new results file.")
     report = whole("eight-cases-and-five-runs")
-    assert f"\n{words}\n" in parts(gate.comment(report))[0]
+    seen, fold = parts(gate.comment(report))
+    assert fold.startswith(f"<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>\n\n5 runs before and 5 now, with 8 "
+                           f"cases each.\n\n{words}\n\n") and "same results as" not in seen
     report["identical_to_baseline"].pop()
     assert "same results as" not in gate.comment(report)  # One run gave something else, so the new version ran.
-    # As a warning it stands among the others, once.
+    # As a warning it stands among the others in sight, once.
     report = whole("one-case-that-always-passed")
     for item in report["reasons"]:
         item["severity"] = "warn"
-    assert gate.comment(report).count("same results as") == 1
+    assert parts(gate.comment(report))[0].count("same results as") == gate.comment(report).count("same results as") == 1
     said = {name for name, text in COMMENTS.items() if "the same results as a run" in text}
     assert len(said) > 5 and all(COMMENTS[name].startswith("### TallyLock: no clear change, ") for name in said)
     assert "5 runs now gave the same results as a run in the baseline" in COMMENTS["errors-in-the-anchor"]

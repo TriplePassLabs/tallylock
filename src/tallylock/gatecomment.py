@@ -566,8 +566,9 @@ def _cells(name: str, item: dict) -> list[str]:
     """Before and now, as the sentences show them."""
     values = [item["observed"][side] for side in ("baseline", "candidate")]
     least = ["at least " if name == "cost" and item["at_least"][side] else "" for side in ("baseline", "candidate")]
-    shown = between(name, item) if None not in values else [  # A cost, when no run of that side finished a task.
-        "none" if value is None else gatewords._least(Fraction(value), bool(bound), gatewords._places(name)) for value, bound in zip(values, least)]
+    shown = between(name, item) if None not in values else [  # A cost, when no run of that side finished a task, or a side without results.
+        "none" if value is None else gatewords.rates(Fraction(value))[0] if name in _BROKE else
+        gatewords._least(Fraction(value), bool(bound), gatewords._places(name)) for value, bound in zip(values, least)]
     return [bound + value for bound, value in zip(least, shown)]
 
 
@@ -579,13 +580,16 @@ def _table(tested: list[tuple[str, dict]], was: str) -> list[str]:
                        *(f"| {' | '.join(row)} |" for row in rows)])]
 
 
-def _notes(report: dict, was: str) -> list[str]:
-    """D11: new cases, and a new version that may never have run."""
-    out = [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
+def _new_cases(report: dict) -> list[str]:
+    return [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
+
+
+def _twins(report: dict, was: str) -> list[str]:
+    """A new version that may never have run. Most of the time it did, so this can wait."""
     if any((item["code"], item["severity"]) == ("identical_to_baseline", "note") for item in report["reasons"]) and (
             gatewords.headline(report) == "no clear change" and gatewords.twins(report)):
-        out.append(gatewords.equal_runs(f"{counted(report['compare']['candidate']['compared'], 'run')} now", f"a run {was}"))
-    return out
+        return [gatewords.equal_runs(f"{counted(report['compare']['candidate']['compared'], 'run')} now", f"a run {was}")]
+    return []
 
 
 def _failed(compare: dict, was: str, why: dict | None = None) -> list[str]:
@@ -689,7 +693,7 @@ def _fold(report: dict, runs: _Runs | None, code, worse: bool) -> list[str]:
     if tested:
         few = gatewords.few_errors(compare, lambda side: f"results {'now' if side == 'candidate' else runs.was}")
         old = gatewords.old_baseline(report)
-        parts["the runs"] = [_counts(compare, runs.was), *([old] if old else []), *_joined(few)]
+        parts["the runs"] = [_counts(compare, runs.was), *_twins(report, runs.was), *([old] if old else []), *_joined(few)]
         parts["cases that moved"] = _moved(compare, runs, code)
         parts["what this check can see"] = _joined([*_notices(tested), *(_open(compare, tested) if worse else [])])
     parts["the commits"] = _origins(report, code)
@@ -728,5 +732,5 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
                         [item["claim"] for item in report["reasons"] if _softened(report, item)])
     seen = _joined(_open(compare, tested)) if tested and not worse else []
     out = [line, *_warnings(report, was, code), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *_before(report, code), *seen,
-           *([] if early else listed), *_table(tested, was), *_notes(report, was), *_earlier(report), *_fold(report, runs, code, worse)]
+           *([] if early else listed), *_table(tested, was), *_new_cases(report), *_earlier(report), *_fold(report, runs, code, worse)]
     return "\n\n".join(out) + "\n"

@@ -1,6 +1,6 @@
 ## TallyLock release check: passed, better.
 
-Warning: `metrics_changed`. The DeepEval metrics of your cases are not the same on both sides: `Correctness [GEval]` only before \(12 cases\). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.
+Warning: `metrics_changed`. The DeepEval metrics of your cases are not the same on both sides: `Correctness [GEval]` only before \(12 cases\). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first. Is that change meant? To see what it does to the numbers, undo it and run the check again.
 
 This check compared the claims in two receipt files under the locked rules. Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the tolerance. That is not proof that nothing got worse: read what the check could have seen. It treats the recorded runs as independent of each other.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.

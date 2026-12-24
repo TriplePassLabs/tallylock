@@ -1095,8 +1095,9 @@ def test_another_dataset_file_in_the_anchor_is_only_a_note(whole):
 # Where somebody makes a run again: at a computer, in a workflow with a ledger store, and in one without.
 HERE, STORED = None, {"run_id": "7", "event": "push", "ledger_store": "branch tallylock-ledger, redacted content (this repository is public)"}
 WORKFLOW = {"run_id": "7", "event": "pull_request", "ledger_store": "not used by this check"}
+MEANT = " Is that change meant? To see what it does to the numbers, undo it and run the check again."
 THRESHOLDS = ("The thresholds of your DeepEval metrics are not the same on both sides{}. An easier metric can look like a better version, and a "
-              "harder one like a worse version. Look at that change first.")
+              "harder one like a worse version. Look at that change first." + MEANT)
 
 
 def test_another_threshold_is_named_and_changes_no_answer(whole):
@@ -1116,7 +1117,7 @@ def test_another_threshold_is_named_and_changes_no_answer(whole):
 
 
 LOST = ("The DeepEval metrics of your cases are not the same on both sides{}. An easier metric can look like a better version, and a "
-        "harder one like a worse version. Look at that change first.")
+        "harder one like a worse version. Look at that change first." + MEANT)
 NOT_ON_RECORD = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run "
                  "holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric "
                  "can look like a better version, and a harder one like a worse version. If one changed, look at that first.")
@@ -1173,7 +1174,7 @@ def test_a_threshold_that_changed_since_the_anchor_is_only_a_note(tmp_path):
     report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",), anchor=("0.7",))
     assert coded(report, "metrics_changed") == []
     [reason] = coded(report, "anchor_metrics_changed")
-    text = f"Compared with the anchor: {THRESHOLDS}".removesuffix(" Look at that change first.")
+    text = f"Compared with the anchor: {THRESHOLDS}".removesuffix(MEANT).removesuffix(" Look at that change first.")
     assert (reason["severity"], reason["detail"]) == ("note", text.format("")) and reason["parts"][0] == text.partition("{}")[0] + ": "
     assert "Correctness" not in gate.comment(report) and "Not shown to be worse. " in gate.comment(report)
     assert f"Note (anchor_metrics_changed): {text.format(': ' + repr('Correctness [GEval]') + ' 0.7 before, 0.5 now (20 cases)')}" in shown(report)
@@ -1267,7 +1268,7 @@ def test_compare_of_claims_and_the_gate_have_one_order_for_what_speaks_against_a
 def test_compare_of_claims_names_another_threshold_first(rule, tmp_path):
     with_own_verdicts(tmp_path, ("0.7",), ("0.5",))
     lines = claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)
-    said = THRESHOLDS.format(": 'Correctness [GEval]' 0.7 before, 0.5 now (20 cases)")
+    said = THRESHOLDS.removesuffix(MEANT).format(": 'Correctness [GEval]' 0.7 before, 0.5 now (20 cases)")  # A comparison is no check that runs again.
     assert lines[0].startswith("Before (the baseline): ") and lines[1] == f"Warning: {said}" and lines[2].lower().startswith("pass rate: ")
     with_own_verdicts(tmp_path, (None,), ("0.5",))
     assert claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)[1] == f"Warning: {NOT_ON_RECORD}"

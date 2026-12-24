@@ -674,7 +674,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("dataset_changed", "note" if prefix else "warn", text=gatewords.dataset_changed(prefix.rstrip("_") or "baseline"))
     if noisy:
         for code, said in metrics(other.lock, dict(other.completed_results()), cand.lock, dict(cand.completed_results()), own).items():
-            said = gatewords.since_the_anchor(said) if prefix else said
+            said = gatewords.since_the_anchor(said) if prefix else gatewords.meant(said) if code == "metrics_changed" else said
             add(code, "note" if prefix else "warn", text=said["detail"], parts=said["parts"])
     # G-13
     tolerance = {"baseline": dict(other.lock["tolerance"]), "candidate": dict(cand.lock["tolerance"]),

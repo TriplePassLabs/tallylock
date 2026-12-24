@@ -770,6 +770,12 @@ def told(reason: dict, name, text=str) -> str:
     return "".join((name if place % 2 else text)(part) for place, part in enumerate(reason.get("parts") or [reason["detail"]]))
 
 
+def meant(found: dict) -> dict:
+    """The sentence of with_names about metrics or thresholds that somebody changed, in a check: what to do next (0.3.7)."""
+    step, parts = " Is that change meant? To see what it does to the numbers, undo it and run the check again.", found["parts"]
+    return {"detail": found["detail"] + step, "parts": parts and [*parts[:-1], parts[-1] + step]}
+
+
 def since_the_anchor(found: dict) -> dict:
     """A sentence of with_names about the anchor. Nobody can do anything about it before the next release."""
     def ends(text):

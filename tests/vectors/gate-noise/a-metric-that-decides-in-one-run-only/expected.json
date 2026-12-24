@@ -6,11 +6,11 @@
    "code": "metrics_changed",
    "severity": "warn",
    "claim": null,
-   "detail": "The DeepEval metrics of your cases are not the same on both sides. An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.",
+   "detail": "The DeepEval metrics of your cases are not the same on both sides. An easier metric can look like a better version, and a harder one like a worse version. Look at that change first. Is that change meant? To see what it does to the numbers, undo it and run the check again.",
    "parts": [
     "The DeepEval metrics of your cases are not the same on both sides: ",
     "Correctness [GEval]",
-    " in 5 of 5 runs before, in 1 of 5 now (12 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+    " in 5 of 5 runs before, in 1 of 5 now (12 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first. Is that change meant? To see what it does to the numbers, undo it and run the check again."
    ]
   },
   {

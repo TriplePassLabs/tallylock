@@ -4,7 +4,7 @@ Warning: `errors`. 15 of 70 candidate results are errors: the eval got no answer
 
 Warning: `dataset_changed`. The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.
 
-Warning: `metrics_changed`. The thresholds of your DeepEval metrics are not the same on both sides: `Correctness [GEval]` 0.7 before, 0.5 now \(14 cases\). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.
+Warning: `metrics_changed`. The thresholds of your DeepEval metrics are not the same on both sides: `Correctness [GEval]` 0.7 before, 0.5 now \(14 cases\). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first. Is that change meant? To see what it does to the numbers, undo it and run the check again.
 
 This check compared the claims in two receipt files under the locked rules. At least one claim was worse than the baseline by more than run-to-run noise.
 It used only the runs recorded in these files. It does not show that the runs were honest, that the eval tool's numbers are true, or that no other runs happened.
