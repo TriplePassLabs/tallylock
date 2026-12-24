@@ -13,6 +13,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **The numbers stand in every comment without a comparison.** After a changed lock the comment had a warning and no number. Now it says "Your 15 cases ran 5 times: 98.7% passed.", as the first comment does.
 - When the lock had changed since the baseline and a run had failed, a comment could fail as worse than the last release and not say what got worse. Now it does.
 - "20 runs a side" is "20 runs of each version" now, in the comment, on the terminal, in the job summary, on the check page and in the guides.
+- The check page names the cases that never passed, before or now. The list stands last in a comparison, because nothing changed there, and only with 3 or more runs of each version.
 
 ## 0.3.7 (2026-12-24)
 

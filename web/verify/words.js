@@ -494,6 +494,8 @@ export function caseLists(got) {
     const done = up ? `needed a human ${none(got, 'candidate', 'in ')}` : `passed ${every(got, 'candidate')}`;
     // So few can also be chance (test B).
     const luck = significant ? '' : ', which chance can do with this many runs';
+    const lost = c.never.ids.length + c.never.left_out;
+    const unsure = c.never.unanswered || Object.values(got.results).some(many);
     return [
       up ? named('Case(s) that now always (need) a human', broken, c.newly_broken.ids, `needed one in ${every(got, 'candidate')} and ${none(got, 'baseline', 'in ')}${luck}`)
         : named(`${significant ? 'Broken' : 'Possibly broken'} case(s)`, broken, c.newly_broken.ids, `passed ${every(got, 'baseline')} and ${none(got, 'candidate')}${luck}`),
@@ -505,6 +507,7 @@ export function caseLists(got) {
       named(`Case(s) ${up ? 'that (need) no human now, and had no result before' : 'without a result before'}`, absent.count, absent.cases, `had no result in any run before and ${done}`),
       named(`Case(s) ${up ? 'that (need) no human now, and had no answer before' : 'without an answer before'}`, errored.count, errored.cases, `had an error or no result in every run before and ${done}`),
       moved(c.rose, ROSE, fixed.length + more),
+      !up && enoughRuns(got) && { title: `Case${lost === 1 ? '' : 's'} that ${unsure ? 'had no result or ' : ''}never passed, before or now`, rows: c.never.ids.slice(0, NAMED_MAX).map((id) => [id, '']), more: Math.max(0, lost - NAMED_MAX) },
     ].filter((list) => list && (list.rows.length || list.more || !list.title));
   });
 }
@@ -665,4 +668,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_cc266c2f = true; // see version.js
+export const P_2672a086 = true; // see version.js

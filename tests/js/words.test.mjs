@@ -445,7 +445,7 @@ test('plain scores and one missing lock say what to do', async () => {
 });
 
 test('which cases got worse: the broken, the falling and the fixed ones, and a sentence when none broke', async () => {
-  const lists = async (a, b) => caseLists((await say(a, b)).got).map(({ title, note, rows, more }) => [title, note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
+  const lists = async (a, b) => changes((await say(a, b)).got).map(({ title, note, rows, more }) => [title, note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
   const none = (some, it = 'each of them') => `No case broke. ${some} passed every run before, and ${it} passed at least one run now.`;
   const [all, id] = [three(P(30)), (i) => `case-${String(i).padStart(4, '0')}`];
   assert.deepEqual(await lists(all, [F(1) + P(29), P(30), P(30)]), [none('All 30 cases'),
@@ -485,9 +485,11 @@ const M = (n) => 'M'.repeat(n);
 const NOT_RUN = (n) => `${n === 1 ? '1 case has' : `${n} cases have`} no result now. ${n === 1 ? 'Was it' : 'Were they'} taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.`;
 const NOBODY = { needs: [] };
 const E2 = 'EE';
-const listed = (got) => caseLists(got).map(({ title, note, rows, more }) => [title ?? note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
+// The lists of what changed. The one of the cases that never passed has a test of its own.
+const changes = (got) => caseLists(got).filter(({ title }) => !/never passed/.test(title));
+const listed = (got) => changes(got).map(({ title, note, rows, more }) => [title ?? note, ...rows.map((r) => r.join('')), more].filter(Boolean).join(' | '));
 // What each list says about its cases, but not the note about chance.
-const notesOf = (got) => caseLists(got).filter(({ title, note }) => title && !/by chance\.$/.test(note)).map(({ note }) => note);
+const notesOf = (got) => changes(got).filter(({ title, note }) => title && !/by chance\.$/.test(note)).map(({ note }) => note);
 
 test('one and two runs a side, two cases that need a human, and a cost that every run agrees on', async () => {
   const lists = async (n) => notesOf((await say(Array(n).fill(P(10)), Array(n).fill(F(2) + P(8)))).got)[0];
@@ -714,6 +716,36 @@ test('the headline does not call a case broken that was not run', async () => {
   const people = [{ needs: [5, 6, 7] }, { needs: [] }];
   assert.deepEqual(await head(F(3) + P(37), M(3) + P(37), ...people), ['No clear change overall, but 3 cases have no result', 'state-warn']);
   assert.deepEqual(await head(F(3) + P(37), `MMF${P(37)}`, people[0], { needs: [2] }), ['No clear change overall, but 3 cases now always need a human', 'state-warn']);
+});
+
+test('cases that never passed, before or now: the last list of the pass rate, because nothing changed there', async () => {
+  const id = (i) => `case-${String(i).padStart(4, '0')}`;
+  const last = async (a, b) => caseLists((await say(a, b)).got).at(-1);
+  // One wrong in every run, one an error or without a result somewhere, one that passed once.
+  assert.deepEqual(await last(five('FFF' + P(27)), ['FEF' + P(27), 'FMP' + P(27), ...three('FFF' + P(27))]), { title: 'Cases that never passed, before or now', rows: [[id(0), ''], [id(1), '']], more: 0 });
+  // One with nothing but errors, or without a result, in all runs of a side had no answer that could pass. So says the title when there is
+  // one of them, and when many results are errors: then nobody knows.
+  const title = async (a, b) => (await last(a, b)).title;
+  for (const [a, b] of [['F', 'E'], ['M', 'F'], ['M', 'M'], ['E', 'E']]) assert.equal(await title(five(a + P(29)), five(b + P(29))), 'Case that had no result or never passed, before or now', a + b);
+  assert.equal(await title(five('FF' + P(28)), five('FE' + P(28))), 'Cases that had no result or never passed, before or now');
+  assert.equal(await title(five('F' + P(29)), ['E', 'E', 'E', 'M', 'F'].map((one) => one + P(29))), 'Case that never passed, before or now');
+  const errors = (n) => five('F' + P(29)).map((_, i) => (i ? 'F' + P(29) : 'F' + 'E'.repeat(n) + P(29 - n)));
+  assert.deepEqual([await title(errors(14), five('F' + P(29))), await title(errors(15), five('F' + P(29))), await title(five('F' + P(29)), errors(15))],
+    ['Case that never passed, before or now', ...Array(2).fill('Case that had no result or never passed, before or now')]);
+  // An error on one side only, and a pass on the other: it did pass.
+  assert.equal(caseLists((await say(five('E' + P(29)), five(P(30)))).got).some((list) => /never passed/.test(list.title)), false);
+  assert.equal((await last(five('F' + P(29)), five('F' + P(29)))).title, 'Case that never passed, before or now');
+  assert.ok(!caseLists((await say(five(F(2) + P(28)), five(P(30)))).got).some(({ title }) => title?.includes('never passed')), 'fixed is no longer never');
+  assert.ok(!caseLists((await say(five(P(30)), five(F(2) + P(28)))).got).some(({ title }) => title?.includes('never passed')), 'and broken not yet');
+  // Ten names, as for the cases that moved. The count is that of all.
+  const { rows, more } = await last(three(F(60) + P(10)), three(F(60) + P(10)));
+  assert.deepEqual([rows.length, rows.at(-1)[0], more], [10, id(9), 50]);
+  // One or two runs say little about never, as in the gate. Where nothing is compared, there are no lists.
+  const few = async (n) => (await last(Array(n).fill('F' + P(29)), five('F' + P(29))))?.title;
+  assert.deepEqual([await few(3), await few(2)], ['Case that never passed, before or now', undefined]);
+  assert.deepEqual(caseLists((await say(five(F(2) + P(28)), five(LOST))).got), []);
+  // The human interventions have no such list.
+  assert.equal(caseLists((await say(five(F(1) + P(29)), five(F(1) + P(29)), NOBODY, NOBODY)).got).filter(({ title }) => title?.includes('never passed')).length, 1);
 });
 
 test('a case that the baseline never ran did not fail there', async () => {
@@ -959,7 +991,7 @@ test('which cases passed more often, last and for every answer', async () => {
   const [bad, good] = [F(20) + P(20), 'F'.repeat(2) + P(38)];
   const { got, head } = await say([bad, bad, bad, 'P' + bad.slice(1), bad], [good, good, 'P' + good.slice(1), 'P' + good.slice(1), good]);
   assert.equal(head[0], 'Better');
-  const rose = caseLists(got).at(-1);
+  const rose = changes(got).at(-1);
   assert.deepEqual([rose.title, rose.note, rose.rows, rose.more], ['Other case that passed more often', 'One case alone can also move by chance.', [['case-0000', ': 1 of 5 runs before, 2 of 5 now']], 0]);
   // Ten names, the largest rise first.
   const steps = await say(five(F(15) + P(25)), [0, 1, 2, 3, 4].map((run) => [...Array(15).keys()].map((i) => (run < 1 + (i % 4) ? 'P' : 'F')).join('') + P(25)));
