@@ -222,10 +222,10 @@ def stays(stay: str, where: str) -> str:
 
 def failed_runs(failed: int, limit: int, where: str | None) -> str:
     """too_many_failed_runs, and the way out when it was not the version's fault. where: see place; None when nothing blocks."""
-    text = f"The candidate plan holds {counted(failed, 'failed attempt')}; at most {limit} are allowed."
+    kept, way = ("", "") if where is None else _anew("It stays" if failed == 1 else "They stay", where)
+    text = f"The candidate {'record' if kept else 'plan'} holds {counted(failed, 'failed attempt')}; at most {limit} are allowed."
     if where is None:
         return text
-    kept, way = _anew("It stays" if failed == 1 else "They stay", where)
     option = f"--max-failed-runs {failed}"
     option = f"pass {option}" if where == "here" else f"set max-failed-runs: {failed} (on the command line, {option})"
     return (f"{text}{f' {kept}.' if kept else ''} If {'it' if failed == 1 else 'they'} failed for a reason outside the version, such as an outage, "

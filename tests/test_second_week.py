@@ -50,6 +50,12 @@ def test_the_warning_between_two_runs_counts_one(locked, capsys):
     assert GOES_ON.format("run starts") in err
 
 
+def test_after_a_first_run_that_failed_no_case_is_named(locked, capsys):
+    script = f"import sys\nif sys.argv[1] == '1':\n    print('{{', file=open('results.jsonl', 'w'))\nelse:\n    exec({LEAVES_OUT!r})"
+    code, out, err = run(capsys, "--repeat", "2", *OPTIONS, "--", sys.executable, "-c", script, "{seed}", "[]", "[]")
+    assert code == 3 and "Ran 2 times: 1 finished, 1 failed." in out and "In run " not in err and "press Ctrl-C" not in err
+
+
 def test_a_long_name_of_a_case_is_cut(repo, capsys):
     name = "is the refund paid within 14 days when the parcel came back damaged"
     script = ("import json, sys\nwith open('results.jsonl', 'w') as out:\n"
@@ -58,6 +64,58 @@ def test_a_long_name_of_a_case_is_cut(repo, capsys):
     assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n", "--out", "lock.json")[0] == 0
     err = run(capsys, "--repeat", "2", *OPTIONS, "--", sys.executable, "-c", script, "{seed}")[2]
     assert f"1 case of the lock has no result ('{name[:57]}...')." in err
+
+
+FAILS = "import sys\nif sys.argv[1] in sys.argv[2:]:\n    sys.exit(4)\nprint('tallylock: score=0.5')"
+
+
+def test_a_record_with_a_failed_run_says_what_gate_asks_for(repo, capsys):
+    """The outage was days ago, and the runs after it went well. Only gate said that the version cannot pass like this."""
+    said = " of {} failed, so tallylock gate needs --max-failed-runs {} to let this version pass."
+    now = "\nThis record now has {} runs. {} 5 or more finished runs give a useful range.\n"
+    command = ["--", sys.executable, "-c", FAILS, "{seed}", "1", "7"]
+    code, out, _ = run(capsys, "--repeat", "2", *command)
+    assert code == 4 and now.format(2, f"1{said.format('them', 1)}") in out
+    code, out, _ = run(capsys, *command)
+    assert code == 0 and f"\nRun 3 of this record finished. 1{said.format('its 3 runs', 1)}\n" in out
+    # Five runs, four of them finished: too few for a range, as score says too.
+    out = run(capsys, "--repeat", "2", *command)[1]
+    assert now.format(5, f"1{said.format('them', 1)}") in out
+    assert "The range comes from only 4 scored runs; 5 or more make it useful." in human(capsys, "score")[1]
+    out = run(capsys, *command)[1]
+    assert "Run 6 of this record finished. 1 of its 6 runs failed, so" in out
+    # The run that fails itself says what it always said.
+    code, out, _ = run(capsys, *command)
+    assert code == 4 and "\nRun 7 of this record failed (exit code 4).\n" in f"\n{out}" and "--max-failed-runs" not in out
+    out = run(capsys, "--repeat", "2", *command)[1]
+    assert f"\nThis record now has 9 runs. 2{said.format('them', 2)}\nNext: tallylock score\n" in out
+    # And gate does what it says.
+    plan = call(capsys, "score", "--json")[1]["plan"]["plan_id"]
+    assert human(capsys, "export", plan, "--format", "receipt", "--out", "new.json")[0] == 0
+    for allowed, blocks in ((1, True), (2, False)):
+        code, report, _ = call(capsys, "gate", "new.json", "--no-baseline", "not_requested", "--no-require-timestamp", "--score-direction", "higher",
+                               "--max-failed-runs", str(allowed), "--json")
+        assert ("too_many_failed_runs" in [item["code"] for item in report["reasons"]]) is blocks and (code == 3) is blocks
+    assert "9 runs, 2 failed" in human(capsys, "score", "--all")[1]
+
+
+def test_an_import_after_one_that_failed_says_it_too(locked, capsys):
+    argv = ["import", "cases-jsonl-v1", "results.jsonl", "--lock", "lock.json", "--no-anchor", "--no-tsa", "--human"]
+    ends = []
+    for missing in ("[3]", "[3]", "[4]"):  # The second file is the first one again.
+        subprocess.run([sys.executable, "-c", LEAVES_OUT, "1", missing, "[]"], check=True)
+        cli.main(argv)
+        ends.append(capsys.readouterr().out.splitlines()[0])
+    assert ends[0] == "Run 1 of this record finished." and ends[1].startswith("Import failed: import_duplicate_export.")
+    assert ends[2] == "Run 3 of this record finished. 1 of its 3 runs failed, so tallylock gate needs --max-failed-runs 1 to let this version pass."
+
+
+@pytest.mark.parametrize("options, said", [
+    (["--repeat", "2"], "This record now has 2 runs. All of them failed.\n"),
+    (["--repeat", "2", "--max-attempts", "1"], "This record now has 1 run. It failed.\n")])
+def test_where_all_runs_failed_there_is_nothing_for_gate(repo, capsys, options, said):
+    out = run(capsys, *options, "--", sys.executable, "-c", FAILS, "{seed}", "1", "2")[1]
+    assert f"\n{said}" in out and "--max-failed-runs" not in out and "useful range" not in out
 
 
 RULED = """
@@ -142,6 +200,15 @@ def test_without_a_lock_score_stays_as_it_was(repo, capsys):
     assert run(capsys, "--", sys.executable, "evals/mine.py")[0] == 0
     lines = human(capsys, "score")[1].splitlines()
     assert lines[1:3] == ["Best 0.500. Real score 0.500 (one scored run, no range yet).", "Claim line to paste:"]
+
+
+def test_a_record_whose_imports_do_not_hold_keeps_the_plain_line(locked, capsys, monkeypatch):
+    from tallylock import claims
+    assert run(capsys, *OPTIONS, "--", sys.executable, "-c", LEAVES_OUT, "1", "[]", "[]")[0] == 0
+    real = claims.repo_attempts
+    monkeypatch.setattr(claims, "repo_attempts", lambda *args: (*real(*args)[:2], None))
+    lines, report = human(capsys, "score")[1].splitlines(), call(capsys, "score", "--json")[1]
+    assert report["claim_set"] is None and lines[lines.index("Claim line to paste:") + 1] == report["claim"]
 
 
 def test_a_locked_record_without_a_finished_run_has_the_plain_line(locked, capsys):

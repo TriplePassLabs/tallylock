@@ -56,7 +56,7 @@ tallylock run --repeat 5 -- env SUPPORT_MODEL=small python eval.py
 
 The command is part of every receipt, so never put a secret there.
 
-When the value changes between two runs of a record, `run` says so before the next run and at the end, and `tallylock score` says it too. For this TallyLock keeps a fingerprint of the value in `.tallylock/local`, never the value itself. Nothing is stopped.
+When the value changes between two runs of a record, `run` says so before the next run and at the end, and `tallylock score` says it too. For this TallyLock keeps a fingerprint of the value in `.tallylock/local`, never the value itself. Who can read that folder can still test a guess, because the right value has the same fingerprint. Nothing is stopped.
 
 - **What it sees:** variables with `MODEL`, `PROVIDER`, `TEMPERATURE`, `PROMPT` or `VARIANT` in their name, written as `os.environ["X"]`, `os.environ.get("X")`, `os.getenv("X")`, `process.env.X` or, for promptfoo, `{{env.X}}`. It looks into the files that the command names and the code files beside them, at most 200 files of up to 1 MB. A name that looks like a secret, such as one with `KEY` or `TOKEN`, is left out.
 - **What it does not see:** a module in another folder, a settings class, a `.env` file that a library reads, a shell script that uses `$X`, and the `env:` of a workflow.
@@ -220,7 +220,7 @@ A crash, an outage or a typo stays in the record, and that is the point of a rec
 tallylock run --new-record --repeat 5 --max-attempts 5 -- python eval.py
 ```
 
-`--new-record` starts a new record for the same code and command. The old one stays, with its number and its runs. The next `tallylock run` without the option adds to the new one. The receipt says which number this record has in its folder, and `score`, `export` and `share` say how many records of this code and command the folder holds. For exports that you import, `tallylock import --new-record` does the same. An export that an older record of the same version holds already is refused there too.
+`--new-record` starts a new record for the same code and command. The old one stays, with its number and its runs. The next `tallylock run` without the option adds to the new one. Use one version of TallyLock for this: 0.3.5 in the same folder adds such a run to the first record of a version, and 0.3.6 to the newest. The receipt says which number this record has in its folder, and `score`, `export` and `share` say how many records of this code and command the folder holds. For exports that you import, `tallylock import --new-record` does the same. An export that an older record of the same version holds already is refused there too.
 
 A new commit, another command, another lock or another `--max-attempts` starts a new record by itself.
 

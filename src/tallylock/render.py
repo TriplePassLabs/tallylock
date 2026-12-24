@@ -190,7 +190,7 @@ def _not_started(stopped, stays=''):
 def _stays(stopped):
     """What a plan that goes on keeps. With a new lock or command there is a new plan, and nothing to say."""
     count = stopped['failed_runs']
-    return '' if count is None else (f" If only --import changes, the runs go on in this plan. Its {'failed run stays' if count == 1 else f'{count} failed runs stay'} "
+    return '' if count is None else (f" If only --import changes, the runs go on in this record. Its {'failed run stays' if count == 1 else f'{count} failed runs stay'} "
                                      f"there, and tallylock gate then needs --max-failed-runs {count}.")
 
 
@@ -208,6 +208,15 @@ def _recorded(score, cases):
         return f"{score['numerator']}/{score['denominator']}"
     value = Decimal(score['numerator']).scaleb(-places)
     return f'{value:.{min(places, max(6, 3 - value.adjusted()))}f}'
+
+
+def _failed_runs(seq, failed, them):
+    """What the failed runs of a record that goes on mean for gate. them: how the sentence names all of its runs."""
+    if not failed:
+        return ''
+    if failed == seq:
+        return ' It failed.' if seq == 1 else ' All of them failed.'
+    return f' {failed} of {them} failed, so tallylock gate needs --max-failed-runs {failed} to let this version pass.'
 
 
 def _run(report, context):
@@ -229,22 +238,26 @@ def _run(report, context):
     if report.get('repeat'):
         done, ran = sum(item['outcome'] == 'completed' for item in report['repeat']), len(report['repeat'])
         ended = f"{done} finished, {ran - done} failed."
-        has = f"This plan now has {report['seq']} recorded attempt{'' if report['seq'] == 1 else 's'}."
+        has = f"This record now has {report['seq']} run{'' if report['seq'] == 1 else 's'}."
         if 'stopped' in report:
             return [f"Stopped after {ran} of {report['stopped']['of']} runs: {ended}", *_failures(report['repeat']),
                     _not_started(report['stopped']), has, *_waiting(context), *passed, *notes,
                     'Next: change that, then start the runs again.' + _stays(report['stopped'])]
-        few = f' {ENOUGH} or more give a useful range.' if report['seq'] < ENOUGH else ''
+        failed = context.get('failed') or 0
+        few = (f" {ENOUGH} or more {'finished runs ' if failed else ''}give a useful range." if failed < report['seq'] < ENOUGH + failed else '')
         full = [report['plan_full']['note']] if 'plan_full' in report else []
-        return [f"Ran {ran} time{'' if ran == 1 else 's'}: {ended}", *_failures(report['repeat']), has + few, *full, *_waiting(context),
+        return [f"Ran {ran} time{'' if ran == 1 else 's'}: {ended}", *_failures(report['repeat']),
+                has + _failed_runs(report['seq'], failed, 'them') + few, *full, *_waiting(context),
                 *passed, *notes, 'Next: tallylock score']
     if importing and report['exit_code'] >= 0:
         code = report['reason'][len('import '):]
         lines = [f"Import failed: {code}. {_sentence(report.get('import_message') or 'No further detail.')}",
-                 f"The export was committed as failed attempt {report['seq']} of this plan, so it still counts."]
+                 f"The export was committed as failed attempt {report['seq']} of this record, so it still counts."]
         lines.append(_asked(report, 'attempt'))
         return lines + _waiting(context) + passed + notes + ['Next: tallylock score']
-    lines = [f"Run {report['seq']} {how}. Recorded as attempt {report['seq']} of this plan."]
+    lines = [f"Run {report['seq']} of this record {how}."]
+    if report['outcome'] == 'completed':
+        lines[0] += _failed_runs(report['seq'], context.get('failed'), f"its {report['seq']} runs")
     if score:
         lines.append(f"Score: {_recorded(score, context.get('cases'))}.")
     elif report['outcome'] == 'completed':
@@ -389,7 +402,7 @@ def _score(report, context):
                   'starts a new one. To list them: tallylock score --all']
     if plan['best'] is None and not report.get('import'):
         from .scorehint import EXAMPLE
-        lines += ['No finished run of this plan has a score, so there is no claim line to paste yet.', *(
+        lines += ['No finished run of this record has a score, so there is no claim line to paste yet.', *(
             context.get('tool') or [f'Make your eval print a line like this one, then run it again:  {EXAMPLE}'])]
     elif report['claim'] and not report.get('claim_set'):
         lines += ['Claim line to paste:', report['claim']]
@@ -411,9 +424,9 @@ def _check(report):
         return lines + _timestamps(report)
     if report['verdict'] == 'not_found':
         if any(item['field'] == 'ledger' for item in report['reasons']):
-            return ['Claim not found: the plan is here, but not the run list that this line names. The line may come from a newer copy of '
+            return ['Claim not found: the record is here, but not the run list that this line names. The line may come from a newer copy of '
                     'this record. Get the newest one, or ask for the receipt file and check that: tallylock verify FILE']
-        return ['Claim not found: this repository has no record of that plan. It is in the folder .tallylock of the repository where the '
+        return ['Claim not found: that plan is not in this repository. It is in the folder .tallylock of the repository where the '
                 'runs were made, if its owner committed it. Or ask for the receipt file and check that: tallylock verify FILE']
     broken = next((item['detail'] for item in report['reasons'] if 'detail' in item), None)
     if broken is not None:

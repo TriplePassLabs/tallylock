@@ -17,7 +17,7 @@ import time
 
 from . import _http, anchors, canonical, rfc3161, timestamping, transport
 from .errors import TallyLockError
-from .filesystem import write_file
+from .filesystem import read_regular, write_file
 
 
 FINAL_WAIT = 30     # Seconds a run waits, in all, for the stamps still on the way after its last attempt.
@@ -50,9 +50,9 @@ class Pending:
 
     def _load(self) -> dict:
         try:
-            if self.path.stat().st_size > _PENDING_LIMIT:
+            if (data := read_regular(self.path, _PENDING_LIMIT, follow=True)) is None:
                 return {}
-            value = canonical.loads(self.path.read_bytes())
+            value = canonical.loads(data)
             heads = {int(seq): (item["calendars"] is True, tuple(item["services"]))
                      for seq, item in value["heads"].items()}
         except (OSError, TallyLockError, AttributeError, KeyError, TypeError, ValueError):

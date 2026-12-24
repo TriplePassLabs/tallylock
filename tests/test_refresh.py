@@ -77,6 +77,9 @@ def test_no_instant_service_is_asked_when_only_the_calendars_were(project, servi
         assert refreshed(capsys)[0] == {plan.plan_id: (True, "not_requested")} and calls and len(service.calls) == before
     finally:
         ledger.finish_stamps = real
+    # Once the calendars have answered, the record waits for nothing, and its proof can still get better.
+    (plan.directory/stamps.PENDING_FILE).unlink()
+    assert ledger.wanted_stamps(project.repo, plan.plan_id) == (True, False)
 
 
 @pytest.mark.parametrize("trace", ["a stamp", "a list", "nothing"])
@@ -98,7 +101,7 @@ def test_a_record_from_before_wanted_stamps_when_it_has_a_trace_of_one(project, 
 
 
 def test_a_record_without_a_run_does_not_stop_the_others(project, capsys):
-    project.plan()
+    stamps.Pending(project.plan().directory).want(1, True, ("freetsa.org",))  # Its first run was about to start.
     plan = project.plan(new_record=True)
     attempts(project, plan, 1, tsas=None)
     found, lines = refreshed(capsys)

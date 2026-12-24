@@ -78,8 +78,9 @@ def unrecorded(directory: Path) -> tuple[int, bool] | None:
 
 
 def _listed(directory: Path) -> int:
+    path = directory/"ledger.jsonl"
     try:
-        return (directory/"ledger.jsonl").read_bytes().count(b"\n")
+        return path.read_bytes().count(b"\n") if path.is_file() else 0  # Nobody waits on a pipe.
     except OSError:
         return 0
 

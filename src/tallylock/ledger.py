@@ -26,7 +26,7 @@ from opentimestamps.calendar import DEFAULT_AGGREGATORS
 from . import (anchors, canonical, chain, command, local, rfc3161, schema, stamps, started, store, timestamping, transport, unicode15,
                verify)
 from .errors import TallyLockError
-from .filesystem import FINDER_FILE, Directory, recover_lock, sync_folder, write_file as _write
+from .filesystem import FINDER_FILE, Directory, read_regular, recover_lock, sync_folder, write_file as _write
 from .terminal import named
 
 
@@ -58,7 +58,7 @@ _FIELDS = {"format", "plan_id", "seq", "attempt_id", "receipt_id", "outcome", "e
            "duration_ms", "score", "argv", "prev_sha256"}
 _RUN = re.compile(r"run-[1-9][0-9]{0,4}\Z")
 OUTCOMES = ("completed", "failed", "aborted", "budget_exceeded")
-NEW_RECORD = "To make more, start a new record with --new-record"
+NEW_RECORD = "To start again at run 1, add --new-record"
 _NOT_TREE = "TallyLock plans need a git work tree. Run this inside a git repository."
 
 
@@ -393,7 +393,10 @@ def numbered(repo: Path) -> int:
     """The second number in "4 of 5 in repo": the highest number that this folder ever gave to a record, as far as it knows, or how
     many records it holds when that is more, as after a merge. So a record that was deleted leaves a gap."""
     listed = _listed(repo)
-    return max(len(listed), 0, *(info["plan_number"] for _, info in listed), *local.numbers(repo))
+    highest, gone = max([len(listed), *(info["plan_number"] for _, info in listed)]), local.gone(repo, {plan_id for plan_id, _ in listed})
+    # Nothing checks a local file, so a number that this folder cannot have given is passed over. Records that a version before
+    # 0.3.6 made leave no such file when somebody deletes them, so there is room for a thousand of those.
+    return max([highest, *(number for number in gone if number <= highest + len(gone) + 1000)])
 
 
 def _listed(repo: Path) -> list[tuple[str, dict]]:
@@ -516,7 +519,9 @@ def _read(repo: Path, plan_id: str) -> tuple[list[dict], list[bytes]]:
     if not path.exists():
         return [], []
     _require(path.stat().st_size <= _LEDGER_LIMIT, "ledger exceeds its size limit")
-    data = path.read_bytes()
+    data = read_regular(path, _LEDGER_LIMIT, follow=True)
+    if data is None:
+        raise LedgerError("malformed", "the ledger cannot be read as a file")
     if data and not data.endswith(b"\n"):
         raise LedgerError("malformed", "the ledger ends with a partial line")
     lines = data.split(b"\n")[:-1]

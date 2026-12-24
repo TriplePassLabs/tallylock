@@ -91,7 +91,7 @@ def test_records_under_another_lock_stand_in_a_group_of_their_own(locked, capsys
     lock = json.loads((locked/"lock.json").read_bytes())
     (locked/"other.json").write_text(json.dumps({**lock, "set": {**lock["set"], "name": "The \"other\" cases"}}))
     clock()
-    second = made(capsys, "eval.py", "6", options=["--lock", "other.json", *options[2:]], repeat=3)
+    second = made(capsys, "eval.py", "1", options=["--lock", "other.json", *options[2:]], repeat=3)
     clock()
     third = made(capsys, "score.py", "7")
     clock()
@@ -103,8 +103,9 @@ def test_records_under_another_lock_stand_in_a_group_of_their_own(locked, capsys
         f'Lock {digest[0]} "n", 12 cases:', fourth[:8], first[:8], "Without a lock:", third[:8],
         f'Lock {digest[1]} "The "other" cases", 12 cases:', second[:8]]
     assert "  2 runs  pass rate 100.0%  " in lines[2] and "  2 runs  pass rate 91.7%  " in lines[3] and "  score 0.700  " in lines[5]
-    assert "  3 runs  pass rate 50.0% ± 0.0 points  " in lines[7]
+    assert "  3 runs  pass rate 91.7% ± 0.0 points  " in lines[7]
     # The words that tell equal looking records apart do not say it again.
+    assert [row["differs"] for row in call(capsys, "score", "--all", "--json")[1]["plans"]] == [[], [], [f"lock {digest[1]}"], [f"lock {digest[0]}"]]
     assert ", lock " not in "\n".join(lines) and ", no lock" not in "\n".join(lines) and lines[2].endswith(" eval.py 0")
     # Two of one lock can be compared. Git does not know which one is older: both were made from one commit.
     assert lines[-1] == "To compare two of them, put the version from before first: tallylock compare BEFORE NOW --claims"
@@ -117,9 +118,17 @@ def test_a_ready_command_needs_an_order_that_git_shows(repo, capsys, clock):
     old = made(capsys, "eval.py", "7")
     (repo/"eval.py").write_text(EVAL + "\n")
     commit("two")
-    new = made(capsys, "eval.py", "7")
+    new = made(capsys, "eval.py", "7", repeat=1)
+    assert not listed(capsys)[-1].startswith("To compare")  # One run is too few for a comparison.
+    made(capsys, "eval.py", "7")
     ready = f"To compare two of them, the older one first: tallylock compare {old[:8]} {new[:8]}"
     assert listed(capsys)[-1] == ready
+    # A damaged record cannot be compared.
+    path = repo/".tallylock/plans"/new/"ledger.jsonl"
+    whole = path.read_text()
+    path.write_text(whole.replace('"exit_code":0', '"exit_code":7', 1))
+    assert not listed(capsys, 2)[-1].startswith("To compare")
+    path.write_text(whole)
     (repo/"eval.py").write_text(EVAL)
     made(capsys, "eval.py", "7")
     assert listed(capsys)[-1] == "To compare two of them, put the version from before first: tallylock compare BEFORE NOW"
@@ -197,7 +206,7 @@ def test_a_title_cannot_do_anything_and_a_long_one_is_cut(repo, capsys):
     assert '"::error::\\x1b[31m' + "x" * 33 + '..."' in line and "\x1b" not in line and listed(capsys)[0] == "1 record:"
 
 
-def test_a_commit_that_git_does_not_have_has_no_title(repo, capsys, tmp_path):
+def test_a_commit_that_git_does_not_have_has_no_title(repo, capsys, tmp_path, monkeypatch):
     (repo/"eval.py").write_text(EVAL)
     commit("one")
     made(capsys, "eval.py", "7")
@@ -206,6 +215,8 @@ def test_a_commit_that_git_does_not_have_has_no_title(repo, capsys, tmp_path):
     ledgerstore.merge(repo, tmp_path/"other")
     report = folder.listed(tmp_path/"other")[0]
     assert [row["commit_title"] for row in report["plans"]] == [None]
+    monkeypatch.setattr(cli, "_repo", lambda: tmp_path/"other")
+    assert f"  commit {report['plans'][0]['commit'][:8]}  {sys.executable} eval.py 7"[:80] in listed(capsys)[1]
     assert folder._titles(repo, []) == {} == folder._titles(tmp_path, ["a" * 40])
     # Only the titles that were asked for, and one that is missing does not hide the others.
     head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()

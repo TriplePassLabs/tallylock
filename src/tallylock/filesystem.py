@@ -104,6 +104,20 @@ def write_file(path: Path, data: bytes, *, replace: bool = True) -> None:
     sync_folder(path.parent)
 
 
+def read_regular(path: Path, limit: int, *, follow: bool = False) -> bytes | None:
+    """The bytes of a regular file, or None when it has more than limit or is something else, such as a pipe or a device. That is
+    never waited for. A link counts as something else too, unless follow is true: then it counts as what it leads to."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | (0 if follow else os.O_NOFOLLOW))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with open(fd, "rb", closefd=False) as file:
+            data = file.read(limit + 1)
+    finally:
+        os.close(fd)
+    return data if len(data) <= limit else None
+
+
 def _write_all(fd: int, data: bytes) -> None:
     offset = 0
     while offset < len(data):

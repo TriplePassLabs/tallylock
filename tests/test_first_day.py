@@ -111,7 +111,7 @@ NOT_LOCKED = ("import_no_rows. No row in this export names a locked case. It has
               "file? If it is, write a new lock for its names with: tallylock lock new")
 
 
-STAYS = (" If only --import changes, the runs go on in this plan. Its failed run stays there, and tallylock gate then needs "
+STAYS = (" If only --import changes, the runs go on in this record. Its failed run stays there, and tallylock gate then needs "
          "--max-failed-runs 1.")
 
 
@@ -139,7 +139,7 @@ def test_a_repeat_stops_when_the_next_runs_would_fail_the_same_way(locked, capsy
         return
     assert lines == ["Stopped after 1 of 5 runs: 0 finished, 1 failed.", f"Run 1: {said}",
                      f"The other 4 runs would most likely end the same way, so they were not started.{way}",
-                     "This plan now has 1 recorded attempt.", "Exit code 3: the import failed.", *lines[5:-1],
+                     "This record now has 1 run.", "Exit code 3: the import failed.", *lines[5:-1],
                      f"Next: change that, then start the runs again.{stays}"] and "not started" not in err
     [plan] = ledger.list_plans(locked)
     assert [entry["outcome"] for entry in ledger.verify_ledger(locked, plan)["ledger"]] == ["failed"]
@@ -203,7 +203,7 @@ def test_a_repeat_can_stop_later_and_names_the_runs_of_this_command(locked, caps
     assert code == 3 and lines[0] == "Stopped after 2 of 4 runs: 1 finished, 1 failed."
     assert lines[1].startswith("Run 2: import_duplicate_case. Two rows share a case ID") and "Write a new file for each run" in lines[1]
     assert lines[2] == "The other 2 runs would most likely end the same way, so they were not started."
-    assert lines[3] == "This plan now has 2 recorded attempts."
+    assert lines[3] == "This record now has 2 runs."
     code, out, _ = run(capsys, "--repeat", "2", *argv)
     assert out.splitlines()[0:2] == ["Stopped after 1 of 2 runs: 0 finished, 1 failed.", lines[1].replace("Run 2", "Run 3")]
     assert "The other run would most likely end the same way, so it was not started." in out
@@ -1050,14 +1050,14 @@ def test_a_line_that_cannot_be_checked_here_says_where_it_can(repo, locked, caps
     line = call(capsys, "score", "--json")[1]["claim"]
     assert cli.main(["check", line[:-24].rpartition("ledger ")[0] + "ledger 00000000; tallylock check", "--human"]) == 3
     out = capsys.readouterr().out
-    assert out.startswith("Claim not found: the plan is here, but not the run list that this line names.") and "tallylock verify FILE" in out
+    assert out.startswith("Claim not found: the record is here, but not the run list that this line names.") and "tallylock verify FILE" in out
     other = tmp_path/"other"
     other.mkdir()
     subprocess.run(["git", "init", "-q", str(other)], check=True)
     monkeypatch.chdir(other)
     assert cli.main(["check", line, "--human"]) == 3
     out = capsys.readouterr().out
-    assert out.startswith("Claim not found: this repository has no record of that plan. It is in the folder .tallylock")
+    assert out.startswith("Claim not found: that plan is not in this repository. It is in the folder .tallylock")
     assert "tallylock verify FILE" in out
 
 
@@ -1072,7 +1072,7 @@ def test_export_says_how_many_runs_the_file_holds(repo, capsys):
     assert "It holds the 1 run recorded so far. Check" in capsys.readouterr().out
 
 
-MORE = "To make more, start a new record with --new-record"
+MORE = "To start again at run 1, add --new-record"
 
 
 def all_in_one(repeat, most):
@@ -1093,7 +1093,7 @@ def test_a_plan_with_too_little_room_makes_the_runs_that_fit(repo, capsys):
     assert (code, notes) == (0, ["tallylock: note: This record is limited to 3 runs and has 1, so only 2 of these 3 can run. "
                                  + all_in_one(3, 3)])
     assert out == "tallylock: score=0.5\n" * 2 + (
-        "Ran 2 times: 2 finished, 0 failed.\nThis plan now has 3 recorded attempts. 5 or more give a useful range.\n"
+        "Ran 2 times: 2 finished, 0 failed.\nThis record now has 3 runs. 5 or more give a useful range.\n"
         f"Only 2 of the 3 runs that you asked for fit into this record, which is limited to 3. {all_in_one(3, 3)}\nNext: tallylock score\n")
     # Nothing fits, so nothing runs.
     full = f"Failed (exit 2). The input was invalid.\nDetail: this plan has used all 3 attempts that it allows. {MORE}\n"
@@ -1148,7 +1148,7 @@ def test_a_stop_counts_only_the_runs_that_fit(locked, capsys):
     assert "\nThe other run would most likely end the same way, so it was not started. " in out
     code, out, _ = run(capsys, "--repeat", "5", *argv)
     assert code == 3 and out.startswith("Ran 1 time: 0 finished, 1 failed.\nRun 3: import_unreadable. ")
-    assert "\nOnly 1 of the 5 runs that you asked for fit into this record" in out and "go on in this plan" not in out
+    assert "\nOnly 1 of the 5 runs that you asked for fit into this record" in out and "go on in this record" not in out
 
 
 def test_what_is_said_between_the_runs_counts_those_that_fit(repo, capsys):
