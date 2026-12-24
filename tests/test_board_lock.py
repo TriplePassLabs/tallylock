@@ -758,12 +758,13 @@ def test_only_entries_with_the_same_deepeval_metrics_share_a_ranking(tmp_path):
     (([STRICT], None), ([STRICT], lambda place, seq: [] if place < 12 else None),
      [KNOWN, f"{metric('none (12 cases)')} {metric('“Correctness” 0.7 (8 cases)')}"]),
     (([STRICT, ("Style", "0.5")], None), ([STRICT], None), [metric("“Style” 0.5 (20 cases)"), metric("“Style” in no case")]),
-    # Without a word about the flaky mark, both lines would look the same.
-    (([STRICT], None), ([("Correctness", "0.7", True)], None), [KNOWN, metric("“Correctness” 0.7, marked flaky (20 cases)")]),
+    # One that is marked flaky decides nothing.
+    (([STRICT], None), ([("Correctness", "0.7", True)], None), [KNOWN, metric("none (20 cases)")]),
     (([("Fits", None)], None), ([("Fits", "0.5")], None), [metric("“Fits” no threshold (20 cases)"), metric("“Fits” 0.5 (20 cases)")]),
     # As many cases of each kind, but other ones.
     (([EASY, STRICT], lambda place, seq: [place % 2]), ([EASY, STRICT], lambda place, seq: [1 - place % 2]), ["differ in a detail that is not shown"] * 2),
-    # In the order of the names when they stand in as many cases, and no metric in the other ranking.
+    # The most cases first, and in the order of the names when they stand in as many. In the other ranking no metric decides.
+    (([("A", "0.5"), ("B", "0.5")], lambda place, seq: [int(place > 4)]), ([], None), [f"{metric('“B” 0.5 (15 cases)')} {metric('“A” 0.5 (5 cases)')}", metric("none (20 cases)")]),
     (([("A", "0.5"), ("B", "0.5")], lambda place, seq: [1 - place % 2]), ([], None), [f"{metric('“A” 0.5 (10 cases)')} {metric('“B” 0.5 (10 cases)')}", metric("none (20 cases)")]),
     # A name that reads like a harder metric beside another one stays inside its quote.
     (([STRICT, ("Tone", "0.1")], None), ([(POSES, "0.1")], None),
@@ -814,6 +815,14 @@ def test_an_entry_whose_deepeval_metrics_can_be_easier_has_no_rank_and_the_board
     assert [text.partition(" temperature ")[2] for text in said if text.startswith("Settings: ")] == ["0.7", "0"]
 
 
+def test_a_metric_that_is_marked_flaky_changes_nothing(tmp_path):
+    """It never decides. So an entry has its place among the others with one more of them, also when it comes and goes."""
+    entries = [("Strict", judged(runs(13, 13), STRICT)), ("One more", judged(runs(12, 12), STRICT, ("Style", "0.5", True))),
+               ("In some runs", judged(runs(11, 11), STRICT, ("Style", "0.5", True), used=lambda place, seq: [0, 1] if (place + seq) % 2 else [0]))]
+    places, said, found, *_ = ladders(tmp_path, *entries)
+    assert places == [["strict", "one-more", "in-some-runs"]] and said == [] and "Style" not in found.split('<ol class="ladder">')[0]
+
+
 def test_an_error_in_some_runs_does_not_cost_an_entry_its_rank(tmp_path):
     """It counts as failed, and the runs in which the case passed or failed show what decides. A run without a result does not count either."""
     first, second = runs(12, 14)
@@ -830,12 +839,12 @@ def test_the_easiest_test_does_not_stand_on_top_and_the_ids_decide_nothing():
                 "instant_timestamps": stamps, "lock": {"name": "x", "sha256": "0"}}
     rows = [row("a", "0.1", 1), row("b", "0.7", 0), row("c", "0.7", "1/2"), row("d", "0.8", "1/3", moment="2026-01-02T00:00:00Z"),
             row("e", "0.9", "1/4", moment="2026-01-01T00:00:00Z"), row("f", "0.1", "1/5", setup=SETUP), row("k", "0.6", "1/2"), row("l", "0.95", None),
-            row("i", "", 1, why="varied"), row("h", "", "1/3", why="varied"), row("G", "", "2/3", why="varied"), row("j", "", 1, why="errors")]
+            row("m", "0.65", "1/2"), row("i", "", 1, why="varied"), row("H", "", "1/3", why="varied"), row("g", "", "2/3", why="varied"), row("j", "", 1, why="errors")]
     for seed in range(40):
         order = random.Random(seed).sample(rows, len(rows))
         # Other IDs change nothing.
         for given in (order, [{**item, "plan_id": chr(200 - ord(item["plan_id"]))} for item in order]):
-            assert ["".join(item["title"] for item in group) for group in boardlock._groups(given)] == ["cb", "e", "d", "l", "f", "k", "a", "j", "Ghi"]
+            assert ["".join(item["title"] for item in group) for group in boardlock._groups(given)] == ["cb", "e", "d", "l", "f", "k", "m", "a", "j", "gHi"]
 
 
 @pytest.mark.parametrize("folder", [False, True])

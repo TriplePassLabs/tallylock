@@ -459,18 +459,17 @@ function inOneCase([runs, old], [others, now]) {
     .map(([limit, a, b]) => inNumbers(old, limit, 'in', a, runs, 'run', b, others));
 }
 
-// The same for the results of many cases together, where no case alone shows a change: when the share of them in which the metric
-// decided differs by a fifth or more, and by 5 or more on the side with more results. For fewer, no version comes out as better.
+// The same for the results of many cases together, where no case alone shows a change, and in how many cases. Each threshold counts
+// over the cases that have it in some run of one side or the other. It is named when its share of their results differs by a fifth or
+// more, and by 5 or more on the side with more results. For fewer, no version comes out as better.
 function inAll(cases) {
-  const [of, decided] = [[0, 1].map((k) => cases.reduce((sum, sides) => sum + sides[k][0], 0)), new Map()];
-  cases.forEach((sides) => sides.forEach(([, limits], k) => limits?.forEach((n, limit) => {
-    if (!decided.has(limit)) decided.set(limit, [0, 0]);
-    decided.get(limit)[k] += n;
-  })));
-  return inOrder(decided).map((limit) => [limit, ...decided.get(limit)]).filter(([, a, b]) => {
-    const apart = Math.abs(a * of[1] - b * of[0]);
-    return 5 * apart >= of[0] * of[1] && apart >= 5 * Math.min(...of);
-  }).map(([limit, a, b]) => inNumbers(decided, limit, 'decided in', a, of[0], 'result', b, of[1]));
+  const limits = new Map(cases.flat().flatMap(([, own]) => [...own?.keys() ?? []]).map((limit) => [limit]));
+  return inOrder(limits).flatMap((limit) => {
+    const mine = cases.filter((sides) => sides.some(([, own]) => own?.has(limit)));
+    const [[runs, a], [others, b]] = [0, 1].map((k) => mine.reduce(([n, ran], sides) => [n + sides[k][0], ran + (sides[k][1]?.get(limit) ?? 0)], [0, 0]));
+    const apart = Math.abs(a * others - b * runs);
+    return 5 * apart >= runs * others && apart >= 5 * Math.min(runs, others) ? [[...inNumbers(limits, limit, 'decided in', a, runs, 'result', b, others), mine.length]] : [];
+  });
 }
 
 // metrics_changed: what does not decide in the same way about the cases that both sides have, the most cases first: the name of the
@@ -488,11 +487,11 @@ export function otherMetrics(A, B, later) {
       const changes = inOneCase(...sides);
       for (const change of changes) {
         const key = JSON.stringify(change);
-        alone.set(key, [change, (alone.get(key)?.[1] ?? 0) + 1]);
+        alone.set(key, [...change, (alone.get(key)?.[3] ?? 0) + 1]);
       }
       if (!changes.length && sides[0][0] && sides[1][0]) rest.push(sides);
     }
-    for (const [[was, is, numbers], cases] of [...inAll(rest).map((change) => [change, rest.length]), ...alone.values()]) found.push({ name, was, is, numbers, cases });
+    for (const [was, is, numbers, cases] of [...inAll(rest), ...alone.values()]) found.push({ name, was, is, numbers, cases });
   }
   return { metrics_changed: found.sort((a, b) => b.cases - a.cases), metrics_unknown: metrics.every((side) => side.length) && metrics.flat().includes(null) };
 }
@@ -604,4 +603,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_2c7bbc20 = true; // see version.js
+export const P_18ee8a6d = true; // see version.js

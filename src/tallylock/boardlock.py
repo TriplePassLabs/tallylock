@@ -27,6 +27,7 @@ STYLE = """
 .ticks span { position: absolute; bottom: 0; transform: translateX(-50%); }
 .ticks span::after { content: ""; position: absolute; top: 100%; left: 50%; width: 1px; height: 4px; background: var(--faint); }
 .setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 22px 0 8px; font-size: 0.84rem; color: var(--muted); }
+.setting b { color: var(--ink); font-weight: 600; }
 .locked .axis, .locked details.entry > summary { grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 9.6rem 1.4rem; }
 .locked details.entry > summary { grid-template-areas: "rank title track nums chev" "rank count track nums chev"; gap: 2px 14px; }
 .locked summary > .rank { grid-area: rank; } .locked summary > .chev { grid-area: chev; } .locked summary > .track { grid-area: track; }
@@ -105,9 +106,9 @@ def details(claim: str, info: dict, attempts: claims.Attempts) -> dict:
 # What is ranked against what.
 
 def _measured(lock: dict, attempts: claims.Attempts) -> tuple[tuple, str | None]:
-    """The DeepEval metrics of each case as (name, threshold, flaky), and None. Or why an entry has no rank. Strangers compete on a board,
-    so what decides about a case has to be known and the same in every run in which the case passed or failed. The other profiles have no
-    metrics on record."""
+    """The DeepEval metrics that decide about each case as (name, threshold), and None. Or why an entry has no rank. Strangers compete on
+    a board, so what decides has to be known and the same in every run in which the case passed or failed. One that is marked flaky decides
+    nothing. The other profiles have no metrics on record."""
     if lock["profile"] != "deepeval-test-run-v2":
         return (), None
     found = [set() for _ in lock["set"]["case_ids"]]
@@ -116,7 +117,7 @@ def _measured(lock: dict, attempts: claims.Attempts) -> tuple[tuple, str | None]
             return (), "unknown"
         for kinds, word, own in zip(found, value["verdict"], value["tool"]["case_metrics"]):
             if word in ("pass", "fail"):
-                kinds.add(tuple((metrics[place]["name"], metrics[place]["threshold"], metrics[place]["flaky"]) for place in own))
+                kinds.add(tuple((metrics[place]["name"], metrics[place]["threshold"]) for place in own if not metrics[place]["flaky"]))
     if any(len(kinds) > 1 for kinds in found):
         return (), "varied"
     return (tuple(next(iter(kinds)) for kinds in found), None) if all(found) else ((), "errors")
@@ -207,8 +208,7 @@ def _settings(setup: dict | None) -> list[tuple[str, str]]:
 
 def _metrics(cases: tuple, names: set[str]) -> list[tuple[str, str]]:
     """What decides in one ranking, beside its settings, the most cases first. names: the metrics of all rankings of this lock."""
-    count = Counter(text for own in cases for text in [
-        f"“{inside_quotes(name)}” {limit or 'no threshold'}{', marked flaky' if flaky else ''}" for name, limit, flaky in own] or ["none"])
+    count = Counter(text for own in cases for text in [f"“{inside_quotes(name)}” {limit or 'no threshold'}" for name, limit in own] or ["none"])
     texts = [f"{text} ({_counted(number, 'case')})" for text, number in sorted(count.items(), key=lambda item: (-item[1], item[0]))]
     if own := _names(cases):
         texts += [f"“{inside_quotes(name)}” in no case" for name in sorted(names - own)]
@@ -216,7 +216,7 @@ def _metrics(cases: tuple, names: set[str]) -> list[tuple[str, str]]:
 
 
 def _names(cases: tuple) -> set[str]:
-    return {name for own in cases for name, *_ in own}
+    return {name for own in cases for name, _ in own}
 
 
 def _few(metrics: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -273,7 +273,7 @@ def section(index: int, rows: list[dict], used: set, remark: str) -> str:
     for group, own, deciding in zip(groups, facts, metrics):
         why = group[0]["_unranked"]
         if why:
-            parts.append(f'<p class="setting">Not ranked: {NOT_RANKED[why].format("this entry" if len(group) == 1 else "these entries")}</p>\n')
+            parts.append(f'<p class="setting"><span><b>Not ranked:</b> {NOT_RANKED[why].format("this entry" if len(group) == 1 else "these entries")}</span></p>\n')
         if len(groups) > 1:
             chips = _chips([fact for fact in own if fact not in common] + _few([fact for fact in deciding if fact not in same]))
             said = f"not recorded {chips}" if group[0]["setup"] is None else chips or ("" if why else "differ in a detail that is not shown")

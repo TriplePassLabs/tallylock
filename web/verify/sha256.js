@@ -52,4 +52,4 @@ export async function merkleRoot(leaves) {
   }
   return level[0];
 }
-export const P_2c7bbc20 = true; // see version.js
+export const P_18ee8a6d = true; // see version.js

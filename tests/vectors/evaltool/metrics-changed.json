@@ -434,6 +434,16 @@
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]}]},
  "text": "The thresholds of your DeepEval metrics are not the same on both sides: Correctness 0.7 before, 0.5 and 0.7 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
+{"name": "another threshold, and not in every run before",
+ "before": {"case_ids": ["a"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [], "case_metrics": [[]]}]},
+ "now": {"case_ids": ["a"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}], "case_metrics": [[0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}], "case_metrics": [[0]]}]},
+ "text": "The thresholds of your DeepEval metrics are not the same on both sides: Correctness 0.7 before, 0.5 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
 {"name": "in three of five runs of each case",
  "before": {"case_ids": ["a", "b", "c", "d"], "runs": [
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0]]},
@@ -576,7 +586,7 @@
   {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}, {"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [1], [1], [1], [1]]},
   {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}, {"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [1], [1], [1], [1]]},
   {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}, {"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [1], [1], [1], [1]]}]},
- "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness 0.7 decided in 20 of 40 results before, in 12 of 40 now (8 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness 0.7 decided in 20 of 20 results before, in 12 of 20 now (4 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
 {"name": "results with an error do not count",
  "before": {"case_ids": ["a", "b", "c", "d", "e"], "runs": [
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0]]},
@@ -649,7 +659,7 @@
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0]]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0]]}]},
  "text": null},
-{"name": "three of five runs, in four of ten cases",
+{"name": "three of five runs, in four of ten cases, and the others never have the metric",
  "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], "runs": [
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [], [], [], [], [], []]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [], [], [], [], [], []]},
@@ -662,7 +672,7 @@
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [], [], [], [], [], []]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[], [], [], [], [], [], [], [], [], []]},
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[], [], [], [], [], [], [], [], [], []]}]},
- "text": null},
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness decided in 20 of 20 results before, in 12 of 20 now (4 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
 {"name": "two of five cases have nothing but errors now",
  "before": {"case_ids": ["a", "b", "c", "d", "e"], "runs": [
   {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [], [], []]},
@@ -762,7 +772,7 @@
   {"metrics": [{"name": "Correctness", "threshold": null, "flaky": false}, {"name": "Correctness", "threshold": "0.5", "flaky": false}, {"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[2], [2], [2], [0], [0], [0], [1], [1], [1]]},
   {"metrics": [], "case_metrics": [[], [], [], [], [], [], [], [], []]},
   {"metrics": [], "case_metrics": [[], [], [], [], [], [], [], [], []]}]},
- "text": null},
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness 0.5 decided in 15 of 15 results before, in 9 of 15 now (3 cases); Correctness 0.7 decided in 15 of 15 results before, in 9 of 15 now (3 cases); Correctness no threshold decided in 15 of 15 results before, in 9 of 15 now (3 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
 {"name": "two thresholds that both decide less often, the higher one first in the file",
  "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h"], "runs": [
   {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}, {"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[1], [1], [1], [1], [0], [0], [0], [0]]},
@@ -776,5 +786,75 @@
   {"metrics": [{"name": "Correctness", "threshold": "0.5", "flaky": false}, {"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[1], [1], [1], [1], [0], [0], [0], [0]]},
   {"metrics": [], "case_metrics": [[], [], [], [], [], [], [], []]},
   {"metrics": [], "case_metrics": [[], [], [], [], [], [], [], []]}]},
- "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness 0.5 decided in 20 of 40 results before, in 12 of 40 now (8 cases); Correctness 0.7 decided in 20 of 40 results before, in 12 of 40 now (8 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."}
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness 0.5 decided in 20 of 20 results before, in 12 of 20 now (4 cases); Correctness 0.7 decided in 20 of 20 results before, in 12 of 20 now (4 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
+{"name": "a second metric that four of sixteen cases have, in three of five runs now",
+ "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "now": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Extra decided in 20 of 20 results before, in 12 of 20 now (4 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
+{"name": "a second metric that four of sixteen cases have, in three of five runs before",
+ "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "now": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Extra decided in 12 of 20 results before, in 20 of 20 now (4 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
+{"name": "a second metric that one side has in three of five runs, and the other nowhere",
+ "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "now": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "text": "The DeepEval metrics of your cases are not the same on both sides: Extra decided in 12 of 20 results before, in 0 of 20 now (4 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."},
+{"name": "the metric of a tool that an agent uses in three of sixteen cases",
+ "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "now": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": false}], "case_metrics": [[0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "text": null},
+{"name": "a second metric that is marked flaky, in three of five runs now",
+ "before": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "now": {"case_ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "runs": [
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0, 1], [0, 1], [0, 1], [0, 1], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]},
+  {"metrics": [{"name": "Correctness", "threshold": "0.7", "flaky": false}, {"name": "Extra", "threshold": "0.5", "flaky": true}], "case_metrics": [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]]}]},
+ "text": null}
 ]

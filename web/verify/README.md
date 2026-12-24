@@ -72,7 +72,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 368 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4, 352 KB in 0.3.5 and 364 KB in 0.3.6. What came in 0.3.7 takes 5 KB: a comparison that names a DeepEval metric which cases have lost, in every run or in many of them, and says when the metrics are not on record, and quotes that no mark inside can end. Measured on this branch: 367,483 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 368 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4, 352 KB in 0.3.5 and 364 KB in 0.3.6. What came in 0.3.7 takes 5 KB: a comparison that names a DeepEval metric which cases have lost, in every run or in many of them, and says when the metrics are not on record, and quotes that no mark inside can end. Measured on this branch: 367,562 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The largest files are the sentences (`words.js`, 47 KB), the view (`ui.js`, 38 KB), the noise rule (`noise.js`, 33 KB), the readers of three profiles (`reimport.js`, 29 KB) and the checks (`verify.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
