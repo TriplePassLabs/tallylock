@@ -1,5 +1,4 @@
 """When the eval does not run: a side without results, with too few or with mostly errors (0.3.7)."""
-import importlib.util
 import json
 from pathlib import Path
 import re
@@ -8,68 +7,12 @@ import sys
 
 import pytest
 
-from tallylock import cli, failures, gate, gatewords
+from gate_receipts import A, B, C, GATES, GENERATOR, HERE, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows
+from tallylock import cli, gate, gatewords
 
 
-VECTORS = Path(__file__).parent/"vectors"
-CASES = VECTORS/"gate-noise"
-HERE, WORKFLOW, STORED = None, {"run_id": "7", "ledger_store": "not used by this check"}, {"run_id": "7", "ledger_store": "branch, redacted"}
-ON_MAIN = {**WORKFLOW, "baseline_branch": "main"}
 MISSING = "the results file{} was missing, was older than the run, or could not be read"
 LATEST = " `.latest_run_full.json`"
-
-
-def _load(name):
-    spec = importlib.util.spec_from_file_location(name, VECTORS/f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault(name, module)
-    spec.loader.exec_module(module)
-    return module
-
-
-GENERATOR = _load("make_noise_vectors")
-GATES = GENERATOR.gates
-B, C, A = GATES.BASE_HEAD, GATES.CAND_HEAD, GATES.ANCHOR_HEAD
-
-
-def rows(*cases):
-    """One side as GENERATOR.rows gives two of them."""
-    return GENERATOR.rows(*(f"{case}/{case}" for case in cases))[0]
-
-
-GOOD = rows(*["11111"] * 16)
-
-
-@pytest.fixture(scope="module")
-def made():
-    """Receipt files by what they hold: finished runs, runs that failed, and the verdicts of the finished ones."""
-    kept = {}
-
-    def receipt(head, good=GOOD, *, dead=0, scores=None, **more):
-        key = repr((head, good, dead, scores, sorted(more.items())))
-        if key not in kept:
-            with GENERATOR.base.fixed_forge() as forge:
-                files, tag = GENERATOR.Files(forge), {B: "b", C: "c", A: "a"}[head]
-                kept[key] = (files.plain(scores, head, extra=[{"exit": 1}] * dead, **more) if scores is not None else
-                             files.imports(good, head, tag=tag, extra=GENERATOR.lost(dead), **more))
-        return kept[key]
-    return receipt
-
-
-def judged(now, before=None, context=WORKFLOW, **options):
-    return gate.evaluate(now, gate.Options(require_timestamp=False, **options), baseline=before, context=context)
-
-
-def codes(report):
-    return {item["code"]: item["severity"] for item in report["reasons"]}
-
-
-def first(report):
-    return gate.comment(report).splitlines()[0]
-
-
-def paragraphs(report):
-    return gate.comment(report).partition("<details>")[0].strip().split("\n\n")
 
 
 # No results at all.
@@ -82,7 +25,7 @@ OPTIONS = [{}, {"max_failed_runs": 5}, {"max_failed_runs": 99, "on_no_baseline":
 @pytest.mark.parametrize("rule", ["noise", "exact"])
 @pytest.mark.parametrize("before", [True, False], ids=["with-a-baseline", "without"])
 @pytest.mark.parametrize("options", OPTIONS, ids=lambda options: "-".join(options) or "defaults")
-def test_without_a_single_result_the_check_is_red_whatever_an_option_says(made, options, before, rule):
+def test_without_a_single_result_the_check_is_red_whatever_an_option_says(options, before, rule):
     """max-failed-runs: 5 was the advice after five runs that died, and it made the check green."""
     report = judged(made(C, [], dead=5), made(B) if before else None, rule=rule, **options)
     assert (report["verdict"], report["code"]) == ("blocked", 3)
@@ -93,7 +36,7 @@ def test_without_a_single_result_the_check_is_red_whatever_an_option_says(made, 
         assert ("no_results" in codes(report)) is ([item["code"] for item in report["reasons"] if item["severity"] == "block"] == ["no_results"])
 
 
-def test_an_eval_that_only_gave_errors_is_red_in_the_same_way(made):
+def test_an_eval_that_only_gave_errors_is_red_in_the_same_way():
     dead = made(C, rows(*["eeeee"] * 16))
     for rule in ("noise", "exact"):
         for options in OPTIONS:
@@ -105,9 +48,12 @@ def test_an_eval_that_only_gave_errors_is_red_in_the_same_way(made):
 
 @pytest.mark.parametrize("cases, most", [
     (["eeeee"] * 8 + ["11111"] * 8, False), (["eeeee"] * 8 + ["e1111"] + ["11111"] * 7, True),
-    # A case without a result is not among the results: 40 errors of 75 are more than half.
-    (["eeeee"] * 8 + ["mmmmm"] + ["11111"] * 7, True), (["mmmmm"] * 15 + ["11111"], False), (["mmmmm"] * 15 + ["eeeee"], True)])
-def test_more_than_half_of_the_results_decide(made, cases, most):
+    # With 1 of 16 cases in every results file, a first check was green and a later version was "better".
+    (["mmmmm"] * 15 + ["11111"], True), (["mmmmm"] * 8 + ["11111"] * 8, False), (["mmmmm"] * 8 + ["m1111"] + ["11111"] * 7, True),
+    # Both together.
+    (["mmmmm"] * 4 + ["eeeee"] * 4 + ["11111"] * 8, False), (["mmmmm"] * 4 + ["eeeee"] * 4 + ["m0000"] + ["11111"] * 7, True),
+    (["mmmmm"] * 15 + ["eeeee"], True)])
+def test_more_than_half_of_the_results_decide(cases, most):
     for rule in ("noise", "exact"):
         now, before = judged(made(C, rows(*cases)), None, rule=rule, baseline="not_requested"), judged(made(C), made(B, rows(*cases)), rule=rule)
         assert ("mostly_errors" in codes(now)) is most
@@ -116,11 +62,11 @@ def test_more_than_half_of_the_results_decide(made, cases, most):
         assert not most or now["verdict"] == before["verdict"] == "blocked"
 
 
-def test_a_baseline_full_of_errors_makes_nothing_better(made):
+def test_a_baseline_full_of_errors_makes_nothing_better():
     """Every candidate looked better beside it, with a warning only."""
     old = made(B, rows(*["eeeee"] * 9, *["11111"] * 7))
     for rule, words in (("noise", "45 of 80 baseline results are errors, so there is nothing to compare with: the eval got no answer or no score there."),
-                        ("exact", "More than half of the baseline's case results are errors, so there is nothing to compare with.")):
+                        ("exact", "More than half of the baseline's case results are errors or missing, so there is nothing to compare with.")):
         report = judged(made(C), old, rule=rule)
         assert report["verdict"] == "blocked"
         assert [item["detail"] for item in report["reasons"] if item["code"] == "baseline_mostly_errors"] == [words]
@@ -128,8 +74,7 @@ def test_a_baseline_full_of_errors_makes_nothing_better(made):
     assert report["compare"] is None and report["baseline"]["results"]["errors"] == 45
     assert first(report) == "### TallyLock: most results before are errors (45 of 80), so the check fails"
     # And so does an anchor, with a code of its own.
-    report = gate.evaluate(made(C), gate.Options(require_timestamp=False, anchor_commit=A, anchor_ancestor=True), baseline=made(B),
-                           anchor=made(A, [], dead=5), context=WORKFLOW)
+    report = judged(made(C), made(B), anchor=made(A, [], dead=5))
     assert codes(report)["anchor_baseline_no_results"] == "block" and report["anchor"]["compare"] is None
     assert report["anchor"]["failures"][0]["runs"] == report["anchor"]["runs"] == 5
     assert [item["detail"] for item in report["reasons"] if item["code"] == "anchor_baseline_no_results"] == [
@@ -137,6 +82,52 @@ def test_a_baseline_full_of_errors_makes_nothing_better(made):
 
 
 # What the first line says.
+
+KEY, RUN = "That can be the key, the service, or a version that stops at these cases.", (
+    "That can be a run that stopped early or ran only some of the cases. If the others were taken out of the eval or have another name now, write a new "
+    "lock.")
+
+
+@pytest.mark.parametrize("cases, line, words, detail", [
+    (["mmmmm"] * 15 + ["11111"], "most results are missing (75 of 80)", f"The results file had no result for these cases. {RUN}",
+     f"75 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
+    (["mmmmm"] * 5 + ["eeeee"] * 5 + ["11111"] * 6, "most results are errors or missing (50 of 80)",
+     f"25 are errors: the eval got no answer or no score there. {KEY} 25 are missing: the results file had no result for these cases. {RUN}",
+     "50 of 80 candidate results are errors or missing, so there is nothing to compare. 25 are errors: the eval got no answer or no score there. "
+     f"{KEY} 25 are missing: the results file had no result for these cases. {RUN}"),
+    # One kind alone is more than half, so it is the one to look at.
+    (["mmmmm"] * 14 + ["1111e", "11111"], "most results are missing (70 of 80)", f"The results file had no result for these cases. {RUN}",
+     f"70 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
+    (["mmmmm"] * 15 + ["1111e"], "most results are missing (75 of 80)", f"The results file had no result for these cases. {RUN}",
+     f"75 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
+    # Nothing but errors and holes.
+    (["mmmmm"] * 15 + ["eeeee"], "no case passed or failed in any of the 5 runs",
+     f"5 are errors: the eval got no answer or no score there. {KEY} 75 are missing: the results file had no result for these cases. {RUN}",
+     "80 of 80 candidate results are errors or missing, so there is nothing to compare. 5 are errors: the eval got no answer or no score there. "
+     f"{KEY} 75 are missing: the results file had no result for these cases. {RUN}"),
+    (["m"] * 15 + ["e"], "no case passed or failed in the only run",
+     f"1 is an error: the eval got no answer or no score there. {KEY} 15 are missing: the results file had no result for these cases. {RUN}",
+     "16 of 16 candidate results are errors or missing, so there is nothing to compare. 1 is an error: the eval got no answer or no score there. "
+     f"{KEY} 15 are missing: the results file had no result for these cases. {RUN}")])
+def test_results_that_are_missing_are_no_results(cases, line, words, detail, monkeypatch):
+    """A run that pytest -x or -k cut short."""
+    # What the eval said about its errors, in a way that is no pass rule.
+    monkeypatch.setattr(gate._Side, "results", _with_task_errors(gate._Side.results))
+    report = judged(made(C, rows(*cases)), None, on_no_baseline="pass")
+    assert first(report) == f"### TallyLock: {line}, so the check fails" and paragraphs(report)[1] == words
+    assert [item["detail"] for item in report["reasons"] if item["code"] == "mostly_errors"] == [detail]
+    before = judged(made(C), made(B, rows(*cases)))
+    old = line.replace("results are", "results before are") if "results are" in line else f"{line} before"
+    assert first(before) == f"### TallyLock: {old}, so the check fails" and before["compare"] is None
+    assert paragraphs(before)[1] == f"There is nothing to compare with. {words.replace(f' {KEY}', '').replace(f' {RUN}', '')}"
+
+
+def _with_task_errors(real):
+    def results(side):
+        found = real(side)
+        return {**found, "error_codes": {"task_error": found["errors"]}} if found and found.get("errors") else found
+    return results
+
 
 def side(runs, gave, errors=0, results=0, missing=0):
     return {"runs": runs, "failures": [{"reason": "results_file", "runs": runs - gave}] if runs > gave else [],
@@ -159,8 +150,10 @@ def test_no_results_in_words(runs, plain, before, terminal):
     (side(5, 3, 48, 48), "every case ended in an error in all 3 runs that finished"), (side(5, 2, 32, 32), "every case ended in an error in both runs that finished"),
     (side(5, 1, 16, 16), "every case ended in an error in the one run that finished"),
     # A case without a result did not end in an error.
-    (side(5, 5, 60, 60, 20), "no case passed or failed in any of the 5 runs"), (side(2, 2, 30, 30, 2), "no case passed or failed in either of the 2 runs"),
-    (side(1, 1, 15, 15, 1), "no case passed or failed in the only run"), (side(5, 1, 15, 15, 1), "no case passed or failed in the one run that finished"),
+    (side(5, 5, 60, 80, 20), "no case passed or failed in any of the 5 runs"), (side(2, 2, 30, 32, 2), "no case passed or failed in either of the 2 runs"),
+    (side(1, 1, 15, 16, 1), "no case passed or failed in the only run"), (side(5, 1, 15, 16, 1), "no case passed or failed in the one run that finished"),
+    (side(5, 5, 0, 80, 75), "most results are missing (75 of 80)"), (side(5, 5, 30, 80, 20), "most results are errors or missing (50 of 80)"),
+    (side(5, 5, 41, 80, 20), "most results are errors (41 of 80)"),
     (side(5, 5, 48, 80), "most results are errors (48 of 80)"), (side(5, 3, 47, 48), "most results are errors (47 of 48)")])
 def test_errors_in_words(found, words):
     assert gatewords.erring(found, "", "") == words
@@ -168,7 +161,7 @@ def test_errors_in_words(found, words):
     assert gatewords.erring(found, "", " before") == (last if last != words else f"{words} before")
 
 
-def test_every_answer_without_results_fits_the_first_line_and_the_heading(made):
+def test_every_answer_without_results_fits_the_first_line_and_the_heading():
     """The action reads both. A parenthesis is new, for the number of errors."""
     word = r"[a-z][a-z0-9 ,()]*"
     seen = set()
@@ -182,16 +175,15 @@ def test_every_answer_without_results_fits_the_first_line_and_the_heading(made):
                     "only 2 of the 5 runs gave results", "only 2 of the 5 runs before gave results", "no results from any of the 5 runs before"}
 
 
-def test_beside_an_anchor_the_side_before_is_the_baseline(made):
-    report = gate.evaluate(made(C), gate.Options(require_timestamp=False, anchor_commit=A, anchor_ancestor=True),
-                           baseline=made(B, rows(*["11"] * 16), dead=3), anchor=made(A), context=WORKFLOW)
+def test_beside_an_anchor_the_side_before_is_the_baseline():
+    report = judged(made(C), made(B, rows(*["11"] * 16), dead=3), anchor=made(A))
     assert first(report) == "### TallyLock: only 2 of the 5 runs in the baseline gave results, so the check fails"
     assert f"In 3 of 5 runs in the baseline, {MISSING.format(LATEST)}." in gate.comment(report)
 
 
 # One or two runs with results.
 
-def test_too_few_runs_with_results_are_not_too_few_runs(made):
+def test_too_few_runs_with_results_are_not_too_few_runs():
     """Five runs were asked for and two gave results. "Record 5 runs a side" was no help."""
     now, why = made(C, rows(*["11"] * 16), dead=3), f"In 3 of 5 {{}}runs{{}}, {MISSING}."
     report = judged(now, made(B))
@@ -219,7 +211,7 @@ def test_too_few_runs_with_results_are_not_too_few_runs(made):
     ({}, 3, "block"), ({"on_no_baseline": "pass"}, 3, "block"), ({"baseline": "not_requested"}, 3, "warn"), ({"record_only": True}, 3, "warn"),
     # So few were asked for, so nothing is wrong yet.
     ({}, 0, "warn"), ({"on_no_baseline": "pass"}, 0, "warn"), ({"record_only": True}, 0, "warn")])
-def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(made, options, lost, severity):
+def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(options, lost, severity):
     now = made(C, rows(*["11"] * 16), dead=lost)
     report = judged(now, None, max_failed_runs=lost, **{"on_no_baseline": "first-only", **options})
     assert codes(report)["few_results"] == severity and (report["verdict"] == "blocked") is (severity == "block")
@@ -232,7 +224,7 @@ def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(made
         assert "few_results" not in codes(judged(other, None, max_failed_runs=5, **options))
 
 
-def test_after_a_lock_change_that_is_accepted_too_few_results_still_stop_it(made):
+def test_after_a_lock_change_that_is_accepted_too_few_results_still_stop_it():
     now = made(C, rows(*["11"] * 15), dead=3)  # One case is gone.
     report = judged(now, made(B), on_lock_change="accept", max_failed_runs=3)
     assert codes(report)["lock_changed"] == "warn" and codes(report)["few_results"] == "block"
@@ -241,19 +233,21 @@ def test_after_a_lock_change_that_is_accepted_too_few_results_still_stop_it(made
 
 # Plain scores.
 
-def test_a_run_without_a_score_is_no_result_once_a_direction_is_given(made):
+def test_a_run_without_a_score_is_no_result_once_a_direction_is_given():
     none, some = made(C, scores=[None] * 5), made(C, scores=[(9, 10), (8, 10), None, None], dead=1)
     old = made(B, scores=[(9, 10)] * 4)
     for before in (None, old):
         report = judged(none, before, score_direction="higher", max_failed_runs=5)
         assert codes(report) == {"no_results": "block"} and report["candidate"]["completed"] == 5
-    assert "In 5 of 5 candidate runs, the command gave no score." in report["reasons"][0]["detail"]
-    assert "Let your eval print the score on a line of its own, for example `tallylock: score=0.74`." in paragraphs(report)
+    # It can have printed one that is none, such as -0.5 or nan.
+    assert "In 5 of 5 candidate runs, the command gave no score that TallyLock can read." in report["reasons"][0]["detail"]
+    assert "Let your eval print its score on a line of its own, for example `tallylock: score=0.74`. A score is 0 or more." in paragraphs(report)
     # Without a direction nobody compares scores.
     assert "no_results" not in codes(judged(none, None, record_only=True))
     report = judged(some, old, score_direction="higher", max_failed_runs=1)
     assert first(report) == "### TallyLock: only 2 of the 5 runs gave results, so the check fails"
-    assert "In 2 of 5 runs now, the command gave no score. In 1 of 5 runs now, the command ended with exit code 1." in gate.comment(report)
+    assert ("In 2 of 5 runs now, the command gave no score that TallyLock can read. In 1 of 5 runs now, the command ended with exit code 1."
+            in gate.comment(report))
     dead = judged(made(C, scores=[], dead=2), None, score_direction="higher")
     assert paragraphs(dead)[1:3] == ["In both runs, the command ended with exit code 1.",
                                      "An eval that prints its score must end with exit code 0, also when cases fail."]
@@ -270,18 +264,27 @@ def test_a_run_without_a_score_is_no_result_once_a_direction_is_given(made):
              "runs again, so repair it and make a new commit.",
      "Next: open the log of this check. It holds what your eval printed. These runs stay in the stored record when the workflow runs again, so repair "
      "it and make a new commit.")])
-def test_the_step_after_a_version_without_results(made, context, log, errors):
+def test_the_step_after_a_version_without_results(context, log, errors):
     few = made(C, rows(*["11"] * 16), dead=3)
     for now, before, step in ((made(C, [], dead=5), None, log), (few, None, log), (few, made(B), log), (made(C, rows(*["eeeee"] * 16)), None, errors)):
         report = judged(now, before, context=context, on_no_baseline="pass")
         assert paragraphs(report).count(step) == gate.summary(report, {}).splitlines().count(step) == gate.human_lines(report).count(step) == 1
-    # Not when the other side is the one, and not when nobody failed.
-    for now, before in ((made(C), made(B, [], dead=5)), (made(C), made(B, rows(*["11"] * 16), dead=3)), (made(C, rows(*["11"] * 16)), made(B))):
-        assert "Next: " not in gate.comment(judged(now, before, context=context))
+    # When the side before is the one, that has to be recorded again. The terminal says it in the sentence about that side.
+    old = "Record the baseline again, as a new record (tallylock run --new-record)."
+    for before in (made(B, [], dead=5), made(B, rows(*["11"] * 16), dead=3), made(B, rows(*["eeeee"] * 16)), made(B, rows(*["mmmmm"] * 15, "11111"))):
+        for branch, again in ((None, "Next: record the baseline again, or compare with another one."),
+                              ("main", "Next: run the workflow again on `main`. That records the baseline again.")):
+            report = judged(made(C), before, context=context and {**context, "baseline_branch": branch})
+            texts = [gate.comment(report), gate.summary(report, {}), "\n".join(gate.human_lines(report)).replace("on main.", "on `main`.")]
+            assert [text.count(again) for text in texts] == [int(context is not None)] * 3 and [text.count("Next: ") for text in texts] == [
+                int(context is not None)] * 3
+            assert (old in texts[2]) is (context is None)
+    # And nothing when too few were asked for.
+    assert "Next: " not in gate.comment(judged(made(C, rows(*["11"] * 16)), made(B), context=context))
 
 
 @pytest.mark.parametrize("good, dead", [(good, dead) for good in range(6) for dead in range(1, 5)])
-def test_max_failed_runs_is_named_only_where_it_helps(made, good, dead):
+def test_max_failed_runs_is_named_only_where_it_helps(good, dead):
     """With the option as it is named, the check has to pass. The first repository that used it had a green check without a single result."""
     now, before = made(C, rows(*["1" * good] * 16) if good else [], dead=dead), made(B)
     report = judged(now, before)
@@ -298,7 +301,7 @@ def test_max_failed_runs_is_named_only_where_it_helps(made, good, dead):
                                                  "an outage, run the workflow again.")
 
 
-def test_the_reasons_stand_beside_the_number_of_failed_runs(made):
+def test_the_reasons_stand_beside_the_number_of_failed_runs():
     why = f"In 1 of 6 runs{{}}, {MISSING.format(LATEST)}."
     now = made(C, dead=1)
     assert f"1 run now failed, so it was not compared, and these numbers do not show it. {why.format(' now')}" in gate.comment(judged(now, made(B)))
@@ -309,7 +312,27 @@ def test_the_reasons_stand_beside_the_number_of_failed_runs(made):
         f"- Fails the check: 1 of the 6 runs of this version failed, and none may fail. {why.format('')} If that was an outage, ")
 
 
-def test_a_later_copy_of_the_record_is_judged_by_its_later_runs(made):
+@pytest.mark.parametrize("options", [{}, {"record_only": True}, {"baseline": "not_requested"}, {"on_no_baseline": "pass"}, {"on_lock_change": "accept"}])
+def test_runs_that_failed_are_said_in_every_answer_also_where_they_are_allowed(options):
+    """With max-failed-runs: 5 and five dead runs of ten, the summary said nothing about them."""
+    now = made(C, rows(*["11111"] * (15 if "on_lock_change" in options else 16)), dead=5)
+    report = judged(now, made(B) if options.keys() <= {"on_lock_change"} else None, max_failed_runs=5, **options)
+    assert report["verdict"] != "blocked"
+    why = f"In 5 of 10 {{}}runs{{}}, {MISSING.format(LATEST)}."
+    assert why.format("", " now") in gate.comment(report) or f"5 of 10 runs gave results. {why.format('', '')}" in gate.comment(report)
+    assert f"5 of 10 candidate runs gave results. {why.format('candidate ', '')}" in gate.summary(report, {}).splitlines()
+    plain = why.format("candidate ", "").replace("`", "")
+    assert f"5 of 10 candidate runs gave results. {plain}" in gate.human_lines(report)
+    # Said once, and not beside a reason that says it.
+    blocked = judged(now, None, max_failed_runs=0, on_no_baseline="pass")
+    for text in (gate.summary(blocked, {}), "\n".join(gate.human_lines(blocked)), gate.summary(report, {})):
+        assert text.count("In 5 of 10 candidate runs, ") == 1
+    # The side before.
+    report = judged(made(C), made(B, dead=5))
+    assert f"5 of 10 baseline runs gave results. {why.format('baseline ', '')}" in gate.summary(report, {}).splitlines()
+
+
+def test_a_later_copy_of_the_record_is_judged_by_its_later_runs():
     """The runs that failed before belong to the side before."""
     plan = GATES.plan(GENERATOR.build.make_lock(case_ids=[f"case-{number:03d}" for number in range(1, 17)]), 10, C)
     before = made(C, rows(*["1111"] * 16), manifest=plan, n=10, dead=1)
@@ -322,7 +345,7 @@ def test_a_later_copy_of_the_record_is_judged_by_its_later_runs(made):
 
 # The terminal: compare and score.
 
-def test_compare_says_it_once_for_all_claims(made, tmp_path, capsys):
+def test_compare_says_it_once_for_all_claims(tmp_path, capsys):
     few, dead = made(C, rows(*["11"] * 16), dead=3), made(C, [], dead=5)
     why = f"In {{}} of 5 {{}} runs, {MISSING.format(' .latest_run_full.json')}."
     again = "Record the baseline again, as a new record (tallylock run --new-record)."

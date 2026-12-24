@@ -13,6 +13,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Note: `identical_to_baseline`. 5 candidate runs gave the same results as a baseline run, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 - Note: `identical_case_results`. 4 candidate attempts have the same case results as an earlier attempt of the candidate plan.
 
+5 of 6 baseline runs gave results. In 1 of 6 baseline runs, the results file `export.json` had no result for any case in the lock.
+
 No case broke. All 8 cases passed every completed baseline run, and each of them passed at least one candidate run.
 
 What this check could see: it would usually notice if 1 of 8 cases that always passed broke, or if 1 of 8 cases that never needed a human now always needed one. A drop of the pass rate under 15.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.8 points. A rise of the human intervention rate under 22.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.7 points.

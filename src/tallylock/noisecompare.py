@@ -40,6 +40,11 @@ def is_earlier(base: dict, cand: dict) -> bool:
     return [item.encode("utf-8") for item in lines[:len(earlier)]] == [item.encode("utf-8") for item in earlier]
 
 
+def _apart(base: dict, cand: dict) -> bool:
+    """Whether two ledgers of one plan have no run in common. Each line names the one before it, so with one they share the first too."""
+    return base["doc"]["ledger"][0] != cand["doc"]["ledger"][0]
+
+
 def _empty(reason: str | None, same_plan: bool = False, base: dict | None = None, cand: dict | None = None,
            added: int = 0) -> dict:
     states = {name: None if reason is None else {"state": "not_comparable"} for name in CLAIMS[:3]}
@@ -130,15 +135,27 @@ def _dataset(state: dict) -> str | None:
         return None
 
 
-def compare_states(base: dict, cand: dict, min_detectable: str) -> dict:
-    """The locked claims of two states that passed their checks. Tolerances are the baseline's."""
+def errors_passed(state: dict) -> dict:
+    """The same runs, as if every case that ended in an error had passed and had needed nobody."""
+    def mild(value):
+        erred = [verdict == "error" for verdict in value["verdict"]]
+        return {**value, "verdict": ["pass" if bad else verdict for bad, verdict in zip(erred, value["verdict"])],
+                "interventions": value["interventions"] and [0 if bad else count for bad, count in zip(erred, value["interventions"])]}
+    rows = state["import"]
+    return {**state, "import": {**rows, "case_results": {seq: mild(value) for seq, value in rows["case_results"].items()}}}
+
+
+def compare_states(base: dict, cand: dict, min_detectable: str, apart: bool = False) -> dict:
+    """The locked claims of two states that passed their checks. Tolerances are the baseline's. apart: see compare_sides."""
     lock, other = _info(base)["lock"], _info(cand)["lock"]
     same = base["doc"]["plan_id"] == cand["doc"]["plan_id"]
     added = locks.added_cases(lock, other)
     if added is None:
         return _empty("different_lock", same, base, cand)
     if same and not is_earlier(base, cand):
-        return _empty("forked_ledger", same, base, cand)
+        if not (apart and _apart(base, cand)):
+            return _empty("forked_ledger", same, base, cand)
+        same = False
     left, right = attempts(base), attempts(cand, len(base["entries"]) if same else 0, lock if added else None)  # N-1
     out = _empty(None, same, base, cand, len(added))
     out["candidate"]["compared"] = len(right.completed)
@@ -206,9 +223,11 @@ def _setup(base: dict, cand: dict) -> dict:
 
 
 def compare_scores(base: dict, cand: dict, direction: str, tolerance: str, min_detectable: str,
-                   accept_command: bool = False) -> dict:
-    """2.1: the plain scores of two states without a lock."""
+                   accept_command: bool = False, apart: bool = False) -> dict:
+    """2.1: the plain scores of two states without a lock. apart: see compare_sides."""
     same = base["doc"]["plan_id"] == cand["doc"]["plan_id"]
+    if same and not is_earlier(base, cand) and apart and _apart(base, cand):
+        same = False
     out = {**_empty(None, same, base, cand), "min_detectable": min_detectable}
     if same and not is_earlier(base, cand):
         return {**out, "reason": "forked_ledger", "score": {"state": "not_comparable"}}
@@ -231,15 +250,16 @@ def compare_scores(base: dict, cand: dict, direction: str, tolerance: str, min_d
 
 
 def compare_sides(base: dict | None, cand: dict | None, direction: str | None, tolerance: str, min_detectable: str,
-                  accept_command: bool = False) -> dict:
-    """The gate's comparison: locked claims, plain scores, or the reason neither applies. None is a broken file."""
+                  accept_command: bool = False, apart: bool = False) -> dict:
+    """The gate's comparison: locked claims, plain scores, or the reason neither applies. None is a broken file. apart: whether two ledgers
+    of one plan without a run in common are two samples of it. For a baseline and its candidate they are not: one of them must be wrong."""
     if base is None or cand is None:
         return _empty("not_valid", False, base, cand)
     locked = [_info(state).get("lock") is not None for state in (base, cand)]
     if all(locked):
-        return compare_states(base, cand, min_detectable)
+        return compare_states(base, cand, min_detectable, apart)
     if any(locked):  # C-5
         return _empty("different_lock", False, base, cand)
     if direction is None:
         return _empty("no_lock", False, base, cand)
-    return compare_scores(base, cand, direction, tolerance, min_detectable, accept_command)
+    return compare_scores(base, cand, direction, tolerance, min_detectable, accept_command, apart)

@@ -1447,9 +1447,6 @@ def _claims_compare(args, phase):
         if result['reason'] is None:
             old, new = ((info['lock'], compare.results_in(data)) for (_, info), data in zip(plans, sides))
             found |= gate.metrics(*old, *new, plans[0][0] == plans[1][0])
-            after = result['baseline']['runs'] if result['same_plan'] else 0  # Only the later runs of one plan are the candidate's.
-            why = {'baseline': compare.failures_in(sides[0]), 'candidate': compare.failures_in(sides[1], after)}
-            found |= {'failures': why} if any(why.values()) else {}
         return found
     if args.rule == 'exact':
         if args.min_detectable is not None:
@@ -1459,6 +1456,10 @@ def _claims_compare(args, phase):
         return {**result, **told(result), 'code': 0 if all(state == 'not_worse' for state in states) else 3}
     result = noisecompare.compare(*sides, *([] if args.min_detectable is None else [_detectable(args.min_detectable)]))
     states = [result[name]['state'] for name in noisecompare.CLAIMS if result[name] is not None]
+    if result['reason'] is None:
+        after = result['baseline']['runs'] if result['same_plan'] else 0  # Only the later runs of one plan are the candidate's.
+        why = {'baseline': compare.failures_in(sides[0]), 'candidate': compare.failures_in(sides[1], after)}
+        result |= {'failures': why} if any(why.values()) else {}
     return {**result, **told(result), 'code': 0 if all(state in ('not_worse', 'unclear') for state in states) else 3}
 
 

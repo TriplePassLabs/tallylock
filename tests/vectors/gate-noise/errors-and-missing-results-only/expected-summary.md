@@ -9,7 +9,9 @@ It used only the runs recorded in these files. It does not show that the runs we
 | cost per finished task | not compared | none, worst unbounded |  | none |
 | human intervention rate | not compared | 40.0%, worst 100.0% |  | none |
 
-- Blocked: `mostly_errors`. 48 of 48 candidate results are errors, so there is nothing to compare: the eval got no answer or no score there. That can be the key, the service, a version that stops at these cases, or a pass rule in the lock that asks for another score.
+- Blocked: `mostly_errors`. 80 of 80 candidate results are errors or missing, so there is nothing to compare. 48 are errors: the eval got no answer or no score there. That can be the key, the service, a version that stops at these cases, or a pass rule in the lock that asks for another score. 32 are missing: the results file had no result for these cases. That can be a run that stopped early or ran only some of the cases. If the others were taken out of the eval or have another name now, write a new lock.
+
+5 of 6 candidate runs gave results. In 1 of 6 candidate runs, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read.
 
 Next: open the log of this check. It holds what your eval printed. Repair it and push again, or run the workflow again if it was an outage.
 

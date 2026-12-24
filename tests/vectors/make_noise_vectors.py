@@ -867,6 +867,37 @@ def gate_cases(files: Files):
     stopped = [{"exit": 1} for _ in range(5)]
     yield "plain-no-results", *plain(high, [], [*up, *both], c_={"setup": setup, "extra": stopped}), "blocked"
     yield "plain-no-scores", {CAND: files.plain([None] * 5, c, setup=setup), **first}, [*alone, *up], "blocked"
+    # The first comment that anybody sees.
+    yield "first-check", {CAND: files.imports(sixteen[1], c, tag="c"), **first}, alone, "pass"
+    holes = rows(*["11111/11111"] * 13, "11111/1111e", "11111/1mm11", "11111/mm011")[1]
+    yield "first-check-with-gaps", {CAND: files.imports(holes, c, tag="c", extra=lost(1)), **first}, [*alone, "--max-failed-runs", "1"], "pass"
+    yield "first-check-with-too-few-runs", {CAND: files.imports(sixteen[1][:2], c, tag="c"), **first}, alone, "pass"
+    yield "plain-first-check", {CAND: files.plain([(988, 1000)] * 5, c, setup=setup), **first}, [*alone, *up], "pass"
+    # A run that was cut short, and runs that failed where that is allowed.
+    cut = rows(*["11111/mmmmm"] * 14, "11111/11111", "11110/11011")
+    yield "most-results-are-missing", *case(files.imports(cut[0], b), files.imports(cut[1], c, tag="c"), both, **pull), "blocked"
+    yield "most-results-of-the-baseline-are-missing", *case(files.imports(cut[1], b), files.imports(cut[0], c, tag="c"), both, **pull), "blocked"
+    yield "failed-runs-that-are-allowed", *case(files.imports(sixteen[0], b), files.imports(sixteen[1], c, tag="c", extra=lost(5)), [
+        *both, "--max-failed-runs", "5"], **pull), "pass"
+
+    def three(*cases, head=b, **more):
+        """The release, the base branch and this version, from one text per case: '11111/00000/00000'."""
+        then, main = rows(*(case.rpartition("/")[0] for case in cases))
+        now = rows(*(case.partition("/")[2] for case in cases))[1]
+        return {BASE: files.imports(main, head), CAND: files.imports(now, c, tag="c"),
+                "anchor.tallylock.json": files.imports(then, gates.ANCHOR_HEAD, tag="a"),
+                "context.json": {**pull["context.json"], "anchor_tag": "v1.0.1"}, **more}, [
+                    *gates.RELEASE_ARGS, "--baseline-commit", head, "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD,
+                    "--anchor-ancestor", *both]
+    # What was worse on the base branch before is no reason to stop this pull request (0.3.7).
+    held = ["11111/11111/11111"] * 20 + ["11011/10111/11110", "11101/11111/10111", "11111/11111/11101", "11111/11011/11111"]
+    yield "worse-than-the-release-as-the-base-branch-was", *three(*held, *["11111/00000/00000"] * 6), "pass"
+    yield "better-and-still-worse-than-the-release", *three(*held, *["11111/00000/11111"] * 8, *["11111/00000/00000"] * 5), "pass"
+    yield "a-slow-decline", *three(*["11111/11111/11111"] * 25, "11111/11011/11010", "11111/11110/10011", "11111/11110/01110", "11111/11111/01101",
+                                   "11111/11111/01011"), "blocked"
+    yield "worse-than-the-release-and-errors-on-the-base-branch", *three(*held, *["11111/eeeee/00000"] * 6), "blocked"
+    # Two ledgers of one plan: the release and the base branch recorded the same commit, each for itself.
+    yield "worse-than-the-release-on-the-same-commit", *three(*held, *["11111/00000/00000"] * 6, head=gates.ANCHOR_HEAD), "pass"
 
 
 def expected_gate(report: dict) -> dict:

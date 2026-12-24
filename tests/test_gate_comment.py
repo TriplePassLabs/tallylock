@@ -20,7 +20,8 @@ VECTORS = ROOT/"tests/vectors"
 CASES = VECTORS/"gate-noise"
 COMMENTS = {path.parent.name: path.read_text() for path in sorted(CASES.glob("*/expected-comment.md"))}
 STOPS = gate._NOT_VALID | gate._NOT_COMPARABLE | {"no_baseline"}
-FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,]*?), (so|but|and) the check (passes|fails)(?: for another reason)?")
+FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,()]*?), (so|but|and) the check (passes|fails)(?: for another reason)?"
+                   r"(?:, (?:but|and) still worse than (?:release `[^`]+`|the anchor), as `[^`]+` already was)?")
 
 
 def _load(name):
@@ -157,7 +158,8 @@ def expected_of(folder):
 def test_the_first_line_says_so_only_where_one_follows_from_the_other(answer, blocks, line, monkeypatch):
     monkeypatch.setattr(gatewords, "headline", lambda report: answer)
     report = {"policy": {"name": "release"}, "verdict": "blocked" if blocks else "recorded" if answer.startswith("recorded") else "pass",
-              "reasons": [{"code": code, "severity": "block"} for code in sorted(blocks)] + [{"code": "claim_worse", "severity": "warn"}]}
+              "reasons": [{"code": code, "severity": "block"} for code in sorted(blocks)] + [{"code": "claim_worse", "severity": "warn"}],
+              "candidate": {"runs": 5}, "baseline": {"runs": 5}, "anchor": None, "no_baseline": None, "compare": {"same_plan": False}}
     assert gatecomment._first_line(report, STOPS) == f"### TallyLock: {line}"
     assert FIRST.fullmatch(f"### TallyLock: {line}")
     report["policy"]["name"] = "safety"
@@ -181,8 +183,9 @@ def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
     unknown = {name for name in plain if "unknown" in expected(name)["claims"].values()}
     assert unknown == {"cost-baseline-lower-bound-allowed", "nothing-can-get-worse", "errors-in-one-of-ten", "many-cases-that-moved"}
     warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown"}
-    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run", "a-failed-run"}
-    assert said < plain and plain - said == unknown | warned | failed
+    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run", "a-failed-run", "failed-runs-that-are-allowed"}
+    before = {"worse-than-the-release-as-the-base-branch-was", "worse-than-the-release-on-the-same-commit"}
+    assert said < plain and plain - said == unknown | warned | failed | before
     assert all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") and "Warning: " not in COMMENTS[name].replace("Warning: The cost", "") for name in said)
 
 
@@ -450,10 +453,11 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     for name, text in COMMENTS.items():
         worse = text.startswith("### TallyLock: worse")
         # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
-        since = {"anchor-worse": "commit `a0a0a0a0`", "a-baseline-with-uncommitted-changes": "the baseline (commit `c0c0c0c0` and uncommitted changes)"}
+        since = {**dict.fromkeys(("anchor-worse", "a-slow-decline", "worse-than-the-release-and-errors-on-the-base-branch"), "commit `a0a0a0a0`"),
+                 "a-baseline-with-uncommitted-changes": "the baseline (commit `c0c0c0c0` and uncommitted changes)"}
         words = SAME if name.startswith("same-plan") else NEXT.format(since.get(name, "commit `b0b0b0b0`"))
         assert (words in parts(text)[0]) is (worse and name not in known), name
-        repair = "\n\nNext: open the log of this check. It " in text
+        repair = re.search(r"\n\nNext: (open the log of this check\. It |run the workflow again on `main`\. |record the baseline again, )", text) is not None
         assert text.count("Next: ") == (worse and name not in known or repair) and not (worse and repair), name
     # One commit on both sides, such as a run every night: nothing changed since then, unless it is in no commit.
     first = whole("worse")
@@ -849,12 +853,16 @@ def test_what_blocks_or_warns_is_never_in_the_fold():
     for name, text in COMMENTS.items():
         seen, fold = parts(text.replace("\\", ""))
         assert not re.search(r"Warning|Fails the check|ossibly broken|same results as|Earlier checks|is new in|are new in", fold), name
+        # What a first line says of runs without results is not said again, and neither is that there is nothing to compare with yet.
+        answer = {*gatecomment._LEAD, *gate._NO_RESULTS, *(["no_baseline"] if ": nothing to compare with yet, so " in text else [])}
+        if any(item["code"] == "few_results" for item in expected(name)["reasons"]) or re.match(r"### TallyLock: (no results|only \d)", text):
+            answer.add("too_many_failed_runs")
         for item in expected(name)["reasons"]:
-            if item["code"] not in (*gatecomment._LEAD, *gatewords.FIRST) and item["severity"] != "note":
+            if item["code"] not in (*answer, *gatewords.FIRST, "too_many_failed_runs") and item["severity"] != "note":
                 label = {"block": "Fails the check", "warn": "Warning"}[item["severity"]]
                 assert f"\n- {label}: {item['detail']}\n" in seen, name
                 listed += 1
-        assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in gatecomment._LEAD for item in expected(name)["reasons"])
+        assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in answer for item in expected(name)["reasons"])
     assert listed > 10
 
 

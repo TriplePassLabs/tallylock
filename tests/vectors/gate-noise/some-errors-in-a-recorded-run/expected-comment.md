@@ -1,6 +1,6 @@
 ### TallyLock: recorded, not compared, so the check passes
 
-Warning: 15 of 80 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.
+Warning: 15 of 80 results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.
 
 <details><summary>More: the commits and the receipt</summary>
 

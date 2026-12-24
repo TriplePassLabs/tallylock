@@ -18,7 +18,7 @@ _IMPORTS = {"import_unreadable": "results_file", "import_too_large": "results_fi
 _FILE = {"results_file": "was missing, was older than the run, or could not be read", "results_file_too_large": "was larger than TallyLock reads",
          "results_file_refused": "did not pass its check ({code})", "no_locked_case": "had no result for any case in the lock",
          "repeated_file": "repeated that of another run"}
-_RUN = {"no_score": "the command gave no score", "stopped": "TallyLock was stopped before the command ended",
+_RUN = {"no_score": "the command gave no score that TallyLock can read", "stopped": "TallyLock was stopped before the command ended",
         "not_recorded": "TallyLock could not record the result", "other": "the reason is not known"}
 # After these the command may have ended well, and only TallyLock could not go on.
 _NOT_RECORDED = ("recording failed", "outputs refused", started.REASON)
@@ -88,7 +88,8 @@ def hint(found: list[dict]) -> str | None:
         return 'That file needs one line for each case, for example `{"case": "arith-1", "pass": true}`.'
     if kind == "exit_code" and 0 < found[0]["exit_code"] < 126:  # From 126 on the shell or a signal says that the eval did not end by itself.
         return "An eval that prints its score must end with exit code 0, also when cases fail."
-    return "Let your eval print the score on a line of its own, for example `tallylock: score=0.74`." if kind == "no_score" else None
+    return ("Let your eval print its score on a line of its own, for example `tallylock: score=0.74`. A score is 0 or more." if kind == "no_score" else
+            None)
 
 
 def _file(names: list, show) -> str:

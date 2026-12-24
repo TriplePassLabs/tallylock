@@ -2,6 +2,8 @@
 
 There is nothing to compare with. In 5 of 5 runs before, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read.
 
+Next: record the baseline again, or compare with another one.
+
 <details><summary>More: the commits and the receipt</summary>
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 3602af60 at commit c0c0c0c0.

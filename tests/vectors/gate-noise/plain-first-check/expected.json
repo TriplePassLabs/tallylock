@@ -1,0 +1,20 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "no_baseline",
+   "severity": "warn",
+   "claim": null,
+   "detail": "There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_compared"
+ },
+ "no_baseline": "first_adoption",
+ "compare": null
+}

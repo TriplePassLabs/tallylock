@@ -12,6 +12,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Blocked: `baseline_no_results`. None of the 5 baseline runs gave results, so there is nothing to compare with. In 5 of 5 baseline runs, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read.
 
+Next: record the baseline again, or compare with another one.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 eeb33da352bbb6a2d68ce08c1c95a6c04fc4cfe87273e3c0a3131be83c382e57; plan 0898a7d1 at commit b0b0b0b0; 5 runs, 0 completed, 5 failed.
 
 Candidate: plan 3602af60 at commit c0c0c0c0, set `golden set`, lock 0c93914c; 5 runs, 5 completed, 0 failed; file SHA-256 b55c3c3abe86359f508682459c96c0f726635fd53a610c025aa4ab15aadfc6f7.

@@ -12,6 +12,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 - Blocked: `baseline_mostly_errors`. 54 of 80 baseline results are errors, so there is nothing to compare with: the eval got no answer or no score there.
 
+Next: record the baseline again, or compare with another one.
+
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 da561c4bbcd1ddfa21560270da677147530d8342b476a7cd728d589ad6907899; plan 0898a7d1 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
 Candidate: plan 3602af60 at commit c0c0c0c0, set `golden set`, lock 0c93914c; 5 runs, 5 completed, 0 failed; file SHA-256 bb1734fba5dd38d318d2f39366cdba4d2c14295dd7da931d52b157528252cf29.

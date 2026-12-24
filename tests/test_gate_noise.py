@@ -782,7 +782,8 @@ def test_the_first_line_of_the_comment_stands_alone():
     """The action puts its own headline there when a pull request changes the check itself (0.3 A-2)."""
     for path in CASES.glob("*/expected-comment.md"):
         lines = path.read_text().splitlines()
-        assert re.fullmatch(r"### TallyLock: [a-z][a-z0-9 ,]*?, (so|but|and) the check (passes|fails)( for another reason)?", lines[0])
+        assert re.fullmatch(r"### TallyLock: [a-z][a-z0-9 ,()]*?, (so|but|and) the check (passes|fails)( for another reason)?"
+                            r"(, (but|and) still worse than release `v1\.0\.1`, as `main` already was)?", lines[0])
         assert lines[1] == "" and lines[2] != "" and not any(line.startswith("#") for line in lines[1:]), path
 
 
@@ -1363,7 +1364,7 @@ def test_errors_stand_right_under_the_answer(name, side, words, whole):
         here = here.replace(old, new)
     # A new key alone changes nothing: these runs stay in the record. The comment is for pull requests, where they do not.
     words += f" These runs {STAYS['store']}" if name == "errors-among-others" else ""
-    here = words if name == "some-errors-in-a-recorded-run" else here
+    here = words.replace("candidate results", "results") if name == "some-errors-in-a-recorded-run" else here
     assert comment.splitlines()[1:4] == ["", f"Warning: {here}", ""] and "make a new commit" not in here.replace(words, "")
     assert summary.splitlines()[1:4] == ["", f"Warning: `{code}`. {words}", ""]
     assert lines[1] == f"Warning ({code}): {words}"

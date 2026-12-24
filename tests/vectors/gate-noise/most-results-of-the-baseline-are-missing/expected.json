@@ -1,0 +1,19 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "baseline_mostly_errors",
+   "severity": "block",
+   "claim": null,
+   "detail": "70 of 80 baseline results are missing, so there is nothing to compare with: the results file had no result for these cases."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": null
+}

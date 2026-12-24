@@ -195,14 +195,14 @@ class _Side:
                                profile=self.lock["profile"] if self.lock is not None else None)
 
     def unusable(self) -> str | None:
-        """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors."""
+        """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors or missing."""
         if len(self.state["entries"]) == sum(group["runs"] for group in self.failures()):
             return "no_results"
         found = self.results() or {}
-        return "mostly_errors" if 2 * found.get("errors", 0) > found.get("results", 0) else None
+        return "mostly_errors" if 2 * (found.get("errors", 0) + found.get("missing", 0)) > found.get("results", 0) else None
 
     def results(self) -> dict | None:
-        """0.3.7: what the runs gave, for a check that compares them with nothing."""
+        """0.3.7: what the runs gave, for a check that compares them with nothing. results: one for each case of the lock in each run."""
         if self.scores:
             scores = noisecompare.scored(self.state)[0]
             return {"runs": len(scores), "mean": tally._display(tally.statistics(scores)["mean"])} if scores else None
@@ -210,7 +210,7 @@ class _Side:
             return None
         columns, cases = [value for _, value in self.completed_results()], self.lock["set"]["case_count"]
         found, codes = (Counter(item for value in columns for item in value[name]) for name in ("verdict", "error"))
-        return {"runs": len(columns), "cases": cases, "results": len(columns) * cases - found["missing"], "passed": found["pass"],
+        return {"runs": len(columns), "cases": cases, "results": len(columns) * cases, "passed": found["pass"],
                 "errors": found["error"], "missing": found["missing"],
                 "error_codes": {code: codes[code] for code in sorted(code for code in codes if code is not None)}}
 
@@ -322,10 +322,10 @@ def _detail(code: str, values: dict) -> str:
                                       "tallylock verify shows which one.",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
         "no_results": "No attempt of the candidate plan completed, so there is nothing to compare.",
-        "mostly_errors": "More than half of the candidate's case results are errors, so there is nothing to compare.",
+        "mostly_errors": "More than half of the candidate's case results are errors or missing, so there is nothing to compare.",
         "few_results": "{text}",
         "baseline_no_results": "No attempt of the {side} plan completed, so there is nothing to compare with.",
-        "baseline_mostly_errors": "More than half of the {side}'s case results are errors, so there is nothing to compare with.",
+        "baseline_mostly_errors": "More than half of the {side}'s case results are errors or missing, so there is nothing to compare with.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
         "no_baseline": "{no_baseline_text}",
         "baseline_not_valid": "The {side} receipt file is not valid: its integrity, proofs, claim or import row "
@@ -730,6 +730,31 @@ def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
                                       options.min_detectable, options.on_command_change == "accept")
 
 
+def _on_the_branch(anchor: _Side, base: _Side, options: Options) -> dict:
+    """0.3.7: the base branch's own run, compared with the anchor as the candidate is. already_worse: the claims that are worse there too, and
+    that still are when every error there counts as passed."""
+    def compared(state):
+        found = noisecompare.compare_sides(anchor.checked(), state, options.score_direction, options.score_tolerance, options.min_detectable,
+                                           options.on_command_change == "accept", apart=True)
+        return found, _states(found, base.lock, "noise")
+    compare, claims = compared(base.checked())
+    worse = [name for name, state in claims.items() if state == "worse"]
+    if worse and base.lock is not None:
+        mild = compared(noisecompare.errors_passed(base.checked()))[1]
+        worse = [name for name in worse if mild[name] == "worse"]
+    return {"compare": compare, "claims": claims, "already_worse": worse}
+
+
+def _was_worse_already(found: dict, items: list[dict]) -> None:
+    """What was worse on the base branch before this pull request is no reason to stop it. found: see _on_the_branch. items: the reasons
+    that stop it because of the anchor."""
+    for item in items:
+        already = item["claim"] in found["already_worse"]
+        item["detail"] += gatewords.on_the_branch(item["claim"], found, already)
+        if already:
+            item["severity"] = "warn"
+
+
 def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
     """Errors in a tenth of a side's results or more. A run that is only recorded is the baseline of the next check, so its
     errors are said too."""
@@ -846,18 +871,24 @@ _NOT_WORSE = ("Nothing it tested was shown to be worse than the baseline by more
               "tolerance.")
 
 
-def _found(codes: dict[str, set[str]], compared: bool) -> str | None:
-    """What a check without a worse claim did find (N-8): a real drop inside the tolerance, cases that broke, or an earlier
-    plan that was blocked. With one of them it must not say that nothing was worse."""
+def _found(codes: dict[str, set[str]], compared: bool, plain: bool) -> str | None:
+    """What a check without a worse claim did find (N-8): a real drop inside the tolerance, cases that broke, an earlier plan
+    that was blocked, or a claim that is worse than the anchor as the baseline already was (0.3.7). With one of them it must
+    not say that nothing was worse."""
     main = {code.removeprefix("anchor_") for code in codes["all"]}
     answered = compared and not {code.removeprefix("anchor_") for code in codes["block"]} & _NO_ANSWER
     out = []
+    if older := "anchor_claim_worse" in codes["all"] - codes["block"]:
+        out.append(f"{'The candidate' if plain else 'At least one claim'} is still worse than the anchor, as the baseline already was.")
     if "drop_within_tolerance" in main:
         out.append("It found a real change for the worse, but not by more than the tolerance"
                    + (", and cases that got worse." if "cases_broken" in main else "."))
     elif "cases_broken" in main:
-        out.append("It found cases that got worse, more than chance explains, but no average that was shown to be worse by "
-                   "more than run-to-run noise and the tolerance.")
+        out.append("It found cases that got worse, more than chance explains" + ("." if older else (
+            ", but no average that was shown to be worse by more than run-to-run noise and the tolerance.")))
+    elif older and answered and "earlier_plans_blocked" not in main:
+        out.append(f"Against the baseline, {'it' if plain else 'none'} was {'not ' if plain else ''}shown to be worse by more than run-to-run "
+                   "noise and the tolerance.")
     if "earlier_plans_blocked" in main:
         out.append("At least one earlier plan since the baseline was blocked"
                    + (", so this check blocks too." if "earlier_plans_blocked" in codes["block"] else "."))
@@ -901,7 +932,7 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
 def _noise_first(verdict: str, plain: bool, compared: bool, codes: dict[str, set[str]]) -> str:
     what, rules, who = ("plain scores", "with the direction and tolerance the policy sets", "The candidate") if plain else (
         "claims", "under the locked rules", "At least one claim")
-    found = _found(codes, compared)
+    found = _found(codes, compared, plain)
     if verdict == "pass":
         answer = (f"{_NOT_WORSE} That is not proof that nothing got worse: read what the check could have seen."
                   if found is None else f"{found} Read the reasons, and what the check could have seen.")
@@ -1065,6 +1096,8 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         report["candidate"].update({"results": found} if (found := cand.results()) is not None else {})
         reasons.add(code, "block", **_text(lambda show: gatewords.unusable(code, report["candidate"], "candidate", where, show)))
         return finish()
+    if noisy and (baseline is None or options.record_only) and (found := cand.results()) is not None:
+        report["candidate"]["results"] = found
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
         reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs, **(_text(
@@ -1141,6 +1174,10 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
                             **({"diff_clean": result["facts"]["diff_clean"]} if noisy else {}),
                             **{key: result["facts"][key] for key in ("runs", "failures", "results") if noisy and "failures" in result["facts"]
                                and key in result["facts"]}}
+        stopping = [item for item in reasons.items if item["code"] in ("anchor_claim_worse", "anchor_claim_unclear") and item["severity"] == "block"]
+        if noisy and branch is not None and stopping:
+            report["anchor"]["baseline"] = _on_the_branch(anchor_side, base_side, options)
+            _was_worse_already(report["anchor"]["baseline"], stopping)
     # G-18
     if earlier:
         plans = []
@@ -1360,11 +1397,12 @@ def summary(report: dict, figures: dict) -> str:
         out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, text)}" for item in listed]
         out.append("")
     if noisy:
-        for block in [*gatewords.lock_lines(report["reasons"], code),
+        hint = failures.hint(report["candidate"].get("failures", []))
+        for block in [*([line] for line in (*gatewords.dead_runs(report, code), hint) if line), *gatewords.lock_lines(report["reasons"], code),
                       *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
             out += [*block, ""]
-        out += [text for part in (failures.hint(report["candidate"].get("failures", [])), gatewords.next_step(report, code, new)) if part
-                for text in (part, "")]
+        if step := gatewords.next_step(report, code, new):
+            out += [step, ""]
     old = gatewords.old_baseline(report, new) if noisy else None
     for line in (parts["base"], parts["cand"], old, parts["earlier"]):
         if line:
@@ -1419,6 +1457,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
         out.append(line + ".")
     out += said(_listed(report))
     if report["format"] == NOISE_FORMAT:
+        out += gatewords.dead_runs(report, plain)
         out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain), ", use --json.")
         out += gatewords.whole_lists(
             gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None),

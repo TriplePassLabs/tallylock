@@ -6,7 +6,7 @@
    "code": "mostly_errors",
    "severity": "block",
    "claim": null,
-   "detail": "48 of 48 candidate results are errors, so there is nothing to compare: the eval got no answer or no score there. That can be the key, the service, a version that stops at these cases, or a pass rule in the lock that asks for another score."
+   "detail": "80 of 80 candidate results are errors or missing, so there is nothing to compare. 48 are errors: the eval got no answer or no score there. That can be the key, the service, a version that stops at these cases, or a pass rule in the lock that asks for another score. 32 are missing: the results file had no result for these cases. That can be a run that stopped early or ran only some of the cases. If the others were taken out of the eval or have another name now, write a new lock."
   }
  ],
  "claims": {
