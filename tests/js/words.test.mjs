@@ -732,7 +732,8 @@ test('cases that never passed, before or now: the last list of the pass rate, be
   const errors = (n) => five('F' + P(29)).map((_, i) => (i ? 'F' + P(29) : 'F' + 'E'.repeat(n) + P(29 - n)));
   assert.deepEqual([await title(errors(14), five('F' + P(29))), await title(errors(15), five('F' + P(29))), await title(five('F' + P(29)), errors(15))],
     ['Case that never passed, before or now', ...Array(2).fill('Case that had no result or never passed, before or now')]);
-  // An error on one side only, and a pass on the other: it did pass.
+  // An error on one side only, and a pass on the other: it did pass, and it changes no title.
+  assert.deepEqual([await title(five('FE' + P(28)), five('FP' + P(28))), await title(five('FP' + P(28)), five('FM' + P(28)))], Array(2).fill('Case that never passed, before or now'));
   assert.equal(caseLists((await say(five('E' + P(29)), five(P(30)))).got).some((list) => /never passed/.test(list.title)), false);
   assert.equal((await last(five('F' + P(29)), five('F' + P(29)))).title, 'Case that never passed, before or now');
   assert.ok(!caseLists((await say(five(F(2) + P(28)), five(P(30)))).got).some(({ title }) => title?.includes('never passed')), 'fixed is no longer never');
@@ -744,8 +745,9 @@ test('cases that never passed, before or now: the last list of the pass rate, be
   const few = async (n) => (await last(Array(n).fill('F' + P(29)), five('F' + P(29))))?.title;
   assert.deepEqual([await few(3), await few(2)], ['Case that never passed, before or now', undefined]);
   assert.deepEqual(caseLists((await say(five(F(2) + P(28)), five(LOST))).got), []);
-  // The human interventions have no such list.
-  assert.equal(caseLists((await say(five(F(1) + P(29)), five(F(1) + P(29)), NOBODY, NOBODY)).got).filter(({ title }) => title?.includes('never passed')).length, 1);
+  // The human interventions have no such list, also when a case needed somebody in every run.
+  const people = await say(five(F(1) + P(29)), five(F(1) + P(29)), { needs: [0, 1] }, { needs: [0, 1] });
+  assert.equal(caseLists(people.got).filter(({ title }) => title?.includes('never passed')).length, 1);
 });
 
 test('a case that the baseline never ran did not fail there', async () => {
