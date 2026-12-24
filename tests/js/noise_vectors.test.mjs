@@ -245,8 +245,10 @@ const asPage = (text) => [
   [/ passed every candidate run too\./, ' passed every run now.'], [/ passed at least one candidate run\./, ' passed at least one run now.'], [/ no result in any candidate run\. /, ' no result now. '],
   [/ passed every baseline run and no candidate run/, ' passed every run before and no run now'], [/ needed a human in no baseline run and in every candidate run/, ' needed a human in no run before and in every run now'],
   [/(\d+ of \d+) candidate results /, '$1 results now '], [/(\d+ of \d+) baseline results /, '$1 results before '], [/ so the baseline may look worse /, ' so that side may look worse '],
-  // The page cannot know where somebody makes the runs again, so it does not say how they begin anew.
+  // The page cannot know where somebody makes the runs again, so it does not say how they begin anew. Nor does it know who reads it:
+  // only the person whose eval it is can undo a change of its metrics.
   [/ These runs stay in the stored record when the workflow runs again, so make a new commit\./, ''],
+  [/(?<= Look at that change first\.) Is that change meant\? To see what it does to the numbers, undo it and run the check again\.$/, ''],
   [/^The dataset file that the runs recorded is /, 'The file with the test cases is '], [/^The thresholds of your DeepEval metrics /, 'The thresholds of the DeepEval metrics '], [/^The DeepEval metrics of your cases /, 'The DeepEval metrics of the cases '],
 ].reduce((said, [from, to]) => said.replace(from, to), text);
 
