@@ -235,5 +235,14 @@
   },
   "score": null,
   "setup": null
+ },
+ "anchor_baseline": {
+  "claims": {
+   "pass_rate": "unclear",
+   "cost": "unclear",
+   "interventions": "not_worse",
+   "score": "disabled"
+  },
+  "already_worse": []
  }
 }

@@ -16,5 +16,9 @@
   "score": "not_compared"
  },
  "no_baseline": "first_adoption",
- "compare": null
+ "compare": null,
+ "candidate_results": {
+  "runs": 5,
+  "mean": "0.988"
+ }
 }

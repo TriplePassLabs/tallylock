@@ -235,5 +235,49 @@
   },
   "score": null,
   "setup": null
- }
+ },
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 3,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  },
+  {
+   "reason": "results_file_refused",
+   "runs": 1,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_malformed_json",
+   "profile": "deepeval-test-run-v1"
+  }
+ ],
+ "baseline_failures": [
+  {
+   "reason": "results_file",
+   "runs": 2,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  },
+  {
+   "reason": "results_file",
+   "runs": 1,
+   "exit_code": 137,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ]
 }

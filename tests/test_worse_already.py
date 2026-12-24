@@ -88,6 +88,32 @@ def test_errors_on_the_base_branch_are_no_reason():
     # Six cases failed and two gave errors: worse all the same.
     report = against(BAD, rows(*["11111"] * 22, *["eeeee"] * 2, *["00000"] * 6))
     assert report["anchor"]["baseline"]["already_worse"][0] == "pass_rate" and report["verdict"] == "pass"
+    assert report["anchor"]["baseline"]["results"] == {"results": 150, "errors": 10, "missing": 0}
+    assert "results" not in against(BAD, BAD)["anchor"]["baseline"]
+
+
+@pytest.mark.parametrize("main, terminal, comment", [
+    (["mmmmm"] * 6, "30 of its 150 results are missing", "30 of 150 results there are missing"),
+    (["mmmmm"] * 3 + ["eeeee"] * 3, "30 of its 150 results are errors or missing", "30 of 150 results there are errors or missing")])
+def test_a_run_of_the_base_branch_that_was_cut_short_is_no_reason(main, terminal, comment):
+    """Its missing results count as failed, so the base branch looked worse than it was."""
+    report = against(BAD, rows(*HELD, *main))
+    assert report["verdict"] == "blocked" and report["anchor"]["baseline"]["claims"]["pass_rate"] == "worse"
+    assert report["anchor"]["baseline"]["already_worse"] == [] and codes(report)["anchor_claim_worse"] == "block"
+    assert said(report, "anchor_claim_worse")[0].endswith(f" The baseline has 80.0%, but {terminal}, so it is not shown to be worse than the anchor.")
+    assert f"On `main` the pass rate was 80.0%, but {comment}, so that does not show that `main` was worse already." in gate.comment(report)
+
+
+def test_the_results_of_the_base_branch_are_those_that_were_compared():
+    """Of a later copy of the release's own record these are the later runs, and of a longer lock the release's cases."""
+    plan = GATES.plan(GENERATOR.build.make_lock(case_ids=[f"case-{number:03d}" for number in range(1, 31)]), 12, A)
+    then = made(A, GOOD, manifest=plan, n=12)
+    main = made(A, [*GOOD, *rows(*HELD, *["eeeem"] * 6)], manifest=plan, n=12)
+    found = judged(made(C, BAD), main, TAGGED, anchor=then)["anchor"]["baseline"]
+    assert found["results"] == {"results": 150, "errors": 24, "missing": 6} and found["compare"]["same_plan"]
+    main = made(B, rows(*HELD, *["eeeee"] * 6, *["mmmmm"] * 4))
+    found = judged(made(C, BAD), main, TAGGED, anchor=made(A, GOOD))["anchor"]["baseline"]
+    assert found["results"] == {"results": 150, "errors": 30, "missing": 0} and found["compare"]["added_cases"] == 4
 
 
 @pytest.mark.parametrize("name", ["not_shown", "better", "same"])

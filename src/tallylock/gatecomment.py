@@ -180,9 +180,8 @@ def _on_the_branch(report: dict, reason: dict, code) -> str:
     branch, main = code(report["context"]["baseline_branch"]), report["compare"][name]
     text = f" On {branch} the {TITLES[name]} was {shown}, "
     if item["state"] == "worse":
-        erred = compare["error_results"]["candidate"]
-        return (f"{text}but {erred['errors']} of {erred['results']} results there {'is an error' if erred['errors'] == 1 else 'are errors'}, so that "
-                f"does not show that {branch} was worse already.")
+        few = gatewords.unanswered(report["anchor"]["baseline"]["results"], "{} results there")
+        return f"{text}but {few}, so that does not show that {branch} was worse already."
     steps = main is not None and main["state"] != "worse" and all(Fraction(step["observed"]["worse_by"] or 0) > 0 for step in (item, main))
     return f"{text}which is not shown to be worse than the anchor.{' So this can be a slow decline, in steps too small to see one by one.' * steps}"
 

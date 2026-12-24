@@ -15,5 +15,16 @@
   "interventions": "not_compared",
   "score": "disabled"
  },
- "compare": null
+ "compare": null,
+ "candidate_results": {
+  "runs": 3,
+  "cases": 14,
+  "results": 42,
+  "passed": 0,
+  "errors": 42,
+  "missing": 0,
+  "error_codes": {
+   "score_missing": 42
+  }
+ }
 }

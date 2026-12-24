@@ -925,6 +925,10 @@ def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
     if "baseline_days_older" in report:
         out["baseline_days_older"] = report["baseline_days_older"]
+    for side in ("candidate", "baseline", "anchor"):  # Since 0.3.7, and only where they have something to say.
+        out.update({f"{side}_{key}": report[side][key] for key in ("failures", "results") if key in (report[side] or {})})
+    if main := (report["anchor"] or {}).get("baseline"):
+        out["anchor_baseline"] = {key: value for key, value in main.items() if key != "compare"}
     out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts", "accept", "new_lock") if key in item}
                       for item in report["reasons"]]
     return out

@@ -15,5 +15,28 @@
   "interventions": "not_compared",
   "score": "disabled"
  },
- "compare": null
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 1,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ],
+ "candidate_results": {
+  "runs": 5,
+  "cases": 16,
+  "results": 80,
+  "passed": 0,
+  "errors": 48,
+  "missing": 32,
+  "error_codes": {
+   "score_missing": 48
+  }
+ }
 }

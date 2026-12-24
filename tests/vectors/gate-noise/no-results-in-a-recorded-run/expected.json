@@ -20,5 +20,17 @@
   "interventions": "not_compared",
   "score": "disabled"
  },
- "compare": null
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 5,
+   "exit_code": 127,
+   "files": [
+    "results.jsonl"
+   ],
+   "import": "import_unreadable",
+   "profile": "cases-jsonl-v1"
+  }
+ ]
 }

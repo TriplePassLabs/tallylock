@@ -756,17 +756,21 @@ def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
 
 def _on_the_branch(anchor: _Side, base: _Side, options: Options) -> dict:
     """0.3.7: the base branch's own run, compared with the anchor as the candidate is. already_worse: the claims that are worse there too, and
-    that still are when every error there counts as passed."""
+    that still are when every error and every missing result there counts as passed. results: how many of the compared ones these are."""
     def compared(state):
         found = noisecompare.compare_sides(anchor.checked(), state, options.score_direction, options.score_tolerance, options.min_detectable,
                                            options.on_command_change == "accept", apart=True)
         return found, _states(found, base.lock, "noise")
     compare, claims = compared(base.checked())
-    worse = [name for name, state in claims.items() if state == "worse"]
+    worse, out = [name for name, state in claims.items() if state == "worse"], {"compare": compare, "claims": claims}
     if worse and base.lock is not None:
-        mild = compared(noisecompare.errors_passed(base.checked()))[1]
-        worse = [name for name in worse if mild[name] == "worse"]
-    return {"compare": compare, "claims": claims, "already_worse": worse}
+        data = noisecompare.attempts(base.checked(), anchor.counts()["runs"] if compare["same_plan"] else 0, anchor.lock if compare["added_cases"] else None)
+        errors, missing = noisecompare.errors(data), noisecompare.missing(data)
+        if errors["errors"] or missing:
+            mild = compared(noisecompare.answered(base.checked()))[1]
+            worse = [name for name in worse if mild[name] == "worse"]
+            out["results"] = {"results": errors["results"] + missing, "errors": errors["errors"], "missing": missing}
+    return {**out, "already_worse": worse}
 
 
 def _was_worse_already(found: dict, items: list[dict]) -> None:

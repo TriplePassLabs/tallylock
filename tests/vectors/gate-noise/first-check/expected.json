@@ -16,5 +16,14 @@
   "score": "disabled"
  },
  "no_baseline": "first_adoption",
- "compare": null
+ "compare": null,
+ "candidate_results": {
+  "runs": 5,
+  "cases": 16,
+  "results": 80,
+  "passed": 79,
+  "errors": 0,
+  "missing": 0,
+  "error_codes": {}
+ }
 }

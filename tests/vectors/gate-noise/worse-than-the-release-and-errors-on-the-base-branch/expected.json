@@ -248,5 +248,19 @@
     "results": 150
    }
   }
+ },
+ "anchor_baseline": {
+  "claims": {
+   "pass_rate": "worse",
+   "cost": "worse",
+   "interventions": "not_worse",
+   "score": "disabled"
+  },
+  "results": {
+   "results": 150,
+   "errors": 30,
+   "missing": 0
+  },
+  "already_worse": []
  }
 }

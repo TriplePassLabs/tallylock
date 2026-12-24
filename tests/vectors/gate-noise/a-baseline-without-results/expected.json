@@ -20,5 +20,17 @@
   "interventions": "not_compared",
   "score": "disabled"
  },
- "compare": null
+ "compare": null,
+ "baseline_failures": [
+  {
+   "reason": "results_file",
+   "runs": 5,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ]
 }

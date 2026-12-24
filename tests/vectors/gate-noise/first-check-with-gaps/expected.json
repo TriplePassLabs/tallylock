@@ -16,5 +16,28 @@
   "score": "disabled"
  },
  "no_baseline": "first_adoption",
- "compare": null
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 1,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ],
+ "candidate_results": {
+  "runs": 5,
+  "cases": 16,
+  "results": 80,
+  "passed": 74,
+  "errors": 1,
+  "missing": 4,
+  "error_codes": {
+   "score_missing": 1
+  }
+ }
 }

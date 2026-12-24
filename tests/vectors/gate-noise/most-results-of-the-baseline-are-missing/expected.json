@@ -15,5 +15,14 @@
   "interventions": "not_compared",
   "score": "disabled"
  },
- "compare": null
+ "compare": null,
+ "baseline_results": {
+  "runs": 5,
+  "cases": 16,
+  "results": 80,
+  "passed": 9,
+  "errors": 0,
+  "missing": 70,
+  "error_codes": {}
+ }
 }

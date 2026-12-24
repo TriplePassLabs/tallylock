@@ -135,12 +135,17 @@ def _dataset(state: dict) -> str | None:
         return None
 
 
-def errors_passed(state: dict) -> dict:
-    """The same runs, as if every case that ended in an error had passed and had needed nobody."""
+def missing(data) -> int:
+    """How many cases of these runs have no result."""
+    return sum(column.count("missing") for column in data.columns("verdict"))
+
+
+def answered(state: dict) -> dict:
+    """The same runs, as if every case that ended in an error or has no result had passed and had needed nobody."""
     def mild(value):
-        erred = [verdict == "error" for verdict in value["verdict"]]
-        return {**value, "verdict": ["pass" if bad else verdict for bad, verdict in zip(erred, value["verdict"])],
-                "interventions": value["interventions"] and [0 if bad else count for bad, count in zip(erred, value["interventions"])]}
+        without = [verdict in ("error", "missing") for verdict in value["verdict"]]
+        return {**value, "verdict": ["pass" if bad else verdict for bad, verdict in zip(without, value["verdict"])],
+                "interventions": value["interventions"] and [0 if bad else count for bad, count in zip(without, value["interventions"])]}
     rows = state["import"]
     return {**state, "import": {**rows, "case_results": {seq: mild(value) for seq, value in rows["case_results"].items()}}}
 

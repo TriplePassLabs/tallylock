@@ -529,5 +529,17 @@
   },
   "score": null,
   "setup": null
- }
+ },
+ "baseline_failures": [
+  {
+   "reason": "no_locked_case",
+   "runs": 1,
+   "exit_code": null,
+   "files": [
+    "export.json"
+   ],
+   "import": "import_no_rows",
+   "profile": "deepeval-test-run-v1"
+  }
+ ]
 }

@@ -15,5 +15,15 @@
   "interventions": "disabled",
   "score": "not_compared"
  },
- "compare": null
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "exit_code",
+   "runs": 5,
+   "exit_code": 1,
+   "files": [],
+   "import": null,
+   "profile": null
+  }
+ ]
 }

@@ -69,5 +69,17 @@
   },
   "score": null,
   "setup": null
- }
+ },
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 2,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ]
 }

@@ -839,7 +839,7 @@ Steps and report below are the 0.2 form, which `--rule exact` still writes byte 
 | `format` | `tallylock.release-gate.v1` |
 | `code` | the exit code: 0 `pass` or `recorded`, 3 `blocked`; 2 invalid arguments and 5 an unreadable file come as the usual error report |
 | `verdict` | `blocked` when any reason has severity `block`, else `pass` (`recorded` with `--record-only`) |
-| `reasons` | `{code, severity, claim, detail}` in step order; severity `block`, `warn` or `note`; `detail` is a fixed sentence with numbers filled in. With the noise rule, `lock_changed` also has `cases`, and two others can have `parts` (see "New reasons") |
+| `reasons` | `{code, severity, claim, detail}` in step order; severity `block`, `warn` or `note`; `detail` is a fixed sentence with numbers filled in. With the noise rule some have more keys: `cases`, `parts`, `accept` and `new_lock` (see "New reasons") |
 | `tallylock_version`, `policy` | the version that ran and every option's effective value |
 | `candidate`, `baseline` | `{file_sha256, plan_id, head, diff_clean, lock8, set_name, ledger8, runs, completed, failed, time, claim_set}`; the baseline adds `source` (`release` or `file`) |
 | `compare` | null, or the whole `tallylock.claim-compare.v1` result |
@@ -863,6 +863,8 @@ Steps run in order; a step whose input failed adds nothing.
 6. G-13 to G-16: a wider candidate tolerance blocks (`tolerance_widened`), a narrower one is a note; a candidate attempt whose primary export has the same SHA-256 as a baseline attempt's blocks (`replayed_baseline_export`); identical verdict, cost and intervention columns warn (`identical_to_baseline`, `identical_case_results`, block with `--on-identical block`); `worse` blocks (`claim_worse`); `unknown` blocks unless the claim is in `--allow-unknown` (`claim_unknown`).
 7. G-17: with `--anchor FILE --anchor-commit SHA --anchor-ancestor`, steps 4 to 6 run again against the anchor, each reason prefixed `anchor_`. A head that differs, or no `--anchor-ancestor`, is `anchor_wrong_commit`.
 8. G-18: each plan in `--earlier-plans` is built into a receipt file from `--store` and compared with the baseline, adding no reasons. It counts as blocked when a claim is `worse` (a plan under another lock only by its stored report) or its newest stored gate report says `blocked`. Any blocked plan adds `earlier_plans_blocked`, warn or block with `--on-earlier-blocked block`.
+
+Since 0.3.7 both rules block a version whose runs gave [no usable results](#runs-without-results), whatever any option says. The steps above are otherwise as they were: with `--rule exact` the codes `no_results`, `mostly_errors`, `baseline_no_results` and `baseline_mostly_errors` are added only when nothing else blocks. Both rules also take [`--on-lock-change accept:DIGEST`](#accepting-one-changed-lock), and releases without results in `--releases`.
 
 `--summary-md PATH` writes the GitHub job summary: at most 900 KiB, every string from a file or the context escaped (control and bidi characters as `\u` escapes, Markdown characters with a backslash, at most 200 characters), no raw HTML, and the claim set in a fence longer than any backtick run inside it.
 
@@ -914,7 +916,7 @@ Unknown costs keep a cost `unknown` as in 0.2, with one change: a candidate whos
 
 `tallylock.claim-compare.v2` is `{format, reason, same_plan, added_cases, baseline, candidate, min_detectable, pass_rate, cost, interventions, score, setup}`, closed, and only where they apply `error_results` ([results that are errors](#results-that-are-errors)) and `dataset_changed` ([another dataset file](#another-dataset-file)). Each claim is null when it does not apply, else an object with its state and evidence: runs, observed values as exact fractions, worst runs, the test with `p`, up to 50 broken and 50 newly fixed case IDs, and in `fell` and `rose` up to 50 other cases that got worse and up to 50 that got better, with their counts. `fell` and `rose` decide nothing: one case alone can move by chance. `tests/vectors/noise/README.md` lists every field. When the scores of both sides have a least common denominator of more than 8,192 bits, `reason` is `scores_too_long` and nothing is compared.
 
-`tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `anchor` gains `diff_clean`, and `candidate` gains [`plan_number`](#making-a-run-again). `baseline_days_older` stands there only when something was compared, the time of the newest run was checked on both sides (`time` is `checked`), and the baseline's is more than 7 days before the candidate's. Then it is the number of whole days between the two, and [the texts say so](#an-old-baseline). `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Readers of stored gate reports accept v1 and v2. `identical_to_baseline` and `identical_case_results` are notes by default, because a steady eval gives equal results; `--on-identical` takes `note`, `warn` or `block`, and `--rule exact` keeps the default `warn`.
+`tallylock.release-gate.v2` has the fields of v1 and one more, `earlier_verdicts`. `anchor` gains `diff_clean`, and `candidate` gains [`plan_number`](#making-a-run-again). `baseline_days_older` stands there only when something was compared, the time of the newest run was checked on both sides (`time` is `checked`), and the baseline's is more than 7 days before the candidate's. Then it is the number of whole days between the two, and [the texts say so](#an-old-baseline). `claims` gains `score`, states gain `unclear`, and `policy` gains `rule`, `min_detectable`, `on_unclear`, `score_direction`, `score_tolerance`, `on_command_change` and `on_dataset_unknown`. Since 0.3.7 `candidate`, `baseline` and `anchor` can have [`failures` and `results`](#runs-without-results), and `anchor` can have [`baseline`](#a-base-branch-that-was-worse-already). They stand there only when they have something to say. Readers of stored gate reports accept v1 and v2. `identical_to_baseline` and `identical_case_results` are notes by default, because a steady eval gives equal results; `--on-identical` takes `note`, `warn` or `block`, and `--rule exact` keeps the default `warn`.
 
 New reasons:
 
@@ -930,12 +932,14 @@ New reasons:
 | `metrics_changed` | warn: the DeepEval metrics that decide are not the same on both sides (see [below](#other-deepeval-metrics)). With the prefix `anchor_`, a note |
 | `metrics_unknown` | warn, since 0.3.7: the DeepEval metrics of a compared run did not fit into its record, so nobody can see whether they changed (see [below](#other-deepeval-metrics)). With the prefix `anchor_`, a note |
 | `tool_disagrees` | note: the lock and the eval tool do not agree whether some of the candidate's cases passed (see [below](#a-lock-and-its-eval-tool)) |
-| `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared |
+| `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared (see [below](#a-lock-that-is-behind-its-eval)) |
 | `cases_added` | note: the candidate's lock has cases that the baseline's does not have (see below). They were not compared |
+| `no_results`, `mostly_errors` | block, since 0.3.7: the candidate has no usable results (see [below](#runs-without-results)). With the prefix `baseline_` it is the baseline, with `anchor_baseline_` the anchor |
+| `few_results` | since 0.3.7: nothing was compared, and only 1 or 2 runs of the candidate gave results. Block when other runs failed and a comparison is wanted, else warn |
 | `candidate_damaged_timestamp` | block, or warn with `--no-require-timestamp` or `--record-only`: an RFC 3161 token in the candidate fails its check, also when another one is good. `tallylock verify` gives such a file exit code 3 |
 | `baseline_damaged_timestamp` | warn: the same in the baseline, or, with the prefix `anchor_`, in the anchor. The recorded runs do not depend on it |
 
-`lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it. The reason then has one more key, `cases`, with the names of the cases that only one of the two locks has: `gone` and `new`, each with `count`, `cases` (at most 50 IDs in UTF-8 byte order) and `left_out`. The texts show at most five of each. `metrics_changed` and `tool_disagrees` speak of names inside a sentence. When they know them, the reason has one more key, `parts`: the sentence with the names, as a list in which text and name take turns, beginning with a text. So each writer can show a name in its own way. `detail` never holds a name.
+`lock_changed` between two locks says what differs, such as "1 case is gone", and what to do about it. The reason then has one more key, `cases`, with the names of the cases that only one of the two locks has: `gone` and `new`, each with `count`, `cases` (at most 50 IDs in UTF-8 byte order) and `left_out`. The texts show at most five of each. `metrics_changed` and `tool_disagrees` speak of names inside a sentence. When they know them, the reason has one more key, `parts`: the sentence with the names, as a list in which text and name take turns, beginning with a text. So each writer can show a name in its own way. `detail` never holds a name. Two reasons have a key that is there to be pasted: `accept` in [`lock_changed`](#accepting-one-changed-lock) and `new_lock` in [`cases_not_locked`](#a-lock-that-is-behind-its-eval).
 
 #### How small a change the check could have seen
 
@@ -956,6 +960,18 @@ Two locks are comparable when their canonical forms without `tolerance` are equa
 
 A case that is gone or renamed, and any other difference, stays `different_lock`, because leaving a case out can hide a drop. When both sets carry a `content_sha256` and the two differ, the note says that this check cannot see whether the old cases are still the same in the changed test data. `--rule exact` does not know this rule.
 
+#### Accepting one changed lock
+
+`--on-lock-change` is `block`, `accept`, or since 0.3.7 `accept:DIGEST` or `accept:none`. DIGEST is the SHA-256 of a lock in canonical JSON, which `tallylock lock new` prints. `accept:DIGEST` turns `lock_changed` and `anchor_lock_changed` into a warning when the candidate has exactly this lock, whatever lock the baseline or the anchor has. `accept:none` does the same for a candidate without a lock. So the option can stay in a workflow file: the next lock stops the check again. `accept` lets every change pass, as before.
+
+DIGEST has all 64 characters, and the policy in the report holds it in lower case. A shorter one ends with exit code 2: another lock with the same first 8 characters is found in seconds, and the option would let it pass without a word. With the noise rule both reasons have the key `accept`, the value that accepts this candidate.
+
+#### A lock that is behind its eval
+
+When the results hold cases that the lock does not have, `cases_not_locked` has the key `new_lock`: `{cases, command, fill_in}`. `cases` is the number of them, in the run with the most. `command` is a whole `tallylock lock new --replace` that writes the lock again with the cases of the next results file. The profile, the name and the files of rules follow from the lock in the receipt, and the two paths from the context, `import_path` and `lock_path`. Each value stands in single quotes. One that nobody gave has a word in capitals in its place, such as `COST_FILE`, and `fill_in` lists these words. So has one that begins with `-` or a space, is longer than 200 characters or holds anything else than letters and digits of ASCII, spaces and `_./+,:=@%-`, a path that is absolute or holds `..`, and a path of the lock that does not end in `.json`. When the candidate was exported with its outputs, `parts` holds the names of up to five of the cases.
+
+`--replace` writes over the file at `--out` only when that is a lock, and over no other file.
+
 #### A case without a result
 
 A case of the lock that a run has no result for has the verdict `missing`. It counts as not passed and as needing a human, so a case that was taken out of the eval looks like one that broke. When some cases have a result in at least one compared baseline run and in no compared candidate run, the claims `pass_rate` and `interventions` have one more key, `no_result`: `{count, broken, cases}`. `count` is the number of these cases, `broken` is how many of them are among the broken cases of the claim, and `cases` lists those that `broken`, `fell`, `rose` or `fixed` name. The texts say so beside each of these names, and once behind the first claim that looks worse. There they also say to check first whether anything else got worse, because nothing is compared across a new lock that leaves a case out. A case without a result on either side is not counted: it explains nothing. The other way round, `fixed` has the key `no_result`, `{count, cases}`, for its cases that no compared baseline run has a result for: they were not fixed, they were not run before. The texts list them apart. It decides nothing.
@@ -964,7 +980,34 @@ A case of the lock that a run has no result for has the verdict `missing`. It co
 
 A case whose verdict is `error` has no answer, or no score that can be read. It counts as not passed. When the compared runs of a side hold such results, the comparison has one more key, `error_results`: `{baseline: {errors, results}, candidate: {errors, results}}`, where `results` counts every compared case result that is not `missing`. When some cases have an error in at least one compared candidate run and no result in the others, so that no candidate run answered them, `pass_rate` and `interventions` have the key `errored`, with the same three fields as `no_result`. A case that no compared baseline run answered either is not counted. The texts write "an error or no result in every candidate run" beside these names, and the comment "only errors or no result now". The other way round, `fixed` has the key `errored`, `{count, cases}`, for its cases that have an error in at least one compared baseline run and no result in the others, and the texts list them apart.
 
-When a tenth of a side's results or more are errors, the gate adds the reason `errors`, always a warning, and the texts say it [right under the answer](#the-order-of-the-reasons): a wrong key or a service that is down looks like a new version that lost everything, and errors in the baseline can make a worse version look better. Below a tenth the texts have one quiet line. With `--record-only`, or when nothing could be compared, the gate counts the errors of the candidate file alone. In the anchor the reason is `anchor_errors`.
+When a tenth of a side's results or more are errors, the gate adds the reason `errors`, always a warning, and the texts say it [right under the answer](#the-order-of-the-reasons): a wrong key or a service that is down looks like a new version that lost everything, and errors in the baseline can make a worse version look better. Below a tenth the texts have one quiet line. With `--record-only`, or when nothing could be compared, the gate counts the errors of the candidate file alone. In the anchor the reason is `anchor_errors`. When more than half of a side's results are errors or missing, nothing is compared at all, as the next section says.
+
+#### Runs without results
+
+Added in 0.3.7. Before, a version whose runs had all failed could pass: `--max-failed-runs` or a missing baseline let it through, and a side with nothing but errors was compared.
+
+A run gave results when it is `completed`, and for a plain score with `--score-direction` also has a score. A side has no usable results in two cases:
+
+- `no_results`: none of its runs gave results.
+- `mostly_errors`: more than half of all its results are errors or missing. All results are the cases of its lock times the runs that gave results.
+
+The candidate then blocks whatever any option says, with and without a baseline and also with `--record-only`, and nothing is compared. The baseline blocks with `baseline_no_results` or `baseline_mostly_errors`. A caller that wants to know whether a file can be a baseline runs `tallylock gate FILE --record-only` and looks for `no_results`, `mostly_errors` and `few_results`.
+
+`failures` says why runs of a side gave no results, as far as the record knows it: a list of `{reason, runs, exit_code, files, import, profile}`, the largest group first. `reason` is `results_file` (it was missing, older than the run or not readable, and the record does not say which), `results_file_too_large`, `results_file_refused`, `no_locked_case`, `repeated_file`, `exit_code`, `no_score`, `stopped`, `not_recorded` or `other`. `import` is the code of the import, and `files` has the name of each results file, or null when the runs of the group do not have the same one. `exit_code` is there when it is the reason, and beside a results file when it is neither 0 nor 1, because many eval tools end with 1 when a case fails. The texts have one sentence for each of the first three groups, and `tests/vectors/display/failures.json` holds them all. They never quote what a command printed, because that can hold a key.
+
+`results` stands in `candidate` when there is no baseline to compare with, and in a side with `mostly_errors`. With a lock it is `{runs, cases, results, passed, errors, missing, error_codes}`, and for a plain score `{runs, mean}`. `runs` counts those that gave results, and `results` is `runs` times `cases`.
+
+A receipt without results is no baseline that got lost. An entry of `--releases` can have one more key, `no_results`. When it is true, that release does not count as one that carries a receipt file. A stored gate report with the verdict `pass` whose `candidate.completed` is 0 does not count as a passing one.
+
+#### A base branch that was worse already
+
+Added in 0.3.7. When the base branch is worse than the last release, every pull request after that is worse than the release too, whatever it changes. So the gate also compares the baseline with the anchor, by the same rule and with the same options. When a claim is worse there as well, `anchor_claim_worse` is a warning for that claim and does not block, and neither does `anchor_claim_unclear` with `--on-unclear block`.
+
+This holds only when the context has `baseline_branch`, so that the baseline is the base branch's own run, and only when the claim of the baseline is still worse with each of its errors and missing results counted as passed. A failure of the service while the base branch recorded its runs opens nothing. In all other cases the check blocks as before: when the baseline has fewer than 3 runs or another lock, or when it is not shown to be worse. The texts then name its number too, because a slow decline can come in steps too small to see one by one.
+
+`anchor.baseline` holds the comparison, `{compare, claims, already_worse}`, and `results` when the baseline has errors or missing results: `{results, errors, missing}`. It is there only when one of the two reasons would block. When the baseline is a later copy of the anchor's record, only the later runs are compared. Two records of the same plan that share no run are two samples.
+
+This has a price. Once the base branch is worse than the release, only the comparison with the base branch guards it, until the next release. A check of a release has no base branch, and stays strict.
 
 #### Another dataset file
 
@@ -972,7 +1015,7 @@ A lock fixes the list of cases and the pass rule. It does not hold what a case a
 
 #### Other DeepEval metrics
 
-A metric that asks for less can make a worse version look better. With the profile `deepeval-test-run-v2` the case results name the metrics that ran in each case, with the threshold and the `flaky` mark of each. When a metric that decides is not the same on both sides, by the rule of [the profile](#the-profile-deepeval-test-run-v2), the gate adds `metrics_changed`, always a warning, and says it [right under the answer](#the-order-of-the-reasons): `The thresholds of your DeepEval metrics are not the same on both sides: Correctness 0.7 before, 0.5 now (16 cases).` It names up to 5 changes. It changes no state. A metric that is marked `flaky` on both sides decides nothing, so nothing is said of it. When both files hold one plan, only the later runs count as now. In an anchor it is a note. The other profiles do not record thresholds, and `gate --rule exact` says nothing.
+A metric that asks for less can make a worse version look better. With the profile `deepeval-test-run-v2` the case results name the metrics that ran in each case, with the threshold and the `flaky` mark of each. When a metric that decides is not the same on both sides, by the rule of [the profile](#the-profile-deepeval-test-run-v2), the gate adds `metrics_changed`, always a warning, and says it [right under the answer](#the-order-of-the-reasons): `The thresholds of your DeepEval metrics are not the same on both sides: Correctness 0.7 before, 0.5 now (16 cases).` It names up to 5 changes, and then says how to see what the change does to the numbers. It changes no state. A metric that is marked `flaky` on both sides decides nothing, so nothing is said of it. When both files hold one plan, only the later runs count as now. In an anchor it is a note. The other profiles do not record thresholds, and `gate --rule exact` says nothing.
 
 When the metrics of a compared run are more than its record holds, or their names or thresholds longer, the gate adds `metrics_unknown` in place of `metrics_changed`. It has the same severity and the same place, because a comparison that cannot see a change must not look like one that found none. [The profile](#the-profile-deepeval-test-run-v2) has the limits, the exact rule, and what no comparison of these files can see.
 
@@ -990,7 +1033,7 @@ A plan without a lock is compared by its plain score when `--score-direction hig
 
 | Code | Meaning | Severity |
 |---|---|---|
-| `lock_changed` | one side has a lock and the other has none | block, or warn with `--on-lock-change accept` |
+| `lock_changed` | one side has a lock and the other has none | block, or warn with `--on-lock-change` ([more](#accepting-one-changed-lock)) |
 | `command_changed` | the command templates differ | block, or warn with `--on-command-change accept` |
 | `setup_changed` | the recorded dataset, harness, prompt template or decoding settings differ, only the baseline recorded one of them, or a recorded setup cannot be read | block |
 | `dataset_unknown` | a side did not record the SHA-256 of its dataset. `tallylock run --dataset FILE` records it, and checks before every repeat and after the last one that the file is still the same | warn, or block with `--on-dataset-unknown block` |
@@ -1023,7 +1066,7 @@ In all text for a person, every character that is not printable is written as an
 
 #### Making a run again
 
-A plain `tallylock run` adds to the record that is there, so a bad run stays in it. The sentences for `too_many_failed_runs`, `runs_disagree`, `errors` and `unscored_runs` name a way that works, and which one that is follows from `context`. Without a `run_id` somebody sits at a computer: `tallylock run --new-record`. With one it is a workflow, which begins a new record each time: run it again. When `ledger_store` begins with `branch`, the workflow goes on with the stored record of the commit, so only a new commit helps. `too_many_failed_runs` also names the limit that lets the runs pass. A new record leaves the old one in its folder, and the receipt holds the number that each record got there. So `candidate.plan_number` holds it, and when it is above 1 the texts say so: `Candidate: plan 5a81489e, number 4 in its folder, at commit 5e6f7a8b`. The records of other versions count too. The comment has a sentence of its own for runs that disagree. It is for pull requests, where running again is always right.
+A plain `tallylock run` adds to the record that is there, so a bad run stays in it. The sentences for `too_many_failed_runs`, `runs_disagree`, `errors` and `unscored_runs` name a way that works, and which one that is follows from `context`. Without a `run_id` somebody sits at a computer: `tallylock run --new-record`. With one it is a workflow, which begins a new record each time: run it again. When `ledger_store` begins with `branch`, the workflow goes on with the stored record of the commit, so only a new commit helps. `too_many_failed_runs` also names the limit that lets the runs pass, but only when 3 or more runs gave results: with fewer, no option helps. A new record leaves the old one in its folder, and the receipt holds the number that each record got there. So `candidate.plan_number` holds it, and when it is above 1 the texts say so: `Candidate: plan 5a81489e, number 4 in its folder, at commit 5e6f7a8b`. The records of other versions count too. The comment has a sentence of its own for runs that disagree. It is for pull requests, where running again is always right.
 
 #### An old baseline
 
@@ -1035,40 +1078,42 @@ A side that was recorded with changes that were in no commit is `commit 5e6f7a8b
 
 `--comment-md PATH` writes Markdown for somebody who typed no command and may hold a phone. So the runs of the baseline are the ones "before" and those of the candidate the ones "now"; the terminal and the summary keep the words that were typed. With an anchor there are two older sides, and the comment says "in the baseline" and "in the anchor".
 
-Its first line is `### TallyLock: ANSWER, so the check fails` or `so the check passes`, with nothing else in it and an empty line after it, so a caller that knows more can put its own first line there. A policy with a name other than `release` stands in brackets, `### TallyLock (safety): `. `so` stands only where one follows from the other. Else it is `but the check passes`, or `but the check fails for another reason`, with `and` in place of `but` when ANSWER has a `but` of its own. ANSWER is the first of these that is true:
+Its first line is `### TallyLock: ANSWER, so the check fails` or `so the check passes`, with an empty line after it, so a caller that knows more can put its own first line there. Only when the check passes although a claim is worse than the anchor, one more part follows: ``, but still worse than release `v1.0.1`, as `main` already was``. A policy with a name other than `release` stands in brackets, `### TallyLock (safety): `. `so` stands only where one follows from the other. Else it is `but the check passes`, or `but the check fails for another reason`, with `and` in place of `but` when ANSWER has a `but` of its own. ANSWER is the first of these that is true:
 
-1. `worse`
-2. `worse than the anchor`
-3. `not compared`, or `recorded, not compared` with `--record-only`
-4. `not enough runs`, when `too_few_runs` blocks or no claim is known
-5. `the cost is not known`, when `claim_unknown` blocks
-6. `the runs disagree with each other` for the candidate's; `the baseline runs disagree with each other`, or `the anchor runs`, when a very bad run there hides a drop
-7. `a real drop, inside the tolerance`, or `a real rise` for a claim that should stay low
-8. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant, or `have no result` or `gave only errors or no result` when that is true of all of them
+1. A side has [no usable results](#runs-without-results), or too few because runs failed: `no results from any of the 5 runs`, `every case ended in an error in all 5 runs`, `no case passed or failed in any of the 5 runs`, `most results are errors (48 of 80)`, or `missing`, or `errors or missing`, and `only 2 of the 5 runs gave results`. For the baseline it says `before`
+2. `nothing to compare with yet`, for a first version that nothing stops
+3. `worse`
+4. `worse than the anchor`
+5. `not compared`, or `recorded, not compared` with `--record-only`
+6. `not enough runs`, when `too_few_runs` blocks or no claim is known
+7. `the cost is not known`, when `claim_unknown` blocks
+8. `the runs disagree with each other` for the candidate's; `the baseline runs disagree with each other`, or `the anchor runs`, when a very bad run there hides a drop
+9. `a real drop, inside the tolerance`, or `a real rise` for a claim that should stay low
+10. `better`, when a claim is better and none is unclear, else `no clear change`; with ` overall, but N cases broke` when test B is significant, or `have no result` or `gave only errors or no result` when that is true of all of them
 
-When `--on-unclear block` stops the check, the comment says `it may be worse`, or `it may be worse than the anchor`, in place of 7 and 8. The terminal and the summary have the same answers, without this one and with `your tolerance`.
+When `--on-unclear block` stops the check, the comment says `it may be worse`, or `it may be worse than the anchor`, in place of 9 and 10. The terminal and the summary have the same answers, without this one and with `your tolerance`.
 
 Below it stand, in this order and only where they apply:
 
 1. The warnings about errors, about [another dataset file](#another-dataset-file) and about [other DeepEval metrics](#other-deepeval-metrics), whose names stand in code spans, or about metrics that are not on record.
-2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no reason that blocks or warns, except for a claim that is only unclear, no drop inside the tolerance and no run that failed.
+2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. Without results, what the record says about the runs that gave none, and for a first version the numbers of its runs. `Not shown to be worse.` stands there only when nothing speaks against it: no reason that blocks or warns, except for a claim that is only unclear, no drop inside the tolerance and no run that failed.
 3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, a sentence that says so and how many could have.
-4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result. A commit stands in a code span there, because GitHub makes a link to that one commit of a bare number, and not to what changed since. For a baseline with uncommitted changes the line says `what changed since the baseline (commit 5e6f7a8b and uncommitted changes)`, because a comparison of commits does not show those. The terminal and the summary have the same line, below the lists of cases.
-5. How many runs failed and were not compared. Then, beside a claim that is worse, what the others have to say.
+4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or when a side has too few results, or what to do about cases without a result. A commit stands in a code span there, because GitHub makes a link to that one commit of a bare number, and not to what changed since. For a baseline with uncommitted changes the line says `what changed since the baseline (commit 5e6f7a8b and uncommitted changes)`, because a comparison of commits does not show those. The terminal and the summary have the same line, below the lists of cases.
+5. How many runs failed and were not compared, and why. Then, beside a claim that is worse, what the others have to say. Then what [the base branch had lost before](#a-base-branch-that-was-worse-already), with its broken cases.
 6. How small a loss can look like noise, unless the answer is worse.
-7. Up to 5 other reasons that block (`Fails the check:`) or warn (`Warning:`), and the names when the lock changed: up to 5 cases that are gone and up to 5 that are new. When nothing was compared, or when the check fails for another reason than the answer, they stand before 2.
+7. Up to 5 other reasons that block (`Fails the check:`) or warn (`Warning:`), and the names when the lock changed: up to 5 cases that are gone and up to 5 that are new. When nothing was compared, or when the check fails for another reason than the answer, they stand before 2. Below them stands what can be pasted, each in a fence of its own: the line of an option that lets a changed lock or failed runs pass, and the command for a new lock.
 8. A table with the result in the second column, where no phone cuts it off.
-9. The note on new cases, and the one that a new version may never have run (`identical_to_baseline`). As a note, the latter stands in all texts only when the answer is `no clear change` and every compared candidate run gave the results of some baseline run.
+9. The note on new cases.
 10. The earlier checks of the same commit.
-11. One fold with all the rest: the number of runs, the cases that moved and that nothing above names, what the check would usually notice, the commits, and links from the declared `receipt_url` and `run_url`. When the first is a run of GitHub Actions, the text says how to get the file there.
+11. One fold with all the rest: the number of runs, the note that a new version may never have run (`identical_to_baseline`), the cases that moved and that nothing above names, what the check would usually notice, the commits, and links from the declared `receipt_url` and `run_url`. When the first is a run of GitHub Actions, the text says how to get the file there.
 
-The fold begins with a line such as `<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>`, with only the parts that apply and with nothing but these fixed words. `</details>` is then the last line of the text, so a caller can add lines before it. Nothing that blocks or warns stands in the fold.
+The fold begins with a line such as `<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>`, with only the parts that apply and with nothing but these fixed words. `</details>` is then the last line of the text, so a caller can add lines before it. Nothing that blocks or warns stands in the fold. As a note, `identical_to_baseline` stands in all texts only when the answer is `no clear change` and every compared candidate run gave the results of some baseline run.
 
 Text from a file or the context stands only inside code spans, so a case name cannot mention people or make links. A URL that is not a plain `https` address is left out. The tables of the comment and the summary show `not enough runs` for a claim that is `unknown` with the reason `too_few_runs`.
 
 `--earlier-verdicts FILE` is a closed list of `{run_id, run_attempt, verdict}` for earlier checks of the same commit, where `verdict` is `pass`, `blocked`, `recorded` or `no_answer`. The comment keeps one line for each, and nothing else writes these lines.
 
-With the noise rule `--context` also takes `receipt_url` and `baseline_branch`. With `baseline_branch` the texts call the baseline "the receipt recorded by this repository's own run on BRANCH at COMMIT"; the caller took it from the artifact of that run.
+With the noise rule `--context` also takes `receipt_url`, `baseline_branch`, `lock_path` and `import_path`. With `baseline_branch` the texts call the baseline "the receipt recorded by this repository's own run on BRANCH at COMMIT"; the caller took it from the artifact of that run.
 
 #### The ledger store and `merge-ledger`
 

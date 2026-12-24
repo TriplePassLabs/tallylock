@@ -191,10 +191,15 @@ def on_the_branch(name: str, found: dict, already: bool) -> str:
     if shown is None:
         return ""
     if item["state"] == "worse":
-        erred = found["compare"]["error_results"]["candidate"]
-        return (f" The baseline has {shown}, but {erred['errors']} of its {erred['results']} results {'is an error' if erred['errors'] == 1 else 'are errors'}, "
-                "so it is not shown to be worse than the anchor.")
+        return f" The baseline has {shown}, but {unanswered(found['results'], 'its {} results')}, so it is not shown to be worse than the anchor."
     return f" The baseline has {shown}, which is not shown to be worse than the anchor."
+
+
+def unanswered(found: dict, results: str) -> str:
+    """How many results of a side are errors or missing, and which of the two."""
+    count = found["errors"] + found["missing"]
+    kinds = [word for word, there in (("an error" if count == 1 else "errors", found["errors"]), ("missing", found["missing"])) if there]
+    return f"{count} of {results.format(found['results'])} {'is' if count == 1 else 'are'} {' or '.join(kinds)}"
 
 
 def disagree(evidence: dict) -> str | None:
