@@ -928,8 +928,8 @@ def test_a_case_that_the_baseline_never_ran_did_not_fail_there():
     comment, summary = ((CASES/name/f"expected-{text}.md").read_text() for text in ("comment", "summary"))
     ran, not_run = ("2 cases failed every baseline run and passed every candidate run",
                     "2 cases had no result in any baseline run and passed every candidate run")
-    assert ("\n2 cases failed all 5 runs before and passed all 5 runs now.\n\n"
-            "2 cases had no result in any of the 5 runs before and passed all 5 runs now.\n") in comment
+    assert ("\n4 cases passed none of the 5 runs before and all 5 runs now: `case-001` (no result before), `case-002` (no result before), `case-003` and `case-004`.\n"
+            in comment) and "failed all" not in comment
     assert f"\n{ran}:\n- `case-003`\n- `case-004`\n\n{not_run}:\n- `case-001`\n- `case-002`\n" in summary
     assert "\n2 cases had no result in any of the 5 runs before and needed a human in none of the 5 runs now.\n" in comment
     assert "needed a human in all 5 runs before" not in comment
@@ -1015,7 +1015,7 @@ def test_errors_and_no_result_together_are_no_failure_either():
     # A result that is missing counts as needing a human, so there only some runs did.
     assert human["errored"]["count"] == 2 and "errored" not in human["fixed"]
     comment, summary = texts("errors-and-no-result")
-    assert "\n1 case had an error or no result in all 5 runs before and passed all 5 runs now.\n" in comment
+    assert "\n2 cases passed none of the 5 runs before and all 5 runs now: `case-001` (only errors or no result before) and `case-006`.\n" in comment
     assert "\n1 case failed every baseline run and passed every candidate run:\n- `case-006`\n" in summary.replace("\n\n- ", "\n- ")
     assert "- `case-002`: an error or no result in every candidate run\n" in summary
     assert "- `case-002`: only errors or no result now\n" in comment
@@ -1030,7 +1030,8 @@ def test_a_case_that_only_gave_errors_before_was_not_fixed():
     assert fixed == {"count": 5, "cases": names, "left_out": 0, "errored": {"count": 5, "cases": names}}
     words = "5 cases had an error or no result in every baseline run and passed every candidate run"
     comment, summary = texts("errors-in-half-of-the-baseline")
-    assert "\n5 cases had an error or no result in all 5 runs before and passed all 5 runs now.\n" in comment
+    assert ("\n5 cases passed none of the 5 runs before and all 5 runs now: `case-001`, `case-002`, `case-003`, `case-004` and `case-005`. They had only errors or no result "
+            "before.\n") in comment
     assert f"\n{words}:" in summary and "failed every baseline run" not in summary and "failed all" not in comment
     # Among others: one had no result before, one had an error, and one did fail.
     part = {"count": 1, "cases": ["b"]}

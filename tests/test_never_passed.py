@@ -307,7 +307,11 @@ def test_a_repaired_case_beside_a_release_and_beside_failed_runs():
 
 
 @pytest.mark.parametrize("now, before, said", [("11", "00", "1 case failed both runs before and passed both runs now."), ("1", "0", "1 case failed the one run before and passed the one run now."),
-                                               ("11", "000", "1 case failed all 3 runs before and passed both runs now.")])
+                                               ("11", "000", "1 case failed all 3 runs before and passed both runs now."),
+                                               ("1", "m", "1 case had no result in the one run before and passed the one run now."),
+                                               ("11", "mm", "1 case had no result in either of the 2 runs before and passed both runs now."),
+                                               ("11", "mmm", "1 case had no result in any of the 3 runs before and passed both runs now."),
+                                               ("11", "em", "1 case had an error or no result in both runs before and passed both runs now.")])
 def test_with_fewer_than_three_runs_on_a_side_it_stays_in_the_fold(now, before, said):
     """So few can be chance, and the check gives no answer then."""
     seen, _, fold = gate.comment(pair([*["1" * len(now)] * 15, now], [*["1" * len(before)] * 15, before])).partition("<details>")
