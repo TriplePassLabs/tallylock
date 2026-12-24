@@ -32,7 +32,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - When `merge-ledger` refuses because one record is in both folders with different runs, it says how to take over the others.
 - A named pipe or a device in place of a ledger is damage now. Every command that lists records waited for it without an end.
 - When not all runs fit into a record, `run` says how they do.
-- The end of `run` says "Run 3 of this record finished" and "This record now has 5 runs". It said "attempt" and "plan" there, and "record" one line below.
+- The end of `run` says "Run 3 of this record finished" and "This record now has 5 runs". It said "Recorded as attempt 3 of this plan" and "This plan now has 5 recorded attempts".
 - `gate` shows that a version had other records before. The receipt holds the number that a record got in its folder, and the terminal, the job summary and the comment name it when it is above 1: "plan 5a81489e, number 4 in its folder". The JSON report has it in `candidate.plan_number`.
 - `gate` says "and changes" behind the commit of a side that was recorded with uncommitted changes. After the advice for changed test cases, it showed the same commit for both sides, and the comment looked for the cause in what changed since that commit.
 - `share NEW --baseline OLD` warned of swapped files also when one of them was recorded with uncommitted changes. Git knows nothing of those, and the advice for changed test cases makes such records of the old version. Now it warns only when both were recorded from committed files.
