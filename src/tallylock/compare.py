@@ -120,6 +120,15 @@ def apart(infos: list[dict]) -> list[list[str]]:
     return out
 
 
+def made_from(head: str | None, changes: bool, words: list[str]) -> list[str]:
+    """From which commit a record was made, and what tells it apart from another one that looks the same. words: see apart. The
+    digits behind "and changes" stand for the changes, where two records were made from one commit with different ones."""
+    own = next((word for word in words if word.startswith("changes ")), None)
+    which = "" if own is None else f" ({own.removeprefix('changes ')})"
+    commit = [] if head is None else [f"commit {head[:8]}{f' and changes{which}' if changes else ''}"]
+    return commit + [word for word in words if word != own]
+
+
 def _commands(infos: list[dict]) -> list[list[str]]:
     """The two commands as somebody types them. Of a long one, the part where they begin to differ."""
     typed = [shlex.join(info["argv"]).replace("'{seed}'", "{seed}") for info in infos]
@@ -140,10 +149,7 @@ def sides(folder: Path, before: tuple[str, dict], now: tuple[str, dict], names: 
              apart(infos) if one_commit and changed(infos[0]) == changed(infos[1]) else [[], []])
 
     def side(name, plan, head, more):
-        own = next((word for word in more if word.startswith("changes ")), None)  # Two sets of changes at one commit.
-        which = "" if own is None else f" ({own.removeprefix('changes ')})"
-        commit = "" if head is None else f", commit {head[:8]}{f' and changes{which}' if changed(plan[1]) else ''}"
-        return f"{name}: record {plan[0][:8]}{commit}{''.join(f', {word}' for word in more if word != own)}."
+        return f"{name}: {', '.join([f'record {plan[0][:8]}', *made_from(head, changed(plan[1]), more)])}."
     text = " ".join(map(side, names, (before, now), heads, words))
     if one_commit and before[0] != now[0] and any(map(changed, infos)):
         text += " Git cannot say which of the two came first."

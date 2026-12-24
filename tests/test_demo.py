@@ -60,10 +60,13 @@ def test_the_demo_plays_offline_and_leaves_no_trace(user):
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert done.stderr == "" and tree(root) == before
     text = done.stdout
-    for part in ("$ tallylock run --repeat 5", "-- python3 eval.py", "$ tallylock score", "Real score 0.910", "$ tallylock check",
-                 "every number matches", "claimed 1, recorded 5", "$ tallylock gate version-b.json", "passed, no clear change",
+    for part in ("$ tallylock run --repeat 5", "-- python3 eval.py", "$ tallylock score", "Real pass rate 91.0% ± 4.2 points",
+                 '$ tallylock check "pass rate 0.910 mean ± 0.042 ', "every number matches", "- mean: claimed 0.950, recorded 0.910", "$ tallylock gate version-b.json", "passed, no clear change",
                  "$ tallylock gate version-c.json", "blocked, worse", "- dates-01", "gone now"):
         assert part in text, part
+    # The line that is checked is the one that score printed last.
+    report = json.loads(play().stdout)["steps"]
+    assert [step["command"] for step in report[2:4]] == ["tallylock score", f'tallylock check "{report[2]["output"].splitlines()[-1]}"']
     # The harmless version really scores a little lower, and it comes first.
     assert "candidate 88.0%" in text and "baseline 91.0%" in text
     assert text.index("passed, no clear change") < text.index("blocked, worse")

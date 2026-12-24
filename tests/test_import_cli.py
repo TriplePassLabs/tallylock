@@ -442,7 +442,7 @@ def test_a_tenth_of_errors_is_said_after_the_summary(broken, with_error, rows, s
 
 def test_errors_of_a_repeat_are_counted_over_all_its_runs(broken, capsys):
     first, summary, last = broken([12, 0, 3], "--repeat", "3", mode="--human")
-    assert first == ("err", "tallylock: warning: In run 1, 12 cases of the lock are errors (0, 1, 10 and 9 more). They count as failed.\n"
+    assert first == ("err", "tallylock: warning: Run 1 gave an error for 12 cases of the lock (0, 1, 10 and 9 more). They count as failed.\n"
                      "tallylock: warning: 12 of 12 results are errors: the eval got no answer or no score there. They count as failed. "
                      f"{KEY} results.jsonl has the details.\nThe other 2 runs start now. To stop here, press Ctrl-C. The run that is under way then "
                      "counts as failed, so begin again with --new-record.\n")
