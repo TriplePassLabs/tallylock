@@ -498,7 +498,7 @@ export function caseLists(got) {
       moved(c.fell, FELL, broken),
       // A case without a result before did not fail there, and one with only errors gave no answer.
       named(up ? 'Case(s) that no longer (need) a human' : 'Fixed case(s)', fixed.length + more - absent.count - errored.count, fixed.filter((id) => ![...absent.cases, ...errored.cases].includes(id)),
-        up ? `needed one in ${every(got, 'baseline')} and ${none(got, 'candidate', 'in ')}` : `failed ${every(got, 'baseline')} and ${done}`),
+        up ? `needed one in ${every(got, 'baseline')} and ${none(got, 'candidate', 'in ')}` : a === 1 ? `failed ${the(got, 'baseline')} and ${done}` : `passed ${none(got, 'baseline')} and ${every(got, 'candidate')}`),
       named(`Case(s) ${up ? 'that (need) no human now, and had no result before' : 'without a result before'}`, absent.count, absent.cases, `had no result in ${a === 1 ? '' : a === 2 ? 'either of ' : 'any of '}${the(got, 'baseline')} and ${done}`),
       named(`Case(s) ${up ? 'that (need) no human now, and had no answer before' : 'without an answer before'}`, errored.count, errored.cases, `had an error or no result in ${every(got, 'baseline')} and ${done}`),
       moved(c.rose, ROSE, fixed.length + more),
@@ -668,4 +668,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_c3423d81 = true; // see version.js
+export const P_1790aba7 = true; // see version.js

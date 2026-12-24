@@ -724,7 +724,7 @@ test('a list whose names were all left out has its number and no empty list', as
   await pickFile('file-cand', await file('second', verdicts({ pass: 62 })), 'second.json');
   await until(() => nodes.moved.textContent.includes('without a result before'));
   assert.deepEqual(nodes.moved.children.slice(-7).map((n) => [n.tag, n.tag === 'ul' ? n.children.length : n.textContent]), [
-    ['h3', 'Fixed cases: 51'], ['p', 'They failed all 3 runs before and passed all 3 runs now.'], ['ul', 50], ['p', 'And 1 more.'],
+    ['h3', 'Fixed cases: 51'], ['p', 'They passed none of the 3 runs before and all 3 runs now.'], ['ul', 50], ['p', 'And 1 more.'],
     ['h3', 'Cases without a result before: 2'], ['p', 'They had no result in any of the 3 runs before and passed all 3 runs now.'], ['p', 'And 2 more.']]);
 });
 
