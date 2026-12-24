@@ -136,6 +136,15 @@ def test_one_run_after_a_lock_change_has_its_numbers_and_the_warning():
     assert seen[place + 1] == "Warning: There is only 1 run, and an answer needs at least 3 on each side. Record 5 runs of each version."
 
 
+def test_too_few_runs_where_that_is_no_reason_to_stop():
+    """A run that is only recorded. When it stops the check, the answer is what is missing."""
+    now = made(C, rows(*["11"] * 15, "00"), dead=1)
+    seen = paragraphs(judged(now, None, PULL, record_only=True))
+    assert seen[1] == "Your 16 cases ran 2 times: 93.8% passed." and seen[2].startswith("Warning: Only 2 of the 3 runs gave results, and an answer needs at least 3 on each side. In 1 of 3 runs, ")
+    text = gate.comment(judged(now, None, PULL, on_no_baseline="pass", max_failed_runs=1))
+    assert "### TallyLock: only 2 of the 3 runs gave results, so the check fails" in text and "Your 16 cases" not in text
+
+
 def test_a_release_that_could_be_compared_is_still_the_answer():
     """The lock changed since the base branch, and not since the release. One failed run hid what the check failed for."""
     now, then = made(C, rows(*["1111"] * 10, *["0000"] * 6), dead=1), made(A)

@@ -336,7 +336,7 @@ def _nothing(report: dict, was: str, code, numbers: bool = True) -> list[str]:
         needs = ("An answer needs at least 3 runs with results on each side." if codes["few_results"] == "block" and not out else
                  f"{'' if codes['few_results'] == 'block' else 'Warning: '}Only {count} of the {now['runs']} runs{end} gave results, and an answer needs at "
                  "least 3 on each side.")
-        return [*out, " ".join([needs, *why])]
+        return [*out, *(_joined(said) if codes["few_results"] == "warn" else []), " ".join([needs, *why])]
     if why and "too_many_failed_runs" not in codes:
         said += [f"{count} of {now['runs']} runs{end} gave results.", *why]
     return [*out, *_joined(said)]
