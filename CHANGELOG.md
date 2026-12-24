@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.8 (not released yet)
+## 0.3.8 (2026-12-24)
 
 - **The comment has the commands for a new lock wherever it says to write one.** It had them for new cases only. Now they also stand below a case that was taken out of the eval, and where the lock seems to be the one of another eval. The first line installs TallyLock in the version that the check ran. The JSON report has the command in `new_lock`.
 - **`lock new --replace` says which cases are gone and which are new.** After an eval that stopped halfway, the new lock had only the cases that it reached, and nothing said so.
