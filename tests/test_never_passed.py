@@ -248,6 +248,13 @@ def test_the_sentence_is_true_of_errors_too():
         assert "Your 12 cases ran 5 times: 83.3% passed. Passed none of the 5 runs: `case-011` and `case-012`." in gate.comment(begun(*cases))
 
 
+def test_a_side_that_finished_no_task_has_its_own_number_of_runs():
+    good, bad = ["1111"] * 16, ["00000"] * 16
+    assert "\nThe cost per finished task could not be compared: none of the 5 runs before finished a task.\n" in gate.comment(pair(good, bad))
+    assert ("\nNone of the 5 runs now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"
+            in gate.comment(pair(bad, good)))
+
+
 # A case that passed none before and all now (0.3.9).
 
 NOW = "passed none of the 5 runs before and all 5 runs now"
