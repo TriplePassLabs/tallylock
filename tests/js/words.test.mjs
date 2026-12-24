@@ -363,6 +363,9 @@ test('better overall with broken cases says both, and a drop inside the toleranc
   assert.deepEqual(swapped.head, ['Better overall, but 3 cases broke', 'state-warn']);
   assert.ok(swapped.rows[0].lines.includes('3 of 40 cases passed all 3 runs before and none of the 3 runs now, more than chance explains. The pass rate did not fall, because other cases improved. Look at these cases.'));
   assert.deepEqual([swapped.rows[0].word, swapped.rows[0].cls], ['Better.', 'state-warn']);
+  // Fewer others improved: the average fell, by no more than chance, and the broken cases alone say that it is worse.
+  const alone = await say(Array(5).fill(P(3) + F(2) + P(25)), Array(5).fill(F(3) + P(27)));
+  assert.deepEqual([alone.head[0], alone.rows[0].lines], ['Worse', ['It fell from 93.3% to 90.0%, by 3.3 points.', '3 of 30 cases passed all 5 runs before and none of the 5 runs now, more than chance explains: with nothing changed, that many show up at most 1 time in 10,000.']]);
   // The same cases, and as many others repaired: the average stayed, and that is no reason to say nothing.
   const hidden = await say(three(P(3) + F(3) + P(34)), three(F(3) + P(37)));
   assert.deepEqual([hidden.head, hidden.rows[0].word, hidden.rows[0].cls], [['No clear change overall, but 3 cases broke', 'state-warn'], 'No clear change.', 'state-warn']);
