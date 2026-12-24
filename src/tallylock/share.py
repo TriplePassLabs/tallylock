@@ -257,13 +257,12 @@ def human_lines(report: dict) -> list[str]:
     lines = [*([report["order"]] if report["order"] else []), "Share link:", report["link"], "Markdown to paste:", report["markdown"]]
     if report["badge"] is not None:
         lines.append(f"Badge written: {report['badge']}. Commit it next to the file that shows it.")
-    old, room, others = report["baseline"], report["missing_runs_note"], report["records_note"]
-    others = [others] if others else []
+    old, room, notes = report["baseline"], report["missing_runs_note"], [report["records_note"], report["title_note"]]
     if old is None:
         lines += ["The link works once that commit is on GitHub in a public repository.", report["readable"]]
     else:
         lines += ["The link works once both files are on GitHub in a public repository.", report["readable"],
                   "The same is true of the baseline." if old["readable"] == report["readable"] else f"In the baseline: {old['readable']}"]
         room = room or (old["missing_runs_note"] and f"In the baseline: {old['missing_runs_note']}")
-        others += [f"About the baseline: {old['records_note'][0].lower()}{old['records_note'][1:]}"] if old["records_note"] else []
-    return lines + others + [text for text in (report["title_note"], room) if text] + [report["note"]]
+        notes += [note and f"About the baseline: {note[0].lower()}{note[1:]}" for note in (old["records_note"], old["title_note"])]
+    return lines + [note for note in (*notes, room) if note] + [report["note"]]
