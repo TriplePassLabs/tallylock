@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.7 (not released yet)
+## 0.3.7 (2026-12-24)
 
 - **An eval that gave no results never passes a check.** With `--max-failed-runs 5`, a version passed whose five runs had all failed. A first version passed with nothing but errors, and beside a baseline full of errors every version looked better. Now a side without usable results blocks, whatever any option says, with and without a baseline and also when a version is only recorded: none of its runs gave results, or more than half of all its results are errors or missing. The new codes are `no_results`, `mostly_errors` and, for the baseline, `baseline_no_results` and `baseline_mostly_errors`. `--rule exact` has them too.
 - **A check says why a run gave no results.** It said "5 failed attempts" and no more. Now `gate`, the job summary, the pull request comment, `compare` and `score` say what is on record: "In 5 of 5 runs, the results file `results.jsonl` was missing, was older than the run, or could not be read, and the command ended with exit code 127." Then they say what to do next. They never quote what your command printed, because that can hold a key. The JSON report has it in `failures`, and in `results` what the runs gave. When too few runs are left because others failed, the check says so, and no longer that too few were asked for. And it names `--max-failed-runs` only when 3 or more runs gave results. With fewer, the option does not help.
