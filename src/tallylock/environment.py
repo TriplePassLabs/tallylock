@@ -139,32 +139,31 @@ def at_the_start(found: list[dict], argv: list[str]) -> str | None:
     """What to say before the first run of a record, whether the variables are set or not."""
     if not found:
         return None
-    one, places = len(found) == 1, [f"{named(item['path'])}, line {item['line']}" for item in found]
-    first = (f"{found[0]['name']} is read from the environment ({places[0]}), and TallyLock does not record its value. If it chooses" if one else
-             f"{_listed([f'{item["name"]} ({place})' for item, place in zip(found, places)])} are read from the environment, and TallyLock "
-             "does not record their values. If one of them chooses")
-    return (f"{first} the version, put it into the command, and every value gets a record of its own. The command is part of every "
+    listed = _listed([f"{item['name']} ({named(item['path'])}, line {item['line']})" for item in found])
+    what = ("is read from the environment, and TallyLock does not record its value. If it chooses" if len(found) == 1 else
+            "are read from the environment, and TallyLock does not record their values. If one of them chooses")
+    return (f"{listed} {what} the version, put it into the command, and every value gets a record of its own. The command is part of every "
             f"receipt, so never put a secret there. {_way(argv, found[0]['name'])}")
 
 
 def before(names: dict[str, int], argv: list[str]) -> str | None:
-    """What to say before runs with another value than the last one had."""
+    """What to say before runs with another value than the last one had. A variable that is set to its own default now, or not set any
+    more, may leave the version as it was."""
     if not names:
         return None
-    first, one = next(iter(names)), len(names) == 1
-    what = (f"{first} has another value now than in run {names[first]} of this record. If it" if one else
-            f"{_listed([f'{name} (run {seq})' for name, seq in names.items()])} have other values now than in earlier runs of this record. "
-            "If one of them")
-    return (f"{what} chooses the version, the score of this record will mix versions. Press Ctrl-C to stop, and put it into the "
-            f"command, so that every value gets a record of its own. {_way(argv, first)}")
+    first = next(iter(names))
+    what = (f"{first} is not what it was in run {names[first]} of this record." if len(names) == 1 else
+            f"{_listed([f'{name} (run {seq})' for name, seq in names.items()])} are not what they were in those runs of this record.")
+    return (f"{what} If that makes another version, the score of this record will mix versions. Press Ctrl-C to stop, and put the value "
+            f"into the command, so that every value gets a record of its own. {_way(argv, first)}")
 
 
 def after(names: dict[str, int], argv: list[str]) -> str | None:
     """What to say about a record whose runs did not all have the same value."""
     if not names:
         return None
-    first, one = next(iter(names)), len(names) == 1
-    what = (f"{first} changed after run {names[first]} of this record. If it" if one else
-            f"{_listed([f'{name} (after run {seq})' for name, seq in names.items()])} changed within this record. If one of them")
-    return (f"{what} chooses the version, the score mixes versions. Then put it into the command, so that every value gets a record of "
-            f"its own, and record again. {_way(argv, first)}")
+    first = next(iter(names))
+    what = (f"{first} changed after run {names[first]} of this record." if len(names) == 1 else
+            f"{_listed([f'{name} (after run {seq})' for name, seq in names.items()])} changed within this record.")
+    return (f"{what} If that made another version, the score mixes versions. Then put the value into the command, so that every value "
+            f"gets a record of its own, and record again. {_way(argv, first)}")

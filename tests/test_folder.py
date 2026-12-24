@@ -65,7 +65,7 @@ def test_the_list_says_when_which_commit_and_what_ran(repo, capsys, clock):
         f'{plans[2][:8]}  {shown(START + timedelta(days=2))}  1 run   score 0.700  commit {heads[1]} and changes  "Shorter prompt for refunds"',
         f'{plans[1][:8]}  {shown(START + timedelta(days=1))}  2 runs  score 0.700  commit {heads[1]}              "Shorter prompt for refunds"',
         f'{plans[0][:8]}  {shown(START)}  2 runs  score 0.700  commit {heads[0]}              "First version"',
-        f"All of them ran: {command if len(command) <= 100 else command[:97] + '...'}",
+        f"All have the same command: {command if len(command) <= 100 else command[:97] + '...'}",
         f"To compare two of them, the older one first: tallylock compare {plans[0][:8]} {plans[1][:8]}"]
     rows = call(capsys, "score", "--all", "--json")[1]["plans"]
     assert [(row["last_run_at"], row["commit_title"], row["lock8"], row["case_count"]) for row in rows] == [
@@ -157,7 +157,7 @@ def test_a_record_from_before_keeps_no_time_and_never_shows_that_of_a_file(repo,
         (repo/".tallylock/plans"/plan/"ledger.jsonl").touch()
     lines = listed(capsys)
     assert [line[:28].rstrip() for line in lines[1:4]] == [f"{new[:8]}  {shown(START)}", f"{older[:8]}  time not kept", f"{old[:8]}  time not kept"]
-    assert lines[4] == ("Time not kept: the last run was made before TallyLock 0.3.6, or the file with its time is not here. Records without a "
+    assert lines[4] == ("Time not kept: the last run was made with a version before 0.3.6, or the file with its time is not here. Records without a "
                         "time stand last, by the time of their files.")
     assert [row["last_run_at"] for row in call(capsys, "score", "--all", "--json")[1]["plans"]] == ["2026-12-02T09:30:00Z", None, None]
     assert call(capsys, "score", "--json")[1]["plan"]["plan_id"] == new
@@ -294,4 +294,4 @@ def test_one_record_alone_and_an_empty_folder(repo, capsys):
     shutil.rmtree(repo/".tallylock/local")
     lines = listed(capsys)
     assert lines[0] == "1 record:" and lines[2:] == [
-        "Time not kept: the last run was made before TallyLock 0.3.6, or the file with its time is not here. "]
+        "Time not kept: the last run was made with a version before 0.3.6, or the file with its time is not here."]

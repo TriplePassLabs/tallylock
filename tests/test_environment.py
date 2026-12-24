@@ -143,22 +143,22 @@ def test_two_values_in_one_record_are_noticed_and_never_shown(repo, capsys, monk
     out, err = go("small")
     assert err == "" and "SUPPORT_MODEL" not in out and scored()[1] == [] and "SUPPORT_MODEL" not in scored()[0]
     out, err = go(VALUE)
-    assert err.startswith("tallylock: warning: SUPPORT_MODEL has another value now than in run 3 of this record. If it chooses the version, the score "
-                          "of this record will mix versions. Press Ctrl-C to stop, and put it into the command, so that every value gets a "
+    assert err.startswith("tallylock: warning: SUPPORT_MODEL is not what it was in run 3 of this record. If that makes another version, the score "
+                          "of this record will mix versions. Press Ctrl-C to stop, and put the value into the command, so that every value gets a "
                           "record of its own. As in: env SUPPORT_MODEL=... ")
-    after = ("SUPPORT_MODEL changed after run 3 of this record. If it chooses the version, the score mixes versions. Then put it into the command, so "
-             "that every value gets a record of its own, and record again. As in: env SUPPORT_MODEL=... ")
+    after = ("SUPPORT_MODEL changed after run 3 of this record. If that made another version, the score mixes versions. Then put the value into the "
+             "command, so that every value gets a record of its own, and record again. As in: env SUPPORT_MODEL=... ")
     assert after in out and after in scored()[0] and scored()[1] == [{"name": "SUPPORT_MODEL", "changed_after": 3}]
     # With the same value again there is no new change, but the record stays mixed. A variable that is not set any more is a change.
     out, err = go(VALUE)
     assert err == "" and after in out
     out, err = go(None)
-    assert "SUPPORT_MODEL has another value now than in run 5 of this record." in err and after in out
+    assert "SUPPORT_MODEL is not what it was in run 5 of this record." in err and after in out
     code, report, _ = call(capsys, "run", "--no-anchor", "--no-tsa", "--json", "--", sys.executable, "eval.py")
     assert report["environment"] == [{"name": "SUPPORT_MODEL", "path": "eval.py", "line": 4, "changed_after": 3}]
     # A new record begins without a past.
     out, err = go("large", "--new-record")
-    assert "has another value" not in err and "changed after" not in out
+    assert "is not what it was" not in err and "changed after" not in out
     assert VALUE not in "\n".join(told) and "large" not in "\n".join(told)
     data = [path.read_bytes() for path in (repo/".tallylock").rglob("*") if path.is_file()]
     assert data and not [item for item in data if VALUE.encode() in item]
@@ -182,9 +182,9 @@ def test_several_variables_are_named_with_their_places():
     assert said.startswith("A_MODEL (eval.py, line 1), B_MODEL ('a file.py', line 2), C_MODEL (eval.py, line 3) and 2 more are read ")
     assert said.endswith(" As in: env A_MODEL=... python eval.py {seed}")
     assert environment.before({"A_MODEL": 5, "B_MODEL": 7}, argv).startswith(
-        "A_MODEL (run 5) and B_MODEL (run 7) have other values now than in earlier runs of this record. If one of them chooses the version, ")
+        "A_MODEL (run 5) and B_MODEL (run 7) are not what they were in those runs of this record. If that makes another version, ")
     assert environment.after({"A_MODEL": 5, "B_MODEL": 7}, argv).startswith(
-        "A_MODEL (after run 5) and B_MODEL (after run 7) changed within this record. If one of them chooses the version, ")
+        "A_MODEL (after run 5) and B_MODEL (after run 7) changed within this record. If that made another version, ")
     assert environment.at_the_start([], argv) is environment.before({}, argv) is environment.after({}, argv) is None
     assert environment.after({"A_MODEL": 5}, ["python", "x" * 200]).endswith("x" * 90 + "...")
 

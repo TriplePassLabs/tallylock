@@ -345,9 +345,12 @@ def test_a_record_that_is_the_only_one_of_its_version_says_nothing(folder, capsy
     assert human(capsys, "export", plan, "--format", "receipt", "--out", "one.json")[0] == 0
     here = ("--github", "a/b", "--commit", "a" * 40, "--path", "x.json")
     assert not any("records of this code" in line for line in human(capsys, "share", "one.json", *here)[1])
-    # Somebody else's file: this folder knows nothing about it.
+    # "This folder" is the one where the person stands, wherever the file is.
+    run(capsys, "--new-record")
     (tmp_path/"alone").mkdir()
     shutil.move(folder/"one.json", tmp_path/"alone"/"one.json")
+    said = "This folder holds 2 records of this code and command, and this is number 1 of them."
+    assert said in human(capsys, "share", "../alone/one.json", *here)[1]
     monkeypatch.chdir(tmp_path/"alone")
     code, lines, _ = human(capsys, "share", "one.json", *here)
     assert code == 0 and not any("records of this code" in line for line in lines)

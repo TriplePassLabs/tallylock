@@ -857,14 +857,14 @@ def timestamp_head(repo: Path, plan_id: str, *, seq: int | None = None, tsas=Non
 
 
 def wanted_stamps(repo: Path, plan_id: str) -> tuple[bool, bool]:
-    """Whether the last run of a record asked for any timestamp, and whether for one of an instant service, by the local file. A
-    record without it wanted both when it has a stamp or still waits for one."""
+    """Whether a record wants any timestamp: its last run asked for one, or an older run still waits for its own. And whether the
+    last run asked an instant service. The local file says it. A record without it wanted both when it has a stamp or waits for one."""
     entries, _ = _read(repo, plan_id)
     directory = Path(repo)/".tallylock"/"plans"/plan_id
-    asked = local.runs(repo, plan_id, entries[-1:]).get(len(entries), {}).get("asked")
+    asked, waits = local.runs(repo, plan_id, entries[-1:]).get(len(entries), {}).get("asked"), bool(stamps.Pending(directory).heads)
     if isinstance(asked, dict):
-        return bool(asked.get("calendars") or asked.get("services")), bool(asked.get("services"))
-    stamped = bool(entries) and (bool(stamps.Pending(directory).heads) or any(directory.glob("ledger-head-*")))
+        return bool(asked.get("calendars") or asked.get("services")) or waits, bool(asked.get("services"))
+    stamped = bool(entries) and (waits or any(directory.glob("ledger-head-*")))
     return stamped, stamped
 
 
