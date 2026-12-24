@@ -317,7 +317,7 @@ async function run(engine) {
   await page.waitForFunction(() => document.getElementById('comparison-notes').textContent.includes('new and passed'));
   assert.equal(await text(page, '#comparison-title'), 'No clear change');
   assert.match(await text(page, '#comparison-notes'), /with 24 cases each\. 2 cases are new and passed 0 of 6 times now\. The baseline does not have them, so they were not compared, and the numbers here are those of the other 24 cases\./);
-  assert.equal(await text(page, '#moved'), 'No case broke. All 24 cases passed every run, before and now.');
+  assert.equal(await text(page, '#moved'), 'No case broke. All 24 cases passed all 3 runs before and all 3 runs now.');
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('slow.json')}`);
   await page.click('#stop');
   await checked(page, 'This page could not check the linked file: you stopped the download.');
