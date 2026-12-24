@@ -157,7 +157,8 @@ def mostly_errors(found: dict) -> bool:
 def without_answer(result: dict, found: dict) -> dict:
     """A comparison in which a side gave mostly errors: as in the gate, it says nothing of the claims then. found: gave() of each such side."""
     kept = {key: value for key, value in result.items() if key not in ("error_results", "dataset_changed")}
-    return {**kept, "reason": "mostly_errors", "min_detectable": None, **{name: {"state": "not_comparable"} for name in CLAIMS[:3]}, "results": found}
+    return {**kept, "reason": "mostly_errors", "candidate": {**result["candidate"], "compared": 0}, "min_detectable": None,
+            **{name: {"state": "not_comparable"} for name in CLAIMS[:3]}, "results": found}
 
 
 def answered(state: dict) -> dict:

@@ -482,7 +482,7 @@ def test_compare_says_nothing_of_the_claims_when_most_results_are_none(tmp_path,
     assert codes == [3, 3] and report["reason"] == "mostly_errors" and [report[name] for name in ("pass_rate", "cost", "interventions")] == [none] * 3
     assert report["results"] == {"candidate": {"runs": 5, "cases": 16, "results": 80, "passed": 35, "errors": 45, "missing": 0,
                                                "error_codes": report["results"]["candidate"]["error_codes"]}}
-    assert report["failures"]["candidate"][0]["runs"] == 1 and "error_results" not in report
+    assert report["failures"]["candidate"][0]["runs"] == 1 and "error_results" not in report and report["candidate"]["compared"] == 0
     assert lines[1:] == [
         "45 of 80 candidate results are errors, so there is nothing to compare: the eval got no answer or no score there. That can be the key, the service, "
         "a version that stops at these cases, or a pass rule in the lock that asks for another score.",

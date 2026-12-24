@@ -63,6 +63,7 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     assert ("results" in report) == (case.name == "errors-in-every-result")
     if "results" in report:
         assert report.pop("results")["candidate"]["errors"] == wanted.pop("error_results")["candidate"]["errors"] == 42
+        wanted["candidate"]["compared"] = 0
         wanted |= {"reason": "mostly_errors", "min_detectable": None, **{name: {"state": "not_comparable"} for name in noisecompare.CLAIMS[:3]}}
     assert report == {**wanted, "code": code}
     assert (sides is None) == (wanted["reason"] == "not_valid") and order is None and (moved is None) == (wanted["reason"] != "different_lock")
