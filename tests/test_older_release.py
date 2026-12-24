@@ -151,10 +151,9 @@ def test_the_terminal_says_which_release_the_anchor_is():
 
 def test_the_exact_rule_keeps_its_words():
     """Its report and its texts are the ones of 0.2."""
-    report = judged(made(C, WORSE), made(B, WORSE), {"anchor_tag": "v1.1.1"}, anchor=made(A, GOOD), rule="exact")
-    assert codes(report)["anchor_claim_worse"] == "block"
-    for text in (gate.summary(report, {}), "\n".join(gate.human_lines(report))):
-        assert "the anchor" in text and "the anchor, release" not in text
+    report = judged(made(C), made(B), {"anchor_tag": "v1.1.1"}, anchor=made(B), rule="exact")
+    [detail] = said(report, "anchor_wrong_commit")
+    assert detail.endswith(", so the anchor was not compared.") and detail in gate.summary(report, {}) and detail in "\n".join(gate.human_lines(report))
 
 
 @pytest.mark.parametrize("detail, told", [
