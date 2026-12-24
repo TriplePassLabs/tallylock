@@ -24,6 +24,7 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - Board: an entry with number 2 or higher in its folder says that the earlier records can be entries of their own. That line is no longer in the colour of a warning: a board cannot tell whether they are on it.
 - `compare --claims` names a changed dataset file before changed metrics, as `gate` does. It was the other way round.
 - The guide for DeepEval and the protocol say [what is compared of your metrics](docs/IMPORTS.md#deepeval-deepeval-test-run-v2), and what is not on record: expectations, classifiers, what a metric asks, and which model judges.
+- The README, the quickstart and [each eval tool's part of the imports page](docs/IMPORTS.md) link to the workflow for GitHub. Until now they had only the commands for your computer.
 - Since 0.3.6, `check` names the part of a claim line only when the line has several: "mean: claimed 0.950, recorded 0.910". Before, it said "segment 1 mean" for a line with one part. The notes of 0.3.6 left that out.
 
 ## 0.3.6 (2026-12-24)
