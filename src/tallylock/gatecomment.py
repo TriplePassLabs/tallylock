@@ -253,29 +253,28 @@ def _begins(report: dict, code) -> list[str]:
 
 def _nothing(report: dict, was: str, code) -> list[str]:
     """0.3.7: what is on record about a side without results that could be compared, or about a candidate that alone has too few."""
-    now, before = report["candidate"], report["baseline"] or {}
-    why = failures.sentences(now.get("failures", []), now["runs"], show=code) if now["runs"] is not None else []
-    for item in report["reasons"]:
-        reason = item["code"]
-        if reason == "no_results":
-            return [" ".join(why)] if why else []
-        if reason == "mostly_errors":
-            return [" ".join([gatewords.wrong(now["results"]), *why])]
-        if reason in ("baseline_no_results", "baseline_mostly_errors"):
-            said = (failures.sentences(before.get("failures", []), before["runs"], when=f" {was}", show=code) if reason == "baseline_no_results" else
-                    [gatewords.wrong(before["results"], False)])
-            return [" ".join(["There is nothing to compare with.", *said])]
-        if reason == "few_results":
-            block, count = item["severity"] == "block", failures.gave(now)
-            if not why:
-                return [f"Warning: There {'is' if count == 1 else 'are'} only {counted(count, 'run')}, and an answer needs at least 3 on each "
-                        "side. Record 5 runs a side."]
-            needs = ("An answer needs at least 3 runs with results on each side." if block else
-                     f"Warning: Only {count} of the {now['runs']} runs gave results, and an answer needs at least 3 on each side.")
-            return [" ".join([needs, *why])]
-    if why and not any(item["code"] == "too_many_failed_runs" for item in report["reasons"]):
-        return [" ".join([f"{failures.gave(now)} of {now['runs']} runs gave results.", *why])]
-    return []
+    now, before, out = report["candidate"], report["baseline"] or {}, []
+    codes, count, end = {item["code"]: item["severity"] for item in report["reasons"]}, None if now["runs"] is None else failures.gave(now), ""
+    if codes.keys() & {"baseline_no_results", "baseline_mostly_errors"}:
+        end, wrong = " now", [gatewords.wrong(before["results"], False)] if "baseline_mostly_errors" in codes else []
+        out = [" ".join(["There is nothing to compare with.", *wrong,
+                         *failures.sentences(before.get("failures", []), before["runs"], when=f" {was}", show=code)])]
+    why = failures.sentences(now.get("failures", []), now["runs"], when=end, show=code) if count is not None else []
+    if "no_results" in codes:
+        return [" ".join(why)] if why else []
+    if "mostly_errors" in codes:
+        return [" ".join([gatewords.wrong(now["results"]), *why])]
+    if "few_results" in codes:
+        if not why:
+            return [f"Warning: There {'is' if count == 1 else 'are'} only {counted(count, 'run')}, and an answer needs at least 3 on each "
+                    "side. Record 5 runs a side."]
+        needs = ("An answer needs at least 3 runs with results on each side." if codes["few_results"] == "block" and not out else
+                 f"{'' if codes['few_results'] == 'block' else 'Warning: '}Only {count} of the {now['runs']} runs{end} gave results, and an answer needs at "
+                 "least 3 on each side.")
+        return [*out, " ".join([needs, *why])]
+    if why and "too_many_failed_runs" not in codes:
+        out.append(" ".join([f"{count} of {now['runs']} runs{end} gave results.", *why]))
+    return out
 
 
 def _answer(report: dict, was: str, code=code_span) -> tuple[list[str], list[str]]:
@@ -391,8 +390,11 @@ def _new_lock(report: dict, code) -> list[str]:
 def _listed(report: dict, escape, code) -> list[str]:
     """The other reasons that block or warn, the names behind a changed lock, and how to set an option that lets it pass."""
     told = {"no_results", "mostly_errors", "few_results", "baseline_no_results", "baseline_mostly_errors"}
-    if _without_results(report) is not None or any(item["code"] == "few_results" for item in report["reasons"]):
+    few = _without_results(report) is not None and gatewords.died(report, "candidate") is not None
+    if few or any(item["code"] in ("no_results", "mostly_errors", "few_results") for item in report["reasons"]):
         told.add("too_many_failed_runs")  # The answer says how many runs gave results, and why the others did not.
+    if few and (old := (report["anchor"] or {}).get("compare")) and failures.gave(_sides(report, old)["baseline"]) >= 3:
+        told.add("anchor_too_few_runs")  # And so does this one, unless the anchor has too few as well.
     if _first_one(report) and (report["context"] or {}).get("baseline_branch"):
         told.add("no_baseline")  # So does the first line, and what looked for a release says what it looked for.
     rest = gatewords.blocks_first(item for item in report["reasons"] if item["code"] not in {*gatewords.FIRST, *told}
@@ -407,9 +409,9 @@ def _listed(report: dict, escape, code) -> list[str]:
             return _not_locked(report, item, code, text)
         return text(_lock_changed(report, item) if "accept" in item and item["severity"] == "block" else item["detail"])
     label = {"block": "Fails the check", "warn": "Warning"}
-    lines = [f"- {label[item['severity']]}: {said(item)}" for item in rest[:REASONS]]
-    if len(rest) > REASONS:
-        lines.append(f"- and {len(rest) - REASONS} more in the job summary")
+    lines = [*dict.fromkeys(f"- {label[item['severity']]}: {said(item)}" for item in rest)]  # Two claims can share a sentence.
+    if (more := len(lines) - REASONS) > 0:
+        lines[REASONS:] = [f"- and {more} more in the job summary"]
     out = [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(report["reasons"], code)), *_accept_the_lock(report)]
     if any((item["code"], item["severity"]) == ("too_many_failed_runs", "block") for item in rest) and failures.gave(report["candidate"]) >= 3:
         failed = report["candidate"]["failed"]

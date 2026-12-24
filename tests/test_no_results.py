@@ -279,18 +279,56 @@ def test_the_step_after_a_version_without_results(context, log, errors):
     for now, before, step in ((made(C, [], dead=5), None, log), (few, None, log), (few, made(B), log), (made(C, rows(*["eeeee"] * 16)), None, errors)):
         report = judged(now, before, context=context, on_no_baseline="pass")
         assert paragraphs(report).count(step) == gate.summary(report, {}).splitlines().count(step) == gate.human_lines(report).count(step) == 1
-    # When the side before is the one, that has to be recorded again. The terminal says it in the sentence about that side.
+    # When the side before is the one, that has to be recorded again. The terminal and the summary say it in the sentence about that side.
     old = "Record the baseline again, as a new record (tallylock run --new-record)."
     for before in (made(B, [], dead=5), made(B, rows(*["11"] * 16), dead=3), made(B, rows(*["eeeee"] * 16)), made(B, rows(*["mmmmm"] * 15, "11111"))):
         for branch, again in ((None, "Next: record the baseline again, or compare with another one."),
                               ("main", "Next: run the workflow again on `main`. That records the baseline again.")):
             report = judged(made(C), before, context=context and {**context, "baseline_branch": branch})
             texts = [gate.comment(report), gate.summary(report, {}), "\n".join(gate.human_lines(report)).replace("on main.", "on `main`.")]
-            assert [text.count(again) for text in texts] == [int(context is not None)] * 3 and [text.count("Next: ") for text in texts] == [
-                int(context is not None)] * 3
+            step, there = again if context else "Next: record the baseline again, or compare with another one.", [1, *[int(context is not None)] * 2]
+            assert [text.count(step) for text in texts] == there == [text.count("Next: ") for text in texts]
             assert (old in texts[2]) is (context is None)
+    # A branch says nothing about a workflow when no workflow made this check.
+    assert "Next: record the baseline again, or compare with another one." in gate.comment(judged(made(C), made(B, [], dead=5), context={"baseline_branch": "main"}))
     # And nothing when too few were asked for.
     assert "Next: " not in gate.comment(judged(made(C, rows(*["11"] * 16)), made(B), context=context))
+
+
+def test_too_few_runs_now_are_said_once_beside_an_anchor():
+    few, line = made(C, rows(*["11"] * 16), dead=3), "- Fails the check: Compared with the anchor: Only 2 of the 5 candidate runs gave results"
+    report = judged(few, made(B), anchor=made(A))
+    text = gate.comment(report)
+    assert codes(report)["anchor_too_few_runs"] == "block" and "Compared with the anchor" not in text and text.count("In 3 of 5 runs now, ") == 1
+    # What is wrong with the anchor nobody else says.
+    text = gate.comment(judged(few, made(B), anchor=made(A, rows(*["1"] * 16), dead=1)))
+    assert text.count(line) == 1 and "Only 1 of the 2 anchor runs gave results, and an answer needs at least 3 on each side. In 1 of 2 anchor runs, " in text
+    assert gate.comment(judged(made(C), made(B), anchor=made(A, rows(*["1"] * 16), dead=1))).count("- Fails the check: Compared with the anchor: Only 1 of the 2") == 1
+
+
+@pytest.mark.parametrize("before", [([], 5), (rows(*["11"] * 16), 3), (rows(*["eeeee"] * 16), 0)])
+def test_a_failed_run_now_is_named_beside_a_baseline_without_results(before):
+    """It stops the check too, and nobody should learn that only after the baseline is repaired."""
+    text = gate.comment(judged(made(C, dead=1), made(B, before[0], dead=before[1])))
+    assert text.count("- Fails the check: 1 of the 6 runs of this version failed, and none may fail.") == text.count(f"n 1 of 6 runs{' now' if len(before[0]) == 2 else ''}, ") == 1
+    assert text.count("To let 1 failed run pass, add this line:") == 1
+
+
+@pytest.mark.parametrize("before", [([], 5), (rows(*["eeeee"] * 16), 0)])
+def test_a_baseline_without_results_does_not_hide_what_is_wrong_now(before):
+    """The step is about the newer version, and the comment has to say what is wrong with that."""
+    before, two = made(B, before[0], dead=before[1]), rows(*["11"] * 16)
+    text = paragraphs(judged(made(C, two, dead=3), before))
+    assert text[1].startswith("There is nothing to compare with. ") and text[2] == (
+        f"Only 2 of the 5 runs now gave results, and an answer needs at least 3 on each side. In 3 of 5 runs now, {MISSING.format(' `.latest_run_full.json`')}.")
+    assert text[3].startswith("Next: open the log of this check. ") and len(text) == 4
+    # And so are failed runs beside others that gave only errors.
+    [dead] = [part for part in paragraphs(judged(made(C), made(B, rows(*["eeeee"] * 16), dead=1))) if part.startswith("There is nothing to compare with. ")]
+    assert dead.endswith(f" In 1 of 6 runs before, {MISSING.format(' `.latest_run_full.json`')}.")
+    # An option lets them pass, and they are named all the same.
+    for now, option, said in ((made(C, dead=1), 1, "5 of 6 runs now gave results. In 1 of 6 runs now, "),
+                              (made(C, two, dead=3), 3, "Only 2 of the 5 runs now gave results, and an answer needs at least 3 on each side. In 3 of 5 runs now, ")):
+        assert [part for part in paragraphs(judged(now, before, max_failed_runs=option)) if part.startswith(said)] != []
 
 
 @pytest.mark.parametrize("good, dead", [(good, dead) for good in range(6) for dead in range(1, 5)])

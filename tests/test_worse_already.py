@@ -247,3 +247,9 @@ def test_a_base_branch_that_never_finished_a_task():
     text = gate.comment(report)
     assert "No run on `main` finished a task, so the cost per finished task has no upper limit. The runs in release `v1.0.1` finished some. Now no run finished a task." in text
     assert " The baseline is worse than the anchor too, so this is a warning and not a block." in said(report, "anchor_claim_worse")[1]
+
+
+def test_a_reason_that_two_claims_share_stands_once():
+    report = against(GOOD, GOOD, rows(*["11"] * 30))
+    assert codes(report)["anchor_too_few_runs"] == "block" and len(said(report, "anchor_too_few_runs")) > 1
+    assert gate.comment(report).count("- Fails the check: Compared with the anchor: Too few runs to judge: the anchor has 2 completed runs") == 1

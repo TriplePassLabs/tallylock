@@ -1065,15 +1065,15 @@ def dead_runs(report: dict, show) -> list[str]:
     return out
 
 
-def _repair(report: dict, code) -> str | None:
+def _repair(report: dict, code, again: str) -> str | None:
     """The step when the runs of one side gave no results, too few or mostly errors (0.3.7). A caller puts a link on "the log of this
-    check". On the terminal the sentence about the baseline has its step."""
+    check". again: see old_baseline. With it, the sentence about the baseline has its step."""
     codes, where = {item["code"] for item in report["reasons"] if item["severity"] == "block"}, place(report["context"])
     erred, few = "mostly_errors" in codes, "too_few_runs" in codes
     if not (erred or codes & {"no_results", "few_results"} or few and died(report, "candidate")):
-        if where == "here" or not (codes & {"baseline_no_results", "baseline_mostly_errors"} or few and died(report, "baseline")):
+        if again or not (codes & {"baseline_no_results", "baseline_mostly_errors"} or few and died(report, "baseline")):
             return None
-        branch = report["context"].get("baseline_branch")
+        branch = report["context"].get("baseline_branch") if where != "here" else None
         return (f"Next: run the workflow again on {code(branch)}. That records the baseline again." if branch else
                 "Next: record the baseline again, or compare with another one.")
     if where == "here":
@@ -1089,7 +1089,7 @@ def _repair(report: dict, code) -> str | None:
 def next_step(report: dict, code, again: str = "") -> str | None:
     """One step that is right for every claim that is worse, or for a candidate without results. None beside another answer, and when
     errors now or cases that nobody ran are to be looked at first. again: see old_baseline."""
-    if (step := _repair(report, code)) is not None:
+    if (step := _repair(report, code, again)) is not None:
         return step
     side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(headline(report))
     if side is None or left_out(report) or many_errors(_compared(report, side).get("error_results", {}).get("candidate", {"errors": 0})):
