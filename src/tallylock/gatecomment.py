@@ -546,7 +546,7 @@ def _title(name: str, item: dict, runs: _Runs) -> str:
     if name == "pass_rate":
         return (f"{'Broken' if real else 'Possibly broken'} {cases}{there} ({count}). {they} passed {runs.every(item, 'baseline')} and "
                 f"{runs.none(item, 'candidate')}{end}")
-    return (f"{cases.capitalize()} that {'' if there else 'now '}always need{'s' if count == 1 else ''} a human{there} ({count}). {they} needed one in "
+    return (f"{cases.capitalize()} that {'' if there else 'now always '}need{'s' if count == 1 else ''} a human{there} ({count}). {they} needed one in "
             f"{runs.every(item, 'candidate')} and {runs.none(item, 'baseline', 'in ')}{end}")
 
 
