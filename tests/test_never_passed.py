@@ -392,3 +392,7 @@ def test_a_name_from_a_file_stays_a_name():
     for report in (judged(receipt, None, ON_MAIN, on_no_baseline="first-only"), judged(receipt, made(B, rows(BAD, *FINE), names=odd), PULL)):
         assert "``a`b](https://example.com)@team``" in gate.comment(report)
     assert gatecomment.NAMED == 5
+    # And the name of a repaired case, in the sentence and in the list of the fold.
+    for more, said in ((0, f"1 case {NOW}: ``a`b](https://example.com)@team``."), (5, "- ``a`b](https://example.com)@team``")):
+        before = made(B, rows(BAD, *[BAD] * more, *FINE[more:]), names=odd)
+        assert f"\n{said}\n" in gate.comment(judged(made(C, rows("11111", *FINE), names=odd), before, PULL))
