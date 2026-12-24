@@ -4,6 +4,7 @@ claimcompare.py stays the 0.2 rule, unchanged. This module reads the same files 
 noise.py."""
 from __future__ import annotations
 
+from collections import Counter
 from fractions import Fraction
 
 from . import claims, compare as setups, ledger, noise, receipt, tally
@@ -138,6 +139,25 @@ def _dataset(state: dict) -> str | None:
 def missing(data) -> int:
     """How many cases of these runs have no result."""
     return sum(column.count("missing") for column in data.columns("verdict"))
+
+
+def gave(values: list[dict], cases: int) -> dict:
+    """0.3.7: what the finished runs of a plan with a lock gave, each with its case results. results: one for each of the lock's cases in each
+    run."""
+    found, codes = (Counter(item for value in values for item in value[name]) for name in ("verdict", "error"))
+    return {"runs": len(values), "cases": cases, "results": len(values) * cases, "passed": found["pass"], "errors": found["error"],
+            "missing": found["missing"], "error_codes": {code: codes[code] for code in sorted(code for code in codes if code is not None)}}
+
+
+def mostly_errors(found: dict) -> bool:
+    """Whether more than half of what gave() counted are errors or missing, so that nothing can be compared with the rest."""
+    return 2 * (found["errors"] + found["missing"]) > found["results"]
+
+
+def without_answer(result: dict, found: dict) -> dict:
+    """A comparison in which a side gave mostly errors: as in the gate, it says nothing of the claims then. found: gave() of each such side."""
+    kept = {key: value for key, value in result.items() if key not in ("error_results", "dataset_changed")}
+    return {**kept, "reason": "mostly_errors", "min_detectable": None, **{name: {"state": "not_comparable"} for name in CLAIMS[:3]}, "results": found}
 
 
 def answered(state: dict) -> dict:

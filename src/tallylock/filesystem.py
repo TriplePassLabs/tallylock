@@ -612,7 +612,8 @@ class Directory:
         finally:
             self._tracked_temporary = None
 
-    def _write_private(self, path: str, write: Callable[[int], tuple[str, int] | None], replace: bool) -> tuple[str, int] | None:
+    def _write_private(self, path: str, write: Callable[[int], tuple[str, int] | None], replace: bool,
+                       last: Callable[[], None] | None = None) -> tuple[str, int] | None:
         parent, final, parents, parent_ids = self._parent(path, create=True)
         with _Descriptors() as owned:
             owned.add(parent, "cannot close destination directory")
@@ -627,6 +628,8 @@ class Directory:
                     self._touched(output)
                     self._sync(output)
                 self._verify_dirs(parents, parent_ids, path)
+                if last is not None:
+                    last()
                 self._publish(parent, temp, final, replace)
                 temp = None
                 self._verify_dirs(parents, parent_ids, path)
@@ -646,10 +649,11 @@ class Directory:
                     if primary is None and cleanup_error is not None:
                         raise cleanup_error
 
-    def atomic_write(self, path: str, data: bytes, replace: bool = False) -> None:
+    def atomic_write(self, path: str, data: bytes, replace: bool = False, last: Callable[[], None] | None = None) -> None:
+        """last: called right before the file gets its name. It can still refuse."""
         if not isinstance(data, bytes) or not isinstance(replace, bool):
             raise TallyLockError("atomic writes require bytes and a boolean replace flag")
-        self._write_private(path, lambda fd: (_write_all(fd, data), None)[1], replace)
+        self._write_private(path, lambda fd: (_write_all(fd, data), None)[1], replace, last)
 
     def copy_file_to(self, path: str, destination: "Directory", destination_path: str) -> tuple[str, int]:
         if not isinstance(destination, Directory):

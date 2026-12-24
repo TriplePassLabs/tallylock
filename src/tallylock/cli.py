@@ -580,14 +580,23 @@ def _outside(directory, parent):
         raise TallyLockError('Output must be outside the operated receipt')
 
 
-def _write(value, data, *, receipt=None, selected_receipt=None, replace=False):
+def _write(value, data, *, receipt=None, selected_receipt=None, over=None):
+    """over: what the file holds that this one takes the place of."""
     from .filesystem import Directory
     selected = _path(value)
+
+    def as_it_was():
+        try:
+            same = parent.read(selected.name, len(over)) == over
+        except (TallyLockError, OSError):
+            same = False
+        if not same:
+            raise TallyLockError(f"{named(selected.name)} changed in the meantime, so TallyLock did not write over it. Look at it, and run the command again.", code=5)
     with Directory(selected.parent) as parent:
         if receipt is not None:
             _check_selected(receipt, selected_receipt)
             _outside(receipt, parent)
-        parent.atomic_write(selected.name, data, replace)
+        parent.atomic_write(selected.name, data, *([] if over is None else [True, as_it_was]))
         if receipt is not None:
             _check_selected(receipt, selected_receipt)
 
@@ -1460,11 +1469,16 @@ def _claims_compare(args, phase):
         states = [result[name]['state'] for name in ('pass_rate', 'cost', 'interventions') if name in result]
         return {**result, **told(result), 'code': 0 if all(state == 'not_worse' for state in states) else 3}
     result = noisecompare.compare(*sides, *([] if args.min_detectable is None else [_detectable(args.min_detectable)]))
-    states = [result[name]['state'] for name in noisecompare.CLAIMS if result[name] is not None]
     if result['reason'] is None:
         after = result['baseline']['runs'] if result['same_plan'] else 0  # Only the later runs of one plan are the candidate's.
         why = {'baseline': compare.failures_in(sides[0]), 'candidate': compare.failures_in(sides[1], after)}
         result |= {'failures': why} if any(why.values()) else {}
+        gave = {side: noisecompare.gave([value for seq, value in compare.results_in(data).items() if seq > first],
+                                        compare.plan_in(data)[1]['lock']['set']['case_count'])
+                for side, data, first in zip(('baseline', 'candidate'), sides, (0, after))}
+        if erred := {side: found for side, found in gave.items() if noisecompare.mostly_errors(found)}:
+            result = noisecompare.without_answer(result, erred)
+    states = [result[name]['state'] for name in noisecompare.CLAIMS if result[name] is not None]
     return {**result, **told(result), 'code': 0 if all(state in ('not_worse', 'unclear') for state in states) else 3}
 
 
@@ -1743,19 +1757,31 @@ def _show(text):
     sys.stdout.flush()
 
 
+def _old_lock(path):
+    """The bytes of the lock that --replace writes over. A folder that cannot be opened says so itself."""
+    from .filesystem import Directory
+    from .imports import lock as locks
+    selected = _path(path)
+    with Directory(selected.parent) as parent:
+        try:
+            data = parent.read(selected.name)
+            locks.loads(data)
+        except (TallyLockError, OSError):
+            raise TallyLockError(f"{named(path.name)} is not a lock that TallyLock can read, so --replace does not write over it. Give "
+                                 "the new lock another name.", code=2) from None
+    return data
+
+
 def _lock_new(args, phase):
     from . import canonical, imports
     from .imports import lock as locks
+    old = None
     if os.path.lexists(args.out):
         if not args.replace:
             raise TallyLockError(f"{named(args.out.name)} exists already. To write over it, add --replace: that replaces a lock and no other "
                                  "file. Or give the new one another name. When it only adds cases, a gate still compares the old ones.",
                                  code=2)
-        try:
-            locks.loads(_read(args.out))
-        except (TallyLockError, OSError):
-            raise TallyLockError(f"{named(args.out.name)} is not a lock that TallyLock can read, so --replace does not write over it. Give "
-                                 "the new lock another name.", code=2) from None
+        old = _old_lock(args.out)
     if args.cases is None and args.cases_from is None:
         raise TallyLockError("Give --cases FILE, a JSON array of case ID strings, or --cases-from EXPORT", code=2)
 
@@ -1783,7 +1809,7 @@ def _lock_new(args, phase):
                         tool_ref=args.tool_ref, content_sha256=args.content_sha256)
     data = canonical.dumps(value)
     phase[0] = 'output'
-    _write(args.out, data, replace=args.replace)
+    _write(args.out, data, over=old)
     digest = locks.digest(value)
     return {'format': 'tallylock.lock-new.v1', 'code': 0, 'out': str(args.out), 'profile': value['profile'],
             'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'], 'needs': locks.needs(value),

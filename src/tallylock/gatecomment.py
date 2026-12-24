@@ -366,8 +366,9 @@ def _accept_the_lock(report: dict) -> list[str]:
 
 def _not_locked(report: dict, reason: dict, code, text) -> str:
     """The sentence about cases that the lock does not have, and where to find their names."""
-    one, where = reason["new_lock"]["cases"] == 1, gatewords.place(report["context"])
-    names = {"here": "", "workflow": " The log of this check says which.", "store": f" The log of the check that ran {'it' if one else 'them'} says which."}
+    count, where = reason["new_lock"]["cases"], gatewords.place(report["context"])
+    log = "says which" if count <= gatewords.LOCK_CASES else "names up to five of them"
+    names = {"here": "", "workflow": f" The log of this check {log}.", "store": f" The log of the check that ran {'it' if count == 1 else 'them'} {log}."}
     said = gatewords.told(reason, code, lambda part: text(re.sub(r" To count (it|them), write a new lock\.$", "", part.replace("the candidate's results", "the results"))))
     return said + ("" if "parts" in reason else names[where])
 

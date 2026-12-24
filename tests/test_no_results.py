@@ -464,6 +464,56 @@ def test_compare_says_it_once_for_all_claims(tmp_path, capsys):
     assert said(few, made(B, [], dead=5)) == [nothing.format("candidate", "", 5, "candidate"), step, f"{only.format('baseline', 3, 'baseline')} {again}"]
 
 
+def test_compare_says_nothing_of_the_claims_when_most_results_are_none(tmp_path, capsys):
+    """Beside a baseline full of errors every claim was "better"."""
+    def said(before, now, *more):
+        for name, data in (("old.json", before), ("new.json", now)):
+            (tmp_path/name).write_bytes(data)
+        argv = ["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", *more]
+        codes = [cli.main([*argv, "--json"])]
+        report = json.loads(capsys.readouterr().out)
+        codes.append(cli.main([*argv, "--human"]))
+        return codes, report, capsys.readouterr().out.splitlines()
+    wrong, cut = made(C, rows(*["eeeee"] * 9, *["11111"] * 7), dead=1), made(B, rows(*["mmmmm"] * 16))
+    again, step = "Record the baseline again, as a new record (tallylock run --new-record).", (
+        "Next: repair it and record the runs again, as a new record (tallylock run --new-record).")
+    none = {"state": "not_comparable"}
+    codes, report, lines = said(made(B), wrong)
+    assert codes == [3, 3] and report["reason"] == "mostly_errors" and [report[name] for name in ("pass_rate", "cost", "interventions")] == [none] * 3
+    assert report["results"] == {"candidate": {"runs": 5, "cases": 16, "results": 80, "passed": 35, "errors": 45, "missing": 0,
+                                               "error_codes": report["results"]["candidate"]["error_codes"]}}
+    assert report["failures"]["candidate"][0]["runs"] == 1 and "error_results" not in report
+    assert lines[1:] == [
+        "45 of 80 candidate results are errors, so there is nothing to compare: the eval got no answer or no score there. That can be the key, the service, "
+        "a version that stops at these cases, or a pass rule in the lock that asks for another score.",
+        f"5 of 6 candidate runs gave results. In 1 of 6 candidate runs, {MISSING.format(' .latest_run_full.json')}.", step,
+        "Baseline: 5 runs, 5 completed, 0 failed.", "Candidate: 6 runs, 5 completed, 1 failed.", "Exit code 3: nothing was compared."]
+    codes, report, lines = said(cut, made(C))
+    assert codes == [3, 3] and report["results"].keys() == {"baseline"} and "better" not in "\n".join(lines) and "failures" not in report
+    assert lines[1:-3] == [f"80 of 80 baseline results are missing, so there is nothing to compare with: the results file had no result for these cases. {again}"]
+    # Both sides, and beside one without any results.
+    lines = said(cut, wrong)[2]
+    assert [line.partition(" results ")[0] for line in lines[1:-3]] == ["45 of 80 candidate", f"5 of 6 candidate runs gave results. In 1 of 6 candidate runs, the",
+                                                                        step, "80 of 80 baseline"]
+    lines = said(made(B, [], dead=5), wrong)[2]
+    assert lines[1].startswith("45 of 80 candidate results are errors") and lines[4].startswith("None of the 5 baseline runs gave results, ")
+    # Half of them are not most, and the exact rule stays as it is.
+    codes, report, lines = said(made(B), made(C, rows(*["eeeee"] * 8, *["11111"] * 8)))
+    assert report["reason"] is None and report["pass_rate"]["state"] == "worse" and "results" not in report and codes == [3, 3]
+    assert "results" not in said(made(B), wrong, "--rule", "exact")[1]
+
+
+def test_compare_counts_only_the_later_runs_of_one_record(tmp_path, capsys):
+    plan = GATES.plan(GENERATOR.build.make_lock(case_ids=[f"case-{number:03d}" for number in range(1, 17)]), 12, C)
+    good, bad = rows(*["11111"] * 16), rows(*["eee"] * 16)
+    for name, runs in (("old.json", good), ("new.json", [*good, *bad])):
+        (tmp_path/name).write_bytes(made(C, runs, manifest=plan, n=12))
+    assert cli.main(["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", "--human"]) == 3
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].startswith("48 of 48 candidate results are errors") and lines[2] == (
+        "Both files hold the same plan, so only its runs after the baseline's last one count for the candidate.")
+
+
 def test_score_says_why_runs_gave_no_results(tmp_path, capsys, monkeypatch):
     def git(*argv):
         subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=T", "-c", "user.email=t@example.com", *argv], check=True, capture_output=True)

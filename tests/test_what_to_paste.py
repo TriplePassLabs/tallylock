@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from gate_receipts import A, B, C, GENERATOR, VECTORS, HERE, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows, said
-from tallylock import cli, gate, gatecomment, gatewords, imports
+from tallylock import cli, filesystem, gate, gatecomment, gatewords, imports
 from tallylock.imports import lock as locks
 from test_cli_tally import call
 from test_first_day import locked, repo, run  # noqa: F401
@@ -204,6 +204,13 @@ def test_the_comment_has_the_command_for_a_new_lock():
     assert said(report, "cases_not_locked") == [detail] and detail in gate.summary(report, {}) and "```sh" not in gate.summary(report, {})
 
 
+def test_the_log_names_no_more_than_five():
+    """As run and import do. Some results have no name at all, so it can be fewer."""
+    for count, log in ((5, "says which"), (6, "names up to five of them")):
+        assert f"are not in the lock, so they were not compared. The log of this check {log}.\n" in gate.comment(grown(count))
+        assert f"The log of the check that ran them {log}.\n" in gate.comment(grown(count, {**STORED, **PATHS}))
+
+
 def test_one_case_and_where_its_name_is():
     text = gate.comment(grown(1))
     assert "- Warning: 1 case in the results is not in the lock, so it was not compared. The log of this check says which." in text
@@ -240,6 +247,9 @@ def test_a_lock_with_rules_of_its_own_needs_their_files():
         "--cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --options 'OPTIONS_FILE' --tolerance 'TOLERANCE_FILE' --tool-ref 'ds/42' "
         "--content-sha256 'SHA256' --out 'evals/lock.json'"),
         "fill_in": ["NAME", "PASS_RULE_FILE", "COST_FILE", "INTERVENTIONS_FILE", "OPTIONS_FILE", "TOLERANCE_FILE", "SHA256"]}
+    # On one line of a workflow file, "run: tallylock ... --name 'nightly: support'" is not valid YAML.
+    for name, plain in (("nightly: support", False), ("nightly:support", True), ("nightly :support", True), ("nightly:", True)):
+        assert (f"--name '{name}'" in gatewords.new_lock({**PLAIN, "set": {**PLAIN["set"], "name": name}}, PATHS)["command"]) is plain
 
 
 def test_a_path_in_the_context_is_text_from_somebody_else(tmp_path, capsys):
@@ -360,6 +370,52 @@ def test_replace_writes_over_nothing_else(locked, capsys):  # noqa: F811
         assert code == 2 and report["errors"][0]["message"] == (
             f"{name} is not a lock that TallyLock can read, so --replace does not write over it. Give the new lock another name.")
     assert all((locked/name).read_bytes() == data for name, data in kept.items()) and (locked/"lock.json").read_bytes() == lock
+
+
+def test_replace_in_a_folder_that_is_a_link_says_so(locked, capsys):  # noqa: F811
+    (locked/"real").mkdir()
+    (locked/"real"/"lock.json").write_bytes((locked/"lock.json").read_bytes())
+    (locked/"linked").symlink_to("real")
+    said = [call(capsys, *NEW, f"linked/{name}", *more, "--json") for name, more in (("new.json", []), ("lock.json", ["--replace"]))]
+    assert said[0][0] == said[1][0] and said[0][1]["errors"][0]["message"] == said[1][1]["errors"][0]["message"]
+    assert "linked" in said[1][1]["errors"][0]["message"] and "is not a lock" not in said[1][1]["errors"][0]["message"]
+
+
+@pytest.mark.parametrize("other", ["notes", "link", "lock", "gone"])
+def test_replace_looks_again_right_before_it_writes(locked, capsys, monkeypatch, other):  # noqa: F811
+    """Somebody can put another file there while the new lock is made."""
+    path, notes, first = locked/"lock.json", locked/"notes.txt", (locked/"lock.json").read_bytes()
+    notes.write_text("notes")
+    made_file = filesystem.Directory._temporary
+
+    def meanwhile(self, *args):
+        found = made_file(self, *args)
+        path.unlink()
+        if other == "link":
+            path.symlink_to("notes.txt")
+        elif other != "gone":
+            path.write_bytes(b"notes" if other == "notes" else first + b"\n")
+        return found
+    monkeypatch.setattr(filesystem.Directory, "_temporary", meanwhile)
+    code, report, _ = call(capsys, *NEW, "lock.json", "--replace", "--json")
+    assert code == 5 and report["errors"][0]["message"] == (
+        "lock.json changed in the meantime, so TallyLock did not write over it. Look at it, and run the command again.")
+    assert notes.read_text() == "notes" and path.is_symlink() is (other == "link") and path.exists() is (other != "gone")
+    if other in ("notes", "lock"):
+        assert path.read_bytes() == (b"notes" if other == "notes" else first + b"\n")
+    assert sorted(item.name for item in locked.iterdir() if item.name.startswith(".prove-tmp")) == []
+
+
+def test_replace_does_not_write_over_a_file_that_came_after_it_looked(locked, capsys, monkeypatch):  # noqa: F811
+    """There was no lock, so there is nothing to replace."""
+    made_file = filesystem.Directory._temporary
+
+    def meanwhile(self, *args):
+        (locked/"other.json").write_text("notes")
+        return made_file(self, *args)
+    monkeypatch.setattr(filesystem.Directory, "_temporary", meanwhile)
+    code, report, _ = call(capsys, *NEW, "other.json", "--replace", "--json")
+    assert code != 0 and "other.json exists already" in report["errors"][0]["message"] and (locked/"other.json").read_text() == "notes"
 
 
 def test_a_new_lock_that_cannot_be_made_leaves_the_old_one(locked, capsys):  # noqa: F811

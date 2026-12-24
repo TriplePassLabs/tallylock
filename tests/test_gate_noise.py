@@ -59,6 +59,11 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     sides, order, moved = report.pop("sides"), report.pop("order"), report.pop("lock_changed", None)
     assert ("failures" in report) == (wanted["reason"] is None and any(wanted[side]["failed"] for side in ("baseline", "candidate")))
     report.pop("failures", None)
+    # A side that gave mostly errors is compared in this file, and the command says nothing of the claims then (0.3.7).
+    assert ("results" in report) == (case.name == "errors-in-every-result")
+    if "results" in report:
+        assert report.pop("results")["candidate"]["errors"] == wanted.pop("error_results")["candidate"]["errors"] == 42
+        wanted |= {"reason": "mostly_errors", "min_detectable": None, **{name: {"state": "not_comparable"} for name in noisecompare.CLAIMS[:3]}}
     assert report == {**wanted, "code": code}
     assert (sides is None) == (wanted["reason"] == "not_valid") and order is None and (moved is None) == (wanted["reason"] != "different_lock")
     states = {wanted[name]["state"] for name in noisecompare.CLAIMS if wanted[name] is not None}

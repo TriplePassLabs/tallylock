@@ -835,8 +835,9 @@ def not_locked(count: int, cases: list[str], show) -> str:
             f"{'' if show is None else unlocked(cases, count, show)}. To count {'it' if one else 'them'}, write a new lock.")
 
 
-# What stands between the quotes of a command that people paste into a shell. All of it is text in every shell of a Unix.
-_PASTED = re.compile(r"[A-Za-z0-9_./+,:=@%][A-Za-z0-9 _./+,:=@%-]{0,199}")
+# What stands between the quotes of a command that people paste into a shell. All of it is text in every shell of a Unix, and also behind
+# "run: " in a workflow file, where ": " would begin a value of its own.
+_PASTED = re.compile(r"(?!.*: )[A-Za-z0-9_./+,:=@%][A-Za-z0-9 _./+,:=@%-]{0,199}")
 
 
 def new_lock(lock: dict, context: dict | None) -> dict:
@@ -1060,9 +1061,14 @@ def dead_runs(report: dict, show) -> list[str]:
         if f"{prefix}no_results" in codes or count < FEWEST_RUNS and few in codes or name == "candidate" and (
                 "few_results" in codes or "too_many_failed_runs" in codes and failures.gave(side) >= FEWEST_RUNS):
             continue
-        out.append(" ".join([f"{count} of {counted(runs, f'{name} run')} gave results.",
-                             *failures.sentences(side["failures"], runs, who=f"{name} ", show=show)]))
+        out += _who_gave(name, runs, side["failures"], show)
     return out
+
+
+def _who_gave(name: str, runs: int, found: list[dict], show) -> list[str]:
+    """How many runs of a side gave results, and why the others did not."""
+    count = failures.gave({"runs": runs, "failures": found})
+    return [" ".join([f"{count} of {counted(runs, f'{name} run')} gave results.", *failures.sentences(found, runs, who=f"{name} ", show=show)])]
 
 
 def _repair(report: dict, code, again: str) -> str | None:
@@ -1205,28 +1211,36 @@ def _run_counts(report: dict) -> list[str]:
             for side in ("baseline", "candidate")]
 
 
-def _too_few_lines(report: dict) -> list[str]:
-    """What compare --claims says when a side has too few results because its runs failed: that alone, and once for all claims."""
-    if (why := report.get("failures")) is None:
+def _no_answer_lines(report: dict) -> list[str]:
+    """What compare --claims says when a side has too few results because its runs failed, or mostly errors: that alone, and once for all
+    claims."""
+    why, erred = report.get("failures", {"baseline": [], "candidate": []}), report.get("results", {})
+    if not erred and "failures" not in report:
         return []
     old, lines = report["baseline"]["runs"], []
     sides = {"baseline": {"runs": old, "failures": why["baseline"]},
              "candidate": {"runs": report["candidate"]["runs"] - old * report["same_plan"], "failures": why["candidate"]}}
-    for name in (short := short_of_results(sides)):
-        gave = failures.gave(sides[name]) or not sides[name]["failures"]
-        lines.append(few_results(sides[name], name, "here", named) if gave else unusable("no_results", sides[name], name, "here", named))
+    if not (short := [name for name in short_of_results(sides) if name not in erred]) and not erred:
+        return []
+    for name in [name for name in ("candidate", "baseline") if name in erred or name in short]:
+        side, bad = sides[name], name in erred or sides[name]["failures"]
+        if name in erred:
+            lines.append(unusable("mostly_errors", {**side, "results": erred[name]}, name, "here", named))
+            lines += _who_gave(name, side["runs"], side["failures"], named) if side["failures"] else []
+        else:
+            lines.append(few_results(side, name, "here", named) if failures.gave(side) or not bad else unusable("no_results", side, name, "here", named))
         if name == "candidate":
-            lines += [*([_one_plan("baseline")] if report["same_plan"] else []), *([_REPAIR] if sides[name]["failures"] else [])]
-    return [*lines, *_run_counts(report), f"Exit code {report['code']}: nothing was compared."] if short else []
+            lines += [*([_one_plan("baseline")] if report["same_plan"] else []), *([_REPAIR] if bad else [])]
+    return [*lines, *_run_counts(report), f"Exit code {report['code']}: nothing was compared."]
 
 
 def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     """The terminal form of compare --claims with the noise rule. foreign: the sides that are no receipt file."""
+    if alone := _no_answer_lines(report):
+        return alone
     if report["reason"] is not None:
         why = no_receipt(foreign) if foreign else f"{_REASONS[report['reason']]}."
         return [f"Not comparable: {why}", *new_lock_lines(report, plain), f"Exit code {report['code']}: nothing was compared."]
-    if short := _too_few_lines(report):
-        return short
     lines, absent = [f"Warning: {errors_first(side, count, where='here')}" for side, count in report.get("error_results", {}).items()
                      if many_errors(count)], not_run(report)
     if report.get("dataset_changed"):
