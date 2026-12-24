@@ -1,0 +1,29 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "no_results",
+   "severity": "block",
+   "claim": null,
+   "detail": "None of the 5 candidate runs gave results, so there is nothing to compare. In 5 of 5 candidate runs, the command gave no score that TallyLock can read."
+  }
+ ],
+ "claims": {
+  "pass_rate": "disabled",
+  "cost": "disabled",
+  "interventions": "disabled",
+  "score": "not_compared"
+ },
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "no_score",
+   "runs": 5,
+   "exit_code": null,
+   "files": [],
+   "import": null,
+   "profile": null
+  }
+ ]
+}

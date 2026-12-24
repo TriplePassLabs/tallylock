@@ -1,10 +1,18 @@
 ### TallyLock: not compared, so the check fails
 
-- Fails the check: The lock changed since the baseline \(1 case is gone\), so nothing was compared. That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new baseline.
+- Fails the check: The lock changed since the baseline \(1 case is gone\), so nothing was compared. That can hide a drop, so a person has to decide.
 
 Case that is gone since the baseline (1):
 
 - `case-001`
+
+If the change of the lock is meant, accept this lock and no other. For that, add this line:
+
+```yaml
+on-lock-change: accept:050dfc7092c08e5e6aa7d6d06089afc6567139318b021b2d1e5e432abd7e9623
+```
+
+The line can stay in the file: it accepts this lock only, also later. Or let somebody who may bypass the check merge it. The next run of the base branch then records the new baseline.
 
 <details><summary>More: the commits and the receipt</summary>
 

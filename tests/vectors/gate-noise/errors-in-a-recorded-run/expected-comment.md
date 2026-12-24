@@ -1,6 +1,8 @@
-### TallyLock: recorded, not compared, so the check passes
+### TallyLock: every case ended in an error in all 3 runs, so the check fails
 
-Warning: 42 of 42 candidate results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases. These runs stay in the stored record when the workflow runs again, so make a new commit.
+The eval got no answer or no score there. That can be the key, the service, a version that stops at these cases, or a pass rule in the lock that asks for another score.
+
+Next: open the log of this check. It holds what your eval printed. These runs stay in the stored record when the workflow runs again, so repair it and make a new commit.
 
 <details><summary>More: the commits and the receipt</summary>
 

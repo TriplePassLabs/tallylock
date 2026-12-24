@@ -4,7 +4,7 @@ No average got worse.
 
 No case broke. All 8 cases passed every run before, and each of them passed at least one run now.
 
-1 run now failed, so it was not compared, and these numbers do not show it.
+1 run now failed, so it was not compared, and these numbers do not show it. In 1 of 6 runs now, the results file `export.json` had no result for any case in the lock.
 
 A drop of the pass rate of less than 15.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.8 points. A rise of the human intervention rate of less than 22.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.7 points.
 
@@ -14,11 +14,11 @@ A drop of the pass rate of less than 15.0 points can look like noise when it is 
 | cost per finished task | not worse | 0.001000 | 0.001000 |
 | human help | not worse | 0.0% | 0.0% |
 
-5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
-
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 8 cases each.
+
+5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
 This check would usually notice if 1 of 8 cases that always passed broke, or if 1 of 8 cases that never needed a human now always needed one.
 

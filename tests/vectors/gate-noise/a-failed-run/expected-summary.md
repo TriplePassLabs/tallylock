@@ -10,7 +10,7 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 | cost per finished task | not worse | 0.001163, worst 0.001250 | 0.001163, worst 0.001250 | 0 |
 | human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Blocked: `too_many_failed_runs`. The candidate plan holds 1 failed attempt; at most 0 are allowed. If it failed for a reason outside the version, such as an outage, run the workflow again, or set max-failed-runs: 1 \(on the command line, --max-failed-runs 1\).
+- Blocked: `too_many_failed_runs`. The candidate plan holds 1 failed attempt; at most 0 are allowed. In 1 of 6 candidate runs, the results file `export.json` had no result for any case in the lock. If it failed for a reason outside the version, such as an outage, run the workflow again, or set max-failed-runs: 1 \(on the command line, --max-failed-runs 1\).
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 No case broke. 21 of 30 cases passed every baseline run, and each of them passed at least one candidate run.

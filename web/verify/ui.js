@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_18ee8a6d as PAGE } from './version.js';
+import { P_f47c8db4 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -180,7 +180,7 @@ function renderAnswer(res, shared) {
   $('lines').replaceChildren(...belowHeadline(res).map(([text, cls]) => el('p', shown(text), cls)));
   const n = theNumber(res);
   $('number').hidden = n === null;
-  if (n !== null) $('number').replaceChildren(...(n.name ? [el('p', n.name, 'note')] : []), el('b', n.value), ...[n.about, n.runs, ...n.notes].filter(Boolean).map((text, i) => el('p', text, i === 0 ? null : 'note')));
+  if (n !== null) $('number').replaceChildren(...(n.name ? [el('p', n.name, 'note')] : []), el('b', n.value), el('p', n.about), ...n.warnings.map((text) => el('p', text, 'state-warn')), ...[n.runs, ...n.notes].filter(Boolean).map((text) => el('p', text, 'note')));
   $('about').hidden = $('limits').hidden = res.integrity !== 'intact';
   if ($('about').hidden) return;
   const { title, submitter, fixed } = saidToBe(res);
@@ -401,7 +401,6 @@ function renderDetails(res) {
   }
 }
 
-// The heading and the rows always come from the same result.
 function verdict(res) {
   renderAnswer(res, shownNow.shared);
   renderRows(res);
@@ -626,7 +625,6 @@ async function fill(side, load) {
   if (run.current() && slots.base !== null && slots.cand !== null) await compare();
 }
 
-// Which two files these are.
 function theFiles() {
   const both = [slots.base.res, slots.cand.res];
   if (both.some((res) => res.integrity !== 'intact')) return [];
@@ -672,7 +670,6 @@ function caseList({ title, note, rows, more }) {
     rows.length > 0 && plain(rows.map(([id, what]) => el('li', shown(id) + what))), more && el('p', `And ${more} more.`, 'note')].filter(Boolean);
 }
 
-// A file of this site.
 async function ownFile(url, name) {
   const reply = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
   if (!reply.ok) throw new Error(`the server answered ${reply.status}`);

@@ -6,9 +6,9 @@ Too few runs to judge: 5 completed runs before and 0 now, and each side needs at
 
 | | Result | Before | Now |
 |---|---|---|---|
-| pass rate | not enough runs | 0.907 | none |
+| pass rate | not enough runs | 90.7% | none |
 | cost per finished task | not enough runs | 0.001103 | none |
-| human help | not enough runs | 0.000 | none |
+| human help | not enough runs | 0.0% | none |
 
 <details><summary>More: the runs, the commits, and the receipt</summary>
 

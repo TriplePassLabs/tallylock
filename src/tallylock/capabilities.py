@@ -292,7 +292,8 @@ _COMMANDS = [
                                           "PLAN_ID --format receipt")],
              options=[_opt("--baseline", "The old version's receipt file, written the same way"),
                       _opt("--releases", "No baseline file: JSON list of {tag, draft, prerelease, ancestor, has_asset} "
-                                         "to decide first adoption or not found"),
+                                         "to decide first adoption or not found. no_results true beside them: that receipt cannot be a "
+                                         "baseline"),
                       _opt("--no-baseline", "Compare nothing, on purpose", choices=["not_requested"]),
                       _opt("--candidate-commit", "The release commit; the candidate plan head must equal it"),
                       _opt("--baseline-commit", "The baseline release commit; the baseline plan head must equal it"),
@@ -308,7 +309,9 @@ _COMMANDS = [
                       _opt("--on-earlier-blocked", "What earlier blocked plans do", choices=["warn", "block"]),
                       _opt("--allow-unknown", "Comma list of claim types whose unknown state only warns; it never "
                                               "waives the 3 runs a side"),
-                      _opt("--on-lock-change", "What a lock change does", choices=["block", "accept"]),
+                      _opt("--on-lock-change", "What a lock change does: block (default), accept:DIGEST for this one lock of the candidate, with "
+                                               "its whole SHA-256 as the gate and tallylock lock new print it, accept:none for a "
+                                               "candidate without a lock, or accept for any change"),
                       _opt("--on-tolerance-widen", "What a wider candidate tolerance does", choices=["block", "accept"]),
                       _opt("--max-failed-runs", "Most failed attempts the candidate may hold (default 0)"),
                       _opt("--on-identical", "What identical case results do; default note, or warn with --rule exact",
@@ -320,7 +323,7 @@ _COMMANDS = [
                       _opt("--record-only", "Check the candidate file and record it; compare nothing", value=False),
                       _opt("--context", "JSON object of declared strings shown and never trusted (repository, ref, "
                                         "sha, run_id, run_attempt, run_url, event, baseline_tag, baseline_immutable, "
-                                        "ledger_store, anchor_tag, baseline_branch, receipt_url)"),
+                                        "ledger_store, anchor_tag, baseline_branch, receipt_url, lock_path, import_path)"),
                       _opt("--summary-md", "Write the GitHub job summary to this file"),
                       _opt("--name", "The gate's name, a-z, 0-9 and -, default release"),
                       _opt("--rule", "noise (default) blocks only what run-to-run noise does not explain; exact is the "
@@ -375,7 +378,8 @@ _COMMANDS = [
                       _opt("--tolerance", "JSON file {pass_rate, cost_per_finished_task, intervention_rate}"),
                       _opt("--tool-ref", "The tool's dataset name, ID and version, shown as declared"),
                       _opt("--content-sha256", "SHA-256 of a dataset file you hold, shown as declared"),
-                      _opt("--out", "Lock file to write", required=True)],
+                      _opt("--out", "Lock file to write", required=True),
+                      _opt("--replace", "Write over the file at --out when it is a lock, and over no other file", value=False)],
              note="Never reads the network and never runs a command. Write decimals as strings."),
     _command("adapters import", "Read another tool's records and label what they prove.",
              {"stdout": ["tallylock.adapter-import.v1"]}, {"reads": "The log or bundle file."},

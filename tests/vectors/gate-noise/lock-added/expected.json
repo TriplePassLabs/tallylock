@@ -6,7 +6,8 @@
    "code": "lock_changed",
    "severity": "block",
    "claim": null,
-   "detail": "The candidate has a lock and the baseline has none, so nothing was compared. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. To let the change pass without a comparison, use --on-lock-change accept (in the action, on-lock-change: accept)."
+   "detail": "The candidate has a lock and the baseline has none, so nothing was compared. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. To let the change pass without a comparison, use --on-lock-change accept:4bfa3ecc428289cfe92bfb2528301ceaffbdcd345ef2197736c9d285f506814f, which accepts this lock and no other. In the action, the option on-lock-change takes the same value.",
+   "accept": "accept:4bfa3ecc428289cfe92bfb2528301ceaffbdcd345ef2197736c9d285f506814f"
   }
  ],
  "claims": {

@@ -88,7 +88,7 @@ function results(key, v) {
     return { verdict: cost.map((_, i) => (i < run.finished ? 'pass' : 'fail')), cost };
   };
   const side = (runs, id) => ({
-    integrity: 'intact', proofs: { proof_mismatch_kind: null }, import: { state: 'consistent' }, reimport: null,
+    integrity: 'intact', proofs: { proof_mismatch_kind: null }, import: { state: 'consistent' }, reimport: null, attempts: runs.map((_, i) => ({ seq: i + 1, outcome: 'completed' })),
     evidence: { plan_id: id, lock, line_hashes: runs.map((_, i) => `${id}${i}`), runs: runs.map((r, i) => ({ seq: i + 1, cr: { ...crOf(r), source: { files: [{ sha256: `${id}${i}` }] } } })) },
   });
   return [side(v.baseline, 'a'), side(v.candidate, 'b')];
@@ -148,6 +148,10 @@ const FILES = ['compare-noise', 'gate-noise'].flatMap((family) => (existsSync(jo
 ran.files = { 'compare-noise': 0, 'gate-noise': 0, 'without a lock': 0, 'with new cases': 0 };
 ran.again = 0;
 ran.datasets = 0;
+ran.stopped = 0;
+// The gate compares nothing when one side has no results or mostly errors. The page still does, as tallylock compare --claims, and its
+// title says it.
+const STOPS = ['no_results', 'mostly_errors', 'baseline_no_results', 'baseline_mostly_errors'];
 for (const [family, name] of FILES) {
   test(`comparison vector ${family}/${name}`, async () => {
     const file = (side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))));
@@ -168,6 +172,11 @@ for (const [family, name] of FILES) {
       return;
     }
     // A gate that refuses two files of one plan before it compares them reports no comparison.
+    if (want === null && expected.reasons.some((r) => STOPS.includes(r.code))) {
+      assert.equal(got.reason, null);
+      ran.stopped += 1;
+      return;
+    }
     if (want === null) {
       assert.deepEqual([name, got.reason], ['same-plan-forked', 'forked']);
       ran.files[family] += 1;
@@ -178,7 +187,9 @@ for (const [family, name] of FILES) {
     assert.equal(got.added_cases, want.added_cases);
     if (got.added_cases) ran.files['with new cases'] += 1;
     if (want.same_plan !== undefined && got.reason === null) assert.equal(got.same_plan, want.same_plan);
-    assert.deepEqual(got.error_results, want.error_results);
+    // The report has them only when there are errors, and counts them without the missing ones.
+    const [was, is] = ['baseline', 'candidate'].map((side) => got.results && { errors: got.results[side].errors, results: got.results[side].all - got.results[side].missing });
+    assert.deepEqual(was?.errors || is?.errors ? { baseline: was, candidate: is } : undefined, want.error_results);
     assert.equal(got.dataset_changed, want.dataset_changed ?? false);
     ran.datasets += Number(got.dataset_changed);
     if (got.reason === null) {
@@ -198,6 +209,9 @@ for (const [family, name] of FILES) {
 // not have: an anchor, waived claims, another floor, and plain scores.
 ran.headlines = 0;
 ran.against = 0;
+ran.lacks = 0;
+const LACKS = /^(?:no results from|only \d+ of the \d+|every case ended|no case passed|most (?:candidate|baseline) results are (?:errors|missing))/;
+const withSides = (text) => text.replace(/candidate (runs?|results)/g, '$1 now').replace(/baseline (runs?|results)/g, '$1 before');
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');
   if (['--anchor', '--allow-unknown', '--min-detectable', '--score-direction'].some((a) => args.includes(a))) continue;
@@ -212,8 +226,11 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const said = why && title !== 'Not compared' ? title.replace(new RegExp(`, (?:but|and) ${why}$`), '') : title;
     if (why && title !== 'Not compared') assert.notEqual(said, title);
     ran.against += Number(said !== title);
-    // The reader of the page is not always the person who set the tolerance.
-    assert.equal(said, (words[0].toUpperCase() + words.slice(1)).replace('your tolerance', 'the tolerance'));
+    // The reader of the page is not always the person who set the tolerance. What a side lacks stands there with "now" and "before".
+    const sides = LACKS.test(words) ? withSides : (text) => text;
+    assert.equal(sides(words[0].toUpperCase() + words.slice(1)).replace('your tolerance', 'the tolerance'), said);
+    if (LACKS.test(words)) assert.equal(cls, 'state-warn');
+    ran.lacks += Number(LACKS.test(words));
     // Broken cases are never good news, whatever the rest did.
     if (/broke|human/.test(said)) assert.equal(cls, 'state-warn');
     ran.headlines += 1;
@@ -228,8 +245,10 @@ const asPage = (text) => [
   [/ passed every candidate run too\./, ' passed every run now.'], [/ passed at least one candidate run\./, ' passed at least one run now.'], [/ no result in any candidate run\. /, ' no result now. '],
   [/ passed every baseline run and no candidate run/, ' passed every run before and no run now'], [/ needed a human in no baseline run and in every candidate run/, ' needed a human in no run before and in every run now'],
   [/(\d+ of \d+) candidate results /, '$1 results now '], [/(\d+ of \d+) baseline results /, '$1 results before '], [/ so the baseline may look worse /, ' so that side may look worse '],
-  // The page cannot know where somebody makes the runs again, so it does not say how they begin anew.
+  // The page cannot know where somebody makes the runs again, so it does not say how they begin anew. Nor does it know who reads it:
+  // only the person whose eval it is can undo a change of its metrics.
   [/ These runs stay in the stored record when the workflow runs again, so make a new commit\./, ''],
+  [/(?<= Look at that change first\.) Is that change meant\? To see what it does to the numbers, undo it and run the check again\.$/, ''],
   [/^The dataset file that the runs recorded is /, 'The file with the test cases is '], [/^The thresholds of your DeepEval metrics /, 'The thresholds of the DeepEval metrics '], [/^The DeepEval metrics of your cases /, 'The DeepEval metrics of the cases '],
 ].reduce((said, [from, to]) => said.replace(from, to), text);
 
@@ -270,7 +289,7 @@ const asMoved = ({ title, note, rows, more }) => {
 // Beside a failed run the page says which runs it means.
 const plain = (text) => text.replaceAll('compared run', 'run');
 const NAMES = { pass_rate: 'Pass rate', cost: 'Cost per finished task', interventions: 'Human intervention rate' };
-for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'lost', 'cut']) ran[key] = 0;
+for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'lost', 'cut']) ran[key] = 0;
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');
   if (['--anchor', '--score-direction'].some((a) => args.includes(a))) continue;
@@ -278,6 +297,12 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const [a, b] = await Promise.all(['baseline', 'candidate'].map((side) => verifyReceiptBytes(new Uint8Array(readFileSync(join(ROOT, family, name, `${side}.tallylock.json`))))));
     const got = compareReceipts(a, b);
     const { compare, reasons } = read(family, name, 'expected.json');
+    // What a side lacks, with the reasons on record: the gate's own sentences.
+    const lacks = (text) => /^(?:No results from|Only \d+ of the) /.test(text);
+    const gate = [...new Set(reasons.map((r) => withSides(r.detail).replace(/^None of (.*?) gave results/, 'No results from any of $1')).filter(lacks))].join(' ');
+    assert.equal(compareWarnings(got).filter(lacks).join(' '), gate);
+    ran.short += Number(gate !== '');
+    if (compare === null && reasons.some((r) => STOPS.includes(r.code))) return;
     if (got.failed) assert.deepEqual(got.failed, { baseline: compare.baseline.failed, candidate: compare.candidate.failed });
     // The page always shows the cases that moved. The summary names those that got worse when the claim is worse or unclear,
     // and those that got better when the claim did.
@@ -301,7 +326,12 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     // nothing about the spread of a cost.
     const few = /^Too few runs to judge: /;
     const lost = compareWarnings(got).filter((w) => / failed, so (?:it was|they were) not /.test(w));
-    assert.equal(lost.reduce((n, w) => n + Number.parseInt(w, 10), 0), got.failed ? compare.baseline.failed + compare.candidate.failed - (compare.same_plan ? compare.baseline.failed : 0) : 0);
+    // Too few runs that gave results have a sentence of their own, see above.
+    const { baseline: was, candidate: is, same_plan: one } = compare ?? {};
+    assert.equal(lost.reduce((n, w) => n + Number.parseInt(w, 10), 0), got.failed ? (was.completed < RUNS_MIN ? 0 : was.failed) + (is.compared < RUNS_MIN ? 0 : is.failed - (one ? was.failed : 0)) : 0);
+    // The pull request comment has the name of the results file, too.
+    const comment = lost.length ? readFileSync(join(ROOT, family, name, 'expected-comment.md'), 'utf8').replace(/ results file `[^`]*` /g, ' results file ') : '';
+    for (const w of lost) assert.ok(comment.includes(w), w);
     ran.lost += lost.length;
     // Runs that somebody may have left out. The gate counts them in its table, and the files say how many there may be.
     const cut = compareWarnings(got).filter((w) => w.endsWith(' Later runs may have been left out.'));
@@ -311,7 +341,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     });
     assert.equal(cut.length, got.reason === null && room.some((n) => n > 0) ? 1 : 0);
     ran.cut += cut.length;
-    assert.deepEqual(compareWarnings(got).filter((w) => !few.test(w) && !lost.includes(w) && !cut.includes(w)).map(withoutMetrics),
+    assert.deepEqual(compareWarnings(got).filter((w) => !few.test(w) && !lacks(w) && !lost.includes(w) && !cut.includes(w)).map(withoutMetrics),
       ['errors', 'dataset_changed', 'metrics_changed', 'metrics_unknown'].flatMap((code) => reasons.filter((r) => r.code === code)).map((r) => asPage(r.detail)));
     const numbers = (text) => (text ?? '').match(/\d+/g);
     const short = reasons.find((r) => /^Too few runs to judge: the baseline has \d+ completed/.test(r.detail));
@@ -330,8 +360,11 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
       ran.weak += weak.length;
     }
     // The two values, the tolerance, how often chance alone does it, and whether other cases improved, all as the gate's reasons say it.
-    for (const { code, claim, detail } of reasons.filter((r) => r.claim)) {
-      const { lines } = claimRows(got).find((row) => row.name === NAMES[claim]);
+    // A side with too few results has no rows here, as in tallylock compare --claims.
+    const rows = claimRows(got);
+    if (got.reason === null) assert.equal(rows.length === 0, gate !== '');
+    for (const { code, claim, detail } of rows.length ? reasons.filter((r) => r.claim) : []) {
+      const { lines } = rows.find((row) => row.name === NAMES[claim]);
       const text = plain(lines.join(' '));
       const [, values] = /^The [a-z ]+ (?:from (.*?(?:%| USD))(?=[.,]))/.exec(detail) ?? [];
       if (values) assert.ok(lines[0].includes(` from ${values}`), `${detail} ${lines[0]}`);
@@ -350,7 +383,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     }
   });
 }
-test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
+test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');

@@ -28,6 +28,8 @@ All of them ran with `--no-tsa --no-anchor`, which most examples show, so no tim
 
 Then `tallylock score` prints the claim set, `tallylock export PLAN --format receipt` writes the receipt file, and `tallylock verify FILE` checks it.
 
+When you add cases later, run your eval once and repeat the `lock new` command with `--replace`. It writes over the old lock, and over no other file. The gate still compares the old cases: [when your cases change](QUICKSTART.md#when-your-cases-change).
+
 ## The rule files
 
 Each rule file is JSON. Write decimals as strings, with no trailing zeros: `"0.5"`, `"1"`.
@@ -55,6 +57,8 @@ The intervention rule lists matchers. A case's intervention count is the number 
 `--cost` and `--interventions` are optional. Without them, the claim set has only the pass rate line. `--tolerance FILE` sets how much worse a later run may be before `compare --claims` calls it worse (default 0 for all three). `--tool-ref` and `--content-sha256` record the tool's dataset name and a hash of your dataset file. They are shown as declared and never checked.
 
 ## Any eval: `cases-jsonl-v1`
+
+On your computer: the commands below. On GitHub: [the workflow of the action](https://github.com/TriplePassLabs/tallylock-action/blob/v2/README.md#check-every-pull-request) reads such a file on every pull request.
 
 This is the shortest way from any eval to the gate. If your eval tool is not on this page, or you have no tool, write one JSON object a line, one line a case:
 
@@ -190,6 +194,8 @@ For interventions, use `{"matchers": [{"field": "event_name", "equals": "human"}
 What this cannot show: the file holds what your own script wrote. TallyLock checks that it was committed with its attempt and that the math follows from it, not that the script told the truth. A script that copies an old results file does write a file, so it counts as a new run. `verify` and the gate name the runs that have equal results.
 
 ## DeepEval: `deepeval-test-run-v2`
+
+On your computer: the commands below. On GitHub: [the workflow for DeepEval](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#deepeval), which checks every pull request.
 
 First give every test case a `name`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
 
@@ -440,6 +446,8 @@ For a new lock take `deepeval-test-run-v2`. Results under two different locks ar
 
 ## Phoenix: `phoenix-experiment-v1`
 
+On your computer: the commands below. On GitHub: [the workflow for other tools](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#other-tools).
+
 Recorded fixture: `tests/fixtures/imports/phoenix/`, from Arize Phoenix 23.0.0. The first file is the experiment download, `GET /v1/experiments/{experiment_id}/json`. The second file is optional: the spans, the concatenated `data` arrays of `GET /v1/projects/{project}/spans/otlpv1`. Without spans, every cost is unknown and every intervention count is 0. The REST `/runs` shape is refused with a message naming the `/json` endpoint.
 
 Rules: `exact` at least 1 and the `judged` label `correct`; cost from `llm.cost.total` on LLM spans, which the OpenInference conventions define in USD, so `basis` is `tool_docs`; interventions from the `human.approval` span event or the attribute `agent.handoff` = `human`.
@@ -467,6 +475,8 @@ The two errors are a task that raised (`task_error`) and a scorer that raised (`
 
 ## OpenTelemetry: `otlp-json-v1`
 
+On your computer: the commands below. On GitHub: [the workflow for other tools](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#other-tools).
+
 Recorded fixture: `tests/fixtures/imports/otlp/`, written by the OpenTelemetry Collector contrib 0.167.0 `fileexporter` with `format: json`. The first file holds traces (one `ExportTraceServiceRequest`, or JSON Lines of `TracesData`). The second file is optional and holds logs, where `gen_ai.evaluation.result` events normally are. Do not convert protobuf with `MessageToJson`: it writes IDs as base64, which OTLP JSON forbids.
 
 OpenTelemetry has no standard case ID or cost field, so the lock names them with `--options`:
@@ -493,6 +503,8 @@ pass rate 0.571 mean (no interval), worst 0.571; 4 of 7 case runs passed, 2 erro
 A root span with status code 2 is a task error. A trace with no span carrying the cost attribute has unknown cost. OTLP only allows `source: any`: it has no standard marker for a human score. When a logs file is given, evaluation results come only from it, never also from span events, so no result counts twice.
 
 ## Inspect AI: `inspect-log-v1`
+
+On your computer: the commands below. On GitHub: [the workflow for Inspect AI](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#inspect-ai), which checks every pull request.
 
 First give every sample an `id`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
 
@@ -583,6 +595,8 @@ pass rate 0.500 mean (no interval), worst 0.500; 4 of 8 case runs passed, 2 erro
 The two errors are a solver that raised and a scorer that raised. Inspect records both as the sample's `error`, so both are `task_error`. `arith-6` called a model with no price, so its cost is unknown. Inspect knows a cost only for models it has a price for.
 
 ## promptfoo: `promptfoo-results-v1`
+
+On your computer: the commands below. On GitHub: [the workflow for promptfoo](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#promptfoo), which checks every pull request.
 
 First give each test in `promptfooconfig.yaml` a short `description`. It becomes the name of the case, and everyone who gets the lock, a receipt or the answer can read it. Commit everything that your eval reads, prompts too: TallyLock knows a version by its commit.
 
@@ -692,6 +706,8 @@ A result that a person marked by hand in promptfoo's web viewer counts as human.
 
 ## LangSmith: `langsmith-runs-v1` (provisional)
 
+On your computer: the commands below. On GitHub: [the workflow for other tools](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#other-tools).
+
 Provisional: built from the published API schema, not yet checked against a real export. The fixture in `tests/fixtures/imports/langsmith/` was built by hand to the `langsmith` 0.17.0 SDK schemas.
 
 The first file is the runs, as `json.dumps([r.dict() for r in client.list_runs(project_name=EXPERIMENT)], default=str)` writes them. The second file is optional: the feedback, from `client.list_feedback(run_ids=[root ids])`. Root runs with a `reference_example_id` are the cases.
@@ -720,6 +736,8 @@ pass rate 0.600 mean (no interval), worst 0.600; 3 of 5 case runs passed, 1 erro
 Feedback from `feedback_source.type` `app` is taken as human. LangSmith's docs do not say so; it is read from the API's list of source types. `task_and_eval` cost is not supported: evaluator runs live in other traces.
 
 ## Braintrust: `braintrust-events-v1` (provisional)
+
+On your computer: the commands below. On GitHub: [the workflow for other tools](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#other-tools).
 
 Provisional: built from the published API schema, not yet checked against a real export. The fixture in `tests/fixtures/imports/braintrust/` was built by hand to the Braintrust OpenAPI spec at commit 2caa006 and the `braintrust` 0.58.0 SDK.
 

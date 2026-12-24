@@ -1,6 +1,6 @@
 ### TallyLock: better, so the check passes
 
-Warning: The DeepEval metrics of the cases are not the same on both sides: `Correctness [GEval]` in 5 of 5 runs before, in 1 of 5 now (12 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.
+Warning: The DeepEval metrics of the cases are not the same on both sides: `Correctness [GEval]` in 5 of 5 runs before, in 1 of 5 now (12 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first. Is that change meant? To see what it does to the numbers, undo it and run the check again.
 
 The pass rate rose from 77.3% to 90.7%, more than noise explains.
 

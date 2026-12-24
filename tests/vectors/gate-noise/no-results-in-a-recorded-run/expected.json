@@ -1,0 +1,36 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "no_results",
+   "severity": "block",
+   "claim": null,
+   "detail": "None of the 5 candidate runs gave results, so there is nothing to compare. In 5 of 5 candidate runs, the results file was missing, was older than the run, or could not be read, and the command ended with exit code 127.",
+   "parts": [
+    "None of the 5 candidate runs gave results, so there is nothing to compare. In 5 of 5 candidate runs, the results file ",
+    "results.jsonl",
+    " was missing, was older than the run, or could not be read, and the command ended with exit code 127."
+   ]
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 5,
+   "exit_code": 127,
+   "files": [
+    "results.jsonl"
+   ],
+   "import": "import_unreadable",
+   "profile": "cases-jsonl-v1"
+  }
+ ]
+}

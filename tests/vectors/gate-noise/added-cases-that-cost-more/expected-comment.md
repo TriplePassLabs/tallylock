@@ -14,11 +14,11 @@ A drop of the pass rate of less than 7.5 points can look like noise when it is s
 
 1 case is new in the candidate's lock and passed 4 of 4 times. The baseline does not have it, so it was not compared, and the numbers here are those of the other 20 cases.
 
-4 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
-
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
 4 runs before and 4 now, with 20 cases each.
+
+4 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
 This check would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one.
 

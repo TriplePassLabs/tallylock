@@ -1,0 +1,36 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "baseline_no_results",
+   "severity": "block",
+   "claim": null,
+   "detail": "None of the 5 baseline runs gave results, so there is nothing to compare with. In 5 of 5 baseline runs, the results file was missing, was older than the run, or could not be read.",
+   "parts": [
+    "None of the 5 baseline runs gave results, so there is nothing to compare with. In 5 of 5 baseline runs, the results file ",
+    ".latest_run_full.json",
+    " was missing, was older than the run, or could not be read."
+   ]
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "compare": null,
+ "baseline_failures": [
+  {
+   "reason": "results_file",
+   "runs": 5,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ]
+}

@@ -109,20 +109,53 @@ export function inShort(res) {
   return left ? `${headline(res)[0]} ${left}` : headline(res)[0];
 }
 
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+// Why a run gave no results, as the gate says it. The reason is text of the file, so only what TallyLock writes there counts.
+const FAULTS = { unreadable: 'was missing, was older than the run, or could not be read', too_large: 'was larger than TallyLock reads',
+  no_rows: 'had no result for any case in the lock', duplicate_export: 'repeated that of another run' };
+const REFUSED = /^import import_(unreadable|too_large|no_rows|duplicate_export|malformed_json|wrong_shape|unknown_version|bad_case_id|duplicate_case|bad_value|bad_cost)$/;
+function whyNone({ outcome, reason, exit_code: code, import_files: files }) {
+  const found = REFUSED.exec(reason);
+  const ended = code < 0 ? `signal ${-code} ended the command` : `the command ended with exit code ${code}`;
+  // Eval tools end with 1 when a case fails, so beside a results file only another code says something.
+  if (found) return `${files === 2 ? 'one of the two results files' : 'the results file'} ${FAULTS[found[1]] ?? `did not pass its check (${reason.slice(7)})`}${code === 0 || code === 1 ? '' : `, and ${ended}`}`;
+  if (outcome === 'completed') return 'the command gave no score that TallyLock can read';
+  if (reason === `exit code ${code}`) return ended;
+  if (/^interrupted by SIG[A-Z0-9]+$/.test(reason)) return 'TallyLock was stopped before the command ended';
+  return /^(?:recording failed|outputs refused|TallyLock was stopped before this run could be recorded)$/.test(reason) ? 'TallyLock could not record the result' : 'the reason is not known';
+}
+// One sentence for each of the three most frequent reasons, and one for the rest. total: all runs there.
+function whyNot(runs, total, when = '') {
+  const found = new Map();
+  for (const why of runs.map(whyNone)) found.set(why, (found.get(why) ?? 0) + 1);
+  const all = [...found].sort((a, b) => b[1] - a[1]);
+  const rest = all.splice(3).reduce((sum, [, n]) => sum + n, 0);
+  return [...all, ...(rest ? [['there were other reasons', rest]] : [])].map(([why, n]) => {
+    const which = total > 1 ? `${n === 2 && total === 2 ? 'both' : `${n} of ${total}`} runs` : when && 'the one run';
+    return `${capital(`${which && `in ${which}${when}, `}${why}`)}.`;
+  });
+}
+const anyOf = (total, when = '', run = 'run') => `${total === 1 ? `the one ${run}` : `${total === 2 ? 'either' : 'any'} of the ${total} ${run}s`}${when}`;
+
 const RUNS_SHOWN = 10;
 // With fewer scored runs, a range mostly says how few they are, as in tallylock score.
 const ENOUGH = 5;
 // With fewer cases, one of them is more than 3 points.
 const FEW_CASES = 30;
-// The number of an intact file, or null: {name, value, about, runs, notes}. The best run does not measure the version.
+// The number of an intact file, or null: {name, value, about, warnings, runs, notes}. The best run does not measure the version.
 export function theNumber(res) {
   if (res.integrity !== 'intact' || res.import.state === 'inconsistent' || differs(res.reimport)) return null;
   const { mean, half_width: half, failed, unscored } = res.claim_recomputed;
   const scored = res.attempts.filter((a) => a.outcome === 'completed' && a.score !== null).map((a) => a.score);
   const [n, lock] = [scored.length, res.lock];
+  const M = res.attempts_in_file;
   const left = [failed && `${count(failed, 'run')} failed. ${failed === 1 ? 'It is' : 'They are'} not in the ${n === 1 ? 'number' : 'average'}.`,
+    ...whyNot(res.attempts.filter((a) => a.outcome !== 'completed'), M),
     unscored && `${count(unscored, 'finished run')} ${unscored === 1 ? 'has' : 'have'} no score.`].filter(Boolean);
-  if (n === 0) return { name: null, value: 'No score', about: failed === res.attempts_in_file ? 'No run finished.' : 'No finished run has a score.', runs: '', notes: [] };
+  if (n === 0) return { name: null, value: 'No score', about: `No results from ${anyOf(M)}.`, warnings: whyNot(res.attempts, M), runs: '', notes: [] };
   const passed = scored.map((s) => BigInt(s.split('/')[0])).reduce((a, b) => a + b);
   const same = n > 1 && scored.every((s) => s === scored[0]);
   // A plain score that was recorded as counts, such as 107/400, and over the same number in every run.
@@ -134,14 +167,18 @@ export function theNumber(res) {
   const counted = counts && (every || (near !== of && near !== '0')) ? ` (${every ? '' : 'about '}${near} of ${of}${n === 1 ? '' : ' in each'})` : '';
   const share = counts && scored.every((s) => BigInt(s.split('/')[0]) <= BigInt(of)) ? `. That is ${percentOf([passed, BigInt(n) * BigInt(of)])}.` : '';
   const K = lock?.case_count;
+  const found = lock?.results ?? {};
+  const silent = [found.errors && `${areErrors(found)}: ${noAnswer(found.errors)}`, found.missing && `${areMissing(found)}.`].filter(Boolean);
+  const loud = (found.errors + found.missing) * 10 >= found.all;
   const spread = n > 2 && !same && half !== null ? `± ${lock ? `${decimals([BigInt(half.replace('.', '')), 10n], 1)} points` : half}, ` : '';
   return {
     name: lock ? 'Pass rate' : 'Score',
     value: lock ? percentOf([passed, BigInt(n * lock.case_count)]) : mean,
     about: `${spread}${n === 1 ? 'from 1 run' : same ? `the same in ${n === 2 ? 'both' : `all ${n}`} runs` : `the average of ${n} runs`}${counted}`
       + `${lock ? `${same ? ',' : ''} with ${count(lock.case_count, 'case')}${n === 1 ? '' : ' each'}` : ''}, as the eval reported it${share}`,
+    warnings: loud ? silent : [],
     runs: n === 1 ? '' : `Each run: ${scored.slice(0, RUNS_SHOWN).map((s) => (lock ? s : plainScore(s))).join(', ')}${n > RUNS_SHOWN ? ` and ${n - RUNS_SHOWN} more below` : ''}`,
-    notes: [...left, K < FEW_CASES && (K === 1 ? 'With only 1 case, each run can only be 0% or 100%.' : `With only ${K} cases, one case that breaks in every run moves this number by ${decimals([100n, BigInt(K)], 1)} points.`), n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
+    notes: [...(loud ? [] : silent), ...left, K < FEW_CASES && (K === 1 ? 'With only 1 case, each run can only be 0% or 100%.' : `With only ${K} cases, one case that breaks in every run moves this number by ${decimals([100n, BigInt(K)], 1)} points.`), n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
   };
 }
 // A rate as a percentage with one decimal, and with more where 100% or 0% would not be exact.
@@ -198,7 +235,6 @@ export const WRITES_ONE = 'tallylock export PLAN_ID --format receipt writes one.
 
 const NAMES = { pass_rate: 'pass rate', cost: 'cost per finished task', interventions: 'human intervention rate' };
 
-const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // With so many places, rounded half to even as in the claim lines. up: no sentence promises more than the test does. down:
 // what stands after "at least".
 const decimals = ([n, d], places, to = 'even') => {
@@ -277,8 +313,9 @@ const broke = (c) => (c && c.broken && c.broken.significant ? c.broken.broken : 
 // them. The rows below say which claim it is.
 export function compareHeadline(got) {
   if (got.reason !== null) return ['Not compared', 'state-warn'];
-  const [answer, cls] = theAnswer(got);
-  const why = [...new Set(speaksAgainst(got).map(([inTitle]) => inTitle))].join(' and ');
+  const poor = ['candidate', 'baseline'].map((side) => gaveErrors(got, side) || gaveLittle(got, side)).find(Boolean);
+  const [answer, cls] = poor ? [poor, 'state-warn'] : theAnswer(got);
+  const why = [...new Set(speaksAgainst(got).map(([inTitle]) => inTitle))].filter(Boolean).join(' and ');
   if (!why) return [answer, cls];
   return [`${answer}, ${/^(?:Worse|Better|No clear change|A real )/.test(answer) && !answer.includes(' but ') ? 'but' : 'and'} ${why}`, cls ?? 'state-warn'];
 }
@@ -297,7 +334,7 @@ function theAnswer(got) {
   const bad = [passed, interventions].find(broke);
   if (!bad) return [word, cls];
   const n = broke(bad);
-  // A case without a result in any candidate run counts as broken, but nobody ran it. One with errors and nothing else gave no answer.
+  // A case without a result now counts as broken, but nobody ran it. One with only errors gave no answer.
   const what = bad.no_result?.broken === n ? `${n === 1 ? 'has' : 'have'} no result` : (bad.no_result?.broken ?? 0) + (bad.errored?.broken ?? 0) === n ? 'gave only errors or no result' : bad === passed ? 'broke' : `now always ${n === 1 ? 'needs' : 'need'} a human`;
   return [`${word} overall, but ${count(n, 'case')} ${what}`, 'state-warn'];
 }
@@ -310,6 +347,22 @@ function every(got, side) {
   return `${n === 1 ? 'the one' : n === 2 ? 'both' : `all ${n}`} ${kind(got, side)}${n === 1 ? '' : 's'} ${WHEN[side]}`;
 }
 const none = (got, side, lead = '') => (got.runs[side] === 1 ? `not ${lead}the one ${kind(got, side)} ${WHEN[side]}` : `${lead}none of the ${got.runs[side]} ${kind(got, side)}s ${WHEN[side]}`);
+
+// No results, or too few because runs failed. Else ''.
+function gaveLittle({ runs, lost_runs: lost }, side) {
+  const [n, failed, when] = [runs[side], lost[side].length, ` ${WHEN[side]}`];
+  return !failed || n >= RUNS_MIN ? '' : n ? `Only ${n} of the ${n + failed} runs${when} gave results` : `No results from ${anyOf(failed, when)}`;
+}
+// As in tallylock compare --claims: with such a side, nothing is said about claims and cases.
+const notCompared = (got) => got.claims === null || ['baseline', 'candidate'].some((side) => gaveLittle(got, side));
+// Most results are errors or missing, and which of the two when one alone is more than half. Else ''.
+function gaveErrors(got, side) {
+  const [{ errors, missing, all, mostly }, when] = [got.results[side], ` ${WHEN[side]}`];
+  if (!mostly) return '';
+  const [what, k] = [['errors', errors], ['missing', missing], ['errors or missing', errors + missing]].find((x) => 2 * x[1] > all);
+  if (errors + missing < all) return `Most results${when} are ${what} (${k} of ${all})`;
+  return missing ? `No case passed or failed in ${anyOf(got.runs[side], when, kind(got, side))}` : `Every case ended in an error in ${every(got, side)}`;
+}
 
 const FELL = ['passed less often', 'needed a human more often'];
 const ROSE = ['passed more often', 'needed a human less often'];
@@ -354,7 +407,7 @@ function countLines(c, got, up, asks) {
     const { runs } = c.disagree;
     const [one, named] = [runs.length === 1, namedRuns(runs)];
     out[0] = `${went}, but ${named} of the runs before ${one ? 'pulls' : 'pull'} their average ${up ? 'up' : 'down'}.`;
-    out.push(`${named[0].toUpperCase()}${named.slice(1)} of the runs before ${one ? 'is' : 'are'} far ${up ? 'above' : 'below'} the others. Without ${one ? 'it' : 'them'}, this comparison would say that the ${NAMES[key]} got worse. Check ${one ? 'that run' : 'those runs'}, or record that side again.`);
+    out.push(`${capital(named)} of the runs before ${one ? 'is' : 'are'} far ${up ? 'above' : 'below'} the others. Without ${one ? 'it' : 'them'}, this comparison would say that the ${NAMES[key]} got worse. Check ${one ? 'that run' : 'those runs'}, or record that side again.`);
   } else if (disagree(c)) {
     out.push(`The ${noun} is more than case noise explains, but only some of the runs show it. They disagree with each other, even when the worst runs now are left out. Something such as an outage may have hit some of them. Run it again.`);
   } else if (c.state === 'unclear') out.push(`This check cannot tell that from noise: with nothing changed, a ${noun} this large shows up ${often(c.test, false, level)}.`);
@@ -400,14 +453,14 @@ const enoughRuns = ({ runs }) => Math.min(runs.baseline, runs.candidate) >= RUNS
 
 // One entry per claim the lock turns on: {name, word, cls, lines}.
 export function claimRows(got) {
-  if (got.claims === null) return [];
+  if (notCompared(got)) return [];
   // Once, with the first claim that looks worse.
   const asks = Object.values(got.claims).find((c) => c?.no_result && (['worse', 'unclear'].includes(c.state) || c.notes.includes('cases_broken')));
   return Object.entries(got.claims).filter(([, c]) => c !== null).map(([key, c]) => {
     const [word, cls] = tooFew(c) ? ['Not enough runs.', 'state-warn'] : c.better ? ['Better.', broke(c) ? 'state-warn' : null]
       : disagree(c) ? [disagree(c) === 'baseline' ? 'The baseline runs disagree with each other.' : 'The runs disagree with each other.', 'state-warn']
         : within(c) ? [`A real ${key === 'pass_rate' ? 'drop' : 'rise'}, inside the tolerance.`, 'state-warn'] : warned(WORDS[c.state], c);
-    return { name: NAMES[key][0].toUpperCase() + NAMES[key].slice(1), word, cls, lines: key === 'cost' ? costLines(c, got) : countLines(c, got, key === 'interventions', c === asks) };
+    return { name: capital(NAMES[key]), word, cls, lines: key === 'cost' ? costLines(c, got) : countLines(c, got, key === 'interventions', c === asks) };
   });
 }
 
@@ -425,8 +478,9 @@ function held(got, { broken: { steady }, fell }) {
 // Which cases moved, for the two counting claims: {title, note, rows, more}. A row is a case ID, which is text from the
 // file, and what follows it.
 export function caseLists(got) {
+  if (notCompared(got)) return [];
   return ['pass_rate', 'interventions'].flatMap((key, up) => {
-    const c = got.claims?.[key];
+    const c = got.claims[key];
     if (!c?.fell) return [];
     const { baseline: a, candidate: b } = got.runs;
     const { broken, steady, significant } = c.broken;
@@ -448,7 +502,7 @@ export function caseLists(got) {
         : named(`${significant ? 'Broken' : 'Possibly broken'} case(s)`, broken, c.newly_broken.ids, `passed ${every(got, 'baseline')} and ${none(got, 'candidate')}${luck}`),
       !up && !broken && steady && enoughRuns(got) && !disagree(c) && { rows: [], note: held(got, c) },
       moved(c.fell, FELL, broken),
-      // A case that no baseline run has a result for did not fail there, and one with errors and nothing else gave no answer.
+      // A case without a result before did not fail there, and one with only errors gave no answer.
       named(up ? 'Case(s) that no longer (need) a human' : 'Fixed case(s)', fixed.length + more - absent.count - errored.count, fixed.filter((id) => ![...absent.cases, ...errored.cases].includes(id)),
         up ? `needed one in ${every(got, 'baseline')} and ${none(got, 'candidate', 'in ')}` : `failed ${every(got, 'baseline')} and ${done}`),
       named(`Case(s) ${up ? 'that (need) no human now, and had no result before' : 'without a result before'}`, absent.count, absent.cases, `had no result in any run before and ${done}`),
@@ -458,14 +512,15 @@ export function caseLists(got) {
   });
 }
 
-// From this share of a side's results on, errors are the first thing to look at.
-const many = ({ errors, results }) => errors * 10 >= results;
-const areErrors = (side, { errors, results }) => `${errors} of ${results} results ${WHEN[side]} ${errors === 1 ? 'is an error' : 'are errors'}`;
-const theyCount = ({ errors }) => (errors === 1 ? 'counts' : 'count');
-
-// A failed run is in none of the numbers. The file of one plan holds the runs before too.
-const lost = ({ failed, same_plan: one }) => [['baseline', failed.baseline], ['candidate', failed.candidate - (one ? failed.baseline : 0)]].filter(([, n]) => n)
-  .map(([side, n]) => `${count(n, 'run')} ${WHEN[side]} failed, so ${n === 1 ? 'it was not compared, and these numbers do not show it' : 'they were not compared, and these numbers do not show them'}.`);
+// As in the gate, errors are counted without the missing results, unless most are one or the other. From a tenth on, they are
+// the first thing to look at.
+const there = (found) => found.all - (found.mostly ? 0 : found.missing);
+const many = (found) => found.errors && found.errors * 10 >= there(found);
+const areSome = (n, all, side, what) => `${n} of ${all} results ${side ? `${WHEN[side]} ` : ''}${n === 1 ? 'is' : 'are'} ${what}`;
+const theyCount = (n) => `${n === 1 ? 'counts' : 'count'} as failed`;
+const areErrors = (found, side) => areSome(found.errors, there(found), side, found.errors === 1 ? 'an error' : 'errors');
+const areMissing = ({ missing, all }, side) => areSome(missing, all, side, `missing and ${theyCount(missing)}`);
+const noAnswer = (errors) => `the eval got no answer or no score there. ${errors === 1 ? 'It' : 'They'} ${theyCount(errors)}.`;
 
 // The last runs can be cut off where that helps one side. Of one plan, the newer file has what the older one lacks.
 function cutOff({ in_file: { baseline: a, candidate: b }, same_plan: one }) {
@@ -512,18 +567,34 @@ function theMetrics(changes, quoted) {
 // What can make the answer a wrong one, as [words in the title, sentence below]. was, is: the quoted name of each file with
 // the test cases, or null.
 function speaksAgainst(got, [was, is] = [], quoted = String) {
-  const { baseline: a, candidate: b } = got.error_results ?? { baseline: { errors: 0 }, candidate: { errors: 0 } };
-  const errors = 'many results are errors';
-  return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
-    a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
+  const { baseline: a, candidate: b } = got.results;
+  const title = (found) => (found.mostly ? '' : 'many results are errors'); // Else it stands there.
+  const look = 'so that side may look worse than it was. Record it again before you trust this answer.';
+  return [many(b) && [title(b), `${areErrors(b, 'candidate')}: ${noAnswer(b.errors)} Check the key, the service and its limits before you look at the cases.`],
+    b.mostly && b.missing && ['', `${areMissing(b, 'candidate')}. That can be a run that stopped early or ran only some of the cases.`],
+    many(a) && [title(a), `${areErrors(a, 'baseline')} and ${theyCount(a.errors)}, ${look}`],
+    a.mostly && a.missing && ['', `${areMissing(a, 'baseline')}, ${look}`],
     got.dataset_changed && ['the file with the test cases differs', `The file with the test cases${was && was === is ? `, ${was},` : ''} is not the same on both sides${was && is && was !== is ? `: ${was} before, ${is} now` : ''}. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.`],
     got.metrics_changed?.length > 0 && ['the DeepEval metrics differ', theMetrics(got.metrics_changed, quoted)],
     got.metrics_unknown && ['the DeepEval metrics are not on record', `The DeepEval metrics of the cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. ${EASIER} If one changed, look at that first.`]].filter(Boolean);
 }
 
+// The runs of a side that failed, and why. They are in none of the numbers.
+function lostRuns(got, side) {
+  const [n, runs, when, little] = [got.runs[side], got.lost_runs[side], ` ${WHEN[side]}`, gaveLittle(got, side)];
+  const said = little ? `${little}, ${n ? `and an answer needs at least ${RUNS_MIN} on each side` : `so there is nothing to compare${side === 'baseline' ? ' with' : ''}`}.`
+    : `${count(runs.length, 'run')}${when} failed, so ${runs.length === 1 ? 'it was not compared, and these numbers do not show it' : 'they were not compared, and these numbers do not show them'}.`;
+  return runs.length ? [said, ...whyNot(runs, n + runs.length, when)].join(' ') : '';
+}
+
 export function compareWarnings(got, names, quoted) {
-  return [...speaksAgainst(got, names, quoted).map(([, sentence]) => sentence),
-    got.reason === null && !enoughRuns(got) && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`, ...(got.reason === null ? [...lost(got), ...cutOff(got)] : [])].filter(Boolean);
+  if (got.reason !== null) return [];
+  const against = speaksAgainst(got, names, quoted).map(([, sentence]) => sentence);
+  const [little, rest] = [['candidate', 'baseline'], ['baseline', 'candidate']].map((both, k) => both.filter((side) => !gaveLittle(got, side) === Boolean(k)));
+  const few = rest.some((side) => got.runs[side] < RUNS_MIN);
+  return [...little.map((side) => lostRuns(got, side)), ...against,
+    few && `Too few runs to judge: ${count(got.runs.baseline, 'completed run')} before and ${got.runs.candidate} now, and each side needs at least ${RUNS_MIN}. This is not a pass and not a fail. Record 5 runs a side.`,
+    ...rest.map((side) => lostRuns(got, side)), ...cutOff(got)].filter(Boolean);
 }
 
 const BREAK = ['always passed broke', 'never needed a human now always needed one'];
@@ -571,7 +642,7 @@ export function compareNotes(got) {
     return [record, ...REASONS[got.reason](got.side, got.foreign)].filter(Boolean);
   }
   const { baseline: a, candidate: b } = got.runs;
-  const out = [`${count(a, 'run')} before and ${b} now, with ${count(got.cases, 'case')} each.`];
+  const out = [`${count(a, 'run')}${got.failed.baseline || got.failed.candidate ? ' with results' : ''} before and ${b} now, with ${count(got.cases, 'case')} each.`];
   const n = got.added_cases;
   if (n) {
     out.push(`${count(n, 'case')} ${n === 1 ? 'is' : 'are'} new and passed ${got.added_passed} of ${count(n * b, 'time')} now. `
@@ -583,7 +654,7 @@ export function compareNotes(got) {
   for (const c of got.copies.slice(0, COPIES_MAX)) out.push(`Run ${c.seq} of the candidate holds the same results file as run ${c.same_as} of the baseline, byte for byte. tallylock gate blocks that, because a copied file is no new run.`);
   if (got.copies.length > COPIES_MAX) out.push(`And ${count(got.copies.length - COPIES_MAX, 'more run')} like these.`);
   if (!enoughRuns(got)) return out;
-  for (const [side, found] of Object.entries(got.error_results ?? {})) if (found.errors && !many(found)) out.push(`${areErrors(side, found)} and ${theyCount(found)} as failed.`);
+  for (const [side, found] of Object.entries(got.results)) if (found.errors && !many(found)) out.push(`${areErrors(found, side)} and ${theyCount(found.errors)}.`);
   out.push(...couldSee(got));
   if (Math.min(a, b) < 5) out.push('Five runs a side can see smaller changes than three.');
   out.push('When nothing changed, the runs are independent and both sides have equally many, at most 5 comparisons in 100 say "worse". Runs that go bad together, as in an outage, can raise that.');
@@ -597,4 +668,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_18ee8a6d = true; // see version.js
+export const P_f47c8db4 = true; // see version.js

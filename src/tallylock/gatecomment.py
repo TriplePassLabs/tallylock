@@ -9,7 +9,7 @@ from __future__ import annotations
 from fractions import Fraction
 import re
 
-from . import gatewords
+from . import failures, gatewords
 from .gatewords import TITLES, _BROKE, _compared, _move, _tested, between, chance, code_span, counted
 from .share import PAGE
 
@@ -26,7 +26,7 @@ _VERDICTS = {"pass": "passed", "blocked": "**failed**", "recorded": "recorded, n
 # The reasons that are the answer. All others that block or warn are listed.
 _LEAD = ("claim_worse", "anchor_claim_worse", "claim_unclear", "runs_disagree", "anchor_runs_disagree", "too_few_runs",
          "claim_unknown", "cases_broken", "drop_within_tolerance")
-_MARKS = {"no_result": ": no result now", "errored": ": only errors or no result now"}
+_MARKS = {"no_result": "no result", "errored": "only errors or no result"}
 
 
 # The first line.
@@ -35,8 +35,27 @@ def _blocks(report: dict) -> set[str]:
     return {item["code"] for item in report["reasons"] if item["severity"] == "block"}
 
 
+def _was(report: dict) -> str:
+    """The word behind the runs of the baseline. With an anchor there are two older sides."""
+    return "before" if report["anchor"] is None else "in the baseline"
+
+
+def _without_results(report: dict) -> str | None:
+    """0.3.7: the answer when one side has too few results, because its runs failed or gave only errors."""
+    return gatewords.without_results(report, {"candidate": ("", ""), "baseline": ("", f" {_was(report)}")})
+
+
+def _first_one(report: dict) -> bool:
+    """0.3.7: nothing was compared because there is no older version yet, and nothing stops the check."""
+    return report["verdict"] == "pass" and (report["no_baseline"] or {}).get("value") == "first_adoption"
+
+
 def _word(report: dict) -> str:
     """The headline. When an option makes the check fail on a drop that may be noise, "no clear change" is no reason."""
+    if (word := _without_results(report)) is not None:
+        return word
+    if _first_one(report):
+        return "nothing to compare with yet"
     word, blocks = gatewords.headline(report).replace("your tolerance", "the tolerance"), _blocks(report)
     if word.startswith(("better", "no clear change", "a real ")):
         for code, end in (("claim_unclear", ""), ("anchor_claim_unclear", " than the anchor")):
@@ -45,39 +64,52 @@ def _word(report: dict) -> str:
     return word
 
 
-def _first_line(report: dict, stops: set[str]) -> str:
+def _first_line(report: dict, stops: set[str], code=code_span) -> str:
     """The answer, and whether the check passes: "so" only where one follows from the other. The caller knows the colour of a
-    check, this one does not. stops: the reasons that leave nothing to compare."""
+    check, this one does not. stops: the reasons that leave nothing to compare. code: how a name is written."""
     word, blocks, name = _word(report), _blocks(report), report["policy"]["name"]
     if report["verdict"] == "blocked":
-        follows = (word.startswith(("worse", "it may be worse", "the cost")) or word == "not compared" and blocks & stops
+        follows = (word == _without_results(report)
+                   or word.startswith(("worse", "it may be worse", "the cost")) or word == "not compared" and blocks & stops
                    or word == "not enough runs" and blocks & {"too_few_runs", "claim_unknown"}
                    or "disagree" in word and blocks & {"claim_unclear", "anchor_claim_unclear"})
         end = "the check fails" if follows else "the check fails for another reason"
     else:
-        follows = word in ("better", "no clear change", "recorded, not compared") or word.startswith("a real ")
+        follows = word in ("better", "no clear change", "recorded, not compared", "nothing to compare with yet") or word.startswith("a real ")
         end = "the check passes"
     link = "so" if follows else "and" if ", but " in word else "but"
-    return f"### TallyLock{'' if name == 'release' else f' ({name})'}: {word}, {link} {end}"
+    line = f"### TallyLock{'' if name == 'release' else f' ({name})'}: {word}, {link} {end}"
+    if report["verdict"] == "blocked" or not any(item["code"] == "anchor_claim_worse" and _softened(report, item) for item in report["reasons"]):
+        return line
+    # 0.3.7: it passes, because the base branch was worse than the release before.
+    return (f"{line}, {'and' if ', but ' in line else 'but'} still worse than {_release(report, code)}, as "
+            f"{code(report['context']['baseline_branch'])} already was")
+
+
+def _release(report: dict, code) -> str:
+    """The anchor by the name of its release, when the caller gave one."""
+    tag = report["anchor"]["tag"]
+    return f"release {code(tag)}" if tag else "the anchor"
 
 
 # The answer, a sentence for each reason. was: "before", or "in the baseline" when there is an anchor too.
 
-def _never(name: str, item: dict, was: str) -> str:
+def _never(name: str, item: dict, was: str, now: str = "now") -> str:
     """What test B found, in words that are true for a case without a result too."""
     one = item["broken"]["count"] == 1
     return f"{item['broken']['count']} of {counted(item['cases'], 'case')} " + (
-        f"always passed {was} and never {'passes' if one else 'pass'} now" if name == "pass_rate" else
-        f"never needed a human {was} and always {'needs' if one else 'need'} one now")
+        f"always passed {was} and never {'passes' if one else 'pass'} {now}" if name == "pass_rate" else
+        f"never needed a human {was} and always {'needs' if one else 'need'} one {now}")
 
 
-def _worse(name: str, item: dict, was: str) -> str:
+def _worse(name: str, item: dict, was: str, now: str = "now") -> str:
+    """now: the word behind the runs of the newer side, which is not the candidate when the base branch is compared with the anchor."""
     test, noun, limit = item["test"], _move(name, item)[1], gatewords._tolerance(name, item)
     if item["observed"]["candidate"] is None:
-        return f"No run now finished a task, so the cost per finished task has no upper limit. The runs {was} finished some."
+        return f"No run {now} finished a task, so the cost per finished task has no upper limit. The runs {was} finished some."
     text = gatewords._lead(name, item) + (f", beyond the tolerance of {limit}" if limit else "")
     if name in _BROKE and "drop" not in item["causes"]:
-        return (f"{text}. {_never(name, item, was)}, more than chance explains: with nothing changed, that many show up at most "
+        return (f"{text}. {_never(name, item, was, now)}, more than chance explains: with nothing changed, that many show up at most "
                 f"{chance(item['broken']['p'])}.")
     if test["method"] == "welch" and test["p"] is None:
         return f"{text}. Every run on each side gave the same value, so noise does not explain the {noun}."
@@ -95,11 +127,27 @@ def _unclear(name: str, item: dict, was: str) -> str:
             f"noise: with nothing changed, a {_move(name, item)[1]} this large shows up {gatewords._often(test, False)}.")
 
 
-def _too_few(name: str, item: dict, was: str, report: dict, alone: bool) -> str:
+def _sides(report: dict, compare: dict) -> dict:
+    """The runs of the two sides of a comparison with the baseline or the anchor: how many there are, and why some gave no results."""
+    main, new = compare is report["compare"], report["candidate"]
+    runs, one = compare["baseline"]["runs"], compare["same_plan"]
+    # The report does not tell which runs failed after those of an anchor that is the same plan.
+    return {"candidate": {"runs": new["runs"] - runs * one, "failures": [] if one and not main else new.get("failures", [])},
+            "baseline": {"runs": runs, "failures": report["baseline" if main else "anchor"].get("failures", [])}}
+
+
+def _too_few(name: str, item: dict, was: str, report: dict, alone: bool, code) -> str:
     def both(runs, noun):
         return f"{counted(runs['baseline'], noun)} {was} and {runs['candidate']} now"
     if min(item["runs"].values()) < 3:
-        again = " Both sides are one plan, so only its later runs count as now." if report["compare"]["same_plan"] else ""
+        compare = next(found for found in (report["compare"], (report["anchor"] or {}).get("compare")) if found and found[name] is item)
+        again = " Both sides are one plan, so only its later runs count as now." if compare["same_plan"] else ""
+        if short := gatewords.short_of_results(sides := _sides(report, compare)):
+            why = [text for side in short for text in failures.sentences(sides[side]["failures"], sides[side]["runs"], show=code,
+                                                                         when=" now" if side == "candidate" else f" {was}")]
+            return " ".join([f"An answer needs at least 3 runs with results on each side, and there are {item['runs']['baseline']} {was} and "
+                             f"{item['runs']['candidate']} now.{again}", *why,
+                             *([] if all(sides[side]["failures"] for side in short) else ["Record 5 runs a side."])])
         return (f"Too few runs to judge: {both(item['runs'], 'scored run' if name == 'score' else 'completed run')}, and each side needs "
                 f"at least 3.{again} Record 5 runs a side.")
     if name == "cost" and min(item["compared_runs"].values()) < 3:
@@ -123,8 +171,23 @@ def _disagree(name: str, item: dict, was: str) -> str:
             "an outage may have hit some of them. Run it again.")
 
 
-def _sentence(report: dict, reason: dict, was: str) -> str:
-    """One reason of _LEAD in the words of the comment."""
+def _on_the_branch(report: dict, reason: dict, code) -> str:
+    """0.3.7: where the base branch stood, behind a sentence about the anchor that stops this version."""
+    name, compare = reason["claim"], report["anchor"].get("baseline", {}).get("compare")
+    item = compare[name] if compare and compare["reason"] is None else None
+    if reason["code"] not in ("anchor_claim_worse", "anchor_claim_unclear") or item is None or (shown := gatewords.value(name, item)) is None:
+        return ""
+    branch, main = code(report["context"]["baseline_branch"]), report["compare"][name]
+    text = f" On {branch} the {TITLES[name]} was {shown}, "
+    if item["state"] == "worse":
+        few = gatewords.unanswered(report["anchor"]["baseline"]["results"], "{} results there")
+        return f"{text}but {few}, so that does not show that {branch} was worse already."
+    steps = main is not None and main["state"] != "worse" and all(Fraction(step["observed"]["worse_by"] or 0) > 0 for step in (item, main))
+    return f"{text}which is not shown to be worse than the anchor.{' So this can be a slow decline, in steps too small to see one by one.' * steps}"
+
+
+def _sentence(report: dict, reason: dict, was: str, span=code_span) -> str:
+    """One reason of _LEAD in the words of the comment. span: how a name from a file is written."""
     code, name, compare, start = reason["code"].removeprefix("anchor_"), reason["claim"], report["compare"], ""
     if code != reason["code"]:
         compare, was, start = _compared(report, "anchor"), "in the anchor", "Compared with the anchor, an older version: "
@@ -135,7 +198,7 @@ def _sentence(report: dict, reason: dict, was: str) -> str:
         text = _unclear(name, item, was)
     elif code == "too_few_runs":
         few = [claim for claim, other in _tested(compare) if other["reason"] == "too_few_runs"]
-        text = _too_few(name, item, was, report, few == ["cost"] and reason["severity"] == "block")
+        text = _too_few(name, item, was, report, few == ["cost"] and reason["severity"] == "block", span)
     elif code == "claim_unknown":
         text = _unknown(item, was)
     elif code == "runs_disagree":
@@ -146,25 +209,85 @@ def _sentence(report: dict, reason: dict, was: str) -> str:
                 f"{look}")
     else:
         text = gatewords.within_tolerance(name, item)
-    return f"{start}{text[0].lower()}{text[1:]}" if start else text
+    return f"{start}{text[0].lower()}{text[1:]}{_on_the_branch(report, reason, span)}" if start else text
+
+
+def _softened(report: dict, reason: dict) -> bool:
+    """0.3.7: whether a reason about the anchor does not stop this version, because the base branch was worse before."""
+    return reason["severity"] == "warn" and reason["code"] in ("anchor_claim_worse", "anchor_claim_unclear") and (
+        reason["claim"] in report["anchor"].get("baseline", {}).get("already_worse", ()))
 
 
 def _leads(report: dict, reason: dict) -> bool:
     """Whether a reason is a part of the answer. That it may be worse than the anchor is one when that fails the check, or when
     runs disagree about it."""
-    return reason["code"] in _LEAD or reason["code"] == "anchor_claim_unclear" and (
+    return not _softened(report, reason) and reason["code"] in _LEAD or reason["code"] == "anchor_claim_unclear" and (
         reason["severity"] == "block" or gatewords.disagree(_compared(report, "anchor")[reason["claim"]]) is not None)
 
 
-def _answer(report: dict, was: str) -> tuple[list[str], list[str]]:
-    """What came out, and beside a worse claim what the others say."""
+def _numbers(side: dict, code) -> list[str]:
+    """What the runs of the first version gave. side: the candidate in the report. code: how a name from a file is written."""
+    found, runs = side.get("results"), failures.gave(side)
+    if found is None:
+        said = []
+    elif "mean" in found:
+        said = [f"The score was {found['mean']} {'on average over' if runs > 1 else 'in'} {counted(runs, 'run')}."]
+    else:
+        cases, total = counted(found["cases"], "case"), runs * found["cases"]
+        [rate] = gatewords.rates(Fraction(found["passed"], total))
+        said = [f"In {counted(runs, 'run')} of your {cases}, {rate} passed. {gatewords.missing(found['missing'], total)}" if found["missing"] else
+                f"Your {cases} ran {'once' if runs == 1 else f'{runs} times'}: {rate} passed.",
+                *gatewords.few_errors({"error_results": {"candidate": found}}, lambda _: "results")]
+    if why := side.get("failures"):
+        said += [f"{runs} of {side['runs']} runs gave results.", *failures.sentences(why, side["runs"], show=code)]
+    return _joined(said)
+
+
+def _begins(report: dict, code) -> list[str]:
+    """0.3.7: the numbers of the first version, and from when on there is something to compare with."""
+    branch, out = (report["context"] or {}).get("baseline_branch"), _numbers(report["candidate"], code)
+    if any(item["code"] == "few_results" for item in report["reasons"]):  # So few were asked for that the baseline would have too few as well.
+        return [*out, *_nothing(report, "", code)]
+    return [*out, *([f"When this workflow runs on {code(branch)}, that run records the baseline for the pull requests after it."] if branch else [])]
+
+
+def _nothing(report: dict, was: str, code) -> list[str]:
+    """0.3.7: what is on record about a side without results that could be compared, or about a candidate that alone has too few."""
+    now, before, out = report["candidate"], report["baseline"] or {}, []
+    codes, count, end = {item["code"]: item["severity"] for item in report["reasons"]}, None if now["runs"] is None else failures.gave(now), ""
+    if codes.keys() & {"baseline_no_results", "baseline_mostly_errors"}:
+        end, wrong = " now", [gatewords.wrong(before["results"], False)] if "baseline_mostly_errors" in codes else []
+        out = [" ".join(["There is nothing to compare with.", *wrong,
+                         *failures.sentences(before.get("failures", []), before["runs"], when=f" {was}", show=code)])]
+    why = failures.sentences(now.get("failures", []), now["runs"], when=end, show=code) if count is not None else []
+    if "no_results" in codes:
+        return [" ".join(why)] if why else []
+    if "mostly_errors" in codes:
+        return [" ".join([gatewords.wrong(now["results"]), *why])]
+    if "few_results" in codes:
+        if not why:
+            return [f"Warning: There {'is' if count == 1 else 'are'} only {counted(count, 'run')}, and an answer needs at least 3 on each "
+                    "side. Record 5 runs a side."]
+        needs = ("An answer needs at least 3 runs with results on each side." if codes["few_results"] == "block" and not out else
+                 f"{'' if codes['few_results'] == 'block' else 'Warning: '}Only {count} of the {now['runs']} runs{end} gave results, and an answer needs at "
+                 "least 3 on each side.")
+        return [*out, " ".join([needs, *why])]
+    if why and "too_many_failed_runs" not in codes:
+        out.append(" ".join([f"{count} of {now['runs']} runs{end} gave results.", *why]))
+    return out
+
+
+def _answer(report: dict, was: str, code=code_span) -> tuple[list[str], list[str]]:
+    """What came out, and beside a worse claim what the others say. code: how a name from a file is written."""
     tested = _tested(report["compare"])
+    if not tested and (found := _begins(report, code) if _first_one(report) else _nothing(report, was, code)):
+        return found, []
     main = gatewords.blocks_first(item for item in report["reasons"] if _leads(report, item))
     gains = [gatewords.better(name, item, "noise") for name, item in tested if item["better"]]
     if worse := [item for item in main if item["code"].endswith("claim_worse")]:
-        return [_sentence(report, item, was) for item in worse], [
-            *dict.fromkeys(_sentence(report, item, was) for item in main if item not in worse), *gains]
-    out = [*dict.fromkeys(_sentence(report, item, was) for item in main), *gains]
+        return [_sentence(report, item, was, code) for item in worse], [
+            *dict.fromkeys(_sentence(report, item, was, code) for item in main if item not in worse), *gains]
+    out = [*dict.fromkeys(_sentence(report, item, was, code) for item in main), *gains]
     if tested and not gains and all(item["code"].startswith("anchor_") for item in main):
         moved = any(Fraction(item["observed"]["worse_by"]) > 0 for _, item in tested)
         # Not "nothing": a case or a run can get worse while the others make up for it.
@@ -187,8 +310,9 @@ def _speaks_against(report: dict) -> bool:
 def _warnings(report: dict, was: str, code) -> list[str]:
     """What can make the whole answer worthless, right under it."""
     first = gatewords.first(report["reasons"])
-    if not _tested(report["compare"]):  # There is no "before" and no "now".
-        return [f"Warning: {item['detail']}" for item in first]
+    if not _tested(report["compare"]):  # There is no "before" and no "now", and only one side whose results can be meant.
+        return [f"Warning: {item['detail'].replace(' candidate results ', ' results ') if item['code'] == 'errors' else item['detail']}"
+                for item in first]
 
     def told(item):  # Whoever reads this need not be the one who chose the metrics.
         return gatewords.told(item, code, lambda text: text.replace("your DeepEval", "the DeepEval").replace("of your cases", "of the cases")
@@ -200,15 +324,101 @@ def _warnings(report: dict, was: str, code) -> list[str]:
         *(told(item) for item in first if item["code"] in ("dataset_changed", "metrics_changed", "metrics_unknown")))]
 
 
+def _too_many_failed(report: dict, blocks: bool, code) -> str:
+    """How many runs failed, and why, when there are no numbers that _failed stands beside."""
+    side, limit = report["candidate"], report["policy"]["max_failed_runs"]
+    most = f", and {f'at most {limit}' if limit else 'none'} may fail" if blocks else ""
+    said = [f"{side['failed']} of the {side['runs']} runs of this version failed{most}."]
+    if not _tested(report["compare"]):
+        said += failures.sentences(failures.failed(side), side["runs"], show=code)
+    if blocks:
+        kept, way = gatewords._anew("It stays" if side["failed"] == 1 else "They stay", gatewords.place(report["context"]))
+        said += [*([f"{kept}."] if kept else []), f"If that was an outage, {way}."]
+    return " ".join(said)
+
+
+def _option(start: str, name: str, value, after: str, there: bool) -> list[str]:
+    """How to set an option. A caller that knows the workflow file puts the place on "add this line". there: it has a value already, and
+    a second line with its name would be an error."""
+    way = f"change the line with `{name}` to this one" if there else "add this line"
+    return [f"{start}, {way}:", f"```yaml\n{name}: {value}\n```", after]
+
+
+def _lock_changed(report: dict, reason: dict) -> str:
+    """The sentence about a lock that changed, without how to accept it."""
+    start = f"{reason['detail'].partition('. ')[0]}."
+    if reason["code"].startswith("anchor_"):  # An old release, which nobody records again.
+        return start
+    return f"{start} {gatewords.DECIDE if gatewords.decides(report['context']) else gatewords.to_compare(reason['accept'] != 'accept:none')}"
+
+
+def _accept_the_lock(report: dict) -> list[str]:
+    """The line that accepts this lock and no other: one for the baseline and the anchor."""
+    found = [item for item in report["reasons"] if item["severity"] == "block" and "accept" in item]
+    if not found:
+        return []
+    accept, now = found[0]["accept"], report["policy"]["on_lock_change"]
+    gone, other = accept == "accept:none", gatewords.accepts_another(now, accept)
+    after = f"The line can stay in the file: it {'does not accept another lock' if gone else 'accepts this lock only, also later'}."
+    if found[0]["code"] == "lock_changed" and gatewords.decides(report["context"]):
+        after += f" Or let somebody who may bypass the check merge it. {gatewords.NEW_BASELINE}"
+    return _option(f"{f'{other} ' if other else ''}If the change of the lock is meant, accept {'that there is no lock any more' if gone else 'this lock and no other'}. For that",
+                   "on-lock-change", accept, after, now != "block")
+
+
+def _not_locked(report: dict, reason: dict, code, text) -> str:
+    """The sentence about cases that the lock does not have, and where to find their names."""
+    one, where = reason["new_lock"]["cases"] == 1, gatewords.place(report["context"])
+    names = {"here": "", "workflow": " The log of this check says which.", "store": f" The log of the check that ran {'it' if one else 'them'} says which."}
+    said = gatewords.told(reason, code, lambda part: text(re.sub(r" To count (it|them), write a new lock\.$", "", part.replace("the candidate's results", "the results"))))
+    return said + ("" if "parts" in reason else names[where])
+
+
+def _new_lock(report: dict, code) -> list[str]:
+    """How to count them."""
+    found = next((item["new_lock"] for item in report["reasons"] if "new_lock" in item), None)
+    if found is None:
+        return []
+    which = "case that is" if found["cases"] == 1 else f"{found['cases']} cases that are"
+    there = "" if gatewords.place(report["context"]) == "here" else " in this pull request"
+    words = [code(word) for word in found["fill_in"]]
+    fill_in = [f"Put your own {'value' if len(words) == 1 else 'values'} in place of {' and '.join([', '.join(words[:-1]), words[-1]] if len(words) > 1 else words)}."] if words else []
+    return [f"To count the {which} not in the lock, run your eval once, write a new lock with this command, and commit it{there}:",
+            f"```sh\n{found['command']}\n```", *fill_in]
+
+
 def _listed(report: dict, escape, code) -> list[str]:
-    """The other reasons that block or warn, and the names behind a changed lock."""
-    rest = gatewords.blocks_first(item for item in report["reasons"]
-                                  if item["code"] not in gatewords.FIRST and item["severity"] != "note" and not _leads(report, item))
+    """The other reasons that block or warn, the names behind a changed lock, and how to set an option that lets it pass."""
+    told = {"no_results", "mostly_errors", "few_results", "baseline_no_results", "baseline_mostly_errors"}
+    few = _without_results(report) is not None and gatewords.died(report, "candidate") is not None
+    if few or any(item["code"] in ("no_results", "mostly_errors", "few_results") for item in report["reasons"]):
+        told.add("too_many_failed_runs")  # The answer says how many runs gave results, and why the others did not.
+    if few and (old := (report["anchor"] or {}).get("compare")) and failures.gave(_sides(report, old)["baseline"]) >= 3:
+        told.add("anchor_too_few_runs")  # And so does this one, unless the anchor has too few as well.
+    if _first_one(report) and (report["context"] or {}).get("baseline_branch"):
+        told.add("no_baseline")  # So does the first line, and what looked for a release says what it looked for.
+    rest = gatewords.blocks_first(item for item in report["reasons"] if item["code"] not in {*gatewords.FIRST, *told}
+                                  and item["severity"] != "note" and not _leads(report, item) and not _softened(report, item))
+
+    def said(item):
+        def text(part):
+            return gatewords.unlinked(escape(part, 1000))
+        if item["code"] == "too_many_failed_runs":
+            return _too_many_failed(report, item["severity"] == "block", code)
+        if item["code"] == "cases_not_locked":
+            return _not_locked(report, item, code, text)
+        return text(_lock_changed(report, item) if "accept" in item and item["severity"] == "block" else item["detail"])
     label = {"block": "Fails the check", "warn": "Warning"}
-    lines = [f"- {label[item['severity']]}: {gatewords.unlinked(escape(item['detail'], 1000))}" for item in rest[:REASONS]]
-    if len(rest) > REASONS:
-        lines.append(f"- and {len(rest) - REASONS} more in the job summary")
-    return [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(report["reasons"], code))]
+    lines = [*dict.fromkeys(f"- {label[item['severity']]}: {said(item)}" for item in rest)]  # Two claims can share a sentence.
+    if (more := len(lines) - REASONS) > 0:
+        lines[REASONS:] = [f"- and {more} more in the job summary"]
+    out = [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(report["reasons"], code)), *_accept_the_lock(report)]
+    if any((item["code"], item["severity"]) == ("too_many_failed_runs", "block") for item in rest) and failures.gave(report["candidate"]) >= 3:
+        failed = report["candidate"]["failed"]
+        out += _option(f"To let {counted(failed, 'failed run')} pass", "max-failed-runs", failed,
+                       "Then one failed run passes in every later pull request too." if failed == 1 else
+                       f"Then up to {failed} failed runs pass in every later pull request too.", report["policy"]["max_failed_runs"] > 0)
+    return [*out, *_new_lock(report, code)]
 
 
 # The cases, and what to do.
@@ -216,12 +426,12 @@ def _listed(report: dict, escape, code) -> list[str]:
 class _Runs:
     """How the comment counts the compared runs of the two sides."""
 
-    def __init__(self, compare: dict, was: str) -> None:
-        self.compare, self.was = compare, was
+    def __init__(self, compare: dict, was: str, now: str = "now") -> None:
+        self.compare, self.was, self.now = compare, was, now
 
     def _some(self, item: dict, side: str) -> tuple[int, str]:
         count, part = item["runs"][side], "compared " if self.compare[side]["failed"] else ""
-        return count, f"{part}run{'' if count == 1 else 's'} {'now' if side == 'candidate' else self.was}"
+        return count, f"{part}run{'' if count == 1 else 's'} {self.now if side == 'candidate' else self.was}"
 
     def every(self, item: dict, side: str) -> str:
         count, runs = self._some(item, side)
@@ -239,25 +449,30 @@ def _block(lines: list[str]) -> str:
 
 def _title(name: str, item: dict, runs: _Runs) -> str:
     """D9: with the compared runs of each side."""
-    count, real = item["broken"]["count"], item["broken"]["significant"]
+    count, real, there = item["broken"]["count"], item["broken"]["significant"], "" if runs.now == "now" else f" {runs.now}"
     cases, they, end = "case" if count == 1 else "cases", "It" if count == 1 else "They", (
         ":" if real else ", which chance can do with this many runs:")
     if name == "pass_rate":
-        return (f"{'Broken' if real else 'Possibly broken'} {cases} ({count}). {they} passed {runs.every(item, 'baseline')} and "
+        return (f"{'Broken' if real else 'Possibly broken'} {cases}{there} ({count}). {they} passed {runs.every(item, 'baseline')} and "
                 f"{runs.none(item, 'candidate')}{end}")
-    return (f"{cases.capitalize()} that now always need{'s' if count == 1 else ''} a human ({count}). {they} needed one in "
+    return (f"{cases.capitalize()} that {'' if there else 'now '}always need{'s' if count == 1 else ''} a human{there} ({count}). {they} needed one in "
             f"{runs.every(item, 'candidate')} and {runs.none(item, 'baseline', 'in ')}{end}")
 
 
-def _cases(compare: dict, runs: _Runs, code, worse: bool) -> list[str]:
-    """The broken cases of the claims that are worse, with those that fell when none broke for sure, or of all others."""
+def _broken(name: str, item: dict, runs: _Runs, code) -> str:
+    marks = {case: f": {words} {runs.now}" for key, words in _MARKS.items() for case in item.get(key, {}).get("cases", ())}
+    return _block(gatewords._case_lines(_title(name, item, runs), item["broken"], gatewords.COMMENT_CASES, code, marks))
+
+
+def _cases(compare: dict, runs: _Runs, code, worse: bool, skip: tuple | list = ()) -> list[str]:
+    """The broken cases of the claims that are worse, with those that fell when none broke for sure, or of all others. skip: claims to
+    leave out."""
     out = []
     for name, item in _tested(compare):
-        if name not in _BROKE or item["broken"] is None or (item["state"] == "worse") is not worse:
+        if name not in _BROKE or name in skip or item["broken"] is None or (item["state"] == "worse") is not worse:
             continue
         if item["broken"]["count"]:
-            marks = {case: words for key, words in _MARKS.items() for case in item.get(key, {}).get("cases", ())}
-            out.append(_block(gatewords._case_lines(_title(name, item, runs), item["broken"], gatewords.COMMENT_CASES, code, marks)))
+            out.append(_broken(name, item, runs, code))
         elif name == "pass_rate":
             out += _none_broke(compare, runs.was)
         if worse and item["fell"]["count"]:
@@ -274,6 +489,30 @@ def _none_broke(compare: dict, was: str) -> list[str]:
         return [f"{start}{many} passed every run, {was} and now."]
     return [f"{start}{many} passed every {'compared ' if compare['baseline']['failed'] else ''}run {was}, and {they} passed "
             f"{'every' if every else 'at least one'} run now."]
+
+
+def _before(report: dict, code) -> list[str]:
+    """0.3.7: what was worse on the base branch before this version, compared with the anchor. This version did not cause it, and nobody
+    can put it right by leaving this version out."""
+    names = [item["claim"] for item in report["reasons"] if _softened(report, item)]
+    if not names:
+        return []
+    old, was, now = report["anchor"], report["baseline"], report["anchor"]["compare"]
+    compare, branch, release = old["baseline"]["compare"], code(report["context"]["baseline_branch"]), _release(report, code)
+    runs, out = _Runs(compare, f"in {release}", f"on {branch}"), []
+    for name in names:
+        text = _worse(name, compare[name], runs.was, runs.now)
+        if not out or compare[name]["observed"]["candidate"] is not None:
+            text = (f"On {branch} " if out else f"{branch} was already worse than {release} before this pull request: ") + f"{text[0].lower()}{text[1:]}"
+        shown = gatewords.value(name, now[name])
+        out.append(f"{text} {f'Now it is {shown}.' if shown else 'Now no run finished a task.'}")
+    out += [_broken(name, compare[name], runs, code) for name in names if name in _BROKE and compare[name]["broken"]["count"]]
+    if old["head"] is not None and old["head"] == was["head"] and old["diff_clean"] and was["diff_clean"]:
+        return [*out, "The code is the same there, so look for the cause outside the code, such as the model itself."]
+    since = f"commit {code(old['head'][:8])}" if old["head"] else release
+    if gatewords.changes(old):
+        since = f"{release} ({since} and uncommitted changes)"
+    return [*out, f"Look for the cause in what changed on {branch} since {since}, or in something outside the code, such as the model itself."]
 
 
 def _next(report: dict, code) -> list[str]:
@@ -328,8 +567,9 @@ def _cells(name: str, item: dict) -> list[str]:
     """Before and now, as the sentences show them."""
     values = [item["observed"][side] for side in ("baseline", "candidate")]
     least = ["at least " if name == "cost" and item["at_least"][side] else "" for side in ("baseline", "candidate")]
-    shown = between(name, item) if None not in values else [  # A cost, when no run of that side finished a task.
-        "none" if value is None else gatewords._least(Fraction(value), bool(bound), gatewords._places(name)) for value, bound in zip(values, least)]
+    shown = between(name, item) if None not in values else [  # A cost, when no run of that side finished a task, or a side without results.
+        "none" if value is None else gatewords.rates(Fraction(value))[0] if name in _BROKE else
+        gatewords._least(Fraction(value), bool(bound), gatewords._places(name)) for value, bound in zip(values, least)]
     return [bound + value for bound, value in zip(least, shown)]
 
 
@@ -341,21 +581,33 @@ def _table(tested: list[tuple[str, dict]], was: str) -> list[str]:
                        *(f"| {' | '.join(row)} |" for row in rows)])]
 
 
-def _notes(report: dict, was: str) -> list[str]:
-    """D11: new cases, and a new version that may never have run."""
-    out = [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
+def _new_cases(report: dict) -> list[str]:
+    return [item["detail"] for item in report["reasons"] if item["code"] == "cases_added"]
+
+
+def _twins(report: dict, was: str) -> list[str]:
+    """A new version that may never have run. Most of the time it did, so this can wait."""
     if any((item["code"], item["severity"]) == ("identical_to_baseline", "note") for item in report["reasons"]) and (
             gatewords.headline(report) == "no clear change" and gatewords.twins(report)):
-        out.append(gatewords.equal_runs(f"{counted(report['compare']['candidate']['compared'], 'run')} now", f"a run {was}"))
-    return out
+        return [gatewords.equal_runs(f"{counted(report['compare']['candidate']['compared'], 'run')} now", f"a run {was}")]
+    return []
 
 
-def _failed(compare: dict, was: str) -> list[str]:
-    """Always in sight: the run that crashed can be the bad one."""
+def _failed(compare: dict, was: str, why: dict | None = None) -> list[str]:
+    """Always in sight: the run that crashed can be the bad one. why: for each side the sentences that say why its runs failed, or None when
+    the answer has said it."""
     before, now = compare["baseline"]["failed"], compare["candidate"]["failed"]
-    counts = ((was, before), ("now", now - before if compare["same_plan"] else now))  # One plan: its file holds the runs before too.
-    return _joined([f"{counted(count, 'run')} {when} failed, so {'it was' if count == 1 else 'they were'} not compared, and these numbers do not show "
-                    f"{'it' if count == 1 else 'them'}." for when, count in counts if count])
+    counts = (("baseline", was, before), ("candidate", "now", now - before if compare["same_plan"] else now))  # One plan: its file holds the runs before too.
+    return _joined([" ".join([f"{counted(count, 'run')} {when} failed, so {'it was' if count == 1 else 'they were'} not compared, and these numbers do "
+                              f"not show {'it' if count == 1 else 'them'}.", *((why or {}).get(side) or [])])
+                    for side, when, count in counts if count and (why is None or why[side] is not None)])
+
+
+def _causes(report: dict, was: str, code) -> dict:
+    """What _failed says of the reasons, for each side."""
+    return {name: None if gatewords.died(report, name) else failures.sentences(
+        failures.failed(side), side["runs"], when=" now" if name == "candidate" else f" {was}", show=code)
+        for name, side in _sides(report, report["compare"]).items()}
 
 
 def _earlier(report: dict) -> list[str]:
@@ -442,7 +694,7 @@ def _fold(report: dict, runs: _Runs | None, code, worse: bool) -> list[str]:
     if tested:
         few = gatewords.few_errors(compare, lambda side: f"results {'now' if side == 'candidate' else runs.was}")
         old = gatewords.old_baseline(report)
-        parts["the runs"] = [_counts(compare, runs.was), *([old] if old else []), *_joined(few)]
+        parts["the runs"] = [_counts(compare, runs.was), *_twins(report, runs.was), *([old] if old else []), *_joined(few)]
         parts["cases that moved"] = _moved(compare, runs, code)
         parts["what this check can see"] = _joined([*_notices(tested), *(_open(compare, tested) if worse else [])])
     parts["the commits"] = _origins(report, code)
@@ -460,20 +712,26 @@ def comment(report: dict, plain, escape, stops: set[str]) -> str:
     def code(value):
         return code_span(plain(value))
 
-    compare, anchor, was = report["compare"], report["anchor"], "before" if report["anchor"] is None else "in the baseline"
-    tested, worse, line = _tested(compare), _word(report).startswith("worse"), _first_line(report, stops)
+    compare, anchor, was = report["compare"], report["anchor"], _was(report)
+    tested, worse, line = _tested(compare), _word(report).startswith("worse"), _first_line(report, stops, code)
     runs = _Runs(compare, was) if tested else None
     listed = _listed(report, escape, code)
     early = "not compared, " in line or line.endswith("another reason")
     # Beside a claim that is worse, all others wait until its cases and the next step are said.
-    (answer, later), cases = _answer(report, was), _cases(compare, runs, code, worse)
+    (answer, later), cases = _answer(report, was, code), _cases(compare, runs, code, worse)
+    if hint := failures.hint(report["candidate"].get("failures", [])):  # Behind the sentence about the runs that failed.
+        if tested and gatewords.died(report, "candidate") is None:
+            later.insert(0, hint)
+        else:
+            answer.append(hint)
     if worse:
         later += _cases(compare, runs, code, False)
     if tested:
-        later = [*_failed(compare, was), *later]
+        later = [*_failed(compare, was, _causes(report, was, code)), *later]
     if anchor is not None:
-        cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True)
+        cases += _cases(anchor["compare"], _Runs(anchor["compare"], "in the anchor"), code, True,
+                        [item["claim"] for item in report["reasons"] if _softened(report, item)])
     seen = _joined(_open(compare, tested)) if tested and not worse else []
-    out = [line, *_warnings(report, was, code), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *seen,
-           *([] if early else listed), *_table(tested, was), *_notes(report, was), *_earlier(report), *_fold(report, runs, code, worse)]
+    out = [line, *_warnings(report, was, code), *(listed if early else []), *answer, *cases, *_next(report, code), *later, *_before(report, code), *seen,
+           *([] if early else listed), *_table(tested, was), *_new_cases(report), *_earlier(report), *_fold(report, runs, code, worse)]
     return "\n\n".join(out) + "\n"

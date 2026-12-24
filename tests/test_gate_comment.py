@@ -20,7 +20,8 @@ VECTORS = ROOT/"tests/vectors"
 CASES = VECTORS/"gate-noise"
 COMMENTS = {path.parent.name: path.read_text() for path in sorted(CASES.glob("*/expected-comment.md"))}
 STOPS = gate._NOT_VALID | gate._NOT_COMPARABLE | {"no_baseline"}
-FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,]*?), (so|but|and) the check (passes|fails)(?: for another reason)?")
+FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,()]*?), (so|but|and) the check (passes|fails)(?: for another reason)?"
+                   r"(?:, (?:but|and) still worse than (?:release `[^`]+`|the anchor), as `[^`]+` already was)?")
 
 
 def _load(name):
@@ -157,7 +158,8 @@ def expected_of(folder):
 def test_the_first_line_says_so_only_where_one_follows_from_the_other(answer, blocks, line, monkeypatch):
     monkeypatch.setattr(gatewords, "headline", lambda report: answer)
     report = {"policy": {"name": "release"}, "verdict": "blocked" if blocks else "recorded" if answer.startswith("recorded") else "pass",
-              "reasons": [{"code": code, "severity": "block"} for code in sorted(blocks)] + [{"code": "claim_worse", "severity": "warn"}]}
+              "reasons": [{"code": code, "severity": "block"} for code in sorted(blocks)] + [{"code": "claim_worse", "severity": "warn"}],
+              "candidate": {"runs": 5}, "baseline": {"runs": 5}, "anchor": None, "no_baseline": None, "compare": {"same_plan": False}}
     assert gatecomment._first_line(report, STOPS) == f"### TallyLock: {line}"
     assert FIRST.fullmatch(f"### TallyLock: {line}")
     report["policy"]["name"] = "safety"
@@ -180,9 +182,10 @@ def test_not_shown_to_be_worse_stands_only_under_a_plain_no_clear_change():
     plain = {name for name, text in COMMENTS.items() if text.startswith("### TallyLock: no clear change, ")}
     unknown = {name for name in plain if "unknown" in expected(name)["claims"].values()}
     assert unknown == {"cost-baseline-lower-bound-allowed", "nothing-can-get-worse", "errors-in-one-of-ten", "many-cases-that-moved"}
-    warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown"}
-    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run", "a-failed-run"}
-    assert said < plain and plain - said == unknown | warned | failed
+    warned = {"errors-in-the-anchor", "dataset-changed-with-added-cases", "plain-dataset-unknown", "cases-that-the-lock-does-not-have"}
+    failed = {"all-passed-beside-a-failed-run", "all-passed-beside-a-failed-baseline-run", "a-failed-run", "failed-runs-that-are-allowed"}
+    before = {"worse-than-the-release-as-the-base-branch-was", "worse-than-the-release-on-the-same-commit"}
+    assert said < plain and plain - said == unknown | warned | failed | before
     assert all(COMMENTS[name].splitlines()[2].startswith("Not shown to be worse. ") and "Warning: " not in COMMENTS[name].replace("Warning: The cost", "") for name in said)
 
 
@@ -281,7 +284,7 @@ def test_the_answer_in_the_words_of_the_comment():
             ("tolerance-passed", "\nThe pass rate fell from 90.7% to 67.3%, beyond the tolerance of 0.1 (10.0 points). That is more than noise: "),
             ("tolerance-holds-a-real-drop", "\nThe pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the "
                                             "tolerance of 0.25 (25.0 points).\n"),
-            ("errors-in-every-result", "\nNo run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
+            ("no-task-finished", "\nNo run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
             ("cost-baseline-lower-bound-unknown", "\nThe cost per finished task could not be compared: the cost before is only a lower bound, because some "
                                                   "tasks have no recorded cost.\n"),
             ("case-without-a-result", "\nThe cost per finished task could not be compared: the cost now is only a lower bound, "),
@@ -450,10 +453,12 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     for name, text in COMMENTS.items():
         worse = text.startswith("### TallyLock: worse")
         # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
-        since = {"anchor-worse": "commit `a0a0a0a0`", "a-baseline-with-uncommitted-changes": "the baseline (commit `c0c0c0c0` and uncommitted changes)"}
+        since = {**dict.fromkeys(("anchor-worse", "a-slow-decline", "worse-than-the-release-and-errors-on-the-base-branch"), "commit `a0a0a0a0`"),
+                 "a-baseline-with-uncommitted-changes": "the baseline (commit `c0c0c0c0` and uncommitted changes)"}
         words = SAME if name.startswith("same-plan") else NEXT.format(since.get(name, "commit `b0b0b0b0`"))
         assert (words in parts(text)[0]) is (worse and name not in known), name
-        assert text.count("Next: ") == (worse and name not in known), name
+        repair = re.search(r"\n\nNext: (open the log of this check\. It |run the workflow again on `main`\. |record the baseline again, )", text) is not None
+        assert text.count("Next: ") == (worse and name not in known or repair) and not (worse and repair), name
     # One commit on both sides, such as a run every night: nothing changed since then, unless it is in no commit.
     first = whole("worse")
     report = copy.deepcopy(first)
@@ -501,7 +506,7 @@ def test_the_terminal_and_the_summary_have_the_same_next_step(whole):
         lines = (CASES/name/"expected-summary.md").read_text().splitlines()
         assert [line for line in lines if line.startswith("Next: ")] == step, name
         if step:
-            assert lines.index(step[0]) < next(place for place, line in enumerate(lines) if line.startswith("Baseline: "))
+            assert lines.index(step[0]) < next(place for place, line in enumerate(lines) if line.startswith(("Baseline: ", "Candidate: ")))
             said += 1
     assert said > 10
     report = whole("worse")
@@ -751,7 +756,7 @@ def test_the_table_is_narrow_enough_for_a_phone():
             ("worse", ["| | Result | Before | Now |", "|---|---|---|---|", "| pass rate | worse | 90.7% | 67.3% |",
                        "| cost per finished task | worse | 0.001103 | 0.001485 |", "| human help | not worse | 0.0% | 0.0% |\n"]),
             ("anchor-worse", ["| | Result | Baseline | Now |"]), ("plain-unclear", ["| score | unclear | 0.900 | 0.892 |\n"]),
-            ("errors-in-every-result", ["| cost per finished task | worse | 0.001273 | none |"]),
+            ("no-task-finished", ["| cost per finished task | worse | 0.001000 | none |"]),
             ("cost-baseline-lower-bound-unknown", ["| cost per finished task | unknown | at least 0.001975 | 0.002000 |"]),
             ("errors-among-others", ["| cost per finished task | worse | 0.001056 | at least 0.001294 |"]),
             ("too-few-cases", ["| pass rate | not enough runs |"])):
@@ -765,7 +770,11 @@ def test_the_table_is_narrow_enough_for_a_phone():
     ("score", "0.5", "0.5004", (0, 0), ["0.5000", "0.5004"]), ("cost", "0.001", "0.0010001", (0, 0), ["0.0010000", "0.0010001"]),
     # Only a lower bound is rounded down.
     ("cost", "0.0010009", "0.0020009", (1, 1), ["at least 0.001000", "at least 0.002000"]), ("cost", "0.0010009", "0.0020009", (0, 0), ["0.001001", "0.002001"]),
-    ("cost", None, "0.0010009", (0, 1), ["none", "at least 0.001000"]), ("cost", "0.0010009", None, (0, 0), ["0.001001", "none"])])
+    ("cost", None, "0.0010009", (0, 1), ["none", "at least 0.001000"]), ("cost", "0.0010009", None, (0, 0), ["0.001001", "none"]),
+    # A side whose runs all failed has no rate, and the other one is a rate as everywhere: "0.988" stood beside "98.8%".
+    ("pass_rate", "79/80", None, (0, 0), ["98.8%", "none"]), ("pass_rate", None, "1999/2000", (0, 0), ["none", "99.95%"]),
+    ("interventions", None, "1/16", (0, 0), ["none", "6.2%"]), ("interventions", "0", None, (0, 0), ["0.0%", "none"]),
+    ("score", None, "0.9", (0, 0), ["none", "0.900"])])
 def test_the_cells_of_a_row(name, before, now, least, cells):
     item = {"observed": {"baseline": before, "candidate": now}, "at_least": {"baseline": bool(least[0]), "candidate": bool(least[1])}}
     assert gatecomment._cells(name, item) == cells
@@ -847,13 +856,19 @@ def test_what_blocks_or_warns_is_never_in_the_fold():
     listed = 0
     for name, text in COMMENTS.items():
         seen, fold = parts(text.replace("\\", ""))
-        assert not re.search(r"Warning|Fails the check|ossibly broken|same results as|Earlier checks|is new in|are new in", fold), name
+        assert not re.search(r"Warning|Fails the check|ossibly broken|Earlier checks|is new in|are new in", fold), name
+        # What a first line says of runs without results is not said again, and neither is that there is nothing to compare with yet.
+        answer = {*gatecomment._LEAD, *gate._NO_RESULTS, *(["no_baseline"] if ": nothing to compare with yet, so " in text else [])}
+        if any(item["code"] == "few_results" for item in expected(name)["reasons"]) or re.match(r"### TallyLock: (no results|only \d)", text):
+            answer.add("too_many_failed_runs")
         for item in expected(name)["reasons"]:
-            if item["code"] not in (*gatecomment._LEAD, *gatewords.FIRST) and item["severity"] != "note":
+            if item["code"] not in (*answer, *gatewords.FIRST, "too_many_failed_runs") and item["severity"] != "note":
                 label = {"block": "Fails the check", "warn": "Warning"}[item["severity"]]
-                assert f"\n- {label}: {item['detail']}\n" in seen, name
+                # What to paste stands below these lines (tests/test_what_to_paste.py).
+                detail = item["detail"] if "accept" not in item and "new_lock" not in item else item["detail"].partition(", so ")[0].replace("candidate's ", "")
+                assert f"\n- {label}: {detail}{'' if detail != item['detail'] else chr(10)}" in seen, name
                 listed += 1
-        assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in gatecomment._LEAD for item in expected(name)["reasons"])
+        assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in answer for item in expected(name)["reasons"])
     assert listed > 10
 
 
@@ -880,18 +895,21 @@ def test_new_cases_are_in_sight_with_how_they_did():
     assert f"\n{said[0]}\n" in parts(COMMENTS["added-cases"])[0]
 
 
-def test_a_new_version_that_may_never_have_run_is_in_sight(whole):
+def test_a_new_version_that_may_never_have_run_is_named_in_the_fold(whole):
+    """It is normal most of the time, and in a green comment it made people doubt."""
     words = ("5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it "
              "surprises you, check that the new version really ran and wrote a new results file.")
     report = whole("eight-cases-and-five-runs")
-    assert f"\n{words}\n" in parts(gate.comment(report))[0]
+    seen, fold = parts(gate.comment(report))
+    assert fold.startswith(f"<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>\n\n5 runs before and 5 now, with 8 "
+                           f"cases each.\n\n{words}\n\n") and "same results as" not in seen
     report["identical_to_baseline"].pop()
     assert "same results as" not in gate.comment(report)  # One run gave something else, so the new version ran.
-    # As a warning it stands among the others, once.
+    # As a warning it stands among the others in sight, once.
     report = whole("one-case-that-always-passed")
     for item in report["reasons"]:
         item["severity"] = "warn"
-    assert gate.comment(report).count("same results as") == 1
+    assert parts(gate.comment(report))[0].count("same results as") == gate.comment(report).count("same results as") == 1
     said = {name for name, text in COMMENTS.items() if "the same results as a run" in text}
     assert len(said) > 5 and all(COMMENTS[name].startswith("### TallyLock: no clear change, ") for name in said)
     assert "5 runs now gave the same results as a run in the baseline" in COMMENTS["errors-in-the-anchor"]
@@ -935,7 +953,7 @@ def test_the_fold_says_what_is_in_it(whole):
     report["context"]["run_url"] = None
     assert "<summary>More: the commits</summary>" in gate.comment(report)
     report["baseline"]["plan_id"] = report["candidate"]["plan_id"] = None
-    assert "<details>" not in gate.comment(report) and gate.comment(report).endswith("\n- `case-001`\n")
+    assert "<details>" not in gate.comment(report) and gate.comment(report).endswith("\n```\n\nThe line can stay in the file: it accepts this lock only, also later.\n")
 
 
 def test_the_receipt_can_be_opened_by_somebody_who_gets_the_link(whole):

@@ -1,0 +1,43 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "no_baseline",
+   "severity": "warn",
+   "claim": null,
+   "detail": "There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "no_baseline": "first_adoption",
+ "compare": null,
+ "candidate_failures": [
+  {
+   "reason": "results_file",
+   "runs": 1,
+   "exit_code": null,
+   "files": [
+    ".latest_run_full.json"
+   ],
+   "import": "import_unreadable",
+   "profile": "deepeval-test-run-v1"
+  }
+ ],
+ "candidate_results": {
+  "runs": 5,
+  "cases": 16,
+  "results": 80,
+  "passed": 74,
+  "errors": 1,
+  "missing": 4,
+  "error_codes": {
+   "score_missing": 1
+  }
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "verdict": "pass",
+ "code": 0,
+ "reasons": [
+  {
+   "code": "no_baseline",
+   "severity": "warn",
+   "claim": null,
+   "detail": "There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared."
+  },
+  {
+   "code": "few_results",
+   "severity": "warn",
+   "claim": null,
+   "detail": "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side."
+  }
+ ],
+ "claims": {
+  "pass_rate": "not_compared",
+  "cost": "not_compared",
+  "interventions": "not_compared",
+  "score": "disabled"
+ },
+ "no_baseline": "first_adoption",
+ "compare": null,
+ "candidate_results": {
+  "runs": 2,
+  "cases": 16,
+  "results": 32,
+  "passed": 31,
+  "errors": 0,
+  "missing": 0,
+  "error_codes": {}
+ }
+}

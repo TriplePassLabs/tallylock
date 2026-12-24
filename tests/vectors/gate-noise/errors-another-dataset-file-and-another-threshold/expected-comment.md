@@ -4,7 +4,7 @@ Warning: 15 of 70 results now are errors: the eval got no answer or no score the
 
 Warning: The dataset file that the runs recorded is not the same on both sides. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.
 
-Warning: The thresholds of the DeepEval metrics are not the same on both sides: `Correctness [GEval]` 0.7 before, 0.5 now (14 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.
+Warning: The thresholds of the DeepEval metrics are not the same on both sides: `Correctness [GEval]` 0.7 before, 0.5 now (14 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first. Is that change meant? To see what it does to the numbers, undo it and run the check again.
 
 The pass rate fell from 100.0% to 78.6%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
 

@@ -1,0 +1,248 @@
+{
+ "verdict": "blocked",
+ "code": 3,
+ "reasons": [
+  {
+   "code": "claim_unclear",
+   "severity": "warn",
+   "claim": "pass_rate",
+   "detail": "The pass rate fell from 98.0% to 93.3%. This check cannot tell it from noise: with nothing changed, a drop this large shows up as often as 31 times in 1,000."
+  },
+  {
+   "code": "claim_unclear",
+   "severity": "warn",
+   "claim": "cost",
+   "detail": "The cost per finished task rose from 0.001020 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 28 times in 1,000."
+  },
+  {
+   "code": "anchor_claim_worse",
+   "severity": "block",
+   "claim": "pass_rate",
+   "detail": "Compared with the anchor: The pass rate fell from 100.0% to 93.3%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 6 times in 10,000. 5 of 30 cases passed less often than before. The baseline has 98.0%, which is not shown to be worse than the anchor."
+  },
+  {
+   "code": "anchor_claim_unclear",
+   "severity": "warn",
+   "claim": "cost",
+   "detail": "Compared with the anchor: The cost per finished task rose from 0.001000 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 67 times in 10,000."
+  }
+ ],
+ "claims": {
+  "pass_rate": "unclear",
+  "cost": "unclear",
+  "interventions": "not_worse",
+  "score": "disabled"
+ },
+ "anchor_claims": {
+  "pass_rate": "worse",
+  "cost": "unclear",
+  "interventions": "not_worse",
+  "score": "disabled"
+ },
+ "compare": {
+  "format": "tallylock.claim-compare.v2",
+  "reason": null,
+  "same_plan": false,
+  "added_cases": 0,
+  "baseline": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0
+  },
+  "candidate": {
+   "runs": 5,
+   "completed": 5,
+   "failed": 0,
+   "compared": 5
+  },
+  "min_detectable": "0.10",
+  "pass_rate": {
+   "state": "unclear",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "49/50",
+    "candidate": "14/15",
+    "worse_by": "7/150"
+   },
+   "worst": {
+    "baseline": "14/15",
+    "candidate": "9/10"
+   },
+   "test": {
+    "level": "0.025",
+    "p": "0.0301",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 5,
+    "run_guard": "agrees",
+    "half_width": "0.066667",
+    "half_width_4x": "0.026667",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.01",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "steady": 27,
+    "cases": [],
+    "left_out": 0
+   },
+   "fell": {
+    "count": 5,
+    "left_out": 0,
+    "cases": [
+     {
+      "case": "case-029",
+      "baseline": 5,
+      "candidate": 3
+     },
+     {
+      "case": "case-030",
+      "baseline": 5,
+      "candidate": 3
+     },
+     {
+      "case": "case-026",
+      "baseline": 4,
+      "candidate": 3
+     },
+     {
+      "case": "case-027",
+      "baseline": 4,
+      "candidate": 3
+     },
+     {
+      "case": "case-028",
+      "baseline": 4,
+      "candidate": 3
+     }
+    ]
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "runs_disagree": null
+  },
+  "cost": {
+   "state": "unclear",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "compared_runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "observed": {
+    "baseline": "1/980",
+    "candidate": "3/2800",
+    "worse_by": "1/19600"
+   },
+   "at_least": {
+    "baseline": false,
+    "candidate": false
+   },
+   "worst": {
+    "baseline": "3/2800",
+    "candidate": "1/900"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "0.0273",
+    "significant": false,
+    "method": "welch",
+    "df": 7,
+    "half_width": "0.000078"
+   }
+  },
+  "interventions": {
+   "state": "not_worse",
+   "reason": null,
+   "better": false,
+   "tolerance": "0",
+   "runs": {
+    "baseline": 5,
+    "candidate": 5
+   },
+   "causes": [],
+   "cases": 30,
+   "observed": {
+    "baseline": "0",
+    "candidate": "0",
+    "worse_by": "0"
+   },
+   "worst": {
+    "baseline": "0",
+    "candidate": "0"
+   },
+   "test": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "method": "exact",
+    "informative_cases": 0,
+    "run_guard": "disagrees",
+    "half_width": "0.060000",
+    "half_width_4x": "0.015000",
+    "would_notice": 1
+   },
+   "broken": {
+    "level": "0.005",
+    "p": "1.0000",
+    "significant": false,
+    "eligible": 0,
+    "count": 0,
+    "steady": 30,
+    "cases": [],
+    "left_out": 0
+   },
+   "fell": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "rose": {
+    "count": 0,
+    "left_out": 0,
+    "cases": []
+   },
+   "fixed": {
+    "count": 0,
+    "cases": [],
+    "left_out": 0
+   },
+   "runs_disagree": null
+  },
+  "score": null,
+  "setup": null
+ },
+ "anchor_baseline": {
+  "claims": {
+   "pass_rate": "unclear",
+   "cost": "unclear",
+   "interventions": "not_worse",
+   "score": "disabled"
+  },
+  "already_worse": []
+ }
+}

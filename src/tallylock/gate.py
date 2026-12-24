@@ -8,6 +8,7 @@ caller (the action) and passed in as arguments, and the report shows it as decla
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
@@ -16,7 +17,8 @@ import hashlib
 from pathlib import Path
 import re
 
-from . import __version__, claimcompare, claims, evaltool, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt, tally
+from . import (__version__, claimcompare, claims, evaltool, failures, gatecomment, gatewords, imports, ledgerstore, noise, noisecompare,
+               receipt, tally)
 from .errors import TallyLockError
 from .imports import lock as locks
 from .terminal import named, no_command
@@ -28,6 +30,7 @@ EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 CLAIMS = ("pass_rate", "cost", "interventions")
 _TOLERANCE = {"pass_rate": "pass_rate", "cost": "cost_per_finished_task", "interventions": "intervention_rate"}
 _KIND = {"pass_rate": "pass_rate", "cost": "cost", "interventions": "intervention"}
+_LOCK_CHANGE = re.compile(r"block|accept|accept:(?:none|[0-9a-fA-F]{64})")
 CONTEXT_KEYS = ("repository", "ref", "sha", "run_id", "run_attempt", "run_url", "event", "baseline_tag",
                 "baseline_immutable", "ledger_store", "anchor_tag")
 _RELEASE_KEYS = {"tag", "draft", "prerelease", "ancestor", "has_asset"}
@@ -55,7 +58,7 @@ class Options:
     anchor_ancestor: bool = False
     on_earlier_blocked: str = "warn"
     allow_unknown: tuple = ()
-    on_lock_change: str = "block"
+    on_lock_change: str = "block"  # or accept (any), and from 0.3.7 on accept:DIGEST for one lock and accept:none for no lock
     on_tolerance_widen: str = "block"
     max_failed_runs: int = 0
     on_identical: str = "note"
@@ -99,16 +102,26 @@ def _invalid(message: str) -> TallyLockError:
 # Input files: each is a closed shape, refused with exit 2 otherwise.
 
 def parse_releases(value) -> list[dict]:
-    """The closed release list of B-1: [{tag, draft, prerelease, ancestor, has_asset}], newest first."""
+    """The closed release list of B-1: [{tag, draft, prerelease, ancestor, has_asset}], newest first. no_results (0.3.7) may be there too:
+    the caller found that the receipt of that release cannot be a baseline."""
     if not isinstance(value, list) or len(value) > 10000:
         raise _invalid("--releases must be a JSON array of release objects")
     for item in value:
-        if not (isinstance(item, dict) and set(item) == _RELEASE_KEYS and isinstance(item["tag"], str)
+        if not (isinstance(item, dict) and set(item) - {"no_results"} == _RELEASE_KEYS and isinstance(item["tag"], str)
                 and TAG.fullmatch(item["tag"])
-                and all(isinstance(item[key], bool) for key in _RELEASE_KEYS - {"tag"})):
+                and all(isinstance(item[key], bool) for key in set(item) - {"tag"})):
             raise _invalid("each --releases entry must be {tag, draft, prerelease, ancestor, has_asset} with a "
                            "plain tag and true or false values")
     return value
+
+
+def lock_change(value: str) -> str:
+    """The option --on-lock-change as the policy has it. A digest has to be whole: another lock with the same first characters is found
+    in seconds, and it would pass without a word."""
+    if _LOCK_CHANGE.fullmatch(value):
+        return value.lower()
+    raise _invalid("accept: needs the whole digest of the lock, 64 characters. tallylock lock new prints it, and so does a gate that stops because of the lock."
+                   if value.startswith("accept:") else "--on-lock-change must be block, accept, accept:DIGEST or accept:none")
 
 
 def decimal(value) -> bool:
@@ -118,7 +131,7 @@ def decimal(value) -> bool:
 
 def parse_context(value, rule: str = "noise") -> dict:
     """The declared --context object (R-T2): known keys only, each a string of at most 1024 characters or null."""
-    keys = CONTEXT_KEYS if rule == "exact" else (*CONTEXT_KEYS, "receipt_url", "baseline_branch")
+    keys = CONTEXT_KEYS if rule == "exact" else (*CONTEXT_KEYS, "receipt_url", "baseline_branch", "lock_path", "import_path")
     if not isinstance(value, dict) or not set(value) <= set(keys) or not all(
             item is None or isinstance(item, str) and len(item) <= 1024 for item in value.values()):
         raise _invalid("--context must be a JSON object of " + ", ".join(keys) + ", each a string or null")
@@ -148,7 +161,8 @@ def parse_verdicts(value) -> list[dict]:
 # One receipt file, read the way G-1 and G-9 read it.
 
 class _Side:
-    def __init__(self, data: bytes, roots=None) -> None:
+    def __init__(self, data: bytes, roots=None, scores: bool = False) -> None:
+        """scores: whether plain scores are compared, so that a run of a plan without a lock needs one."""
         self.data = data
         self.sha256 = hashlib.sha256(data).hexdigest()
         self.report, self.state = receipt.verify_state(data, check_proofs=True, roots=roots)
@@ -156,6 +170,7 @@ class _Side:
         info = self.state["manifest"]["metadata"]["tallylock_plan"] if self.state else None
         self.info = info
         self.lock = info.get("lock") if info else None
+        self.scores = scores and self.lock is None
         self.attempts = None
         if self.state is not None and self.lock is not None and self.report["import"]["state"] == "consistent":
             self.attempts = claims.Attempts(self.lock, self.state["entries"], self.state["import"]["case_results"])
@@ -184,6 +199,41 @@ class _Side:
         completed = (len(self.attempts.completed) if self.attempts is not None
                      else sum(entry["outcome"] == "completed" for entry in entries))
         return {"runs": len(entries), "completed": completed, "failed": len(entries) - completed}
+
+    def failures(self, after: int = 0) -> list[dict]:
+        """0.3.7: why runs behind ledger line `after` gave no results."""
+        return failures.groups(self.state["entries"][after:], [result for result, _ in self.state["results"][after:]], scores=self.scores,
+                               profile=self.lock["profile"] if self.lock is not None else None)
+
+    def not_locked(self) -> tuple[int, list[str]] | None:
+        """How many cases the eval ran that the lock does not have, in the run with the most of them, and their names where the file
+        holds the results file too."""
+        rows = {} if self.attempts is None else {seq: value["extra_rows"] for seq, value in self.state["import"]["case_results"].items()}
+        if not any(rows.values()):
+            return None
+        most = max(rows, key=rows.get)
+        files = receipt.exports(self.state, most)
+        return rows[most], [] if files is None else imports.not_locked(self.lock, files)
+
+    def unusable(self) -> str | None:
+        """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors or missing."""
+        if len(self.state["entries"]) == sum(group["runs"] for group in self.failures()):
+            return "no_results"
+        found = self.results() or {}
+        return "mostly_errors" if 2 * (found.get("errors", 0) + found.get("missing", 0)) > found.get("results", 0) else None
+
+    def results(self) -> dict | None:
+        """0.3.7: what the runs gave, for a check that compares them with nothing. results: one for each case of the lock in each run."""
+        if self.scores:
+            scores = noisecompare.scored(self.state)[0]
+            return {"runs": len(scores), "mean": tally._display(tally.statistics(scores)["mean"])} if scores else None
+        if self.attempts is None or not self.attempts.completed:
+            return None
+        columns, cases = [value for _, value in self.completed_results()], self.lock["set"]["case_count"]
+        found, codes = (Counter(item for value in columns for item in value[name]) for name in ("verdict", "error"))
+        return {"runs": len(columns), "cases": cases, "results": len(columns) * cases, "passed": found["pass"],
+                "errors": found["error"], "missing": found["missing"],
+                "error_codes": {code: codes[code] for code in sorted(code for code in codes if code is not None)}}
 
     def facts(self) -> dict:
         out = {"file_sha256": self.sha256, "plan_id": None, "head": None, "diff_clean": None, "lock8": None,
@@ -292,6 +342,11 @@ def _detail(code: str, values: dict) -> str:
         "baseline_damaged_timestamp": "A timestamp in the {side} is damaged or not genuine. Its recorded runs are intact. "
                                       "tallylock verify shows which one.",
         "too_many_failed_runs": "The candidate plan holds {failed} failed attempts; at most {limit} are allowed.",
+        "no_results": "No attempt of the candidate plan completed, so there is nothing to compare.",
+        "mostly_errors": "More than half of the candidate's case results are errors or missing, so there is nothing to compare.",
+        "few_results": "{text}",
+        "baseline_no_results": "No attempt of the {side} plan completed, so there is nothing to compare with.",
+        "baseline_mostly_errors": "More than half of the {side}'s case results are errors or missing, so there is nothing to compare with.",
         "candidate_no_lock": "The candidate plan has no lock, so there is no rule for worse. Use record mode for it.",
         "no_baseline": "{no_baseline_text}",
         "baseline_not_valid": "The {side} receipt file is not valid: its integrity, proofs, claim or import row "
@@ -406,35 +461,29 @@ def _lock_changed(old: dict | None, new: dict | None, side: str) -> str:
     return f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so {done}."
 
 
-_MERGES = ("pull_request", "pull_request_target", "merge_group")
-
-
-def _after_a_lock_change(options: Options, side: str, event: str | None, old: dict | None, new: dict | None) -> str:
-    """What to do about it. event: what started this run, when the baseline comes from the base branch's own run, which a
-    pull request cannot record again. Nobody records an anchor again, which is an old release."""
-    if options.on_lock_change == "accept":
+def _after_a_lock_change(options: Options, side: str, decides: bool, old: dict | None, new: dict | None) -> str:
+    """What to do about it. decides: see gatewords.decides. Nobody records an anchor again, which is an old release."""
+    accept, now = gatewords.accepts(new), options.on_lock_change
+    if now == "accept":
         return "on-lock-change: accept allows that."
-    if event in _MERGES:
+    if now == accept:
+        return f"The option on-lock-change accepts {'a version without a lock' if new is None else 'this lock'}."
+    only = "which accepts a version without a lock and no other change" if new is None else "which accepts this lock and no other"
+    other = [said] if (said := gatewords.accepts_another(now, accept)) else []
+    if decides:
         act = "add" if old is None else "take away" if new is None else "change"
-        return (f"That can hide a drop, so a person has to decide. If the pull request is meant to {act} the lock, set "
-                "on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base "
-                "branch then records the new baseline.")
-    accept = (f"To let the change pass without {'this' if side == 'anchor' else 'a'} comparison, use --on-lock-change accept "
-              "(in the action, on-lock-change: accept).")
-    return accept if side == "anchor" else f"{_to_compare(new)} {accept}"
-
-
-def _to_compare(new: dict | None) -> str:
-    """What to record for a comparison after a lock changed. new: the candidate's lock."""
-    again = "the new version again with the lock of the baseline: run it with --lock and --import" if new is None else gatewords.AGAIN
-    return f"To compare, record {again}."
+        return " ".join([gatewords.DECIDE, *other, f"If the pull request is meant to {act} the lock, set on-lock-change: {accept}, {only}, or let "
+                         f"somebody who may bypass the check merge it. {gatewords.NEW_BASELINE}"])
+    return " ".join([*([] if side == "anchor" else [gatewords.to_compare(new is not None)]), *other,
+                     f"To let the change pass without {'this' if side == 'anchor' else 'a'} comparison, use --on-lock-change {accept}, {only}. In the action, "
+                     "the option on-lock-change takes the same value."])
 
 
 def new_lock(old: dict | None, new: dict | None) -> dict | None:
     """The same for compare --claims, where nobody has to let anything pass. None when neither side has a lock."""
     if old is None and new is None:
         return None
-    return {"detail": f"{_lock_changed(old, new, 'baseline')} {_to_compare(new)}",
+    return {"detail": f"{_lock_changed(old, new, 'baseline')} {gatewords.to_compare(new is not None)}",
             "cases": None if None in (old, new) else _moved_cases(old, new)}
 
 
@@ -460,11 +509,13 @@ class _Reasons:
         self.items: list[dict] = []
 
     def add(self, code: str, severity: str, claim: str | None = None, *, cases: dict | None = None, parts: list | None = None,
-            **values) -> None:
-        """cases and parts hold names from a file, and detail never does (see gatewords.with_names)."""
+            accept: str | None = None, new_lock: dict | None = None, **values) -> None:
+        """cases and parts hold names from a file, and detail never does (see gatewords.with_names). accept and new_lock are there to be
+        pasted: the value of on-lock-change that accepts this lock only, and the command for a new lock."""
+        more = {"cases": cases, "parts": parts, "accept": accept, "new_lock": new_lock}
         self.items.append({"code": code, "severity": severity, "claim": claim,
                            "detail": _detail(code, {"claim": claim, **values}),
-                           **({} if cases is None else {"cases": cases}), **({} if parts is None else {"parts": parts})})
+                           **{key: value for key, value in more.items() if value is not None}})
 
     def blocked(self) -> bool:
         return any(item["severity"] == "block" for item in self.items)
@@ -489,8 +540,10 @@ def stored_reports(store: Path, name: str) -> list[dict]:
             if value is None:
                 raise TallyLockError(f"the stored gate report {path.name} of plan {plan.name[:8]} cannot be read",
                                      code=5)
+            side = value.get("candidate")
             found.append({"plan_id": plan.name, "run_id": int(match.group(1)), "run_attempt": int(match.group(2)),
-                          "verdict": value["verdict"], "policy": value.get("policy")})
+                          "verdict": value["verdict"], "policy": value.get("policy"),
+                          "no_results": isinstance(side, dict) and side.get("completed") == 0})
     return sorted(found, key=lambda item: (item["run_id"], item["run_attempt"], item["plan_id"]))
 
 
@@ -501,8 +554,12 @@ def _no_baseline(options: Options, releases, reports) -> tuple[str, dict, str]:
         return "not_requested", {"value": "not_requested", "releases": None, "stored_passing_reports": []}, (
             f"No baseline was requested (baseline: none), so {nothing}.")
     releases = releases or []
-    with_asset = [item["tag"] for item in releases if item["has_asset"]]
-    passing = [item for item in reports if item["verdict"] == "pass"]
+    # Up to 0.3.6 a version whose runs all failed could pass, and it says nothing about the ones after it (0.3.7).
+    with_asset = [item["tag"] for item in releases if item["has_asset"] and not item.get("no_results")]
+    passing = [item for item in reports if item["verdict"] == "pass" and not item["no_results"]]
+    passed_over = any(item["has_asset"] and item.get("no_results") for item in releases) or any(
+        item["verdict"] == "pass" and item["no_results"] for item in reports)
+    usable = " with results" if passed_over else ""
     expected = next((item["tag"] for item in releases if not item["draft"] and not item["prerelease"]
                      and item["ancestor"]), None)
     obj = {"value": "first_adoption", "releases": releases,
@@ -521,8 +578,8 @@ def _no_baseline(options: Options, releases, reports) -> tuple[str, dict, str]:
                                   f"gate (plan {item['plan_id'][:8]}, run {item['run_id']} attempt "
                                   f"{item['run_attempt']}), so this is not a first adoption. Expected a baseline "
                                   f"on: {wanted}.")
-    return "first_adoption", obj, ("No release of any kind carries a receipt file for this gate and the ledger store "
-                                   "holds no passing gate report for it, so this is a first adoption. "
+    return "first_adoption", obj, (f"No release of any kind carries a receipt file{usable} for this gate and the ledger store "
+                                   f"holds no passing gate report{usable} for it, so this is a first adoption. "
                                    f"{nothing.capitalize()}.")
 
 
@@ -532,9 +589,9 @@ _NO_BASELINE = {"block": {"not_requested": "warn", "first_adoption": "block", "n
 
 
 def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | None, *, prefix: str = "",
-             commit: str | None = None, mutable: str | None = None, event: str | None = None, where: str = "here") -> dict:
+             commit: str | None = None, mutable: str | None = None, decides: bool = False, where: str = "here") -> dict:
     """G-9 to G-16 against one baseline (or, with prefix anchor_, the anchor). reasons None adds nothing (G-18).
-    event: what started this run, given when the baseline comes from the base branch's own run. where: see gatewords.place."""
+    decides: see gatewords.decides. where: see gatewords.place."""
     def add(code, severity, claim=None, **values):
         if reasons is not None:
             reasons.add(prefix + code if code != "wrong_commit_anchor" else "anchor_wrong_commit", severity, claim,
@@ -559,6 +616,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             out["stopped"] = True
             return out
     out["valid"] = True
+    if noisy and (why := other.failures()):
+        out["facts"]["failures"] = why
     if noisy and receipt.damaged(other.report["time"]):
         add("baseline_damaged_timestamp", "warn")
     # G-10
@@ -573,6 +632,12 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("same_plan", "warn", plan8=cand.state["doc"]["plan_id"][:8])
     if mutable:
         add("baseline_mutable", "block" if options.require_immutable_baseline else "warn", stated=mutable == "stated")
+    if noisy and (code := other.unusable()) is not None:  # 0.3.7
+        side = prefix.rstrip("_") or "baseline"
+        out["facts"].update({"results": found} if (found := other.results()) is not None else {})
+        add(f"baseline_{code}", "block", **_text(lambda show: gatewords.unusable(code, out["facts"], side, where, show)))
+        out["stopped"] = True
+        return out
     # G-11
     compare = (_noise(other.checked(), cand.checked(), options) if noisy
                else claimcompare.compare(other.data, cand.data))
@@ -588,13 +653,18 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         locked, side = None not in (cand.lock, other.lock), prefix.rstrip("_") or "baseline"
         names = ({"cases": _moved_cases(other.lock, cand.lock) if locked else None,
                   "text": f"{_lock_changed(other.lock, cand.lock, side)} "
-                          f"{_after_a_lock_change(options, side, event, other.lock, cand.lock)}"} if noisy else
+                          f"{_after_a_lock_change(options, side, decides, other.lock, cand.lock)}",
+                  "accept": gatewords.accepts(cand.lock)} if noisy else
                  {"cand8": locks.digest(cand.lock)[:8], "base8": locks.digest(other.lock)[:8]})
-        add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
+        add("lock_changed", "warn" if options.on_lock_change in ("accept", gatewords.accepts(cand.lock)) else "block", **names)
         out["stopped"] = True
         return out
+    # How many runs of each side could be compared, and why the others gave no results.
+    after = other.counts()["runs"] if own else 0
+    sides = {"baseline": {"runs": other.counts()["runs"], "failures": other.failures()},
+             "candidate": {"runs": cand.counts()["runs"] - after, "failures": cand.failures(after)}} if noisy else None
     if cand.lock is None:
-        _against_scores(compare, options, add, prefix.rstrip("_") or "baseline", where)
+        _against_scores(compare, options, add, prefix.rstrip("_") or "baseline", where, sides)
         out["claims"] = _states(compare, cand.lock, options.rule)
         out["stopped"] = compare["reason"] is not None
         return out
@@ -604,7 +674,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("dataset_changed", "note" if prefix else "warn", text=gatewords.dataset_changed(prefix.rstrip("_") or "baseline"))
     if noisy:
         for code, said in metrics(other.lock, dict(other.completed_results()), cand.lock, dict(cand.completed_results()), own).items():
-            said = gatewords.since_the_anchor(said) if prefix else said
+            said = gatewords.since_the_anchor(said) if prefix else gatewords.meant(said) if code == "metrics_changed" else said
             add(code, "note" if prefix else "warn", text=said["detail"], parts=said["parts"])
     # G-13
     tolerance = {"baseline": dict(other.lock["tolerance"]), "candidate": dict(cand.lock["tolerance"]),
@@ -649,7 +719,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     # G-16
     out["claims"] = _states(compare, cand.lock, options.rule)
     if noisy:
-        _noise_reasons(compare, options, add, prefix.rstrip("_") or "baseline", where)
+        _noise_reasons(compare, options, add, prefix.rstrip("_") or "baseline", where, sides)
         return out
     for name in CLAIMS:
         state = out["claims"][name]
@@ -657,6 +727,8 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
             add("claim_worse", "block", name)
         elif state == "unknown":
             add("claim_unknown", "warn" if name in options.allow_unknown else "block", name)
+    if reasons is not None and not reasons.blocked() and (code := other.unusable()) is not None:  # 0.3.7
+        add(f"baseline_{code}", "block")
     return out
 
 
@@ -671,9 +743,44 @@ def metrics(old: dict, before: dict, new: dict, now: dict, same_plan: bool = Fal
     return {code: found for code, found in said.items() if found is not None}
 
 
+def _text(say) -> dict:
+    """A sentence with names from a file (see gatewords.with_names), as _Reasons.add takes it."""
+    said = gatewords.with_names(say)
+    return {"text": said["detail"], "parts": said["parts"]}
+
+
 def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:
     return noisecompare.compare_sides(base, cand, options.score_direction, options.score_tolerance,
                                       options.min_detectable, options.on_command_change == "accept")
+
+
+def _on_the_branch(anchor: _Side, base: _Side, options: Options) -> dict:
+    """0.3.7: the base branch's own run, compared with the anchor as the candidate is. already_worse: the claims that are worse there too, and
+    that still are when every error and every missing result there counts as passed. results: how many of the compared ones these are."""
+    def compared(state):
+        found = noisecompare.compare_sides(anchor.checked(), state, options.score_direction, options.score_tolerance, options.min_detectable,
+                                           options.on_command_change == "accept", apart=True)
+        return found, _states(found, base.lock, "noise")
+    compare, claims = compared(base.checked())
+    worse, out = [name for name, state in claims.items() if state == "worse"], {"compare": compare, "claims": claims}
+    if worse and base.lock is not None:
+        data = noisecompare.attempts(base.checked(), anchor.counts()["runs"] if compare["same_plan"] else 0, anchor.lock if compare["added_cases"] else None)
+        errors, missing = noisecompare.errors(data), noisecompare.missing(data)
+        if errors["errors"] or missing:
+            mild = compared(noisecompare.answered(base.checked()))[1]
+            worse = [name for name in worse if mild[name] == "worse"]
+            out["results"] = {"results": errors["results"] + missing, "errors": errors["errors"], "missing": missing}
+    return {**out, "already_worse": worse}
+
+
+def _was_worse_already(found: dict, items: list[dict]) -> None:
+    """What was worse on the base branch before this pull request is no reason to stop it. found: see _on_the_branch. items: the reasons
+    that stop it because of the anchor."""
+    for item in items:
+        already = item["claim"] in found["already_worse"]
+        item["detail"] += gatewords.on_the_branch(item["claim"], found, already)
+        if already:
+            item["severity"] = "warn"
 
 
 def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
@@ -683,7 +790,9 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
         return {} if compare is None else compare.get("error_results", {})
 
     compare, anchor = report["compare"], (report["anchor"] or {}).get("compare")
-    if compare is None or compare["reason"] is not None:
+    if any(item["code"] == "mostly_errors" for item in reasons.items):
+        sides = []  # That says it already.
+    elif compare is None or compare["reason"] is not None:
         sides = [("candidate", noisecompare.errors(cand.attempts))] if cand.attempts is not None else []
     else:
         sides = [(side, found(compare)[side]) for side in ("candidate", "baseline") if found(compare)]
@@ -694,11 +803,27 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
                         text=gatewords.errors_first(side, count, where=gatewords.place(report.get("context"))))
 
 
-def _noise_reasons(compare: dict, options: Options, add, side: str, where: str = "here") -> None:
+def _few_results(report: dict, cand: _Side, options: Options, reasons: _Reasons) -> None:
+    """0.3.7: nothing was compared, and with 1 or 2 runs nothing could be. That is no reason to stop when so few were asked for, or when
+    nobody wants a comparison."""
+    compare = report["compare"]
+    if cand.problem() is not None or cand.lock is None and not cand.scores or compare is not None and compare["reason"] is None:
+        return
+    found, lost = failures.gave(report["candidate"]), "failures" in report["candidate"]
+    if not 0 < found < noise.FEWEST_RUNS or any(item["code"] == "mostly_errors" for item in reasons.items) or not lost and reasons.blocked():
+        return
+    wanted = not options.record_only and options.baseline != "not_requested"
+    reasons.add("few_results", "block" if lost and wanted else "warn", **_text(
+        lambda show: gatewords.few_results(report["candidate"], "candidate", gatewords.place(report["context"]), show)))
+
+
+def _noise_reasons(compare: dict, options: Options, add, side: str, where: str = "here", sides: dict | None = None) -> None:
     """G-16 with the noise rule (N-15): claim_worse, claim_unclear, too_few_runs or claim_unknown, then the warnings
-    runs_disagree and cases_broken and the note drop_within_tolerance."""
+    runs_disagree and cases_broken and the note drop_within_tolerance. sides: see gatewords.too_few."""
+    start = "Compared with the anchor: " if side == "anchor" else ""
+
     def say(code, severity, name, text):
-        add(code, severity, name, text=f"Compared with the anchor: {text}" if side == "anchor" else text)
+        add(code, severity, name, text=f"{start}{text}")
 
     absent = gatewords.not_run(compare)
     few = [name for name in noisecompare.CLAIMS
@@ -713,17 +838,17 @@ def _noise_reasons(compare: dict, options: Options, add, side: str, where: str =
         elif item["state"] == "unclear":
             say("claim_unclear", options.on_unclear, name, gatewords.unclear(name, item, side) + absent(item))
         elif item["state"] == "unknown":
-            text = (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone)
-                    if name in few else gatewords.unknown(item, side))
             # N-2: nothing waives the three runs a side.
             allowed = name in options.allow_unknown and min(item["runs"].values()) >= noise.FEWEST_RUNS
-            say("too_few_runs" if name in few else "claim_unknown", "warn" if allowed else "block", name, text)
+            add("too_few_runs" if name in few else "claim_unknown", "warn" if allowed else "block", name, **_text(
+                lambda show: start + (gatewords.too_few(name, item, side, options.min_detectable, compare["same_plan"], alone, sides, where, show)
+                                      if name in few else gatewords.unknown(item, side))))
         for code, text in gatewords.notes(name, item, side, where):
             say(code, "note" if code == "drop_within_tolerance" else "warn", name, text + (absent(item) if code == "cases_broken" else ""))
 
 
-def _against_scores(compare: dict, options: Options, add, side: str, where: str = "here") -> None:
-    """0.3 C-2 to C-4: the reasons a plain-score comparison adds."""
+def _against_scores(compare: dict, options: Options, add, side: str, where: str = "here", sides: dict | None = None) -> None:
+    """0.3 C-2 to C-4: the reasons a plain-score comparison adds. sides: see gatewords.too_few."""
     setup = compare["setup"]
     if setup is None or setup["blocking"]:
         add("setup_changed", "block", "score", fields=", ".join(setup["blocking"]) if setup else None)
@@ -746,7 +871,7 @@ def _against_scores(compare: dict, options: Options, add, side: str, where: str 
         # A new commit does nothing for the runs of an old version.
         stays = gatewords.stays("Such a run stays", where) if unscored["candidate"] or where == "here" else ""
         add("unscored_runs", "block", "score", base=unscored["baseline"], cand=unscored["candidate"], stays=stays)
-    _noise_reasons(compare, options, add, side)
+    _noise_reasons(compare, options, add, side, where, sides)
 
 
 def _policy_changed(store: Path, options: Options) -> dict | None:
@@ -768,22 +893,31 @@ _NOT_VALID = {"candidate_not_valid", "candidate_unsupported", "baseline_not_vali
 _NOT_COMPARABLE = {"candidate_no_lock", "baseline_no_lock", "compare_disagrees", "lock_changed", "setup_changed",
                    "command_changed", "scores_too_long"}
 _NO_ANSWER = {"too_few_runs", "claim_unknown", "claim_unclear", "runs_disagree", "unscored_runs"}
+# 0.3.7: one side has no results, or mostly errors, or the candidate has too few that anything could be compared with them.
+_NO_RESULTS = {"no_results", "mostly_errors", "few_results", "baseline_no_results", "baseline_mostly_errors"}
+_TOO_FEW_RESULTS = "One side has too few results that can be compared, so this check does not say whether anything got worse."
 _NOT_WORSE = ("Nothing it tested was shown to be worse than the baseline by more than run-to-run noise and the "
               "tolerance.")
 
 
-def _found(codes: dict[str, set[str]], compared: bool) -> str | None:
-    """What a check without a worse claim did find (N-8): a real drop inside the tolerance, cases that broke, or an earlier
-    plan that was blocked. With one of them it must not say that nothing was worse."""
+def _found(codes: dict[str, set[str]], compared: bool, plain: bool) -> str | None:
+    """What a check without a worse claim did find (N-8): a real drop inside the tolerance, cases that broke, an earlier plan
+    that was blocked, or a claim that is worse than the anchor as the baseline already was (0.3.7). With one of them it must
+    not say that nothing was worse."""
     main = {code.removeprefix("anchor_") for code in codes["all"]}
     answered = compared and not {code.removeprefix("anchor_") for code in codes["block"]} & _NO_ANSWER
     out = []
+    if older := "anchor_claim_worse" in codes["all"] - codes["block"]:
+        out.append(f"{'The candidate' if plain else 'At least one claim'} is still worse than the anchor, as the baseline already was.")
     if "drop_within_tolerance" in main:
         out.append("It found a real change for the worse, but not by more than the tolerance"
                    + (", and cases that got worse." if "cases_broken" in main else "."))
     elif "cases_broken" in main:
-        out.append("It found cases that got worse, more than chance explains, but no average that was shown to be worse by "
-                   "more than run-to-run noise and the tolerance.")
+        out.append("It found cases that got worse, more than chance explains" + ("." if older else (
+            ", but no average that was shown to be worse by more than run-to-run noise and the tolerance.")))
+    elif older and answered and "earlier_plans_blocked" not in main:
+        out.append(f"Against the baseline, {'it' if plain else 'none'} was {'not ' if plain else ''}shown to be worse by more than run-to-run "
+                   "noise and the tolerance.")
     if "earlier_plans_blocked" in main:
         out.append("At least one earlier plan since the baseline was blocked"
                    + (", so this check blocks too." if "earlier_plans_blocked" in codes["block"] else "."))
@@ -804,11 +938,13 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
     if codes & _NOT_VALID:
         return ("This check did not complete, because a receipt file could not be used. It does not say whether anything "
                 "got worse.")
+    if codes & _NO_RESULTS:
+        return _TOO_FEW_RESULTS
     if codes & _NOT_COMPARABLE:
         return "This check could not compare the two receipt files, so it does not say whether anything got worse."
     if "no_baseline" in codes:
         return "This check had no baseline to compare with, so it does not say whether anything got worse."
-    if main & (_NOT_VALID | _NOT_COMPARABLE) or "anchor_wrong_commit" in codes:
+    if main & (_NOT_VALID | _NOT_COMPARABLE | _NO_RESULTS) or "anchor_wrong_commit" in codes:
         return f"{done} It could not compare the candidate with the anchor."
     if found is not None:
         done = f"{done} {found}"
@@ -825,7 +961,7 @@ def _noise_blocked(what: str, rules: str, who: str, compared: bool, codes: set[s
 def _noise_first(verdict: str, plain: bool, compared: bool, codes: dict[str, set[str]]) -> str:
     what, rules, who = ("plain scores", "with the direction and tolerance the policy sets", "The candidate") if plain else (
         "claims", "under the locked rules", "At least one claim")
-    found = _found(codes, compared)
+    found = _found(codes, compared, plain)
     if verdict == "pass":
         answer = (f"{_NOT_WORSE} That is not proof that nothing got worse: read what the check could have seen."
                   if found is None else f"{found} Read the reasons, and what the check could have seen.")
@@ -842,6 +978,8 @@ def _trust(verdict: str, compared: bool, options: Options, context: dict | None,
     elif compared and verdict == "pass":
         first = ("This check compared the claims in two receipt files under the locked rules: none of the gated "
                  "claims of this release's recorded runs was worse than the baseline's, by the baseline's tolerance.")
+    elif verdict == "blocked" and codes["block"] & _NO_RESULTS:  # 0.3.7: such a code of the exact rule is alone.
+        first = _TOO_FEW_RESULTS
     elif verdict == "blocked":
         first = ("This check compared the claims in two receipt files under the locked rules: at least one gated "
                  "claim was worse than the baseline's, could not be compared, or the check did not complete.")
@@ -905,8 +1043,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     """Run G-1 to G-18 in order and return the release-gate report (v2, or v1 with the exact rule). figures, when
     given, receives each side's headline and worst values for the summary table."""
     reasons = _Reasons()
-    cand = _Side(candidate, roots)
     noisy, where = options.rule == "noise", gatewords.place(context)
+    scores = noisy and options.score_direction is not None
+    cand = _Side(candidate, roots, scores)
 
     def numbers(side, after=0):
         if noisy and options.score_direction is not None and side.lock is None:
@@ -933,6 +1072,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     def finish():
         if noisy:
             _error_reasons(report, cand, reasons)
+            _few_results(report, cand, options, reasons)
+        elif not reasons.blocked() and (code := cand.unusable()) is not None:
+            reasons.add(code, "block")
         blocked = reasons.blocked()
         report["verdict"] = "blocked" if blocked else "recorded" if options.record_only else "pass"
         report["code"] = 3 if blocked else 0
@@ -968,21 +1110,26 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     if noisy and receipt.damaged(cand.report["time"]):
         reasons.add("candidate_damaged_timestamp", soft if options.require_timestamp else "warn")
     # An eval grows faster than its lock, and a case that was not compared must not look like one that passed.
-    rows = (max((item["extra_rows"] for item in cand.state["import"]["case_results"].values()), default=0)
-            if noisy and cand.attempts is not None else 0)
-    if rows:
-        reasons.add("cases_not_locked", "warn", count=rows, text=(
-            f"{gatewords.counted(rows, 'case')} in the candidate's results {'is' if rows == 1 else 'are'} not in the lock, so "
-            f"{'it was' if rows == 1 else 'they were'} not compared. To count {'it' if rows == 1 else 'them'}, write a new lock."))
+    if noisy and (found := cand.not_locked()) is not None:
+        reasons.add("cases_not_locked", "warn", new_lock={"cases": found[0], **gatewords.new_lock(cand.lock, context)},
+                    **_text(lambda show: gatewords.not_locked(*found, show)))
     # What a workflow recorded is gone with its machine, or stored without the exports.
     told = gatewords.with_names(lambda show: evaltool.of_receipt(cand.state, "candidate run", show, where == "here")) if noisy else None
     if told:
         reasons.add("tool_disagrees", "note", text=told["detail"], parts=told["parts"])
     # G-5
+    if noisy and (why := cand.failures()):
+        report["candidate"]["failures"] = why
+    if noisy and (code := cand.unusable()) is not None:  # 0.3.7: whatever an option says.
+        report["candidate"].update({"results": found} if (found := cand.results()) is not None else {})
+        reasons.add(code, "block", **_text(lambda show: gatewords.unusable(code, report["candidate"], "candidate", where, show)))
+        return finish()
+    if noisy and (baseline is None or options.record_only) and (found := cand.results()) is not None:
+        report["candidate"]["results"] = found
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
-        reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs,
-                    text=gatewords.failed_runs(counts["failed"], options.max_failed_runs, where if soft == "block" else None) if noisy else None)
+        reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs, **(_text(
+            lambda show: gatewords.failed_runs(report["candidate"], options.max_failed_runs, where if soft == "block" else None, show)) if noisy else {}))
     report["identical_case_results"] = [{"seq": item["seq"], "same_as": {"side": "candidate", "seq": item["same_as"]}}
                                         for item in cand.report["identical_case_results"]]
     # G-6
@@ -1006,7 +1153,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("no_baseline", _NO_BASELINE[options.on_no_baseline][value], no_baseline_text=text)
         return finish()
     # G-9 to G-16
-    base_side = _Side(baseline, roots)
+    base_side = _Side(baseline, roots, scores)
     if figures is not None:
         figures["baseline"] = numbers(base_side)
     # With --require-immutable-baseline, anything but a declared "true" counts as mutable and blocks.
@@ -1014,13 +1161,16 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     mutable = ("stated" if declared == "false" else
                "unstated" if options.require_immutable_baseline and declared != "true" else None)
     main = _against(cand, base_side, options, reasons, commit=options.baseline_commit, mutable=mutable,
-                    event=None if branch is None else context.get("event"), where=where)
+                    decides=gatewords.decides(context), where=where)
     checks = {"valid": main["valid"], "bound": main["bound"]}
     report["baseline"] = {**main["facts"], "source": "branch" if branch is not None else
                           "release" if options.baseline_commit and not options.baseline_ancestor else "file"}
     report["compare"] = main["compare"]
     report["claims"] = main["claims"]
     compared = main["compare"] is not None and main["compare"]["reason"] is None
+    if noisy and compared and main["compare"]["same_plan"] and report["candidate"].pop("failures", None):
+        if why := cand.failures(base_side.counts()["runs"]):  # The older runs are the baseline's.
+            report["candidate"]["failures"] = why
     if main["tolerance"] is not None:
         report["tolerance"] = main["tolerance"]
     elif base_side.lock is not None and base_side.problem() is None:
@@ -1038,7 +1188,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         return finish()
     # G-17
     if anchor is not None:
-        anchor_side = _Side(anchor, roots)
+        anchor_side = _Side(anchor, roots, scores)
         tag = (context or {}).get("anchor_tag")
         bound = options.anchor_ancestor and options.anchor_commit is not None
         if not bound:
@@ -1049,7 +1199,13 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         report["anchor"] = {"file_sha256": anchor_side.sha256, "plan_id": result["facts"]["plan_id"],
                             "head": result["facts"]["head"], "tag": tag, "lock8": result["facts"]["lock8"],
                             "compare": result["compare"], "claims": result["claims"],
-                            **({"diff_clean": result["facts"]["diff_clean"]} if noisy else {})}
+                            **({"diff_clean": result["facts"]["diff_clean"]} if noisy else {}),
+                            **{key: result["facts"][key] for key in ("runs", "failures", "results") if noisy and "failures" in result["facts"]
+                               and key in result["facts"]}}
+        stopping = [item for item in reasons.items if item["code"] in ("anchor_claim_worse", "anchor_claim_unclear") and item["severity"] == "block"]
+        if noisy and branch is not None and stopping:
+            report["anchor"]["baseline"] = _on_the_branch(anchor_side, base_side, options)
+            _was_worse_already(report["anchor"]["baseline"], stopping)
     # G-18
     if earlier:
         plans = []
@@ -1217,7 +1373,7 @@ _VERDICT_LINE = {"pass": "TallyLock release check: passed.", "blocked": "TallyLo
 def _first_line(report: dict) -> str:
     """The verdict line; with the noise rule it also says better, worse or no clear change (A-5 wording)."""
     line = _VERDICT_LINE[report["verdict"]]
-    if report["format"] == FORMAT or report["compare"] is None:
+    if report["format"] == FORMAT or report["compare"] is None and gatewords.without_results(report, gatewords.SIDES) is None:
         return line
     return f"{line[:-1]}, {gatewords.headline(report)}."
 
@@ -1269,7 +1425,8 @@ def summary(report: dict, figures: dict) -> str:
         out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, text)}" for item in listed]
         out.append("")
     if noisy:
-        for block in [*gatewords.lock_lines(report["reasons"], code),
+        hint = failures.hint(report["candidate"].get("failures", []))
+        for block in [*([line] for line in (*gatewords.dead_runs(report, code), hint) if line), *gatewords.lock_lines(report["reasons"], code),
                       *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
             out += [*block, ""]
         if step := gatewords.next_step(report, code, new):
@@ -1328,6 +1485,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
         out.append(line + ".")
     out += said(_listed(report))
     if report["format"] == NOISE_FORMAT:
+        out += gatewords.dead_runs(report, plain)
         out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain), ", use --json.")
         out += gatewords.whole_lists(
             gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None),

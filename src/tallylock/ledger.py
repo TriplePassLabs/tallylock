@@ -1154,6 +1154,14 @@ def case_results(repo: Path, report: dict) -> dict:
         return canonical.loads(receipt.read("artifacts/case-results.json", 1024 * 1024))
 
 
+def exports(repo: Path, report: dict) -> list[bytes]:
+    """The results files of a completed import attempt, as they were stored."""
+    from .filesystem import Directory
+    with Directory(Path(repo)/report["receipt"]) as receipt:
+        files = canonical.loads(receipt.read("artifacts/case-results.json", 1024 * 1024))["source"]["files"]
+        return [receipt.read(f"artifacts/{item['path']}", _IMPORT_LIMIT) for item in files]
+
+
 def import_priors(repo: Path, plan_id: str, lock: dict, entries: list) -> list:
     """The plan's earlier completed attempts for the replay checks (R-11), read again from their receipts. The
     normalized digest stored at import time is used when present (build note 21); older attempts parse the export."""

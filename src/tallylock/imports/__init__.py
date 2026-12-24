@@ -141,16 +141,28 @@ def normalized_sha256(lock: dict, data: bytes) -> str | None:
         return None
 
 
-def own_verdicts(lock: dict, files: list[bytes]) -> list | None:
-    """What the tool itself says of each locked case in an export: true, false, or None where it says nothing."""
+def _rows(lock: dict, files: list[bytes]) -> list | None:
+    """The results in an export, one for each case that the eval ran, or None when it cannot be read."""
     from .engine import read_file
     module = profile(lock["profile"])
     try:
-        model = module.parse([read_file(module, data)[0] for data in files], lock)
+        return module.parse([read_file(module, data)[0] for data in files], lock).rows
     except ImportFailure:
         return None
-    found = {row.case_id: row.success for row in model.rows}
+
+
+def own_verdicts(lock: dict, files: list[bytes]) -> list | None:
+    """What the tool itself says of each locked case in an export: true, false, or None where it says nothing."""
+    if (rows := _rows(lock, files)) is None:
+        return None
+    found = {row.case_id: row.success for row in rows}
     return [found.get(case) for case in lock["set"]["case_ids"]]
+
+
+def not_locked(lock: dict, files: list[bytes]) -> list[str]:
+    """The names of the cases in an export that the lock does not have. A result can be without a name, and then it is not here."""
+    locked = {None, *lock["set"]["case_ids"]}
+    return [row.case_id for row in _rows(lock, files) or () if row.case_id not in locked]
 
 
 def started(lock: dict, data: bytes) -> datetime | None:

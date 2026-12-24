@@ -28,7 +28,7 @@ tallylock demo
 
 Choose first what your eval reports. The two kinds of record cannot be compared with each other.
 
-- **promptfoo, Inspect AI or DeepEval:** TallyLock reads the results of each case from the file of your tool. The whole way is in the section for [promptfoo](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#inspect-ai-inspect-log-v1) or [DeepEval](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#deepeval-deepeval-test-run-v2).
+- **promptfoo, Inspect AI or DeepEval:** TallyLock reads the results of each case from the file of your tool. On your computer, the whole way is in the section for [promptfoo](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#inspect-ai-inspect-log-v1) or [DeepEval](https://github.com/TriplePassLabs/tallylock/blob/main/docs/IMPORTS.md#deepeval-deepeval-test-run-v2). On GitHub, a workflow does it for [every pull request](#check-every-pull-request).
 - **One result for each case:** TallyLock can then name the cases that got worse. Begin with [the cases](#see-which-cases-got-worse).
 - **One score for each run** is the quickest start, and the rest of this section shows it. A score has no cases, so nothing can be named.
 
@@ -106,7 +106,7 @@ A small drop can still hide in the noise. With enough runs, the answer says how 
 
 ## Check every pull request
 
-The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. Each push to main records the next baseline by itself. It can also hold back a release. [How to set it up](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
+The [GitHub Action](https://github.com/TriplePassLabs/tallylock-action) runs your eval on each pull request, compares it with your main branch and posts one comment. Each push to main records the next baseline by itself. It can also hold back a release. How to set it up: with [promptfoo](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#promptfoo), [DeepEval](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#deepeval), [Inspect AI](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#inspect-ai), or with [any other eval](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RELEASE_CHECK.md).
 
 ## Share a result people can check
 

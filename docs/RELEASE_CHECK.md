@@ -1,18 +1,18 @@
 # Check a pull request or a release
 
-The check compares the runs of a new version with the runs of an earlier one, the baseline. It blocks when the pass rate, the cost per finished task or the human intervention rate got worse by more than run-to-run noise explains ([how it decides](METHODS.md#when-is-a-new-result-worse)). By default it also blocks on too few runs to tell, a claim that cannot be compared, a lock change other than new cases, a wider tolerance, a dirty tree and a failed attempt, and on a release also on a missing or damaged timestamp. A passed check means "not shown to be worse than the baseline", never "good".
+The check compares the runs of a new version with the runs of an earlier one, the baseline. It blocks when the pass rate, the cost per finished task or the human intervention rate got worse by more than run-to-run noise explains ([how it decides](METHODS.md#when-is-a-new-result-worse)). By default it also blocks on too few runs to tell, a claim that cannot be compared, a lock change other than new cases, a wider tolerance, a dirty tree and a failed attempt, and on a release also on a missing or damaged timestamp. When the eval gave no results, no option makes it pass. A passed check means "not shown to be worse than the baseline", never "good".
 
 On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
 
-The current release of the action is [v2.1.4](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.4), an immutable release that installs TallyLock 0.3.6. Its README has the two workflow files, ready to copy, and every option.
+The current release of the action is [v2.1.4](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.4), an immutable release that installs TallyLock 0.3.6. Its README has the workflow file for pull requests, ready to copy. [Another page](https://github.com/TriplePassLabs/tallylock-action/blob/v2/docs/RELEASES.md) has the one for releases, and a third [every option](https://github.com/TriplePassLabs/tallylock-action/blob/v2/docs/INPUTS.md).
 
 ## Check every pull request
 
 The action runs your eval 5 times when a pull request opens or changes, also when only its title or text does. It compares the runs with those of your main branch, and writes one comment.
 
-1. Let your eval write `results.jsonl`, one line for each case. Lock the cases once, and commit the lock as `evals/lock.json`: [how to do both](IMPORTS.md#any-eval-cases-jsonl-v1). The files of DeepEval, Inspect AI, promptfoo and other tools [work too](IMPORTS.md). An eval that prints only a score needs no lock and [other options](https://github.com/TriplePassLabs/tallylock-action#an-eval-that-prints-one-number).
+1. Let your eval write `results.jsonl`, one line for each case. Lock the cases once, and commit the lock as `evals/lock.json`: [how to do both](IMPORTS.md#any-eval-cases-jsonl-v1). For [promptfoo](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#promptfoo), [DeepEval](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#deepeval) and [Inspect AI](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#inspect-ai) the action has a workflow file of its own, with all steps: take that in place of steps 1 and 2. The files of [other tools](IMPORTS.md) work too. An eval that prints only a score needs no lock and [other options](https://github.com/TriplePassLabs/tallylock-action#an-eval-that-prints-one-number).
 2. Copy [the workflow file](https://github.com/TriplePassLabs/tallylock-action#check-every-pull-request) to `.github/workflows/tallylock.yml`, and change the lines that install and run your eval.
-3. Merge it into `main`. That push records the first baseline. The pull request that brings the workflow has nothing to compare with, so it passes with a warning.
+3. Merge it into `main`. That push records the first baseline. The pull request that brings the workflow has nothing to compare with. It passes when your eval gives results, and its comment has the numbers.
 4. Go through [what you have to set](#what-you-have-to-set). Until the check is a required one, a red check stops nothing.
 
 This is the part about your eval:
@@ -64,7 +64,11 @@ Red means that the check failed, and green that it passed. Red stops a merge onl
 | better | Something got better by more than noise explains, and no average got worse by more than your tolerance. Single cases can still break, and the first line then says so: "better overall, but 3 cases broke" | green |
 | not enough runs | The check is too weak: a side has fewer than 3 runs, or 10% of your cases could break outright and it might not notice (`min-detectable` sets this share), or the costs differ too much from run to run. It does not say that something got worse | red |
 | the runs disagree with each other | The numbers fell, but one run does not look like the next. Run it again | green, unless you set `on-unclear: block` |
-| not compared | There was nothing to compare with, and the comment says why | red, except on the pull request that brings the check and with `on-lock-change: accept` |
+| nothing to compare with yet | The first check of a repository. The comment has the numbers of your runs | green |
+| not compared | There was nothing to compare with, and the comment says why | red, unless an option [accepts that](#when-your-cases-change) |
+| no results from any of the 5 runs | Your eval ran and left nothing that can be compared. The comment says what is on record about each run, such as a missing results file or an exit code | red, whatever any option says |
+| most results are errors, or are missing | More than half of all results are no answer. The key can be wrong, the service was down, or a run stopped early | red, whatever any option says |
+| only 2 of the 5 runs gave results | An answer needs at least 3 on each side. The comment says why the others gave none | red |
 
 The first line can also say what limits the answer, for example "but this pull request may change the test itself", "but this pull request changes the check itself" or "against the baseline at 57a8b38c, started by hand". An easier test looks like a better version, so look at such a change first. The comment names the files and links to each change. A check with a `name` of its own has it in brackets: "TallyLock (safety)". [What the comment means](https://github.com/TriplePassLabs/tallylock-action/blob/v2/COMMENT.md) explains every first line to somebody who did not install the check, and every comment links to it.
 
@@ -74,7 +78,7 @@ There is one comment, and every new check updates it. Each earlier check of the 
 
 ### Where the baseline comes from
 
-With `baseline: branch`, the baseline comes from the same workflow on the base branch. Each push to `main` runs the eval too, and the run keeps its receipt file as an artifact. Such a run is recorded and never blocked. The check takes the receipt file of the commit of `main` that your pull request would be merged onto. If there is none, it takes the nearest older one, and the first line says how many commits older it is.
+With `baseline: branch`, the baseline comes from the same workflow on the base branch. Each push to `main` runs the eval too, and the run keeps its receipt file as an artifact. Such a run is recorded and compared with nothing. It is red only when fewer than 3 runs of your eval gave results, or when most of them are errors or missing, and then it is no baseline. The check takes the receipt file of the commit of `main` that your pull request would be merged onto. If there is none, it takes the nearest older one, and the first line says how many commits older it is.
 
 GitHub deletes artifacts, usually after 90 days, so the workflow also runs once a month, on your default branch. In a public repository, GitHub turns that schedule off after 60 days without activity. When no baseline is left, the check blocks and says so. Then open Actions, choose the workflow, press "Run workflow" on `main`, and run the check again.
 
@@ -82,13 +86,15 @@ A person can repeat a run until it suits. So at one commit, a run that a push or
 
 If a release has a receipt file of the same check, the newest one is a second baseline, the anchor. The check also blocks when the pull request is worse than that, so many small steps down cannot add up unseen.
 
+When `main` itself was already worse than that release, a pull request that is no worse than `main` passes. The first line then ends with "but still worse than release v1.0.1, as main already was". The comment has the numbers of the release, of `main` and of the pull request, and the cases that broke on `main`. This has a price: from then on, only the comparison with `main` guards it, until your next release. The check of a release makes no such exception.
+
 ### When your cases change
 
-To add cases, put them into your eval and write a new lock in the same pull request. The check compares all the old cases, and the comment says how many are new and how often they passed. From the next run of `main` on, every case counts.
+To add cases, put them into your eval and write a new lock in the same pull request. The check compares all the old cases, and the comment says how many are new and how often they passed. From the next run of `main` on, every case counts. If you forget the lock, a warning says how many cases do not count, and the comment has the whole command that writes a new one.
 
 The lock fixes which cases count, not what your dataset file or your eval's config says about them. Give that file to the check as `dataset`, on the command line as `--dataset`, and a warning says when it is not the same on both sides. An easier check in it can look like a better version. With DeepEval and `--profile deepeval-test-run-v2` the check also sees the thresholds of your metrics, without that file. When they are not the same on both sides, a warning under the answer names them.
 
-Taking a case out or renaming one is different, because that can hide a drop. The check then blocks with "not compared" and names the cases, up to five that are gone and five that are new. A person has to decide. The action's README has [the commands and the two ways to merge such a change](https://github.com/TriplePassLabs/tallylock-action#when-your-cases-change).
+Taking a case out or renaming one is different, because that can hide a drop. The check then blocks with "not compared" and names the cases, up to five that are gone and five that are new. A person has to decide. When the change is meant, the comment has the line to paste into your workflow file: `on-lock-change: accept:` with the digest of the new lock. It accepts this lock and no other, so it can stay there. The action's README has [the commands and the ways to merge such a change](https://github.com/TriplePassLabs/tallylock-action#when-your-cases-change).
 
 ### What you have to set
 
@@ -104,7 +110,7 @@ A model behind an API can change while your code stays as it is. When the baseli
 
 ## Check a release
 
-When you push a tag, the action runs the eval, compares it with the receipt file attached to the previous release, and creates the release only when the check passed. Copy [the release workflow](https://github.com/TriplePassLabs/tallylock-action#check-a-release) to `.github/workflows/release.yml`, and change the lines that install and run your eval. If the eval or the lock is not the one of your pull requests, give the check, `store` and `attach` a `name` of their own. The workflow has four jobs:
+When you push a tag, the action runs the eval, compares it with the receipt file attached to the previous release, and creates the release only when the check passed. Copy [the release workflow](https://github.com/TriplePassLabs/tallylock-action/blob/v2/docs/RELEASES.md) to `.github/workflows/release.yml`, and change the lines that install and run your eval. If the eval or the lock is not the one of your pull requests, give the check, `store` and `attach` a `name` of their own. The workflow has four jobs:
 
 | Job | What it does | Permissions |
 |---|---|---|
@@ -160,7 +166,7 @@ What this check could see: it would usually notice if 2 of 30 cases that always 
 Exit code 3: blocked.
 ```
 
-A run that failed stays in its record, and so does a finished one that an outage hit. So when you run again with the same line, the check gives the same answer. If the cause was not your version, begin a new record: `tallylock run --new-record` with the rest of the line as before. For a failed run there is a second way, `--max-failed-runs 1`. The run is then left out of the numbers, and the answer says that it was. A pull request check begins a new record each time, so there you run the workflow again.
+A run that failed stays in its record, and so does a finished one that an outage hit. So when you run again with the same line, the check gives the same answer. If the cause was not your version, begin a new record: `tallylock run --new-record` with the rest of the line as before. For a failed run there is a second way, `--max-failed-runs 1`. The run is then left out of the numbers, and the answer says that it was. This needs 3 runs with results on each side. When no run gave results, or when most results are errors or missing, no option makes the check pass, because there is nothing to compare. A pull request check begins a new record each time, so there you run the workflow again.
 
 An eval without a lock can be gated by its plain score. Let it print the score on a line of its own, in Python `print(f"tallylock: score={passed / total}")`. For each version, use `tallylock run --dataset FILE --repeat 5 -- YOUR_COMMAND` and `tallylock export PLAN --format receipt`; `tallylock score` shows the plan's ID. Then run `tallylock gate` with `--score-direction higher` or `lower`.
 

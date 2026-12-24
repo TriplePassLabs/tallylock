@@ -12,11 +12,11 @@ A drop of the pass rate of less than 8.6 points can look like noise when it is s
 | cost per finished task | not worse | 0.001000 | 0.001000 |
 | human help | not worse | 0.0% | 0.0% |
 
-5 runs now gave the same results as a run in the baseline, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
-
 <details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs in the baseline and 5 now, with 14 cases each.
+
+5 runs now gave the same results as a run in the baseline, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
 This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one.
 

@@ -83,5 +83,15 @@
    ],
    "dataset_known": true
   }
- }
+ },
+ "candidate_failures": [
+  {
+   "reason": "no_score",
+   "runs": 1,
+   "exit_code": null,
+   "files": [],
+   "import": null,
+   "profile": null
+  }
+ ]
 }

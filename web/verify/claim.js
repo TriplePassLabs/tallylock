@@ -124,6 +124,13 @@ export function roundHalfEvenThousandths(n, d) {
   return q;
 }
 
+// The results of runs that are errors or missing. Both count as failed.
+export function unanswered(runs) {
+  const all = runs.flatMap((cr) => cr.verdict);
+  const [errors, missing] = ['error', 'missing'].map((what) => all.filter((v) => v === what).length);
+  return { errors, missing, all: all.length, mostly: 2 * (errors + missing) > all.length };
+}
+
 export function formatThousandths(k) {
   if (k === null) return 'unscored';
   const s = (k % 1000n).toString().padStart(3, '0');
@@ -187,11 +194,6 @@ export function tally(lines) {
 
 const CLAIM_RE = /^(?<best>unscored|[0-9]{1,16}\.[0-9]{3}) best of (?<runs>[0-9]{1,16}) runs; adjusted (?<mean>unscored|[0-9]{1,16}\.[0-9]{3}) (?:± (?<half>[0-9]{1,16}\.[0-9]{3}) \(95% CI|\(no interval), (?<completed>[0-9]{1,16}) completed, (?<failed>[0-9]{1,16}) failed(?:, (?<unscored>[0-9]{1,16}) unscored)?\); plan (?<plan>[0-9a-f]{8}) \((?<plan_number>[0-9]{1,16}) of (?<plans>[0-9]{1,16}) in repo\); ledger (?<ledger>[0-9a-f]{8}); tallylock check$/;
 
-export function parseClaim(text) {
-  const m = CLAIM_RE.exec(text);
-  return m ? m.groups : null;
-}
-
 const thousandthsOf = (s) => (s === 'unscored' ? null : BigInt(s.replace('.', '')));
 
 // The classic segment's mismatched fields, in grammar order.
@@ -214,16 +216,6 @@ function classicFields(g, computed, planId, ledgerHeadHex, planNumber) {
   if (BigInt(g.plan_number) !== BigInt(planNumber)) bad.push('plan_number');
   if (g.ledger !== ledgerHeadHex.slice(0, 8)) bad.push('ledger');
   return bad;
-}
-
-// Compare a classic claim line with the recomputed fields.
-// Returns { status: 'no_claim' | 'not_a_claim' | 'match' | 'mismatch', fields }.
-export function compareClaim(claim, computed, planId, ledgerHeadHex, planNumber) {
-  if (claim === null) return { status: 'no_claim', fields: [] };
-  const g = parseClaim(claim);
-  if (!g) return { status: 'not_a_claim', fields: [] };
-  const bad = classicFields(g, computed, planId, ledgerHeadHex, planNumber);
-  return { status: bad.length ? 'mismatch' : 'match', fields: bad };
 }
 
 // Step 2, 3.1 to 3.5: the three import claim grammars, the claim set and their exact math.
@@ -383,4 +375,4 @@ export function compareClaimSet(claim, x) {
   const fields = segments.length === 1 ? segments[0].fields : segments.flatMap((s, i) => s.fields.map((f) => `${i + 1}.${f}`));
   return { status: fields.length ? 'mismatch' : 'match', fields, segments };
 }
-export const P_18ee8a6d = true; // see version.js
+export const P_f47c8db4 = true; // see version.js

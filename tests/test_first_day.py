@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tallylock import cli, compare, gate, ledger, started
+from tallylock import canonical, cli, compare, gate, ledger, started
 from tallylock.capabilities import capabilities
 from tallylock.errors import Exists
 from test_cli_tally import call
@@ -341,7 +341,7 @@ def test_a_failed_command_gets_no_advice_about_scores(repo, capsys):
 
 def test_cases_that_the_lock_does_not_know_are_named(locked, capsys):
     options = ["--lock", "lock.json", "--import", "cases-jsonl-v1:results.jsonl", "--"]
-    said = "2 cases in the results are not in the lock, so they do not count."
+    said = "2 cases in the results are not in the lock, so they do not count: 12, 13."
     for repeat in ("1", "2"):
         code, _, err = run(capsys, "--repeat", repeat, *options, sys.executable, "cases.py", "results.jsonl", "14")
         assert code == 0 and err.count(said) == 1 and "tallylock lock new" in err
@@ -453,12 +453,12 @@ def test_from_a_folder_inside_the_place_of_the_results_file_is_named(locked, cap
     assert code == 3 and "The results are looked for at evals/results.jsonl there." in err
 
 
-def test_a_lock_is_never_overwritten_and_the_message_says_what_to_do(locked, capsys):
+def test_a_lock_is_not_overwritten_without_replace_and_the_message_says_what_to_do(locked, capsys):
     before = (locked/"lock.json").read_bytes()
     code = cli.main(["lock", "new", "--human", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
                      "--out", "lock.json"])
     out = capsys.readouterr().out
-    assert code == 2 and "lock.json exists already, and TallyLock never overwrites a lock" in out and "another name" in out
+    assert code == 2 and "lock.json exists already. To write over it, add --replace" in out and "another name" in out
     assert (locked/"lock.json").read_bytes() == before
 
 
@@ -774,7 +774,7 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
     code, report, _ = call(capsys, *gate, "--json", "--comment-md", "comment.md")
     said = "2 cases in the candidate's results are not in the lock, so they were not compared. To count them, write a new lock."
     assert code == 0 and [r["detail"] for r in report["reasons"] if r["code"] == "cases_not_locked"] == [said]
-    assert said in (locked/"comment.md").read_text()
+    assert "- Warning: 2 cases in the results are not in the lock, so they were not compared.\n" in (locked/"comment.md").read_text()
     assert "cases_not_locked" not in str(call(capsys, *gate, "--json", "--rule", "exact")[1])
     assert call(capsys, "lock", "new", "--json", "--profile", "cases-jsonl-v1", "--cases-from", "results.jsonl", "--name", "n",
                 "--out", "lock2.json")[0] == 0
@@ -795,8 +795,10 @@ def test_a_gate_says_which_cases_it_did_not_count_and_what_changed_in_a_lock(loc
     detail, = [r["detail"] for r in report["reasons"] if r["code"] == "lock_changed"]
     assert code == 3 and detail.startswith("The lock changed since the baseline (2 cases are gone), so nothing was compared.")
     assert "record the old version again with the new eval: keep the new test cases and the new lock, put back only what" in detail
-    assert "--on-lock-change accept (in the action, on-lock-change: accept)" in detail
-    assert detail in (locked/"comment3.md").read_text().replace("\\", "")
+    accept = f"accept:{canonical.digest(json.loads((locked/'lock.json').read_text()))}"
+    assert f"--on-lock-change {accept}, which accepts this lock and no other." in detail
+    comment = (locked/"comment3.md").read_text().replace("\\", "")
+    assert detail.partition(" To let the change pass")[0] in comment and f"\non-lock-change: {accept}\n" in comment
 
 
 MODELS = """

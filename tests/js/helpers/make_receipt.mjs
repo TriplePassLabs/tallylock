@@ -5,7 +5,7 @@
 
 import { canonicalize } from '../../../web/verify/canonical.js';
 import { sha256Hex, merkleRoot, toHex } from '../../../web/verify/sha256.js';
-import { encodeBase64 } from '../../../web/verify/base64.js';
+import { encodeBase64 } from './base64.mjs';
 import { utf8Encode } from '../../../web/verify/strict-json.js';
 import { tally, formatThousandths } from '../../../web/verify/claim.js';
 
@@ -82,7 +82,7 @@ export async function makeReceipt(opts = {}) {
       score = { path: 'score.json', sha256: digest, bytes: declared, profile: 'recorded-only-v1', aggregate: aggScore };
     }
     const outcome = sp.outcome ?? 'completed';
-    const reason = outcome === 'completed' ? null : 'stopped early';
+    const reason = outcome === 'completed' ? null : sp.reason ?? 'stopped early';
     const paths = Object.keys(inventory).sort(utf8Compare);
     const events = paths.map((p, k) => ({
       format: 'prove.event.v1', registration_id: planId, attempt_id: resultAttemptId, index: k, kind: 'artifact',

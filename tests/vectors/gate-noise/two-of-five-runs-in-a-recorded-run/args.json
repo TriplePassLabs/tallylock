@@ -1,0 +1,12 @@
+[
+  "./candidate.tallylock.json",
+  "--candidate-commit",
+  "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+  "--record-only",
+  "--context",
+  "./context.json",
+  "--summary-md",
+  "./summary.md",
+  "--comment-md",
+  "./comment.md"
+]

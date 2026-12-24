@@ -72,12 +72,13 @@ FAILS = "import sys\nif sys.argv[1] in sys.argv[2:]:\n    sys.exit(4)\nprint('ta
 def test_a_record_with_a_failed_run_says_what_gate_asks_for(repo, capsys):
     """The outage was days ago, and the runs after it went well. Only gate said that the version cannot pass like this."""
     said = " of {} failed, so tallylock gate needs --max-failed-runs {} to let this version pass."
+    few = " of {} failed. tallylock gate needs at least 3 finished runs, and --max-failed-runs {}, to let this version pass."
     now = "\nThis record now has {} runs. {} 5 or more finished runs give a useful range.\n"
     command = ["--", sys.executable, "-c", FAILS, "{seed}", "1", "7"]
     code, out, _ = run(capsys, "--repeat", "2", *command)
-    assert code == 4 and now.format(2, f"1{said.format('them', 1)}") in out
+    assert code == 4 and now.format(2, f"1{few.format('them', 1)}") in out
     code, out, _ = run(capsys, *command)
-    assert code == 0 and f"\nRun 3 of this record finished. 1{said.format('its 3 runs', 1)}\n" in out
+    assert code == 0 and f"\nRun 3 of this record finished. 1{few.format('its 3 runs', 1)}\n" in out
     # Five runs, four of them finished: too few for a range, as score says too.
     out = run(capsys, "--repeat", "2", *command)[1]
     assert now.format(5, f"1{said.format('them', 1)}") in out
@@ -107,7 +108,8 @@ def test_an_import_after_one_that_failed_says_it_too(locked, capsys):
         cli.main(argv)
         ends.append(capsys.readouterr().out.splitlines()[0])
     assert ends[0] == "Run 1 of this record finished." and ends[1].startswith("Import failed: import_duplicate_export.")
-    assert ends[2] == "Run 3 of this record finished. 1 of its 3 runs failed, so tallylock gate needs --max-failed-runs 1 to let this version pass."
+    assert ends[2] == ("Run 3 of this record finished. 1 of its 3 runs failed. tallylock gate needs at least 3 finished runs, and --max-failed-runs 1, "
+                       "to let this version pass.")
 
 
 @pytest.mark.parametrize("options, said", [

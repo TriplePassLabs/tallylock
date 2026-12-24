@@ -147,7 +147,7 @@ What to use when you have two versions:
 | Two plans in this repository, recorded with a lock | `tallylock compare OLD_ID NEW_ID --claims` |
 | Two plans in this repository with a score only | `tallylock compare OLD_ID NEW_ID` |
 | Two receipt files, or a script that must stop when the new version is worse | `tallylock gate NEW.json --baseline OLD.json` |
-| A pull request on GitHub | [the Action](RELEASE_CHECK.md) |
+| A pull request on GitHub | [the Action](RELEASE_CHECK.md), with a workflow for [promptfoo](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#promptfoo), [Inspect AI](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#inspect-ai) and [DeepEval](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#deepeval) |
 
 `tallylock score --all` shows the IDs, when each record last ran, and the title of its commit. Records with another lock stand in a group of their own, because their scores count other cases. It ends with a ready `compare` command when git shows which of two versions is the older one. A commit works in place of an ID too, as in `tallylock compare 1a2b3c4 5e6f7a8 --claims`, when exactly one record was made from it without changes.
 
@@ -164,6 +164,8 @@ python eval.py
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock-2.json
 ```
 
+If the lock has to keep its name, because a workflow names it, write `--out lock.json --replace`. That writes over a lock, and over no other file.
+
 Record the next version with the new lock, and compare it with the receipt you have. The gate compares the old cases, and says how many are new and how often they passed.
 
 A case that is gone or renamed blocks the gate, because leaving a case out can hide a drop. If you meant it, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. With the prompt and the test cases in two files:
@@ -174,13 +176,15 @@ tallylock run --repeat 5 --lock lock-2.json --import cases-jsonl-v1:results.json
 git checkout HEAD -- prompt.txt
 ```
 
-If both are in one file, such as a promptfoo config, change only the prompt back by hand. Do not check out the whole old commit: it asks the old questions. Or pass `--on-lock-change accept` once: nothing is compared then.
+If both are in one file, such as a promptfoo config, change only the prompt back by hand. Do not check out the whole old commit: it asks the old questions.
+
+Or let the change pass without a comparison. The gate that blocks prints the option for that: `--on-lock-change accept:` with the digest of the new lock. It accepts this lock and no other.
 
 Without a new lock, a case that you took out of the eval counts as failed. `run` and the gate say that it has no result.
 
 ## Import results from your eval tool
 
-For [promptfoo](IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](IMPORTS.md#inspect-ai-inspect-log-v1) and [DeepEval](IMPORTS.md#deepeval-deepeval-test-run-v2), the whole way from the first run to the answer is on another page, ready to copy.
+For [promptfoo](IMPORTS.md#promptfoo-promptfoo-results-v1), [Inspect AI](IMPORTS.md#inspect-ai-inspect-log-v1) and [DeepEval](IMPORTS.md#deepeval-deepeval-test-run-v2), the whole way from the first run to the answer is on another page, ready to copy. On GitHub, the action checks every pull request, with a workflow for [promptfoo](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#promptfoo), [Inspect AI](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#inspect-ai) and [DeepEval](https://github.com/TriplePassLabs/tallylock-action/blob/v2/EVAL_TOOLS.md#deepeval).
 
 Phoenix, LangSmith, Braintrust and OpenTelemetry exports can be recorded as attempts too. Lock the regression set and its rules first, then record each export. With a DeepEval file, a cost rule and an intervention rule it looks like this:
 

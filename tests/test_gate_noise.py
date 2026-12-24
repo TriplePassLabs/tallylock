@@ -57,6 +57,8 @@ def test_every_comparison_vector_gives_its_whole_result(case, capsys):
     report = json.loads(capsys.readouterr().out)
     # The command says first which records it compares. This repository does not have their commits.
     sides, order, moved = report.pop("sides"), report.pop("order"), report.pop("lock_changed", None)
+    assert ("failures" in report) == (wanted["reason"] is None and any(wanted[side]["failed"] for side in ("baseline", "candidate")))
+    report.pop("failures", None)
     assert report == {**wanted, "code": code}
     assert (sides is None) == (wanted["reason"] == "not_valid") and order is None and (moved is None) == (wanted["reason"] != "different_lock")
     states = {wanted[name]["state"] for name in noisecompare.CLAIMS if wanted[name] is not None}
@@ -255,8 +257,8 @@ def test_every_reason_that_can_block_the_noise_check_has_its_place():
              "cases_broken", "cases_not_locked", "cases_added", "candidate_damaged_timestamp", "baseline_damaged_timestamp",
              "drop_within_tolerance", "setup_differs", "dataset_unknown", "errors", "dataset_changed",
              "policy_changed", "metrics_changed", "metrics_unknown", "tool_disagrees"}
-    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | {"claim_worse", "no_baseline",
-                                                                             "earlier_plans_blocked"}
+    sorted_in = gate._NOT_VALID | gate._NOT_COMPARABLE | gate._NO_ANSWER | gate._NO_RESULTS | {"claim_worse", "no_baseline",
+                                                                                               "earlier_plans_blocked"}
     assert codes - sorted_in == other and sorted_in <= codes
 
 
@@ -280,7 +282,7 @@ def test_no_check_says_that_nothing_was_worse_when_it_found_something_worse(case
     said = [text for text in (*report["trust"], *(summary or b"").decode().split("\n"), *comment.split("\n"))
             if re.search(r"\bnothing\b[^.]*\bworse", text, re.IGNORECASE)]
     assert not (found and said)
-    if report["verdict"] == "pass" and not found and report["compare"] is not None:
+    if report["verdict"] == "pass" and not found and report["compare"] is not None and report["compare"]["reason"] is None:
         assert "by more than run-to-run noise and the tolerance" in report["trust"][0]
     first = report["trust"][0]
     if "could not tell" in first or "did not compare" in first or "could not compare" in first:
@@ -453,13 +455,22 @@ def test_names_from_a_changed_lock_are_no_markdown_and_no_command(tmp_path):
 
 
 START = "The lock changed since the baseline (1 case is gone), so nothing was compared. "
-PASS = "To let the change pass without a comparison, use --on-lock-change accept (in the action, on-lock-change: accept)."
+# ACCEPT stands for the value that accepts this lock, or that there is none, and no other change (0.3.7).
+PASS = ("To let the change pass without a comparison, use --on-lock-change ACCEPT, which accepts this lock and no other. In the action, the option "
+        "on-lock-change takes the same value.")
 # The old commit alone brings the old questions back, and then a drop looked like a gain.
 AGAIN = ("To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are "
          "testing (the old prompt, model or code), and run it. " + PASS)
 DECIDE = ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set on-lock-change: "
-          "accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new "
-          "baseline.")
+          "ACCEPT, which accepts this lock and no other, or let somebody who may bypass the check merge it. The next run of the base branch then "
+          "records the new baseline.")
+NO_LOCK = "a version without a lock and no other change"
+
+
+def accepts(folder):
+    """The value of on-lock-change that accepts the lock of this candidate."""
+    lock = json.loads(json.loads((folder/"candidate.tallylock.json").read_text())["plan"])["metadata"]["tallylock_plan"].get("lock")
+    return f"accept:{'none' if lock is None else canonical.digest(lock)}"
 
 
 @pytest.mark.parametrize("folder, why, detail", [
@@ -476,7 +487,8 @@ def test_compare_after_a_new_lock_says_what_the_gate_says(folder, why, detail, t
     """It said "Not comparable" and stopped. The gate names the cases and the way on."""
     reason, text, *_ = lock_change(capsys, VECTORS/folder, tmp_path/"gate", "--score-direction", "higher")
     reason.setdefault("cases", None)
-    assert reason["detail"] == f"{detail} {PASS}"
+    way = PASS if "dropped" not in folder else PASS.replace("this lock and no other", NO_LOCK)
+    assert reason["detail"] == f"{detail} {way}".replace("ACCEPT", accepts(VECTORS/folder)) and reason["accept"] == accepts(VECTORS/folder)
     names = [line for line in text.splitlines() if re.match("Case that is|- case-", line)]
     assert len(names) == (0 if reason["cases"] is None else 2 * sum(bool(item["count"]) for item in reason["cases"].values()))
     for rule, last in (("noise", "nothing was compared."), ("exact", "at least one claim type is worse, unknown or not comparable.")):
@@ -513,7 +525,7 @@ def test_compare_says_nothing_of_a_lock_that_did_not_change(tmp_path, capsys):
 def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, blocked):
     """Nobody can record the base branch's baseline again from a pull request, and with accept there is nothing to set."""
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"blocked", **context)
-    assert (reason["severity"], reason["detail"]) == ("block", START + blocked)
+    assert (reason["severity"], reason["detail"]) == ("block", START + blocked.replace("ACCEPT", accepts(CASES/"case-gone")))
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"accepted", "--on-lock-change", "accept", **context)
     assert (reason["severity"], reason["detail"]) == ("warn", START + "on-lock-change: accept allows that.")
 
@@ -525,6 +537,8 @@ def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, 
 def test_the_advice_after_a_first_lock_and_after_a_dropped_one(tmp_path, capsys, name, start, again, act):
     """People who began with one score stood here without a next step."""
     decide, higher = DECIDE.replace("meant to change", f"meant to {act}"), ("--score-direction", "higher")
+    again, decide = (text.replace("ACCEPT", accepts(CASES/name)).replace(*(("this lock and no other", NO_LOCK) if name == "lock-dropped" else ("", "")))
+                     for text in (again, decide))
     for number, (context, words) in enumerate([({}, again), ({"baseline_branch": "main", "event": "push"}, again),
                                                ({"baseline_branch": "main", "event": "pull_request"}, decide),
                                                ({"baseline_branch": "main", "event": "merge_group"}, decide)]):
@@ -545,7 +559,8 @@ def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
     [reason] = [item for item in report["reasons"] if item["code"] == "anchor_lock_changed"]
     assert reason["detail"] == (
         "The lock changed since the anchor (1 case is new, 1 case is gone), so nothing was compared with it. To let the change pass "
-        "without this comparison, use --on-lock-change accept (in the action, on-lock-change: accept).")
+        f"without this comparison, use --on-lock-change {accepts(case)}, which accepts this lock and no other. In the action, the option "
+        "on-lock-change takes the same value.")
     assert [item["count"] for item in reason["cases"].values()] == [1, 1]
     assert "Case that is gone since the anchor (1):" in gate.comment(report)
 
@@ -553,7 +568,8 @@ def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
 def test_only_a_changed_lock_of_the_noise_rule_holds_case_names(tmp_path):
     exact, _ = GATES.run(GATES.OUT/"lock-changed-blocks", tmp_path)
     for reason in [*exact["reasons"], *expected("lock-added")["reasons"], *expected("worse")["reasons"]]:
-        assert list(reason) == ["code", "severity", "claim", "detail"]
+        assert [key for key in reason if key != "accept"] == ["code", "severity", "claim", "detail"]
+    assert "accept" not in exact["reasons"][0]
     [reason] = exact["reasons"]
     assert reason["code"] == "lock_changed" and reason["detail"].endswith("so no claim was compared.")
 
@@ -582,21 +598,22 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
     assert "6 runs, 5 completed, 1 failed" in text and "every run on both sides" not in text
     text = (CASES/"all-passed-beside-a-failed-run"/"expected-comment.md").read_text()
     assert "All 8 cases passed every run before, and each of them passed at least one run now." in text
-    assert "\n1 run now failed, so it was not compared, and these numbers do not show it.\n" in text
+    why = "In 1 of 6 runs {}, the results file `export.json` had no result for any case in the lock."
+    assert f"\n1 run now failed, so it was not compared, and these numbers do not show it. {why.format('now')}\n" in text
     # With one in the baseline, "every baseline run" would not be true either.
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-summary.md").read_text()
     assert "All 8 cases passed every completed baseline run, and each of them passed at least one candidate run." in text
     assert "6 runs, 5 completed, 1 failed" in text
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-comment.md").read_text()
     assert "All 8 cases passed every compared run before, and each of them passed at least one run now." in text
-    assert "\n1 run before failed, so it was not compared, and these numbers do not show it.\n" in text
+    assert f"\n1 run before failed, so it was not compared, and these numbers do not show it. {why.format('before')}\n" in text
 
 
 @pytest.mark.parametrize("name, words", [("case-gone-in-a-pull-request", DECIDE), ("case-gone-in-a-merge-queue", DECIDE),
                                          ("case-gone-on-the-base-branch", AGAIN)])
 def test_a_changed_lock_says_what_comes_next_for_the_run_it_stands_in(name, words):
     [reason] = expected(name)["reasons"]
-    assert reason["detail"] == START + words and reason["cases"]["gone"]["cases"] == ["case-001"]
+    assert reason["detail"] == START + words.replace("ACCEPT", accepts(CASES/name)) and reason["cases"]["gone"]["cases"] == ["case-001"]
 
 
 def test_a_slow_drift_against_the_anchor_is_named_first():
@@ -779,7 +796,8 @@ def test_the_first_line_of_the_comment_stands_alone():
     """The action puts its own headline there when a pull request changes the check itself (0.3 A-2)."""
     for path in CASES.glob("*/expected-comment.md"):
         lines = path.read_text().splitlines()
-        assert re.fullmatch(r"### TallyLock: [a-z][a-z0-9 ,]*?, (so|but|and) the check (passes|fails)( for another reason)?", lines[0])
+        assert re.fullmatch(r"### TallyLock: [a-z][a-z0-9 ,()]*?, (so|but|and) the check (passes|fails)( for another reason)?"
+                            r"(, (but|and) still worse than release `v1\.0\.1`, as `main` already was)?", lines[0])
         assert lines[1] == "" and lines[2] != "" and not any(line.startswith("#") for line in lines[1:]), path
 
 
@@ -965,7 +983,7 @@ def test_the_help_says_what_min_detectable_is():
 
 def test_errors_are_counted_and_the_cases_with_nothing_else_are_named():
     """42 of 42 results were errors after a wrong key, and the check named nine broken cases and no error."""
-    compare = expected("errors-in-every-result")["compare"]
+    compare = json.loads((VECTORS/"compare-noise"/"errors-in-every-result"/"expected.json").read_text())
     assert compare["error_results"] == {"baseline": {"errors": 0, "results": 42}, "candidate": {"errors": 42, "results": 42}}
     names = [f"case-{number:03d}" for number in range(1, 14)]  # case-014 never passed, so no list names it.
     assert compare["pass_rate"]["errored"] == {"count": 14, "broken": 9, "cases": names}
@@ -1037,7 +1055,7 @@ def test_another_dataset_file_is_named_and_changes_no_answer(whole):
         assert claim_lines(name)[0] == f"Warning: {OTHER_FILE}"
     assert texts("dataset-changed")[0].startswith("### TallyLock: better, so the check passes\n")
     # Errors come before it: with a wrong key there is nothing else to look at.
-    both = whole("errors-in-every-result")
+    both = whole("errors-among-others")
     both["reasons"] = [{"code": "dataset_changed", "severity": "warn", "claim": None, "detail": OTHER_FILE}, *both["reasons"]]
     assert [line.split(")")[0] for line in shown(both)[1:3]] == ["Warning (errors", "Warning (dataset_changed"]
     assert gate.comment(both).splitlines()[4] == f"Warning: {OTHER_FILE}" and gate.summary(both, {}).splitlines()[4].endswith(OTHER_FILE)
@@ -1077,8 +1095,9 @@ def test_another_dataset_file_in_the_anchor_is_only_a_note(whole):
 # Where somebody makes a run again: at a computer, in a workflow with a ledger store, and in one without.
 HERE, STORED = None, {"run_id": "7", "event": "push", "ledger_store": "branch tallylock-ledger, redacted content (this repository is public)"}
 WORKFLOW = {"run_id": "7", "event": "pull_request", "ledger_store": "not used by this check"}
+MEANT = " Is that change meant? To see what it does to the numbers, undo it and run the check again."
 THRESHOLDS = ("The thresholds of your DeepEval metrics are not the same on both sides{}. An easier metric can look like a better version, and a "
-              "harder one like a worse version. Look at that change first.")
+              "harder one like a worse version. Look at that change first." + MEANT)
 
 
 def test_another_threshold_is_named_and_changes_no_answer(whole):
@@ -1098,7 +1117,7 @@ def test_another_threshold_is_named_and_changes_no_answer(whole):
 
 
 LOST = ("The DeepEval metrics of your cases are not the same on both sides{}. An easier metric can look like a better version, and a "
-        "harder one like a worse version. Look at that change first.")
+        "harder one like a worse version. Look at that change first." + MEANT)
 NOT_ON_RECORD = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. A run "
                  "holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. An easier metric "
                  "can look like a better version, and a harder one like a worse version. If one changed, look at that first.")
@@ -1155,7 +1174,7 @@ def test_a_threshold_that_changed_since_the_anchor_is_only_a_note(tmp_path):
     report = with_own_verdicts(tmp_path, ("0.5",), ("0.5",), anchor=("0.7",))
     assert coded(report, "metrics_changed") == []
     [reason] = coded(report, "anchor_metrics_changed")
-    text = f"Compared with the anchor: {THRESHOLDS}".removesuffix(" Look at that change first.")
+    text = f"Compared with the anchor: {THRESHOLDS}".removesuffix(MEANT).removesuffix(" Look at that change first.")
     assert (reason["severity"], reason["detail"]) == ("note", text.format("")) and reason["parts"][0] == text.partition("{}")[0] + ": "
     assert "Correctness" not in gate.comment(report) and "Not shown to be worse. " in gate.comment(report)
     assert f"Note (anchor_metrics_changed): {text.format(': ' + repr('Correctness [GEval]') + ' 0.7 before, 0.5 now (20 cases)')}" in shown(report)
@@ -1249,7 +1268,7 @@ def test_compare_of_claims_and_the_gate_have_one_order_for_what_speaks_against_a
 def test_compare_of_claims_names_another_threshold_first(rule, tmp_path):
     with_own_verdicts(tmp_path, ("0.7",), ("0.5",))
     lines = claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)
-    said = THRESHOLDS.format(": 'Correctness [GEval]' 0.7 before, 0.5 now (20 cases)")
+    said = THRESHOLDS.removesuffix(MEANT).format(": 'Correctness [GEval]' 0.7 before, 0.5 now (20 cases)")  # A comparison is no check that runs again.
     assert lines[0].startswith("Before (the baseline): ") and lines[1] == f"Warning: {said}" and lines[2].lower().startswith("pass rate: ")
     with_own_verdicts(tmp_path, (None,), ("0.5",))
     assert claim_file_lines(tmp_path/"old.json", tmp_path/"new.json", "--rule", rule)[1] == f"Warning: {NOT_ON_RECORD}"
@@ -1345,9 +1364,8 @@ def texts(name):
 
 
 @pytest.mark.parametrize("name, side, words", [
-    ("errors-in-every-result", "candidate", WRONG_KEY.format("42 of 42")),
     ("errors-among-others", "candidate", WRONG_KEY.format("18 of 145")),
-    ("errors-in-a-recorded-run", "candidate", WRONG_KEY.format("42 of 42")),
+    ("some-errors-in-a-recorded-run", "candidate", WRONG_KEY.format("15 of 80")),
     ("errors-in-half-of-the-baseline", "baseline", "35 of 70 baseline results are errors and count as failed, so the baseline may look worse than "
                                                    "it was. Record it again before you trust this answer."),
     # An old release cannot be recorded again.
@@ -1360,8 +1378,8 @@ def test_errors_stand_right_under_the_answer(name, side, words, whole):
     for old, new in SIDES.items():
         here = here.replace(old, new)
     # A new key alone changes nothing: these runs stay in the record. The comment is for pull requests, where they do not.
-    words += f" These runs {STAYS['store']}" if side == "candidate" else ""
-    here = words if name == "errors-in-a-recorded-run" else here
+    words += f" These runs {STAYS['store']}" if name == "errors-among-others" else ""
+    here = words.replace("candidate results", "results") if name == "some-errors-in-a-recorded-run" else here
     assert comment.splitlines()[1:4] == ["", f"Warning: {here}", ""] and "make a new commit" not in here.replace(words, "")
     assert summary.splitlines()[1:4] == ["", f"Warning: `{code}`. {words}", ""]
     assert lines[1] == f"Warning ({code}): {words}"
@@ -1846,13 +1864,14 @@ def test_a_failed_run_has_a_way_out(context, one, more):
         report = judged("not-worse", context, **options)
         return [item["detail"] for item in report["reasons"] if item["code"] == "too_many_failed_runs"]
     holds = f"The candidate {'record' if 'stays' in one else 'plan'} holds "  # One word for it in one message.
-    assert said(failed=1) == [f"{holds}1 failed attempt; at most 0 are allowed. {one}"]
-    assert said(failed=2) == [f"{holds}2 failed attempts; at most 0 are allowed. {more}"]
-    assert said(failed=2, max_failed_runs=1) == [f"{holds}2 failed attempts; at most 1 are allowed. {more}"]
+    why = "candidate runs, the results file had no result for any case in the lock."
+    assert said(failed=1) == [f"{holds}1 failed attempt; at most 0 are allowed. In 1 of 6 {why} {one}"]
+    assert said(failed=2) == [f"{holds}2 failed attempts; at most 0 are allowed. In 2 of 7 {why} {more}"]
+    assert said(failed=2, max_failed_runs=1) == [f"{holds}2 failed attempts; at most 1 are allowed. In 2 of 7 {why} {more}"]
     # What the sentence names lets it pass.
     assert said(failed=1, max_failed_runs=1) == said(failed=2, max_failed_runs=2) == []
     # A run that is only recorded fails nothing, so it needs no way out. The rule of 0.2 keeps its sentence.
-    assert said(failed=1, record_only=True) == ["The candidate plan holds 1 failed attempt; at most 0 are allowed."]
+    assert said(failed=1, record_only=True) == [f"The candidate plan holds 1 failed attempt; at most 0 are allowed. In 1 of 6 {why}"]
     assert said(failed=1, rule="exact") == ["The candidate plan holds 1 failed attempts; at most 0 are allowed."]
 
 
@@ -1864,7 +1883,7 @@ def test_a_bad_run_that_stays_is_said_to_stay(context, again, as_new):
     def said(name, code):
         return next(item["detail"] for item in judged(name, context)["reasons"] if item["code"] == code)
     assert said("run-guard-disagrees", "runs_disagree").endswith(f"Something such as an outage may have hit some of them. {again}")
-    assert said("errors-in-every-result", "errors") == WRONG_KEY.format("42 of 42") + (again != "Run it again.") * f" {again.replace('They', 'These runs')}"
+    assert said("errors-among-others", "errors") == WRONG_KEY.format("18 of 145") + (again != "Run it again.") * f" {again.replace('They', 'These runs')}"
     assert said("baseline-run-far-below", "runs_disagree").endswith(f" got worse. Check that run, or record the baseline again{as_new}.")
     assert said("errors-in-half-of-the-baseline", "errors").endswith(f" worse than it was. Record it again{f'{as_new},' if as_new else ''} before you trust this "
                                                                      "answer.")

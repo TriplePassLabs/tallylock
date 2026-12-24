@@ -411,14 +411,19 @@ class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None) -> bytes:
-        """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2."""
-        names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]))]
-        lock = build.make_lock(*(["deepeval-test-run-v2"] if own else []), case_ids=names, tolerance=tolerance, interventions=human)
+                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None, profile=None,
+                unlocked=0) -> bytes:
+        """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2. unlocked: how
+        many more cases the results of the last run hold than the lock."""
+        names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]) if side else 16)]
+        lock = build.make_lock(*(["deepeval-test-run-v2"] if own else [profile] if profile else []), case_ids=names, tolerance=tolerance,
+                               interventions=human)
         specs = [*first, *pairs.runs(*verdicts(side), costs=costs, counts=counts, tag=tag), *extra]
         if own:
             each = own if isinstance(own, list) else [own] * len(specs)
             specs = [own_verdicts(spec, *what) if "verdict" in spec else spec for spec, what in zip(specs, each, strict=True)]
+        if unlocked:
+            specs = [*specs[:-1], {**specs[-1], "edit": lambda value: value.update(extra_rows=unlocked)}]
         n = n or max(len(specs), 1)
         with self.signed(signed):
             return self.file(lock, specs, head, n=n, diff=diff,
@@ -456,6 +461,16 @@ def own_verdicts(spec, limit, passes=(), without=0):
             value["tool"].update(metrics=None, case_metrics=None)
         value["tool_disagreements"] = sum(item is not None and item != (word == "pass") for item, word in zip(said, spec["verdict"]))
     return {**spec, "edit": edit}
+
+
+def accepts(data: bytes) -> str:
+    """The value of on-lock-change that accepts the lock in this receipt file."""
+    return f"accept:{canonical.digest(json.loads(json.loads(data)['plan'])['metadata']['tallylock_plan']['lock'])}"
+
+
+def lost(count, *, reason="import_unreadable", exit=1, names=(".latest_run_full.json",)):
+    """Runs that gave no results, as after an eval that stopped before it wrote its file."""
+    return [{"failed": reason, "exports": [], "exit": exit, "names": [*names]} for _ in range(count)]
 
 
 @contextmanager
@@ -791,9 +806,9 @@ def gate_cases(files: Files):
     for name in ("errors-in-half-of-the-baseline", "errors-in-one-of-ten", "many-cases-that-moved", "little-can-get-worse",
                  "nothing-can-get-worse", "one-case-that-always-passed"):
         yield name, *case(*found[name], [*both, "--allow-unknown", "cost"]), "pass"
-    # A run of the base branch is only recorded, and it is the baseline of the next pull request.
+    # A run of the base branch is only recorded, and it would be the baseline of the next pull request.
     yield "errors-in-a-recorded-run", {CAND: found["errors-in-every-result"][1], "context.json": {**branch, "event": "push"}}, [
-        "./candidate.tallylock.json", "--candidate-commit", c, "--record-only", "--context", "./context.json", *both], "recorded"
+        "./candidate.tallylock.json", "--candidate-commit", c, "--record-only", "--context", "./context.json", *both], "blocked"
     before, after = rows(*["1e1e1/11111"] * 7, *["11111/11111"] * 7)
     yield "errors-in-the-anchor", *case(files.imports(after, b), files.imports(after, c, tag="c"), [
         *both, "--allow-unknown", "cost", "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD, "--anchor-ancestor"],
@@ -829,12 +844,92 @@ def gate_cases(files: Files):
     yield "a-metric-that-decides-in-three-of-five-runs", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(
         BETTER[1], c, tag="c", own=[("0.7",)] * 3 + [("0.7", (), 16)] * 2), both, **pull), "pass"
 
+    # Runs that gave no results (0.3.7). Without a baseline, the action gives an empty list of releases.
+    first = {"releases.json": [], **pull}
+    alone = ["./candidate.tallylock.json", "--releases", "./releases.json", "--candidate-commit", c, "--context", "./context.json", *both]
+    record = [alone[0], *alone[3:5], "--record-only", *alone[5:]]
+    push = {"context.json": {**branch, "event": "push", "ledger_store": "none"}}
+    sixteen = rows(*["11111/11111"] * 15, "11110/10111")
+
+    def dead(head, **more):
+        return files.imports([], head, extra=lost(5, **more), tag="d")
+    yield "no-results", *case(files.imports(sixteen[0], b), dead(c), both, **pull), "blocked"
+    yield "no-results-and-nothing-to-compare-with", {CAND: dead(c), **first}, [*alone, "--max-failed-runs", "5"], "blocked"
+    unwritten = files.imports([], c, extra=lost(5, exit=127, names=["results.jsonl"]), profile="cases-jsonl-v1")
+    yield "no-results-in-a-recorded-run", {CAND: unwritten, **push}, record, "blocked"
+    some = files.imports(sixteen[1][:2], c, tag="c", extra=lost(3))
+    yield "two-of-five-runs-gave-results", *case(files.imports(sixteen[0], b), some, both, **pull), "blocked"
+    yield "two-of-five-runs-and-nothing-to-compare-with", {CAND: some, **first}, [*alone, "--max-failed-runs", "3"], "blocked"
+    yield "two-of-five-runs-in-a-recorded-run", {CAND: some, **push}, record, "recorded"
+    yield "a-baseline-without-results", *case(dead(b), files.imports(sixteen[1], c, tag="c"), both), "blocked"
+    old = files.imports(sixteen[0][:2], b, extra=[*lost(2), *lost(1, exit=137)])
+    new = files.imports(sixteen[1][:1], c, tag="c", extra=[*lost(3), *lost(1, reason="import_malformed_json")])
+    yield "too-few-results-on-both-sides", *case(old, new, both, **pull), "blocked"
+    sides = rows(*["11111/eeeee"] * 9, *["11111/11eee"] * 3, *["11111/11111"] * 4)
+    yield "most-results-are-errors", *case(files.imports(sides[0], b), files.imports(sides[1], c, tag="c"), both, **pull), "blocked"
+    yield "most-results-of-the-baseline-are-errors", *case(files.imports(sides[1], b), files.imports(sides[0], c, tag="c"), both), "blocked"
+    half = rows(*["11111/eemee"] * 12, *["11111/mmmmm"] * 4)[1]
+    yield "errors-and-missing-results-only", {CAND: files.imports(half, c, tag="c", extra=lost(1)), **first}, alone, "blocked"
+    # A tenth of the results and no more than half.
+    yield "some-errors-in-a-recorded-run", {CAND: files.imports(rows(*["11111/11111"] * 13, *["11111/eeeee"] * 3)[1], c, tag="c"), **push}, record, "recorded"
+    yield "no-task-finished", *case(*(files.imports(side, head, tag=tag) for side, head, tag in zip(rows(*["11111/00000"] * 16), (b, c), "bc")), both), "blocked"
+    stopped = [{"exit": 1} for _ in range(5)]
+    yield "plain-no-results", *plain(high, [], [*up, *both], c_={"setup": setup, "extra": stopped}), "blocked"
+    yield "plain-no-scores", {CAND: files.plain([None] * 5, c, setup=setup), **first}, [*alone, *up], "blocked"
+    # The first comment that anybody sees.
+    yield "first-check", {CAND: files.imports(sixteen[1], c, tag="c"), **first}, alone, "pass"
+    holes = rows(*["11111/11111"] * 13, "11111/1111e", "11111/1mm11", "11111/mm011")[1]
+    yield "first-check-with-gaps", {CAND: files.imports(holes, c, tag="c", extra=lost(1)), **first}, [*alone, "--max-failed-runs", "1"], "pass"
+    yield "first-check-with-too-few-runs", {CAND: files.imports(sixteen[1][:2], c, tag="c"), **first}, alone, "pass"
+    yield "plain-first-check", {CAND: files.plain([(988, 1000)] * 5, c, setup=setup), **first}, [*alone, *up], "pass"
+    # A run that was cut short, and runs that failed where that is allowed.
+    cut = rows(*["11111/mmmmm"] * 14, "11111/11111", "11110/11011")
+    yield "most-results-are-missing", *case(files.imports(cut[0], b), files.imports(cut[1], c, tag="c"), both, **pull), "blocked"
+    yield "most-results-of-the-baseline-are-missing", *case(files.imports(cut[1], b), files.imports(cut[0], c, tag="c"), both, **pull), "blocked"
+    yield "failed-runs-that-are-allowed", *case(files.imports(sixteen[0], b), files.imports(sixteen[1], c, tag="c", extra=lost(5)), [
+        *both, "--max-failed-runs", "5"], **pull), "pass"
+
+    def three(*cases, head=b, **more):
+        """The release, the base branch and this version, from one text per case: '11111/00000/00000'."""
+        then, main = rows(*(case.rpartition("/")[0] for case in cases))
+        now = rows(*(case.partition("/")[2] for case in cases))[1]
+        return {BASE: files.imports(main, head), CAND: files.imports(now, c, tag="c"),
+                "anchor.tallylock.json": files.imports(then, gates.ANCHOR_HEAD, tag="a"),
+                "context.json": {**pull["context.json"], "anchor_tag": "v1.0.1"}, **more}, [
+                    *gates.RELEASE_ARGS, "--baseline-commit", head, "--anchor", "./anchor.tallylock.json", "--anchor-commit", gates.ANCHOR_HEAD,
+                    "--anchor-ancestor", *both]
+    # What was worse on the base branch before is no reason to stop this pull request (0.3.7).
+    held = ["11111/11111/11111"] * 20 + ["11011/10111/11110", "11101/11111/10111", "11111/11111/11101", "11111/11011/11111"]
+    yield "worse-than-the-release-as-the-base-branch-was", *three(*held, *["11111/00000/00000"] * 6), "pass"
+    yield "better-and-still-worse-than-the-release", *three(*held, *["11111/00000/11111"] * 8, *["11111/00000/00000"] * 5), "pass"
+    yield "a-slow-decline", *three(*["11111/11111/11111"] * 25, "11111/11011/11010", "11111/11110/10011", "11111/11110/01110", "11111/11111/01101",
+                                   "11111/11111/01011"), "blocked"
+    yield "worse-than-the-release-and-errors-on-the-base-branch", *three(*held, *["11111/eeeee/00000"] * 6), "blocked"
+    # Two ledgers of one plan: the release and the base branch recorded the same commit, each for itself.
+    yield "worse-than-the-release-on-the-same-commit", *three(*held, *["11111/00000/00000"] * 6, head=gates.ANCHOR_HEAD), "pass"
+    # A changed lock that a person looked at: the line in the file accepts this one, and no other.
+    fewer = files.imports(sixteen[1], c, tag="c", names=[f"case-{number:03d}" for number in range(2, 18)])
+    for name, accept, verdict in (("one-lock-is-accepted", accepts(fewer), "pass"), ("another-lock-is-accepted", f"accept:{'0' * 64}", "blocked")):
+        yield name, *case(files.imports(sixteen[0], b), fewer, [*both, "--on-lock-change", accept], **pull), verdict
+    dropped = files.plain([(90, 100)] * 5, c, setup=setup)
+    for name, accept, verdict in (("a-lock-that-is-gone", [], "blocked"), ("no-lock-is-accepted", ["--on-lock-change", "accept:none"], "pass")):
+        yield name, *case(files.imports(sixteen[0], b), dropped, [*both, *up, *accept], **pull), verdict
+    yield "another-lock-and-failed-runs", *case(
+        files.imports(sixteen[0], b), files.imports(rows(*["11111/11111"] * 15)[1], c, tag="c", extra=lost(2)), both, **pull), "blocked"
+    # An eval that grew faster than its lock.
+    paths = {"context.json": {**pull["context.json"], "lock_path": "evals/lock.json", "import_path": ".deepeval/.latest_run_full.json"}}
+    yield "cases-that-the-lock-does-not-have", *case(files.imports(sixteen[0], b), files.imports(sixteen[1], c, tag="c", unlocked=2), both, **paths), "pass"
+
 
 def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
     if "baseline_days_older" in report:
         out["baseline_days_older"] = report["baseline_days_older"]
-    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts") if key in item}
+    for side in ("candidate", "baseline", "anchor"):  # Since 0.3.7, and only where they have something to say.
+        out.update({f"{side}_{key}": report[side][key] for key in ("failures", "results") if key in (report[side] or {})})
+    if main := (report["anchor"] or {}).get("baseline"):
+        out["anchor_baseline"] = {key: value for key, value in main.items() if key != "compare"}
+    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts", "accept", "new_lock") if key in item}
                       for item in report["reasons"]]
     return out
 

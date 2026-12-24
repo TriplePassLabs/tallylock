@@ -8,7 +8,7 @@ import { canonicalBase64Length, decodeCanonicalBase64 } from './base64.js';
 import { sha256Hex } from './sha256.js';
 import { isTextField } from './text.js';
 import { validateManifest, validateResult, bindRecords, recordedDataset, isAggregate, OUTCOMES, DIGEST, utf8Compare } from './protocol.js';
-import { tally, compareClaimSet, formatThousandths } from './claim.js';
+import { tally, compareClaimSet, formatThousandths, unanswered } from './claim.js';
 import { importRow } from './imports.js';
 import { canRederive, rederive } from './reimport.js';
 import { checkProofs } from './proofs.js';
@@ -405,6 +405,8 @@ function buildResult(st, f, row = null) {
       seq: l.seq,
       attempt_id: l.attempt_id,
       outcome: l.outcome,
+      reason: r.reason,
+      import_files: r.metadata.tallylock_attempt.import_names?.length,
       exit_code: l.exit_code,
       duration_ms: l.duration_ms,
       score: l.score === null ? null : `${l.score.numerator}/${l.score.denominator}`,
@@ -463,7 +465,7 @@ function buildResult(st, f, row = null) {
   // For the comparison of two receipts (noise.js): never shown and never part of a report.
   out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes, dataset: recordedDataset(tp.setup) };
   if (L) {
-    out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
+    out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile, results: unanswered(row.results.map((x) => x.cr)) };
   }
   const cmp = compareClaimSet(st.claim, {
     computed, lock: L, lock8: row.lock8, rule8: row.rule8, crs: row.results.map((x) => x.cr),
@@ -508,4 +510,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
-export const P_18ee8a6d = true; // see version.js
+export const P_f47c8db4 = true; // see version.js
