@@ -2,7 +2,7 @@
 
 - Fails the check: The baseline's ledger is not an earlier copy of the candidate's ledger for the same plan, so nothing was compared with it.
 
-Your 30 cases ran 5 times: 67.3% passed. Never passed: `case-001`, `case-002`, `case-003` and `case-004`.
+Your 30 cases ran 5 times: 67.3% passed. Passed none of the 5 runs: `case-001`, `case-002`, `case-003` and `case-004`.
 
 <details><summary>More: the commits and the receipt</summary>
 

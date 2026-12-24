@@ -1,6 +1,6 @@
 ### TallyLock: no clear change overall, but 3 cases broke, and the check passes
 
-3 of 30 cases always passed before and never pass now, more than chance explains. The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at these cases.
+3 of 30 cases passed all 5 runs before and none of the 5 runs now, more than chance explains. The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at these cases.
 
 The cost per finished task went from 0.001190 to 0.001240 USD, and this check cannot tell that from noise: with nothing changed, a rise this large shows up about 15 times in 100.
 
@@ -24,7 +24,7 @@ A drop of the pass rate of less than 9.4 points can look like noise when it is s
 
 2 cases failed all 5 runs before and passed all 5 runs now.
 
-This check would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+This check would usually notice if 2 cases broke, out of the 22 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan dcf5e445 at commit c0c0c0c0.
 

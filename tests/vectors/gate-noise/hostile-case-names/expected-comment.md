@@ -2,7 +2,7 @@
 
 The pass rate fell from 100.0% to 0.0%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
 
-No run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.
+None of the 4 runs now finished a task, so the cost per finished task has no upper limit. The runs before finished some.
 
 Broken cases (10). They passed all 4 runs before and none of the 4 runs now:
 
@@ -31,7 +31,7 @@ This check is too weak to say that the human intervention rate held. That is not
 
 4 runs before and 4 now, with 10 cases each.
 
-This check would usually notice if 2 of 10 cases that always passed broke, or if 2 of 10 cases that never needed a human now always needed one. A drop of the pass rate of less than 32.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 13.8 points. A rise of the human intervention rate of less than 22.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 5.7 points. Five runs of each version can see smaller changes than three.
+This check would usually notice if 2 cases broke, out of the 10 that passed all 4 runs before, or if 2 cases needed a human in all 4 runs now, out of the 10 that needed none in the 4 runs before. A drop of the pass rate of less than 32.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 13.8 points. A rise of the human intervention rate of less than 22.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 5.7 points. Five runs of each version can see smaller changes than three.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 4f51cebf at commit c0c0c0c0.
 

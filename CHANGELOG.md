@@ -2,6 +2,12 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.9 (not released yet)
+
+- **The comment says in which runs a case did not pass.** It said "Never passed, before or now: `refund-time`" of a case that had passed every run of the base branch a quarter of an hour earlier, before another merge broke it. It meant the runs that it compares. Now it says "Passed none of the 5 runs before and none of the 5 runs now: `refund-time`", and the first comment says "Passed none of the 5 runs: `price-total`". That is true of errors and missing results too, so "had no result or never passed" is gone. In the JSON report the key is still `never_passed`.
+- **"Always", "never" and "every run before" are gone from the other sentences too,** for the same reason: "3 of 30 cases passed all 5 runs before and none of the 5 runs now", "No case broke. 21 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now", "None of the 5 runs before finished a task".
+- **What the check would notice comes with the right number.** It said "This check would usually notice if 1 of 30 cases that always passed broke", also when only 21 of the 30 had passed every run. Now it says "if 1 case broke, out of the 21 that passed all 5 runs before". The job summary and the terminal say the same of the baseline.
+
 ## 0.3.8 (2026-12-24)
 
 - **The comment has the commands for a new lock wherever it says to write one.** It had them for new cases only. Now they also stand below a case that was taken out of the eval, and where the lock seems to be the one of another eval. The first line installs TallyLock in the version that the check ran. The JSON report has the command in `new_lock`.

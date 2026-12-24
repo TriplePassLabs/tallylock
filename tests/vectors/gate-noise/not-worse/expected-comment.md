@@ -2,7 +2,7 @@
 
 Not shown to be worse. No average got worse.
 
-No case broke. 21 of 30 cases passed every run before, and each of them passed every run now.
+No case broke. 21 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now.
 
 A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the cost per finished task of less than 0.000227 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
@@ -16,7 +16,7 @@ A drop of the pass rate of less than 8.0 points can look like noise when it is s
 
 5 runs before and 5 now, with 30 cases each.
 
-This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 21 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0.
 

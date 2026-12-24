@@ -25,7 +25,7 @@ Broken cases (3). They passed every baseline run and no candidate run:
 - `case-013`: an error or no result in every candidate run
 - `case-014`: an error or no result in every candidate run
 
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.4 points. A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
+What this check could see: it would usually notice if 1 case broke, out of the 14 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 14 that needed none in any baseline run. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.4 points. A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
 Baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0; file SHA-256 ccc253f5288d1cf10ccdd2b8147687c4a947db0ca45b0f45513f621a51c7ebc4; plan a5238528 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

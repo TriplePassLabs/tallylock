@@ -6,7 +6,7 @@ Compared with release `v1.0.1`, the cost per finished task went from 0.001000 to
 
 Compared with the baseline, no average got worse.
 
-No case broke against the baseline. 28 of 30 cases passed every run in the baseline, and each of them passed every run now.
+No case broke against the baseline. 28 of 30 cases passed all 5 runs in the baseline, and each of them passed all 5 runs now.
 
 A drop of the pass rate of less than 5.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.9 points. A rise of the cost per finished task of less than 0.000068 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
@@ -22,7 +22,7 @@ A drop of the pass rate of less than 5.4 points can look like noise when it is s
 
 5 runs now gave the same results as a run in the baseline, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
-This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 28 that passed all 5 runs in the baseline, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs in the baseline.
 
 The baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0. The older release: `v1.0.1` at commit a0a0a0a0.
 

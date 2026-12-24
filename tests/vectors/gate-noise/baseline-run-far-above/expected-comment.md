@@ -4,7 +4,7 @@ The human intervention rate fell from 17.0% to 15.0%, but run 2 of the runs befo
 
 Run 2 of the runs before is far above the others. Without it, this comparison would say that the human intervention rate got worse. Check that run, or record that side again.
 
-No case broke. All 40 cases passed every run, before and now.
+No case broke. All 40 cases passed all 5 runs before and all 5 runs now.
 
 A drop of the pass rate of less than 3.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 0.8 points. A rise of the human intervention rate of less than 12.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.4 points.
 
@@ -27,7 +27,7 @@ Needed a human less often:
 - `case-004`: 2 of 5 runs before, 1 of 5 now
 - `case-005`: 2 of 5 runs before, 1 of 5 now
 
-This check would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 40 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 10 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 90c1f293 at commit c0c0c0c0.
 

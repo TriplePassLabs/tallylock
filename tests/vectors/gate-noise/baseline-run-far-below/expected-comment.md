@@ -48,7 +48,7 @@ Passed more often:
 - `case-040`: 4 of 5 runs before, 5 of 5 now
 - and 40 more
 
-This check would usually notice if 1 of 100 cases that always passed broke, or if 1 of 100 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 33 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 100 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 14a27673 at commit c0c0c0c0.
 

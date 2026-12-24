@@ -4,9 +4,9 @@ Not shown to be worse. The pass rate went from 50.7% to 49.4%, and this check ca
 
 The cost per finished task went from 0.001973 to 0.002022 USD, and this check cannot tell that from noise: with nothing changed, a rise this large shows up about 15 times in 100.
 
-No case broke. 66 of 470 cases passed every run before, and each of them passed at least one run now.
+No case broke. 66 of 470 cases passed all 5 runs before, and each of them passed at least one of the 5 runs now.
 
-17 cases never passed, before or now.
+17 cases passed none of the 5 runs before and none of the 5 runs now.
 
 A drop of the pass rate of less than 2.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.3 points. A rise of the cost per finished task of less than 0.000202 USD can look like noise. A rise of the human intervention rate of less than 0.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 0.1 points.
 
@@ -16,7 +16,7 @@ A drop of the pass rate of less than 2.7 points can look like noise when it is s
 | cost per finished task | unclear | 0.001973 | 0.002022 |
 | human help | not worse | 0.0% | 0.0% |
 
-<details><summary>More: the runs, cases that moved, cases that never passed, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, cases that moved, cases that passed none of the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 470 cases each.
 
@@ -50,7 +50,7 @@ Passed more often:
 - `case-040`: 0 of 5 runs before, 2 of 5 now
 - and 139 more
 
-Cases that never passed, before or now (17):
+Cases that passed none of the runs, before or now (17):
 
 - `case-007`
 - `case-008`
@@ -64,7 +64,7 @@ Cases that never passed, before or now (17):
 - `case-307`
 - and 7 more
 
-This check would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one.
+This check would usually notice if 3 cases broke, out of the 66 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 470 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 6d7d9511 at commit c0c0c0c0.
 

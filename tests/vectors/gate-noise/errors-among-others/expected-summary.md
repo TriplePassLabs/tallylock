@@ -36,7 +36,7 @@ Other case that needed a human more often (1). One case alone can also move by c
 
 5 of 150 baseline results are errors and count as failed.
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000062 USD would look like noise. A drop of the pass rate under 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the human intervention rate under 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.7 points.
+What this check could see: it would usually notice if 1 case broke, out of the 27 that passed every baseline run, or if 2 cases needed a human in every candidate run, out of the 29 that needed none in any baseline run, and a rise of the cost per finished task under 0.000062 USD would look like noise. A drop of the pass rate under 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.5 points. A rise of the human intervention rate under 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.7 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 d3e9a067baee1fe907c46cb026da437a6c6569d9dd86b6b4ec8bd426f98baf93; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

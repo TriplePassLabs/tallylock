@@ -131,7 +131,8 @@ _NOT_FIXED = {"no_result": {"pass_rate": "had no result in any baseline run and 
                             "interventions": "had no result in any baseline run and needed a human in no candidate run"},
               "errored": {"pass_rate": "had an error or no result in every baseline run and passed every candidate run",
                           "interventions": "had an error or no result in every baseline run and needed a human in no candidate run"}}
-_BREAK = {"pass_rate": "always passed broke", "interventions": "never needed a human now always needed one"}
+# What a case does that breaks, and what those that can did before.
+_BREAK = {"pass_rate": ("broke", "passed every baseline run"), "interventions": ("needed a human in every candidate run", "needed none in any baseline run")}
 
 
 def _broken(name: str, evidence: dict, side: str) -> str:
@@ -657,16 +658,15 @@ def answers(tested: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
             and item["reason"] != "cost_unknown"]
 
 
-def noticed(tested: list[tuple[str, dict]]) -> tuple[list[str], list[str]]:
-    """N-6a: how many broken cases the check would notice, for each claim, and where it might miss all that can break."""
+def noticed(tested: list[tuple[str, dict]], breaks=lambda name, _: _BREAK[name]) -> tuple[list[str], list[str]]:
+    """N-6a: how many broken cases the check would notice, for each claim, and where it might miss all that can break. breaks: the words of _BREAK
+    for a claim."""
     found, missed = [], []
     for name, item in answers(tested):
-        if name in _BROKE and (enough := item["test"]["would_notice"]) is not None:
-            steady = item["broken"]["steady"]
-            if steady >= enough:
-                found.append(f"{enough} of {counted(item['cases'], 'case')} that {_BREAK[name]}")
-            elif steady:
-                missed.append(f"the {counted(steady, 'case')} that {_BREAK[name]}")
+        if name in _BROKE and (enough := item["test"]["would_notice"]) is not None and (steady := item["broken"]["steady"]):
+            (what, those), count = breaks(name, item), min(enough, steady)
+            can = f"out of the {steady}" if count < steady else f"the only {'one' if steady == 1 else 'ones'}"
+            (found if enough <= steady else missed).append(f"{counted(count, 'case')} {what}, {can} that {those}")
     return found, missed
 
 

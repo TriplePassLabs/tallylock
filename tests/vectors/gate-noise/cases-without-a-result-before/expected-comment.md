@@ -6,9 +6,9 @@ The pass rate rose from 80.7% to 93.3%, more than noise explains.
 
 The human intervention rate fell from 14.0% to 6.7%, more than noise explains.
 
-No case broke. 24 of 30 cases passed every run before, and each of them passed every run now.
+No case broke. 24 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now.
 
-Had no result or never passed, before or now: `case-005`.
+Passed none of the 5 runs before and none of the 5 runs now: `case-005`.
 
 A drop of the pass rate of less than 7.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.4 points.
 
@@ -24,9 +24,9 @@ A drop of the pass rate of less than 7.4 points can look like noise when it is s
 
 2 cases failed all 5 runs before and passed all 5 runs now.
 
-2 cases had no result in any run before and passed all 5 runs now.
+2 cases had no result in any of the 5 runs before and passed all 5 runs now.
 
-2 cases had no result in any run before and needed a human in none of the 5 runs now.
+2 cases had no result in any of the 5 runs before and needed a human in none of the 5 runs now.
 
 Other cases that moved. One case alone can move by chance.
 
@@ -42,7 +42,7 @@ Needed a human less often:
 
 - `case-004`: 2 of 5 runs before, 0 of 5 now
 
-This check would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one.
+This check would usually notice if 2 cases broke, out of the 24 that passed all 5 runs before, or if 2 cases needed a human in all 5 runs now, out of the 25 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0.
 

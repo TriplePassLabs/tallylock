@@ -18,7 +18,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 No case broke against the baseline. All 14 cases passed every run on both sides.
 
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate under 8.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
+What this check could see: it would usually notice if 1 case broke, out of the 14 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 14 that needed none in any baseline run. A drop of the pass rate under 8.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate under 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 dff7bb4f9fd529260104ac0e8a2dd88a0d30ebc094f89f865b060505b78e4709; plan f7f3454e at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 
