@@ -321,7 +321,7 @@ def test_other_plans_note_only_where_the_entry_shows_them(tmp_path):
     page = (out / "index.html").read_text()
     # The second plan's locked number proves an earlier plan exists; the first only has the claimed count.
     assert page.count("in the folder that it comes from") == 1
-    assert "This record is number 2 in the folder that it comes from. The earlier ones are not part of this entry." in page
+    assert "This record is number 2 in the folder that it comes from. The earlier one is not part of this entry. It can be an entry of its own." in page
     assert page.count("nothing about the others") == 1
     assert page.index("nothing about the others") > page.index("<footer>")
 
@@ -452,6 +452,17 @@ def test_what_explains_the_marks_is_closed_and_the_top_says_what_was_done(tmp_pa
     row = {"plan_id": "ab" * 32, "links": [], "_number": 1, "recheck": "", "_receipt": None}
     words = [board._to_check({**row, "claim": f"{best} best of 3 runs; adjusted"}, "Claim line")[0] for best in ("0.742", "unscored")]
     assert [said in text for text in words] == [True, False]
+
+
+def test_an_entry_says_that_earlier_records_are_not_part_of_it_and_does_not_warn():
+    """They can stand on the same board, and nothing here can tell."""
+    row = {"plan_id": "ab" * 32, "links": [], "recheck": "", "claim": "0.742 mean of 3 runs"}
+    said = [board._to_check({**row, "_number": number}, "Claim line")[0] for number in (1, 2, 3)]
+    assert "in the folder" not in said[0] and not any('class="warn"' in text for text in said)
+    assert said[1].endswith('<p class="note">This record is number 2 in the folder that it comes from. The earlier one is not part of this entry. '
+                            'It can be an entry of its own.</p></div>')
+    assert said[2].endswith('<p class="note">This record is number 3 in the folder that it comes from. The earlier ones are not part of this entry. '
+                            'They can be entries of their own.</p></div>')
 
 
 def test_failed_runs_and_bitcoin_state_show_in_the_record(tmp_path):

@@ -117,13 +117,18 @@ def _runs(entries: list, word: str) -> str:
     return word if all(entry["outcome"] == "completed" for entry in entries) else f"completed {word}"
 
 
-def _yardsticks(lock: dict, results: dict) -> dict:
-    """The metrics of each case over all runs of a side, each with its thresholds. () stands for a metric that is marked flaky in
-    all of them and so never decides. A case that something else decided, such as an expectation, has none. One with nothing but
-    errors and no metric, such as a crash before any ran, is not here: it counts as failed, and no metric can have been easier."""
+def yardsticks(lock: dict, results: dict) -> dict | None:
+    """The metrics of each case over all runs of a side, each with its thresholds, for gate, compare and the board. results: the case
+    results of the completed runs by seq. () stands for a metric that is marked flaky in all of them and so never decides. A case that
+    something else decided, such as an expectation, has none. One with nothing but errors and no metric, such as a crash before any
+    ran, is not here: it counts as failed, and no metric can have been easier. None: those of a run are not on record, because they
+    are more than it holds. The other profiles never have them, so there is no case here."""
     found = {}
     for value in results.values():
-        metrics = value["tool"]["metrics"]
+        if "tool" not in value:
+            return {}
+        if (metrics := value["tool"]["metrics"]) is None:
+            return None
         for case, word, own in zip(lock["set"]["case_ids"], value["verdict"], value["tool"]["case_metrics"]):
             if not own and word in ("error", "missing"):
                 continue
@@ -132,18 +137,30 @@ def _yardsticks(lock: dict, results: dict) -> dict:
                 limits = mine.setdefault(metric["name"], set())
                 if not metric["flaky"]:
                     limits.add(metric["threshold"])
-    return {case: {name: tuple(sorted(limits, key=lambda limit: (limit is None, float(limit or 0), limit))) for name, limits in own.items()}
-            for case, own in found.items()}
+    return {case: {name: tuple(sorted(limits, key=lambda limit: (limit is None, float(limit or 0), limit))) for name, limits in found[case].items()}
+            for case in lock["set"]["case_ids"] if case in found}
 
 
-def _limits(limits: tuple) -> str:
+def moved(was: dict, now: dict) -> Counter:
+    """What does not decide in the same way about the cases that both sides have, two results of yardsticks: the name of the metric,
+    how it decided there and here, and for how many cases."""
+    found = Counter()
+    for case in (case for case in was if case in now):
+        for name in sorted({*was[case], *now[case]}, key=lambda name: name.encode("utf-8")):
+            one, other = was[case].get(name), now[case].get(name)
+            if (one or ()) != (other or ()):
+                found[name, one, other] += 1
+    return found
+
+
+def in_words(limits: tuple) -> str:
     return " and ".join("no threshold" if limit is None else limit for limit in limits)
 
 
 def _change(name: str, was: tuple | None, now: tuple | None) -> str:
     """One metric that does not decide in the same way on both sides, in words."""
     if was and now:
-        return f"{name} {_limits(was)} before, {_limits(now)} now"
+        return f"{name} {in_words(was)} before, {in_words(now)} now"
     if was == () or now == ():
         return f"{name} marked flaky {'now, not before' if was else 'before, not now'}"
     return f"{name} only {'before' if was else 'now'}"
@@ -164,21 +181,14 @@ def metrics_unknown(before: dict, now: dict) -> str | None:
 def metrics_changed(before_lock: dict, before: dict, now_lock: dict, now: dict, show=named) -> str | None:
     """What to say when the DeepEval metrics that decide about the cases of both sides are not the same, or None. before, now: as in
     metrics_unknown. Only locks of deepeval-test-run-v2 have the metrics on record. show: as in disagree."""
-    if any("tool" not in value or value["tool"]["metrics"] is None for value in (*before.values(), *now.values())):
-        return None
-    was, is_ = _yardsticks(before_lock, before), _yardsticks(now_lock, now)
-    moved = Counter()
-    for case in (case for case in before_lock["set"]["case_ids"] if case in was and case in is_):
-        for name in sorted({*was[case], *is_[case]}, key=lambda name: name.encode("utf-8")):
-            one, other = was[case].get(name), is_[case].get(name)
-            if (one or ()) != (other or ()):
-                moved[name, one, other] += 1
-    if not moved:
+    was, is_ = yardsticks(before_lock, before), yardsticks(now_lock, now)
+    found = None if None in (was, is_) else moved(was, is_)
+    if not found:
         return None
     which = ""
     if show is not None:
-        each = [f"{_change(show(name), one, other)} ({_counted(count, 'case')})" for (name, one, other), count in moved.most_common()]
+        each = [f"{_change(show(name), one, other)} ({_counted(count, 'case')})" for (name, one, other), count in found.most_common()]
         more = f"; and {_counted(len(each) - SHOWN_METRICS, 'more change')}" if len(each) > SHOWN_METRICS else ""
         which = f": {'; '.join(each[:SHOWN_METRICS])}{more}"
-    what = "The thresholds of your DeepEval metrics" if all(one and other for _, one, other in moved) else "The DeepEval metrics of your cases"
+    what = "The thresholds of your DeepEval metrics" if all(one and other for _, one, other in found) else "The DeepEval metrics of your cases"
     return f"{what} are not the same on both sides{which}. {_EASIER} Look at that change first."
