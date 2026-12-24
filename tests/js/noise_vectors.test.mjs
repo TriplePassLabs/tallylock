@@ -289,7 +289,7 @@ const asMoved = ({ title, note, rows, more }) => {
 // Beside a failed run the page says which runs it means.
 const plain = (text) => text.replaceAll('compared run', 'run');
 const NAMES = { pass_rate: 'Pass rate', cost: 'Cost per finished task', interventions: 'Human intervention rate' };
-for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'lost', 'cut']) ran[key] = 0;
+for (const key of ['behind', 'sentences', 'lists', 'moved', 'not run', 'weak', 'values', 'chances', 'sees', 'errors', 'few', 'short', 'silent', 'lost', 'cut']) ran[key] = 0;
 for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && existsSync(join(ROOT, f, n, 'expected-summary.md')))) {
   const args = read(family, name, 'args.json');
   if (['--anchor', '--score-direction'].some((a) => args.includes(a))) continue;
@@ -302,7 +302,17 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     const gate = [...new Set(reasons.map((r) => withSides(r.detail).replace(/^None of (.*?) gave results/, 'No results from any of $1')).filter(lacks))].join(' ');
     assert.equal(compareWarnings(got).filter(lacks).join(' '), gate);
     ran.short += Number(gate !== '');
-    if (compare === null && reasons.some((r) => STOPS.includes(r.code))) return;
+    // The same for a side of which most results are errors or missing. The gate names more causes, and the page says what to look at.
+    for (const { detail } of reasons.filter((r) => r.code.endsWith('mostly_errors'))) {
+      const [, many, which, what, end, why] = /^(\d+ of \d+) (candidate|baseline) results are (errors|missing), so (there is nothing to compare(?: with)?): (.*?\.)/.exec(detail);
+      const said = `${end[0].toUpperCase()}${end.slice(1)}. ${many} results ${which === 'candidate' ? 'now' : 'before'} are ${what}: ${why}`;
+      assert.ok(compareWarnings(got).some((w) => w.startsWith(said)), said);
+      ran.silent += 1;
+    }
+    if (compare === null && reasons.some((r) => STOPS.includes(r.code))) {
+      assert.deepEqual([claimRows(got), caseLists(got)], [[], []]);
+      return;
+    }
     if (got.failed) assert.deepEqual(got.failed, { baseline: compare.baseline.failed, candidate: compare.candidate.failed });
     // The page always shows the cases that moved. The summary names those that got worse when the claim is worse or unclear,
     // and those that got better when the claim did.
@@ -383,7 +393,7 @@ for (const [family, name] of FILES.filter(([f, n]) => f === 'gate-noise' && exis
     }
   });
 }
-test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
+test('every kind was there', () => assert.ok(ran.headlines >= 50 && ran.against >= 4 && ran.sentences >= 15 && ran.lists >= 12 && ran.moved >= 20 && ran['not run'] >= 3 && ran.behind >= 9 && ran.errors >= 4 && ran.few >= 3 && ran.short >= 4 && ran.silent >= 5 && ran.lacks >= 6 && ran.stopped >= 5 && ran.lost >= 3 && ran.cut >= 2 && ran.again >= 4 && ran.weak >= 4 && ran.values >= 30 && ran.chances >= 25 && ran.sees >= 50, JSON.stringify(ran)));
 
 test('the fixed numbers of the rule', { skip: !existsSync(join(ROOT, 'noise')) }, () => {
   const c = read('noise', 'constants.json');

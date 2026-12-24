@@ -104,4 +104,4 @@ export async function loadShared(ref, limit, deps) {
 // the address never shows who wrote the file.
 export const sourceLine = (ref) => `Loaded from GitHub, addressed through ${ref.owner}/${ref.repo}. This does not show that ${ref.owner} published it.`;
 export const fileLine = (ref, size) => `File: ${ref.path} at commit ${ref.commit} (${size} bytes)`;
-export const P_f47c8db4 = true; // see version.js
+export const P_808639c2 = true; // see version.js

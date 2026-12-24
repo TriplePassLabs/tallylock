@@ -602,4 +602,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_f47c8db4 = true; // see version.js
+export const P_808639c2 = true; // see version.js
