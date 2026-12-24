@@ -282,7 +282,8 @@ def _answer(report: dict, was: str, code=code_span) -> tuple[list[str], list[str
         return found, []
     main = gatewords.blocks_first(item for item in report["reasons"] if _leads(report, item))
     gains = [gatewords.better(name, item, "noise") for name, item in tested if item["better"]]
-    if worse := [item for item in main if item["code"].endswith("claim_worse")]:
+    worse = [item for item in main if item["code"].endswith("claim_worse")]
+    if worse and _without_results(report) is None:  # Else the first line is about something that comes before it.
         return [_sentence(report, item, was, code) for item in worse], [
             *dict.fromkeys(_sentence(report, item, was, code) for item in main if item not in worse), *gains]
     out = [*dict.fromkeys(_sentence(report, item, was, code) for item in main), *gains]
@@ -515,11 +516,10 @@ def _before(report: dict, code) -> list[str]:
 
 
 def _next(report: dict, code) -> list[str]:
-    """D10: one next step that is right for every claim, or the advice for a cause that is known."""
-    if count := gatewords.left_out(report):
-        return [gatewords.absent(count, "now")]
-    step = gatewords.next_step(report, code)
-    return [step] if step else []
+    """D10: one next step that is right for every claim, and the advice for a cause that is known. Beside that, only runs to be repaired
+    have a step (see gatewords.next_step)."""
+    step, count = gatewords.next_step(report, code), gatewords.left_out(report)
+    return [*([step] if step else []), *([gatewords.absent(count, "now")] if count else [])]
 
 
 # What the check can see.
