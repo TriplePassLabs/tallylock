@@ -379,7 +379,8 @@ _COMMANDS = [
                       _opt("--tool-ref", "The tool's dataset name, ID and version, shown as declared"),
                       _opt("--content-sha256", "SHA-256 of a dataset file you hold, shown as declared"),
                       _opt("--out", "Lock file to write", required=True),
-                      _opt("--replace", "Write over the file at --out when it is a lock, and over no other file", value=False)],
+                      _opt("--replace", "Write over the file at --out when it is a lock, and over no other file, and say which cases are gone "
+                                        "and which are new", value=False)],
              note="Never reads the network and never runs a command. Write decimals as strings."),
     _command("adapters import", "Read another tool's records and label what they prove.",
              {"stdout": ["tallylock.adapter-import.v1"]}, {"reads": "The log or bundle file."},
