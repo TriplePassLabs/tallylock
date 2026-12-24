@@ -274,7 +274,7 @@ def test_human_help_and_plain_scores():
     names = [[1 if case < 6 else 0 for case in range(30)] for _ in range(5)]
     report = judged(made(C, GOOD, counts=names), made(B, GOOD, counts=names), TAGGED, anchor=made(A, GOOD))
     assert report["verdict"] == "pass" and report["anchor"]["baseline"]["already_worse"] == ["interventions"]
-    assert "Cases that always need a human on `main` (6). They needed one in all 5 runs on `main` and in none of the 5 runs in release `v1.0.1`:" in paragraphs(report)
+    assert "Cases that need a human on `main` (6). They needed one in all 5 runs on `main` and in none of the 5 runs in release `v1.0.1`:" in paragraphs(report)
     high, low = [(90, 100), (91, 100), (89, 100), (90, 100)], [(70, 100), (71, 100), (69, 100), (70, 100)]
     report = judged(made(C, scores=low), made(B, scores=low), TAGGED, anchor=made(A, scores=high), score_direction="higher")
     assert report["verdict"] == "pass" and first(report).endswith(TAIL) and "Now it is 0.700." in gate.comment(report)
