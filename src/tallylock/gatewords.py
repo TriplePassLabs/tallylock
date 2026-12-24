@@ -91,6 +91,11 @@ def counted(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
+def listed(names: list[str]) -> str:
+    """One or more names in a sentence: "a", "a and b", "a, b and c"."""
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
 def allowed(name: str, typed: str) -> str:
     """A tolerance as it was typed, and what that is in the unit of the claim."""
     value = format((Decimal(typed) * 100).normalize(), "f")

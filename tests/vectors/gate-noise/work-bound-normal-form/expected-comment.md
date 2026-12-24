@@ -6,6 +6,8 @@ The cost per finished task went from 0.001973 to 0.002022 USD, and this check ca
 
 No case broke. 66 of 470 cases passed every run before, and each of them passed at least one run now.
 
+17 cases never passed, before or now.
+
 A drop of the pass rate of less than 2.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.3 points. A rise of the cost per finished task of less than 0.000202 USD can look like noise. A rise of the human intervention rate of less than 0.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 0.1 points.
 
 | | Result | Before | Now |
@@ -14,7 +16,7 @@ A drop of the pass rate of less than 2.7 points can look like noise when it is s
 | cost per finished task | unclear | 0.001973 | 0.002022 |
 | human help | not worse | 0.0% | 0.0% |
 
-<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, cases that moved, cases that never passed, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 470 cases each.
 
@@ -47,6 +49,20 @@ Passed more often:
 - `case-027`: 0 of 5 runs before, 2 of 5 now
 - `case-040`: 0 of 5 runs before, 2 of 5 now
 - and 139 more
+
+Cases that never passed, before or now (17):
+
+- `case-007`
+- `case-008`
+- `case-031`
+- `case-043`
+- `case-070`
+- `case-142`
+- `case-154`
+- `case-190`
+- `case-256`
+- `case-307`
+- and 7 more
 
 This check would usually notice if 3 of 470 cases that always passed broke, or if 1 of 470 cases that never needed a human now always needed one.
 

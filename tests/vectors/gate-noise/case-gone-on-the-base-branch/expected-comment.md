@@ -6,6 +6,8 @@ Case that is gone since the baseline (1):
 
 - `case-001`
 
+Your 29 cases ran 5 times: 85.5% passed.
+
 If the change of the lock is meant, accept this lock and no other. For that, add this line:
 
 ```yaml

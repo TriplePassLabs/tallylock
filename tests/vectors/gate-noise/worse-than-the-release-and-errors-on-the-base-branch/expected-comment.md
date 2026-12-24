@@ -25,13 +25,15 @@ The cost per finished task went from 0.001271 to 0.001282 USD, and this check ca
 
 No case broke against the baseline. 22 of 30 cases passed every run in the baseline, and each of them passed at least one run now.
 
+6 cases never passed, in the baseline or now.
+
 | | Result | Baseline | Now |
 |---|---|---|---|
 | pass rate | unclear | 78.7% | 78.0% |
 | cost per finished task | unclear | 0.001271 | 0.001282 |
 | human help | not worse | 0.0% | 0.0% |
 
-<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, cases that moved, cases that never passed, what this check can see, the commits, and the receipt</summary>
 
 5 runs in the baseline and 5 now, with 30 cases each.
 
@@ -45,6 +47,15 @@ Passed less often:
 Passed more often:
 
 - `case-024`: 4 of 5 runs in the baseline, 5 of 5 now
+
+Cases that never passed, in the baseline or now (6):
+
+- `case-025`
+- `case-026`
+- `case-027`
+- `case-028`
+- `case-029`
+- `case-030`
 
 This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.0 points. A rise of the cost per finished task of less than 0.000064 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 

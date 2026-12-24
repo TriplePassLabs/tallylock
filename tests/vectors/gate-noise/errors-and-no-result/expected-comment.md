@@ -14,6 +14,8 @@ Case that now always needs a human (1). It needed one in all 5 runs now and in n
 
 - `case-005`: no result now
 
+Never passed, before or now: `case-004` and `case-005`.
+
 1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
 
 ```sh

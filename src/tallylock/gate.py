@@ -426,13 +426,15 @@ def _detail(code: str, values: dict) -> str:
                                                   if key not in ("claim", "forked", "stated", "accepted")})
 
 
+def _shown_cases(cases: list[str]) -> dict:
+    return {"count": len(cases), "cases": cases[:noise.SHOWN_CASES], "left_out": max(0, len(cases) - noise.SHOWN_CASES)}
+
+
 def _moved_cases(old: dict, new: dict) -> dict:
     """The cases that only one of two locks has. Whoever decides about a changed lock has to know which ones."""
     before, after, out = old["set"]["case_ids"], new["set"]["case_ids"], {}
     for word, own, other in (("gone", before, set(after)), ("new", after, set(before))):
-        cases = [case for case in own if case not in other]
-        out[word] = {"count": len(cases), "cases": cases[:noise.SHOWN_CASES],
-                     "left_out": max(0, len(cases) - noise.SHOWN_CASES)}
+        out[word] = _shown_cases([case for case in own if case not in other])
     return out
 
 
@@ -797,6 +799,23 @@ def _error_reasons(report: dict, cand: _Side, reasons: _Reasons) -> None:
                         text=gatewords.errors_first(side, count, where=gatewords.place(report.get("context"))))
 
 
+def _never_passed(cand: _Side, base: _Side | None) -> dict | None:
+    """0.3.8: the cases of the lock that passed in no run. base: the baseline when it was compared; then the cases of its lock that passed in no
+    compared run of either side. unanswered: how many of them have only errors or no result in all runs of a side. None with fewer than three runs
+    of a version."""
+    if base is None:
+        sides, lock = [noisecompare.attempts(cand.state)], cand.lock
+    else:
+        lock = base.lock
+        after = base.counts()["runs"] if base.state["doc"]["plan_id"] == cand.state["doc"]["plan_id"] else 0
+        sides = [noisecompare.attempts(base.state), noisecompare.attempts(cand.state, after, lock)]
+    if min(len(data.completed) for data in sides) < noise.FEWEST_RUNS:
+        return None
+    found = {case: seen for case, *seen in zip(lock["set"]["case_ids"], *(zip(*data.columns("verdict")) for data in sides))
+             if not any("pass" in verdicts for verdicts in seen)}
+    return {**_shown_cases(list(found)), "unanswered": sum(any("fail" not in verdicts for verdicts in seen) for seen in found.values())} if found else None
+
+
 def _few_results(report: dict, cand: _Side, options: Options, reasons: _Reasons) -> None:
     """0.3.7: nothing was compared, and with 1 or 2 runs nothing could be. That is no reason to stop when so few were asked for, or when
     nobody wants a comparison."""
@@ -1067,6 +1086,11 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         if noisy:
             _error_reasons(report, cand, reasons)
             _few_results(report, cand, options, reasons)
+            if cand.problem() is None and cand.unusable() is None:
+                if not compared and (found := cand.results()) is not None:
+                    report["candidate"]["results"] = found
+                if cand.lock is not None and (found := _never_passed(cand, base_side if compared else None)) is not None:
+                    report["never_passed"] = found
             if gatewords.asks_for_a_lock(report):
                 report["new_lock"] = gatewords.new_lock(cand.lock, context)
         elif not reasons.blocked() and (code := cand.unusable()) is not None:
@@ -1120,8 +1144,6 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         report["candidate"].update({"results": found} if (found := cand.results()) is not None else {})
         reasons.add(code, "block", **_text(lambda show: gatewords.unusable(code, report["candidate"], "candidate", where, show)))
         return finish()
-    if noisy and (baseline is None or options.record_only) and (found := cand.results()) is not None:
-        report["candidate"]["results"] = found
     counts = cand.counts()
     if counts["failed"] > options.max_failed_runs:
         reasons.add("too_many_failed_runs", soft, failed=counts["failed"], limit=options.max_failed_runs, **(_text(

@@ -34,6 +34,8 @@ tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESU
 
 Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`.
 
+Never passed, before or now: `case-007`.
+
 | | Result | Before | Now |
 |---|---|---|---|
 | pass rate | worse | 94.7% | 74.7% |

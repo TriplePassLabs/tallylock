@@ -249,6 +249,19 @@
    }
   }
  },
+ "never_passed": {
+  "count": 6,
+  "cases": [
+   "case-025",
+   "case-026",
+   "case-027",
+   "case-028",
+   "case-029",
+   "case-030"
+  ],
+  "left_out": 0,
+  "unanswered": 6
+ },
  "anchor_baseline": {
   "claims": {
    "pass_rate": "worse",

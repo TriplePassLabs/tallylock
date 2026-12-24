@@ -923,7 +923,7 @@ def gate_cases(files: Files):
 
 def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
-    out.update({key: report[key] for key in ("baseline_days_older", "new_lock") if key in report})
+    out.update({key: report[key] for key in ("baseline_days_older", "never_passed", "new_lock") if key in report})
     for side in ("candidate", "baseline", "anchor"):  # Since 0.3.7, and only where they have something to say.
         out.update({f"{side}_{key}": report[side][key] for key in ("failures", "results") if key in (report[side] or {})})
     if main := (report["anchor"] or {}).get("baseline"):

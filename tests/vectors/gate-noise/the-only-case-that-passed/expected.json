@@ -204,5 +204,21 @@
   },
   "score": null,
   "setup": null
+ },
+ "never_passed": {
+  "count": 9,
+  "cases": [
+   "case-002",
+   "case-003",
+   "case-004",
+   "case-005",
+   "case-006",
+   "case-007",
+   "case-008",
+   "case-009",
+   "case-010"
+  ],
+  "left_out": 0,
+  "unanswered": 0
  }
 }

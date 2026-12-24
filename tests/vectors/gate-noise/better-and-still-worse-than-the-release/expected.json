@@ -230,6 +230,18 @@
   "score": null,
   "setup": null
  },
+ "never_passed": {
+  "count": 5,
+  "cases": [
+   "case-033",
+   "case-034",
+   "case-035",
+   "case-036",
+   "case-037"
+  ],
+  "left_out": 0,
+  "unanswered": 0
+ },
  "anchor_baseline": {
   "claims": {
    "pass_rate": "worse",

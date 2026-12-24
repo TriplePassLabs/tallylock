@@ -105,7 +105,7 @@ def test_one_line_accepts_the_lock_for_the_baseline_and_for_the_anchor():
 def test_the_comment_has_the_line_ready_to_paste():
     old, new = made(B), made(C, FEWER)
     line = f"on-lock-change: accept:{digest(new)}"
-    gone = ["Case that is gone since the baseline (1):", "- `case-016`"]
+    gone = ["Case that is gone since the baseline (1):", "- `case-016`", "Your 15 cases ran 5 times: 100.0% passed."]
     report = judged(new, old, PULL)
     fails = "- Fails the check: The lock changed since the baseline \\(1 case is gone\\), so nothing was compared."
     paste = "If the change of the lock is meant, accept this lock and no other. For that, {}:"
@@ -121,7 +121,7 @@ def test_the_comment_has_the_line_ready_to_paste():
             *gone, paste.format("add this line"), f"```yaml\n{line}\n```", STAYS]
     # A second line with the name of the same option would be an error in the workflow file.
     report = judged(new, old, PULL, on_lock_change=f"accept:{digest(old)}")
-    assert paragraphs(report)[4:] == [
+    assert paragraphs(report)[5:] == [
         f"The option on-lock-change accepts another lock than this one. {paste.format('change the line with `on-lock-change` to this one')}",
         f"```yaml\n{line}\n```", f"{STAYS} {NEXT}"]
 
@@ -129,7 +129,7 @@ def test_the_comment_has_the_line_ready_to_paste():
 def test_the_comment_when_the_lock_is_gone_or_the_anchor_has_another_one():
     report = judged(made(C, scores=SCORES), made(B), PULL, score_direction="higher")
     assert paragraphs(report)[1:] == [
-        f"- Fails the check: The baseline has a lock and the candidate has none, so nothing was compared. {DECIDE}",
+        f"- Fails the check: The baseline has a lock and the candidate has none, so nothing was compared. {DECIDE}", "The score was 0.900 on average over 5 runs.",
         "If the change of the lock is meant, accept that there is no lock any more. For that, add this line:", "```yaml\non-lock-change: accept:none\n```",
         f"The line can stay in the file: it does not accept another lock. {NEXT}"]
     report = judged(made(C, scores=SCORES), made(B), PULL, score_direction="higher", on_lock_change=f"accept:{'0' * 64}")

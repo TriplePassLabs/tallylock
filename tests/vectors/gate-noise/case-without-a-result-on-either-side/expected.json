@@ -195,5 +195,13 @@
   },
   "score": null,
   "setup": null
+ },
+ "never_passed": {
+  "count": 1,
+  "cases": [
+   "case-001"
+  ],
+  "left_out": 0,
+  "unanswered": 1
  }
 }

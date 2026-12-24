@@ -366,7 +366,7 @@ def test_a_baseline_without_results_does_not_hide_what_is_wrong_now(before):
     [dead] = [part for part in paragraphs(judged(made(C), made(B, rows(*["eeeee"] * 16), dead=1))) if part.startswith("There is nothing to compare with. ")]
     assert dead.endswith(f" In 1 of 6 runs before, {MISSING.format(' `.latest_run_full.json`')}.")
     # An option lets them pass, and they are named all the same.
-    for now, option, said in ((made(C, dead=1), 1, "5 of 6 runs now gave results. In 1 of 6 runs now, "),
+    for now, option, said in ((made(C, dead=1), 1, "Your 16 cases ran 5 times: 100.0% passed. 5 of 6 runs now gave results. In 1 of 6 runs now, "),
                               (made(C, two, dead=3), 3, "Only 2 of the 5 runs now gave results, and an answer needs at least 3 on each side. In 3 of 5 runs now, ")):
         assert [part for part in paragraphs(judged(now, before, max_failed_runs=option)) if part.startswith(said)] != []
 

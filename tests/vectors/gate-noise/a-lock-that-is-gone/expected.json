@@ -44,5 +44,9 @@
   },
   "score": null,
   "setup": null
+ },
+ "candidate_results": {
+  "runs": 5,
+  "mean": "0.900"
  }
 }

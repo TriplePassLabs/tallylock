@@ -2,6 +2,8 @@
 
 - Warning: The baseline has a lock and the candidate has none, so nothing was compared. The option on-lock-change accepts a version without a lock.
 
+The score was 0.900 on average over 5 runs.
+
 <details><summary>More: the commits and the receipt</summary>
 
 Before (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan 68447c3a at commit c0c0c0c0.

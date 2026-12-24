@@ -10,6 +10,8 @@ Next: look for the cause in what changed since commit `b0b0b0b0`, or in somethin
 
 The cost per finished task could not be compared: the cost before is only a lower bound, because some tasks have no recorded cost.
 
+Never passed, before or now: `case-001`.
+
 | | Result | Before | Now |
 |---|---|---|---|
 | pass rate | worse | 92.9% | 85.7% |

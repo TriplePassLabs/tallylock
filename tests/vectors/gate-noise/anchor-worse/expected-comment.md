@@ -17,6 +17,8 @@ Next: look for the cause in what changed since commit `a0a0a0a0`, or in somethin
 
 No case broke against the baseline. 14 of 30 cases passed every run in the baseline, and each of them passed every run now.
 
+Never passed, in the baseline or now: `case-001`, `case-002`, `case-003` and `case-004`.
+
 | | Result | Baseline | Now |
 |---|---|---|---|
 | pass rate | not worse | 67.3% | 67.3% |

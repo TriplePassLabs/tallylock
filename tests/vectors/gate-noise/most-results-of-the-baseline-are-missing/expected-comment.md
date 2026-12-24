@@ -2,6 +2,8 @@
 
 There is nothing to compare with. The results file had no result for these cases.
 
+Your 16 cases ran 5 times: 98.8% passed.
+
 Next: run the workflow again on `main`. That records the baseline again.
 
 <details><summary>More: the commits and the receipt</summary>
