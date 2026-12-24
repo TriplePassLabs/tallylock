@@ -88,7 +88,7 @@ def test_argument_reports_scrub_unknown_values(args, command):
 
 
 FORMATS = ('phoenix-experiment-v1, langsmith-runs-v1, braintrust-events-v1, deepeval-test-run-v1, otlp-json-v1, cases-jsonl-v1, inspect-log-v1, '
-           'promptfoo-results-v1')
+           'promptfoo-results-v1, deepeval-test-run-v2')
 
 
 def lock_new(name):
@@ -97,7 +97,7 @@ def lock_new(name):
 
 @pytest.mark.parametrize('args,message', [
     (lock_new('promptfoo'), f'The value of --profile must be one of {FORMATS}. Did you mean promptfoo-results-v1? See: tallylock lock new --help'),
-    (lock_new('Deep-Eval'), f'The value of --profile must be one of {FORMATS}. Did you mean deepeval-test-run-v1? See: tallylock lock new --help'),
+    (lock_new('Deep-Eval'), f'The value of --profile must be one of {FORMATS}. Did you mean deepeval-test-run-v2? See: tallylock lock new --help'),
     (lock_new('inspect_ai'), f'The value of --profile must be one of {FORMATS}. Did you mean inspect-log-v1? See: tallylock lock new --help'),
     (lock_new('jsonl'), f'The value of --profile must be one of {FORMATS}. Did you mean cases-jsonl-v1? See: tallylock lock new --help'),
     (lock_new('phoenix-experiment-v2'), f'The value of --profile must be one of {FORMATS}. Did you mean phoenix-experiment-v1? See: tallylock lock new --help'),
