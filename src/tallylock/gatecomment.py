@@ -339,9 +339,54 @@ def _too_many_failed(report: dict, blocks: bool, code) -> str:
     return " ".join(said)
 
 
-def _option(sentence: str, line: str, after: str) -> list[str]:
-    """How to set an option: a caller that knows the workflow file puts the place on "add this line"."""
-    return [f"{sentence} For that, add this line:", f"```yaml\n{line}\n```", after]
+def _option(start: str, name: str, value, after: str, there: bool) -> list[str]:
+    """How to set an option. A caller that knows the workflow file puts the place on "add this line". there: it has a value already, and
+    a second line with its name would be an error."""
+    way = f"change the line with `{name}` to this one" if there else "add this line"
+    return [f"{start}, {way}:", f"```yaml\n{name}: {value}\n```", after]
+
+
+def _lock_changed(report: dict, reason: dict) -> str:
+    """The sentence about a lock that changed, without how to accept it."""
+    start = f"{reason['detail'].partition('. ')[0]}."
+    if reason["code"].startswith("anchor_"):  # An old release, which nobody records again.
+        return start
+    return f"{start} {gatewords.DECIDE if gatewords.decides(report['context']) else gatewords.to_compare(reason['accept'] != 'accept:none')}"
+
+
+def _accept_the_lock(report: dict) -> list[str]:
+    """The line that accepts this lock and no other: one for the baseline and the anchor."""
+    found = [item for item in report["reasons"] if item["severity"] == "block" and "accept" in item]
+    if not found:
+        return []
+    accept, now = found[0]["accept"], report["policy"]["on_lock_change"]
+    gone, other = accept == "accept:none", gatewords.accepts_another(now, accept)
+    after = f"The line can stay in the file: it {'does not accept another lock' if gone else 'accepts this lock only, also later'}."
+    if found[0]["code"] == "lock_changed" and gatewords.decides(report["context"]):
+        after += f" Or let somebody who may bypass the check merge it. {gatewords.NEW_BASELINE}"
+    return _option(f"{f'{other} ' if other else ''}If the change of the lock is meant, accept {'that there is no lock any more' if gone else 'this lock and no other'}. For that",
+                   "on-lock-change", accept, after, now != "block")
+
+
+def _not_locked(report: dict, reason: dict, code, text) -> str:
+    """The sentence about cases that the lock does not have, and where to find their names."""
+    one, where = reason["new_lock"]["cases"] == 1, gatewords.place(report["context"])
+    names = {"here": "", "workflow": " The log of this check says which.", "store": f" The log of the check that ran {'it' if one else 'them'} says which."}
+    said = gatewords.told(reason, code, lambda part: text(re.sub(r" To count (it|them), write a new lock\.$", "", part.replace("the candidate's results", "the results"))))
+    return said + ("" if "parts" in reason else names[where])
+
+
+def _new_lock(report: dict, code) -> list[str]:
+    """How to count them."""
+    found = next((item["new_lock"] for item in report["reasons"] if "new_lock" in item), None)
+    if found is None:
+        return []
+    which = "case that is" if found["cases"] == 1 else f"{found['cases']} cases that are"
+    there = "" if gatewords.place(report["context"]) == "here" else " in this pull request"
+    words = [code(word) for word in found["fill_in"]]
+    fill_in = [f"Put your own {'value' if len(words) == 1 else 'values'} in place of {' and '.join([', '.join(words[:-1]), words[-1]] if len(words) > 1 else words)}."] if words else []
+    return [f"To count the {which} not in the lock, run your eval once, write a new lock with this command, and commit it{there}:",
+            f"```sh\n{found['command']}\n```", *fill_in]
 
 
 def _listed(report: dict, escape, code) -> list[str]:
@@ -355,20 +400,24 @@ def _listed(report: dict, escape, code) -> list[str]:
                                   and item["severity"] != "note" and not _leads(report, item) and not _softened(report, item))
 
     def said(item):
+        def text(part):
+            return gatewords.unlinked(escape(part, 1000))
         if item["code"] == "too_many_failed_runs":
             return _too_many_failed(report, item["severity"] == "block", code)
-        return gatewords.unlinked(escape(item["detail"], 1000))
+        if item["code"] == "cases_not_locked":
+            return _not_locked(report, item, code, text)
+        return text(_lock_changed(report, item) if "accept" in item and item["severity"] == "block" else item["detail"])
     label = {"block": "Fails the check", "warn": "Warning"}
     lines = [f"- {label[item['severity']]}: {said(item)}" for item in rest[:REASONS]]
     if len(rest) > REASONS:
         lines.append(f"- and {len(rest) - REASONS} more in the job summary")
-    out = [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(report["reasons"], code))]
+    out = [*(["\n".join(lines)] if lines else []), *map(_block, gatewords.lock_lines(report["reasons"], code)), *_accept_the_lock(report)]
     if any((item["code"], item["severity"]) == ("too_many_failed_runs", "block") for item in rest) and failures.gave(report["candidate"]) >= 3:
         failed = report["candidate"]["failed"]
-        out += _option(f"Or let {counted(failed, 'failed run')} pass.", f"max-failed-runs: {failed}",
+        out += _option(f"To let {counted(failed, 'failed run')} pass", "max-failed-runs", failed,
                        "Then one failed run passes in every later pull request too." if failed == 1 else
-                       f"Then up to {failed} failed runs pass in every later pull request too.")
-    return out
+                       f"Then up to {failed} failed runs pass in every later pull request too.", report["policy"]["max_failed_runs"] > 0)
+    return [*out, *_new_lock(report, code)]
 
 
 # The cases, and what to do.

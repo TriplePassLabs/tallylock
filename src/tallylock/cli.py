@@ -319,6 +319,7 @@ def _parser():
     lock_new.add_argument('--tool-ref')
     lock_new.add_argument('--content-sha256')
     lock_new.add_argument('--out', required=True, type=_path)
+    lock_new.add_argument('--replace', action='store_true')
     gate = commands.add_parser('gate', help='Release check: block when a claim is worse than the baseline release')
     gate.add_argument('candidate', type=_path)
     baseline = gate.add_mutually_exclusive_group()
@@ -335,7 +336,7 @@ def _parser():
     gate.add_argument('--earlier-plans', type=_path)
     gate.add_argument('--on-earlier-blocked', choices=['warn', 'block'], default='warn')
     gate.add_argument('--allow-unknown', default='')
-    gate.add_argument('--on-lock-change', choices=['block', 'accept'], default='block')
+    gate.add_argument('--on-lock-change', metavar='{block,accept,accept:DIGEST,accept:none}', default='block')
     gate.add_argument('--on-tolerance-widen', choices=['block', 'accept'], default='block')
     gate.add_argument('--max-failed-runs', type=_integer, default=0)
     gate.add_argument('--on-identical', choices=['note', 'warn', 'block'])
@@ -579,14 +580,14 @@ def _outside(directory, parent):
         raise TallyLockError('Output must be outside the operated receipt')
 
 
-def _write(value, data, *, receipt=None, selected_receipt=None):
+def _write(value, data, *, receipt=None, selected_receipt=None, replace=False):
     from .filesystem import Directory
     selected = _path(value)
     with Directory(selected.parent) as parent:
         if receipt is not None:
             _check_selected(receipt, selected_receipt)
             _outside(receipt, parent)
-        parent.atomic_write(selected.name, data)
+        parent.atomic_write(selected.name, data, replace)
         if receipt is not None:
             _check_selected(receipt, selected_receipt)
 
@@ -962,10 +963,14 @@ def _behind(args):
         f"{'belongs' if one else 'belong'} to your command, the -- in front of it is enough.", code=2)
 
 
-def _not_locked(rows):
-    if rows:
+def _not_locked(repo, results, lock):
+    """How many cases the eval ran that the lock does not have, in the run with the most of them, and their names."""
+    from . import gatewords, imports, ledger
+    most = max(results, key=lambda item: item['extra_rows'])
+    if rows := most['extra_rows']:
+        names = gatewords.unlocked(imports.not_locked(lock, ledger.exports(repo, most)), rows, named)
         _warn(f"tallylock: warning: {rows} {'case' if rows == 1 else 'cases'} in the results {'is' if rows == 1 else 'are'} not "
-              f"in the lock, so {'it does' if rows == 1 else 'they do'} not count. To count {'it' if rows == 1 else 'them'}, "
+              f"in the lock, so {'it does' if rows == 1 else 'they do'} not count{names}. To count {'it' if rows == 1 else 'them'}, "
               "write a new lock with tallylock lock new. A gate still compares the old cases then.\n")
 
 
@@ -1158,7 +1163,7 @@ def _tally(command, args, phase):
             from . import scorehint
             _warn(scorehint.warning(results, repo, args.score_file, argv))
         else:
-            _not_locked(max(item['extra_rows'] for item in results))
+            _not_locked(repo, results, importing.lock)
             _no_result(repo, results, importing.lock)
             _say('note', evaltool.in_record(repo, plan.plan_id))
             getattr(args, 'render_context', {})['after'] = _run_errors(repo, results, importing.paths[0])
@@ -1221,7 +1226,7 @@ def _tally(command, args, phase):
         _note_pending(args, [plan.directory])
         if result['outcome'] == 'completed':
             _before_commit(repo, lock, paths[0], (repo/result['receipt']/'artifacts'/'import'/'1-export.json').read_bytes())
-        _not_locked(result['extra_rows'])
+        _not_locked(repo, [result], lock)
         _no_result(repo, [result], lock)
         _say('note', evaltool.in_record(repo, plan.plan_id))
         getattr(args, 'render_context', {})['failed'] = _failed(ledger._read(repo, plan.plan_id)[0])
@@ -1505,7 +1510,7 @@ def _gate(args, phase):
     options.baseline = ('file' if args.baseline is not None else 'releases' if args.releases is not None
                         else 'not_requested' if args.no_baseline else 'none')
     for option in ('candidate_commit', 'baseline_commit', 'anchor_commit', 'baseline_ancestor',
-                   'require_immutable_baseline', 'anchor_ancestor', 'on_earlier_blocked', 'on_lock_change',
+                   'require_immutable_baseline', 'anchor_ancestor', 'on_earlier_blocked',
                    'on_tolerance_widen', 'max_failed_runs', 'on_no_baseline', 'allow_dirty',
                    'record_only'):
         setattr(options, option, getattr(args, option))
@@ -1540,6 +1545,7 @@ def _gate(args, phase):
             raise _Shown(f"{named(path.name)} is not valid JSON: {error.message}", code=2) from None
 
     try:
+        options.on_lock_change = gate.lock_change(args.on_lock_change)
         releases = gate.parse_releases(data(args.releases)) if args.releases is not None else None
         context = gate.parse_context(data(args.context), args.rule) if args.context is not None else None
         earlier = gate.parse_earlier(data(args.earlier_plans)) if args.earlier_plans is not None else None
@@ -1741,9 +1747,15 @@ def _lock_new(args, phase):
     from . import canonical, imports
     from .imports import lock as locks
     if os.path.lexists(args.out):
-        raise TallyLockError(f"{named(args.out.name)} exists already, and TallyLock never overwrites a lock. Give the new one "
-                             "another name, or delete the old one first. When it only adds cases, a gate still compares the old "
-                             "ones.", code=2)
+        if not args.replace:
+            raise TallyLockError(f"{named(args.out.name)} exists already. To write over it, add --replace: that replaces a lock and no other "
+                                 "file. Or give the new one another name. When it only adds cases, a gate still compares the old ones.",
+                                 code=2)
+        try:
+            locks.loads(_read(args.out))
+        except (TallyLockError, OSError):
+            raise TallyLockError(f"{named(args.out.name)} is not a lock that TallyLock can read, so --replace does not write over it. Give "
+                                 "the new lock another name.", code=2) from None
     if args.cases is None and args.cases_from is None:
         raise TallyLockError("Give --cases FILE, a JSON array of case ID strings, or --cases-from EXPORT", code=2)
 
@@ -1771,7 +1783,7 @@ def _lock_new(args, phase):
                         tool_ref=args.tool_ref, content_sha256=args.content_sha256)
     data = canonical.dumps(value)
     phase[0] = 'output'
-    _write(args.out, data)
+    _write(args.out, data, replace=args.replace)
     digest = locks.digest(value)
     return {'format': 'tallylock.lock-new.v1', 'code': 0, 'out': str(args.out), 'profile': value['profile'],
             'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'], 'needs': locks.needs(value),

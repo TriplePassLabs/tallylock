@@ -282,7 +282,7 @@ def test_no_check_says_that_nothing_was_worse_when_it_found_something_worse(case
     said = [text for text in (*report["trust"], *(summary or b"").decode().split("\n"), *comment.split("\n"))
             if re.search(r"\bnothing\b[^.]*\bworse", text, re.IGNORECASE)]
     assert not (found and said)
-    if report["verdict"] == "pass" and not found and report["compare"] is not None:
+    if report["verdict"] == "pass" and not found and report["compare"] is not None and report["compare"]["reason"] is None:
         assert "by more than run-to-run noise and the tolerance" in report["trust"][0]
     first = report["trust"][0]
     if "could not tell" in first or "did not compare" in first or "could not compare" in first:
@@ -455,13 +455,22 @@ def test_names_from_a_changed_lock_are_no_markdown_and_no_command(tmp_path):
 
 
 START = "The lock changed since the baseline (1 case is gone), so nothing was compared. "
-PASS = "To let the change pass without a comparison, use --on-lock-change accept (in the action, on-lock-change: accept)."
+# ACCEPT stands for the value that accepts this lock, or that there is none, and no other change (0.3.7).
+PASS = ("To let the change pass without a comparison, use --on-lock-change ACCEPT, which accepts this lock and no other. In the action, the option "
+        "on-lock-change takes the same value.")
 # The old commit alone brings the old questions back, and then a drop looked like a gain.
 AGAIN = ("To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are "
          "testing (the old prompt, model or code), and run it. " + PASS)
 DECIDE = ("That can hide a drop, so a person has to decide. If the pull request is meant to change the lock, set on-lock-change: "
-          "accept for it, or let somebody who may bypass the check merge it. The next run of the base branch then records the new "
-          "baseline.")
+          "ACCEPT, which accepts this lock and no other, or let somebody who may bypass the check merge it. The next run of the base branch then "
+          "records the new baseline.")
+NO_LOCK = "a version without a lock and no other change"
+
+
+def accepts(folder):
+    """The value of on-lock-change that accepts the lock of this candidate."""
+    lock = json.loads(json.loads((folder/"candidate.tallylock.json").read_text())["plan"])["metadata"]["tallylock_plan"].get("lock")
+    return f"accept:{'none' if lock is None else canonical.digest(lock)}"
 
 
 @pytest.mark.parametrize("folder, why, detail", [
@@ -478,7 +487,8 @@ def test_compare_after_a_new_lock_says_what_the_gate_says(folder, why, detail, t
     """It said "Not comparable" and stopped. The gate names the cases and the way on."""
     reason, text, *_ = lock_change(capsys, VECTORS/folder, tmp_path/"gate", "--score-direction", "higher")
     reason.setdefault("cases", None)
-    assert reason["detail"] == f"{detail} {PASS}"
+    way = PASS if "dropped" not in folder else PASS.replace("this lock and no other", NO_LOCK)
+    assert reason["detail"] == f"{detail} {way}".replace("ACCEPT", accepts(VECTORS/folder)) and reason["accept"] == accepts(VECTORS/folder)
     names = [line for line in text.splitlines() if re.match("Case that is|- case-", line)]
     assert len(names) == (0 if reason["cases"] is None else 2 * sum(bool(item["count"]) for item in reason["cases"].values()))
     for rule, last in (("noise", "nothing was compared."), ("exact", "at least one claim type is worse, unknown or not comparable.")):
@@ -515,7 +525,7 @@ def test_compare_says_nothing_of_a_lock_that_did_not_change(tmp_path, capsys):
 def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, blocked):
     """Nobody can record the base branch's baseline again from a pull request, and with accept there is nothing to set."""
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"blocked", **context)
-    assert (reason["severity"], reason["detail"]) == ("block", START + blocked)
+    assert (reason["severity"], reason["detail"]) == ("block", START + blocked.replace("ACCEPT", accepts(CASES/"case-gone")))
     reason, *_ = lock_change(capsys, CASES/"case-gone", tmp_path/"accepted", "--on-lock-change", "accept", **context)
     assert (reason["severity"], reason["detail"]) == ("warn", START + "on-lock-change: accept allows that.")
 
@@ -527,6 +537,8 @@ def test_the_advice_after_a_changed_lock_is_possible(tmp_path, capsys, context, 
 def test_the_advice_after_a_first_lock_and_after_a_dropped_one(tmp_path, capsys, name, start, again, act):
     """People who began with one score stood here without a next step."""
     decide, higher = DECIDE.replace("meant to change", f"meant to {act}"), ("--score-direction", "higher")
+    again, decide = (text.replace("ACCEPT", accepts(CASES/name)).replace(*(("this lock and no other", NO_LOCK) if name == "lock-dropped" else ("", "")))
+                     for text in (again, decide))
     for number, (context, words) in enumerate([({}, again), ({"baseline_branch": "main", "event": "push"}, again),
                                                ({"baseline_branch": "main", "event": "pull_request"}, decide),
                                                ({"baseline_branch": "main", "event": "merge_group"}, decide)]):
@@ -547,7 +559,8 @@ def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
     [reason] = [item for item in report["reasons"] if item["code"] == "anchor_lock_changed"]
     assert reason["detail"] == (
         "The lock changed since the anchor (1 case is new, 1 case is gone), so nothing was compared with it. To let the change pass "
-        "without this comparison, use --on-lock-change accept (in the action, on-lock-change: accept).")
+        f"without this comparison, use --on-lock-change {accepts(case)}, which accepts this lock and no other. In the action, the option "
+        "on-lock-change takes the same value.")
     assert [item["count"] for item in reason["cases"].values()] == [1, 1]
     assert "Case that is gone since the anchor (1):" in gate.comment(report)
 
@@ -555,7 +568,8 @@ def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
 def test_only_a_changed_lock_of_the_noise_rule_holds_case_names(tmp_path):
     exact, _ = GATES.run(GATES.OUT/"lock-changed-blocks", tmp_path)
     for reason in [*exact["reasons"], *expected("lock-added")["reasons"], *expected("worse")["reasons"]]:
-        assert list(reason) == ["code", "severity", "claim", "detail"]
+        assert [key for key in reason if key != "accept"] == ["code", "severity", "claim", "detail"]
+    assert "accept" not in exact["reasons"][0]
     [reason] = exact["reasons"]
     assert reason["code"] == "lock_changed" and reason["detail"].endswith("so no claim was compared.")
 
@@ -599,7 +613,7 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
                                          ("case-gone-on-the-base-branch", AGAIN)])
 def test_a_changed_lock_says_what_comes_next_for_the_run_it_stands_in(name, words):
     [reason] = expected(name)["reasons"]
-    assert reason["detail"] == START + words and reason["cases"]["gone"]["cases"] == ["case-001"]
+    assert reason["detail"] == START + words.replace("ACCEPT", accepts(CASES/name)) and reason["cases"]["gone"]["cases"] == ["case-001"]
 
 
 def test_a_slow_drift_against_the_anchor_is_named_first():

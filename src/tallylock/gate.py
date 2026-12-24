@@ -17,8 +17,8 @@ import hashlib
 from pathlib import Path
 import re
 
-from . import (__version__, claimcompare, claims, evaltool, failures, gatecomment, gatewords, ledgerstore, noise, noisecompare, receipt,
-               tally)
+from . import (__version__, claimcompare, claims, evaltool, failures, gatecomment, gatewords, imports, ledgerstore, noise, noisecompare,
+               receipt, tally)
 from .errors import TallyLockError
 from .imports import lock as locks
 from .terminal import named, no_command
@@ -30,6 +30,7 @@ EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 CLAIMS = ("pass_rate", "cost", "interventions")
 _TOLERANCE = {"pass_rate": "pass_rate", "cost": "cost_per_finished_task", "interventions": "intervention_rate"}
 _KIND = {"pass_rate": "pass_rate", "cost": "cost", "interventions": "intervention"}
+_LOCK_CHANGE = re.compile(r"block|accept|accept:(?:none|[0-9a-fA-F]{64})")
 CONTEXT_KEYS = ("repository", "ref", "sha", "run_id", "run_attempt", "run_url", "event", "baseline_tag",
                 "baseline_immutable", "ledger_store", "anchor_tag")
 _RELEASE_KEYS = {"tag", "draft", "prerelease", "ancestor", "has_asset"}
@@ -57,7 +58,7 @@ class Options:
     anchor_ancestor: bool = False
     on_earlier_blocked: str = "warn"
     allow_unknown: tuple = ()
-    on_lock_change: str = "block"
+    on_lock_change: str = "block"  # or accept (any), and from 0.3.7 on accept:DIGEST for one lock and accept:none for no lock
     on_tolerance_widen: str = "block"
     max_failed_runs: int = 0
     on_identical: str = "note"
@@ -114,6 +115,15 @@ def parse_releases(value) -> list[dict]:
     return value
 
 
+def lock_change(value: str) -> str:
+    """The option --on-lock-change as the policy has it. A digest has to be whole: another lock with the same first characters is found
+    in seconds, and it would pass without a word."""
+    if _LOCK_CHANGE.fullmatch(value):
+        return value.lower()
+    raise _invalid("accept: needs the whole digest of the lock, 64 characters. tallylock lock new prints it, and so does a gate that stops because of the lock."
+                   if value.startswith("accept:") else "--on-lock-change must be block, accept, accept:DIGEST or accept:none")
+
+
 def decimal(value) -> bool:
     """A decimal string of an option: like a lock's, but trailing zeros are fine, as in 0.10."""
     return isinstance(value, str) and _DECIMAL.fullmatch(value) is not None
@@ -121,7 +131,7 @@ def decimal(value) -> bool:
 
 def parse_context(value, rule: str = "noise") -> dict:
     """The declared --context object (R-T2): known keys only, each a string of at most 1024 characters or null."""
-    keys = CONTEXT_KEYS if rule == "exact" else (*CONTEXT_KEYS, "receipt_url", "baseline_branch")
+    keys = CONTEXT_KEYS if rule == "exact" else (*CONTEXT_KEYS, "receipt_url", "baseline_branch", "lock_path", "import_path")
     if not isinstance(value, dict) or not set(value) <= set(keys) or not all(
             item is None or isinstance(item, str) and len(item) <= 1024 for item in value.values()):
         raise _invalid("--context must be a JSON object of " + ", ".join(keys) + ", each a string or null")
@@ -194,6 +204,16 @@ class _Side:
         """0.3.7: why runs behind ledger line `after` gave no results."""
         return failures.groups(self.state["entries"][after:], [result for result, _ in self.state["results"][after:]], scores=self.scores,
                                profile=self.lock["profile"] if self.lock is not None else None)
+
+    def not_locked(self) -> tuple[int, list[str]] | None:
+        """How many cases the eval ran that the lock does not have, in the run with the most of them, and their names where the file
+        holds the results file too."""
+        rows = {} if self.attempts is None else {seq: value["extra_rows"] for seq, value in self.state["import"]["case_results"].items()}
+        if not any(rows.values()):
+            return None
+        most = max(rows, key=rows.get)
+        files = receipt.exports(self.state, most)
+        return rows[most], [] if files is None else imports.not_locked(self.lock, files)
 
     def unusable(self) -> str | None:
         """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors or missing."""
@@ -441,35 +461,29 @@ def _lock_changed(old: dict | None, new: dict | None, side: str) -> str:
     return f"The lock changed since the {side} ({', '.join(parts) or 'its name or source'}), so {done}."
 
 
-_MERGES = ("pull_request", "pull_request_target", "merge_group")
-
-
-def _after_a_lock_change(options: Options, side: str, event: str | None, old: dict | None, new: dict | None) -> str:
-    """What to do about it. event: what started this run, when the baseline comes from the base branch's own run, which a
-    pull request cannot record again. Nobody records an anchor again, which is an old release."""
-    if options.on_lock_change == "accept":
+def _after_a_lock_change(options: Options, side: str, decides: bool, old: dict | None, new: dict | None) -> str:
+    """What to do about it. decides: see gatewords.decides. Nobody records an anchor again, which is an old release."""
+    accept, now = gatewords.accepts(new), options.on_lock_change
+    if now == "accept":
         return "on-lock-change: accept allows that."
-    if event in _MERGES:
+    if now == accept:
+        return f"The option on-lock-change accepts {'a version without a lock' if new is None else 'this lock'}."
+    only = "which accepts a version without a lock and no other change" if new is None else "which accepts this lock and no other"
+    other = [said] if (said := gatewords.accepts_another(now, accept)) else []
+    if decides:
         act = "add" if old is None else "take away" if new is None else "change"
-        return (f"That can hide a drop, so a person has to decide. If the pull request is meant to {act} the lock, set "
-                "on-lock-change: accept for it, or let somebody who may bypass the check merge it. The next run of the base "
-                "branch then records the new baseline.")
-    accept = (f"To let the change pass without {'this' if side == 'anchor' else 'a'} comparison, use --on-lock-change accept "
-              "(in the action, on-lock-change: accept).")
-    return accept if side == "anchor" else f"{_to_compare(new)} {accept}"
-
-
-def _to_compare(new: dict | None) -> str:
-    """What to record for a comparison after a lock changed. new: the candidate's lock."""
-    again = "the new version again with the lock of the baseline: run it with --lock and --import" if new is None else gatewords.AGAIN
-    return f"To compare, record {again}."
+        return " ".join([gatewords.DECIDE, *other, f"If the pull request is meant to {act} the lock, set on-lock-change: {accept}, {only}, or let "
+                         f"somebody who may bypass the check merge it. {gatewords.NEW_BASELINE}"])
+    return " ".join([*([] if side == "anchor" else [gatewords.to_compare(new is not None)]), *other,
+                     f"To let the change pass without {'this' if side == 'anchor' else 'a'} comparison, use --on-lock-change {accept}, {only}. In the action, "
+                     "the option on-lock-change takes the same value."])
 
 
 def new_lock(old: dict | None, new: dict | None) -> dict | None:
     """The same for compare --claims, where nobody has to let anything pass. None when neither side has a lock."""
     if old is None and new is None:
         return None
-    return {"detail": f"{_lock_changed(old, new, 'baseline')} {_to_compare(new)}",
+    return {"detail": f"{_lock_changed(old, new, 'baseline')} {gatewords.to_compare(new is not None)}",
             "cases": None if None in (old, new) else _moved_cases(old, new)}
 
 
@@ -495,11 +509,13 @@ class _Reasons:
         self.items: list[dict] = []
 
     def add(self, code: str, severity: str, claim: str | None = None, *, cases: dict | None = None, parts: list | None = None,
-            **values) -> None:
-        """cases and parts hold names from a file, and detail never does (see gatewords.with_names)."""
+            accept: str | None = None, new_lock: dict | None = None, **values) -> None:
+        """cases and parts hold names from a file, and detail never does (see gatewords.with_names). accept and new_lock are there to be
+        pasted: the value of on-lock-change that accepts this lock only, and the command for a new lock."""
+        more = {"cases": cases, "parts": parts, "accept": accept, "new_lock": new_lock}
         self.items.append({"code": code, "severity": severity, "claim": claim,
                            "detail": _detail(code, {"claim": claim, **values}),
-                           **({} if cases is None else {"cases": cases}), **({} if parts is None else {"parts": parts})})
+                           **{key: value for key, value in more.items() if value is not None}})
 
     def blocked(self) -> bool:
         return any(item["severity"] == "block" for item in self.items)
@@ -573,9 +589,9 @@ _NO_BASELINE = {"block": {"not_requested": "warn", "first_adoption": "block", "n
 
 
 def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | None, *, prefix: str = "",
-             commit: str | None = None, mutable: str | None = None, event: str | None = None, where: str = "here") -> dict:
+             commit: str | None = None, mutable: str | None = None, decides: bool = False, where: str = "here") -> dict:
     """G-9 to G-16 against one baseline (or, with prefix anchor_, the anchor). reasons None adds nothing (G-18).
-    event: what started this run, given when the baseline comes from the base branch's own run. where: see gatewords.place."""
+    decides: see gatewords.decides. where: see gatewords.place."""
     def add(code, severity, claim=None, **values):
         if reasons is not None:
             reasons.add(prefix + code if code != "wrong_commit_anchor" else "anchor_wrong_commit", severity, claim,
@@ -637,9 +653,10 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         locked, side = None not in (cand.lock, other.lock), prefix.rstrip("_") or "baseline"
         names = ({"cases": _moved_cases(other.lock, cand.lock) if locked else None,
                   "text": f"{_lock_changed(other.lock, cand.lock, side)} "
-                          f"{_after_a_lock_change(options, side, event, other.lock, cand.lock)}"} if noisy else
+                          f"{_after_a_lock_change(options, side, decides, other.lock, cand.lock)}",
+                  "accept": gatewords.accepts(cand.lock)} if noisy else
                  {"cand8": locks.digest(cand.lock)[:8], "base8": locks.digest(other.lock)[:8]})
-        add("lock_changed", "warn" if options.on_lock_change == "accept" else "block", **names)
+        add("lock_changed", "warn" if options.on_lock_change in ("accept", gatewords.accepts(cand.lock)) else "block", **names)
         out["stopped"] = True
         return out
     # How many runs of each side could be compared, and why the others gave no results.
@@ -1089,12 +1106,9 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     if noisy and receipt.damaged(cand.report["time"]):
         reasons.add("candidate_damaged_timestamp", soft if options.require_timestamp else "warn")
     # An eval grows faster than its lock, and a case that was not compared must not look like one that passed.
-    rows = (max((item["extra_rows"] for item in cand.state["import"]["case_results"].values()), default=0)
-            if noisy and cand.attempts is not None else 0)
-    if rows:
-        reasons.add("cases_not_locked", "warn", count=rows, text=(
-            f"{gatewords.counted(rows, 'case')} in the candidate's results {'is' if rows == 1 else 'are'} not in the lock, so "
-            f"{'it was' if rows == 1 else 'they were'} not compared. To count {'it' if rows == 1 else 'them'}, write a new lock."))
+    if noisy and (found := cand.not_locked()) is not None:
+        reasons.add("cases_not_locked", "warn", new_lock={"cases": found[0], **gatewords.new_lock(cand.lock, context)},
+                    **_text(lambda show: gatewords.not_locked(*found, show)))
     # What a workflow recorded is gone with its machine, or stored without the exports.
     told = gatewords.with_names(lambda show: evaltool.of_receipt(cand.state, "candidate run", show, where == "here")) if noisy else None
     if told:
@@ -1143,7 +1157,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     mutable = ("stated" if declared == "false" else
                "unstated" if options.require_immutable_baseline and declared != "true" else None)
     main = _against(cand, base_side, options, reasons, commit=options.baseline_commit, mutable=mutable,
-                    event=None if branch is None else context.get("event"), where=where)
+                    decides=gatewords.decides(context), where=where)
     checks = {"valid": main["valid"], "bound": main["bound"]}
     report["baseline"] = {**main["facts"], "source": "branch" if branch is not None else
                           "release" if options.baseline_commit and not options.baseline_ancestor else "file"}

@@ -411,8 +411,10 @@ class Files(gates.Sides):
     """Receipt files of import plans and of plans without a lock, each with a checked token on its last head."""
 
     def imports(self, side, head, *, tolerance=None, tag="b", costs=None, counts=None, names=None, n=None,
-                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None, profile=None) -> bytes:
-        """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2."""
+                manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None, profile=None,
+                unlocked=0) -> bytes:
+        """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2. unlocked: how
+        many more cases the results of the last run hold than the lock."""
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]) if side else 16)]
         lock = build.make_lock(*(["deepeval-test-run-v2"] if own else [profile] if profile else []), case_ids=names, tolerance=tolerance,
                                interventions=human)
@@ -420,6 +422,8 @@ class Files(gates.Sides):
         if own:
             each = own if isinstance(own, list) else [own] * len(specs)
             specs = [own_verdicts(spec, *what) if "verdict" in spec else spec for spec, what in zip(specs, each, strict=True)]
+        if unlocked:
+            specs = [*specs[:-1], {**specs[-1], "edit": lambda value: value.update(extra_rows=unlocked)}]
         n = n or max(len(specs), 1)
         with self.signed(signed):
             return self.file(lock, specs, head, n=n, diff=diff,
@@ -457,6 +461,11 @@ def own_verdicts(spec, limit, passes=(), without=0):
             value["tool"].update(metrics=None, case_metrics=None)
         value["tool_disagreements"] = sum(item is not None and item != (word == "pass") for item, word in zip(said, spec["verdict"]))
     return {**spec, "edit": edit}
+
+
+def accepts(data: bytes) -> str:
+    """The value of on-lock-change that accepts the lock in this receipt file."""
+    return f"accept:{canonical.digest(json.loads(json.loads(data)['plan'])['metadata']['tallylock_plan']['lock'])}"
 
 
 def lost(count, *, reason="import_unreadable", exit=1, names=(".latest_run_full.json",)):
@@ -898,13 +907,25 @@ def gate_cases(files: Files):
     yield "worse-than-the-release-and-errors-on-the-base-branch", *three(*held, *["11111/eeeee/00000"] * 6), "blocked"
     # Two ledgers of one plan: the release and the base branch recorded the same commit, each for itself.
     yield "worse-than-the-release-on-the-same-commit", *three(*held, *["11111/00000/00000"] * 6, head=gates.ANCHOR_HEAD), "pass"
+    # A changed lock that a person looked at: the line in the file accepts this one, and no other.
+    fewer = files.imports(sixteen[1], c, tag="c", names=[f"case-{number:03d}" for number in range(2, 18)])
+    for name, accept, verdict in (("one-lock-is-accepted", accepts(fewer), "pass"), ("another-lock-is-accepted", f"accept:{'0' * 64}", "blocked")):
+        yield name, *case(files.imports(sixteen[0], b), fewer, [*both, "--on-lock-change", accept], **pull), verdict
+    dropped = files.plain([(90, 100)] * 5, c, setup=setup)
+    for name, accept, verdict in (("a-lock-that-is-gone", [], "blocked"), ("no-lock-is-accepted", ["--on-lock-change", "accept:none"], "pass")):
+        yield name, *case(files.imports(sixteen[0], b), dropped, [*both, *up, *accept], **pull), verdict
+    yield "another-lock-and-failed-runs", *case(
+        files.imports(sixteen[0], b), files.imports(rows(*["11111/11111"] * 15)[1], c, tag="c", extra=lost(2)), both, **pull), "blocked"
+    # An eval that grew faster than its lock.
+    paths = {"context.json": {**pull["context.json"], "lock_path": "evals/lock.json", "import_path": ".deepeval/.latest_run_full.json"}}
+    yield "cases-that-the-lock-does-not-have", *case(files.imports(sixteen[0], b), files.imports(sixteen[1], c, tag="c", unlocked=2), both, **paths), "pass"
 
 
 def expected_gate(report: dict) -> dict:
     out = {**gates.verdict(report), "compare": report["compare"]}
     if "baseline_days_older" in report:
         out["baseline_days_older"] = report["baseline_days_older"]
-    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts") if key in item}
+    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts", "accept", "new_lock") if key in item}
                       for item in report["reasons"]]
     return out
 

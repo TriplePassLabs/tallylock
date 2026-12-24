@@ -305,7 +305,7 @@ def test_max_failed_runs_is_named_only_where_it_helps(good, dead):
     assert ("too_many_failed_runs" not in codes(after)) and (after["verdict"] == "pass") is (good >= 3)
     if good >= 3:
         times = "Then one failed run passes" if dead == 1 else f"Then up to {dead} failed runs pass"
-        place = paragraphs(report).index(f"Or let {gatewords.counted(dead, 'failed run')} pass. For that, add this line:")
+        place = paragraphs(report).index(f"To let {gatewords.counted(dead, 'failed run')} pass, add this line:")
         assert paragraphs(report)[place + 1:place + 3] == [f"```yaml\nmax-failed-runs: {dead}\n```", f"{times} in every later pull request too."]
         assert paragraphs(report)[place - 1] == (f"- Fails the check: {dead} of the {good + dead} runs of this version failed, and none may fail. If that was "
                                                  "an outage, run the workflow again.")

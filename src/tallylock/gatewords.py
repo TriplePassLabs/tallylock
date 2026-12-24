@@ -8,9 +8,11 @@ from __future__ import annotations
 from decimal import Decimal
 from fractions import Fraction
 from math import ceil
+from pathlib import PurePosixPath, PureWindowsPath
 import re
 
 from . import failures
+from .imports import lock as locks
 from .noise import FEWEST_RUNS, SHOWN_CASES, fewest_lost, runs_needed
 from .terminal import named
 
@@ -774,6 +776,85 @@ def since_the_anchor(found: dict) -> dict:
         return text.removesuffix(" Look at that change first.").removesuffix(" If one changed, look at that first.")
     start, parts = "Compared with the anchor: ", found["parts"]
     return {"detail": start + ends(found["detail"]), "parts": parts and [start + parts[0], *parts[1:-1], ends(parts[-1])]}
+
+
+# A lock that changed, and one that is behind its eval (0.3.7).
+
+DECIDE = "That can hide a drop, so a person has to decide."
+NEW_BASELINE = "The next run of the base branch then records the new baseline."
+
+
+def decides(context: dict | None) -> bool:
+    """Whether a person has to decide about a changed lock: the baseline comes from the base branch's own run, and a pull request cannot
+    record that again."""
+    context = context or {}
+    return bool(context.get("baseline_branch")) and context.get("event") in ("pull_request", "pull_request_target", "merge_group")
+
+
+def accepts(lock: dict | None) -> str:
+    """The value of on-lock-change that accepts this lock of a candidate and no other one."""
+    return f"accept:{'none' if lock is None else locks.digest(lock)}"
+
+
+def accepts_another(now: str, accept: str) -> str | None:
+    """What to say when the option accepts something, and not this. now: the option as it is. accept: what it should be."""
+    if now in ("block", accept):
+        return None
+    return f"The option on-lock-change {'does not accept that' if 'accept:none' in (now, accept) else 'accepts another lock than this one'}."
+
+
+def to_compare(locked: bool) -> str:
+    """What to record for a comparison after a lock changed. locked: whether the candidate has one."""
+    return f"To compare, record {AGAIN if locked else 'the new version again with the lock of the baseline: run it with --lock and --import'}."
+
+
+def unlocked(cases: list[str], count: int, show) -> str:
+    """The first names of the cases that a lock does not have, behind the sentence that says how many. A result can be without one."""
+    names = [show(case) for case in cases[:LOCK_CASES]]
+    more = [*([f"{len(cases) - LOCK_CASES} more"] if len(cases) > LOCK_CASES else []), *([f"{count - len(cases)} without a name"] if count > len(cases) else [])]
+    if not names:
+        return ""
+    return f": {', '.join([*names, *more[:-1]])}" + (f" and {more[-1]}" if more else "")
+
+
+def not_locked(count: int, cases: list[str], show) -> str:
+    """cases_not_locked. cases: the names that are at hand."""
+    one = count == 1
+    return (f"{counted(count, 'case')} in the candidate's results {'is' if one else 'are'} not in the lock, so {'it was' if one else 'they were'} not compared"
+            f"{'' if show is None else unlocked(cases, count, show)}. To count {'it' if one else 'them'}, write a new lock.")
+
+
+# What stands between the quotes of a command that people paste into a shell. All of it is text in every shell of a Unix.
+_PASTED = re.compile(r"[A-Za-z0-9_./+,:=@%][A-Za-z0-9 _./+,:=@%-]{0,199}")
+
+
+def new_lock(lock: dict, context: dict | None) -> dict:
+    """The command that writes a lock again, with the cases of the next results. A value that nobody told us, or that is not plain, has
+    a word in capitals in its place, and fill_in names these words."""
+    context, words, fill_in = context or {}, ["tallylock lock new --replace"], []
+
+    def add(option, value, word):
+        plain = value is not None and _PASTED.fullmatch(value) is not None
+        words.append(f"--{option} '{value if plain else word}'")
+        fill_in.extend([] if plain else [word])
+
+    def path(key, end=""):
+        value = context.get(key) or ""
+        outside = PurePosixPath(value).is_absolute() or PureWindowsPath(value).is_absolute() or ".." in PurePosixPath(value).parts
+        return None if outside or not value.endswith(end) else value
+    add("profile", lock["profile"], "PROFILE")
+    add("cases-from", path("import_path"), "RESULTS_FILE")
+    add("name", lock["set"]["name"], "NAME")
+    for name, own in (("pass_rule", not locks.own_verdict_rule(lock)), ("cost", lock["cost"] is not None), ("interventions", lock["interventions"] is not None),
+                      ("options", lock["options"] != {}), ("tolerance", lock["tolerance"] != locks.DEFAULT_TOLERANCE)):
+        if own:
+            add(name.replace("_", "-"), None, f"{name.upper()}_FILE")
+    if lock["set"]["tool_ref"] is not None:
+        add("tool-ref", lock["set"]["tool_ref"], "TOOL_REF")
+    if lock["set"]["content_sha256"] is not None:  # With other cases it is another one.
+        add("content-sha256", None, "SHA256")
+    add("out", path("lock_path", ".json"), "LOCK_FILE")
+    return {"command": " ".join(words), "fill_in": fill_in}
 
 
 def lock_lines(reasons: list[dict], code) -> list[list[str]]:

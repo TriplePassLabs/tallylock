@@ -6,7 +6,8 @@
    "code": "lock_changed",
    "severity": "block",
    "claim": null,
-   "detail": "The baseline has a lock and the candidate has none, so nothing was compared. To compare, record the new version again with the lock of the baseline: run it with --lock and --import. To let the change pass without a comparison, use --on-lock-change accept (in the action, on-lock-change: accept)."
+   "detail": "The baseline has a lock and the candidate has none, so nothing was compared. To compare, record the new version again with the lock of the baseline: run it with --lock and --import. To let the change pass without a comparison, use --on-lock-change accept:none, which accepts a version without a lock and no other change. In the action, the option on-lock-change takes the same value.",
+   "accept": "accept:none"
   }
  ],
  "claims": {

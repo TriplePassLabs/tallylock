@@ -2,7 +2,7 @@
 
 - Fails the check: 1 of the 6 runs of this version failed, and none may fail. If that was an outage, run the workflow again.
 
-Or let 1 failed run pass. For that, add this line:
+To let 1 failed run pass, add this line:
 
 ```yaml
 max-failed-runs: 1

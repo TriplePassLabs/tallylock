@@ -1,0 +1,17 @@
+[
+  "./candidate.tallylock.json",
+  "--baseline",
+  "./baseline.tallylock.json",
+  "--candidate-commit",
+  "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+  "--baseline-commit",
+  "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+  "--context",
+  "./context.json",
+  "--summary-md",
+  "./summary.md",
+  "--comment-md",
+  "./comment.md",
+  "--on-lock-change",
+  "accept:9e77ab5c8f77b3977bb627381f5a8ec01dfb034b32591fdf588a58ab2f8c54fa"
+]
