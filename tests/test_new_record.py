@@ -245,6 +245,13 @@ def test_a_number_that_this_folder_cannot_have_given_is_passed_over(tmp_path):
     assert planted(4) == 4 == planted(900, plans[0].plan_id)
 
 
+def test_the_highest_number_does_not_stop_the_next_record(tmp_path, monkeypatch):
+    """A record with such a number can come from a folder that somebody merges."""
+    project = Project(tmp_path, [SCORE])
+    monkeypatch.setattr(ledger, "numbered", lambda _: canonical.MAX_SAFE_INTEGER)
+    assert project.run(project.plan())["seq"] == 1 and numbers(project.repo) == [canonical.MAX_SAFE_INTEGER]
+
+
 def test_records_of_an_older_version_that_were_deleted_leave_no_file(tmp_path):
     project = Project(tmp_path, [])
     plans = [project.plan(new_record=True) for _ in range(12)]

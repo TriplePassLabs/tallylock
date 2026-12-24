@@ -162,6 +162,9 @@ def test_two_values_in_one_record_are_noticed_and_never_shown(repo, capsys, monk
     assert "SUPPORT_MODEL is not what it was in run 5 of this record." in err and after in out
     code, report, _ = call(capsys, "run", "--no-anchor", "--no-tsa", "--json", "--", sys.executable, "eval.py")
     assert report["environment"] == [{"name": "SUPPORT_MODEL", "path": "eval.py", "line": 4, "changed_after": 3}]
+    [plan] = ledger.list_plans(repo)
+    kept = [item["environment"]["SUPPORT_MODEL"] for item in local.runs(repo, plan, ledger._read(repo, plan)[0]).values()]
+    assert len(set(kept[:3])) == 1 == len(set(kept[3:5])) and kept[0] != kept[3] and kept[5:] == [None, None]
     # A new record begins without a past.
     out, err = go("large", "--new-record")
     assert "is not what it was" not in err and "changed after" not in out
