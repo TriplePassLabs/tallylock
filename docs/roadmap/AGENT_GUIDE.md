@@ -8,7 +8,7 @@ Current candidate: Linux/Python 3.11–3.13; `tallylock init` creates a manifest
 
 Planned: `setup`, profiles, `doctor`, capabilities/schema discovery, installed runtime guide, explicit online provider verification and explicit `--json`/`--human` spellings. Existing commands keep their JSON default. Phase 1 includes short human verification summaries; rich HTML reports follow later. Package/node installation and management remain separate, with managed Core deferred.
 
-The repository's future root AGENTS.md helps coding agents work on this project. It does not guarantee every assistant automatically loads instructions when using an installed CLI elsewhere. Package the runtime guide and expose it through discovery; users can paste the handoff below into their chosen assistant. No AI account, SDK or plugin is required by TallyLock.
+No assistant loads instructions by itself when it uses an installed CLI. Package the runtime guide and expose it through discovery; users can paste the handoff below into their chosen assistant. No AI account, SDK or plugin is required by TallyLock.
 
 ## Safe workflow with the current candidate
 

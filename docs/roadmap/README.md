@@ -6,7 +6,7 @@ Recommendation: install one small CLI, then choose a verification profile. Use a
 
 Public-source checks trust the named service's Bitcoin view. Running a node has substantial synchronization and maintenance costs. Both preserve the same receipt format and remain explicit choices. Ordinary installation never requires a Bitcoin-history download.
 
-Start with the [short user overview](NOVICE_OVERVIEW.md), then read the [full design](DESIGN.md), [phased roadmap](ROADMAP.md) and [20-feature catalog](FEATURES.json). The [agent operating guide](AGENT_GUIDE.md) distinguishes commands available today from proposed discovery/setup commands. It is not an active root AGENTS.md instruction file.
+Start with the [short user overview](NOVICE_OVERVIEW.md), then read the [full design](DESIGN.md), [phased roadmap](ROADMAP.md) and [20-feature catalog](FEATURES.json). The [agent operating guide](AGENT_GUIDE.md) distinguishes commands available today from proposed discovery/setup commands.
 
 The [website plan](WEBSITE_PLAN.md) recommends a proposed `triplepasslabs.com/tallylock` product page and reciprocal GitHub links. GitHub remains the canonical technical documentation and release source. The website helps people discover TallyLock; the CLI never requires that website to run.
 

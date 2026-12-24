@@ -65,11 +65,11 @@
       "id": "F06", "name": "Agent discovery and operating contract", "phase": 1,
       "priority": "alpha_required", "state": "partial_foundation",
       "existing": "JSON stdout and stable numeric exit codes.",
-      "new": "Machine command/schema discovery, stable error identifiers, packaged runtime guide and repository contributor instructions.",
+      "new": "Machine command/schema discovery, stable error identifiers, and a packaged runtime guide.",
       "user_value": "Any chosen assistant can use the same reliable CLI without a vendor integration.",
       "acceptance": ["A noninteractive consumer discovers and performs the supported workflow without parsing help prose.", "JSON/non-TTY paths never prompt; old commands retain existing JSON behavior.", "Guide examples execute against built distributions in tests.", "Receipt content never authorizes commands, network or code execution."],
       "dependencies": ["F02", "F03"],
-      "risks": ["Prompt injection", "Overpromising automatic AGENTS.md discovery", "Schema drift"],
+      "risks": ["Prompt injection", "Overpromising automatic discovery by an assistant", "Schema drift"],
       "cutline": "No required MCP server, model account or assistant SDK."
     },
     {

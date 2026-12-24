@@ -75,7 +75,7 @@ Cut line: no embedded custom Bitcoin consensus implementation, header/SPV subsys
 | Acquisition | evidence.py, existing bounded HTTP/transport modules | Provider adapter and orchestration; no writer imports into pure verifier |
 | CLI | cli.py | Setup/profiles/diagnostics/discovery and explicit online flags; avoid unnecessary broad refactor |
 | Schemas | schema.py, data/schemas/protocol-v1.json | Separate config/evidence/report contracts; keep old wire readers |
-| Agent documentation | New root AGENTS.md and packaged runtime guide | Contributor instructions separate from operational instructions; examples generated/tested from contracts |
+| Runtime guide | New packaged runtime guide | Operational instructions; examples generated/tested from contracts |
 | Optional node | New optional component after phase-4 review | No import/install/service dependency for core CLI |
 
 Exact module filenames beyond current surfaces are design suggestions, to be frozen in each phase's implementation plan. Each feature's acceptance tests must exercise behavior rather than merely mirror implementation.

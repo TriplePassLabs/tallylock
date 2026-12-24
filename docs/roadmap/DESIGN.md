@@ -160,7 +160,7 @@ Package upgrades/uninstall use `pipx upgrade/uninstall` or `uv tool upgrade/unin
 
 ## An AI can operate TallyLock without a TallyLock AI account
 
-Ship a root `AGENTS.md` for repository contributors and a separately packaged runtime agent guide for installed CLI users. Both link to one versioned command/schema reference; generated examples are tested against the CLI. No particular model, account, plugin, MCP server or lab SDK is required.
+Ship a packaged runtime guide for installed CLI users. It links to one versioned command/schema reference; generated examples are tested against the CLI. No particular model, account, plugin, MCP server or lab SDK is required.
 
 Proposed discovery: `tallylock capabilities --json`, `tallylock schema NAME --json`, `tallylock agent-guide --format markdown`. Discovery lists command arguments, schema versions, supported policies, side effects, network needs, platform capabilities and examples. The current CLI already emits JSON by default except help/version and has neither `--json` nor `--human`. Both proposed spellings are new; legacy commands retain JSON by default. `--human` and `--json` are mutually exclusive and conflicting flags fail without work. New interactive setup uses human prompts unless noninteractive/JSON mode is selected. Explicit `--human` output never authorizes prompts in non-TTY mode. JSON mode emits exactly one documented object on stdout for ordinary commands, diagnostics on stderr; batch mode explicitly chooses JSONL. Preserve existing codes 0/2/3/4/5 and interruption 130. Add stable error identifiers without replacing numeric compatibility. Unknown schemas/options fail closed.
 
@@ -201,7 +201,6 @@ The strict original G2 validated-node gate remains open. A new provider-backed a
 
 - [uv tool environments](https://docs.astral.sh/uv/concepts/tools/): package-manager ownership and isolated installation. Pin the CLI versions used in acceptance.
 - [pipx installation paths](https://pipx.pypa.io/stable/how-to/configure-paths.html): executable/environment placement belongs to the installer.
-- [AGENTS.md convention](https://agents.md/): repository instructions for coding agents, not a universal automatic runtime integration.
 - [XDG specification 0.8](https://specifications.freedesktop.org/basedir-spec/latest/): Linux configuration/data/cache/state roles.
 - [OpenTimestamps](https://opentimestamps.org/) and [Python client](https://github.com/opentimestamps/opentimestamps-client): calendar and verification workflows.
 - [OTS JavaScript verification source](https://raw.githubusercontent.com/opentimestamps/javascript-opentimestamps/master/src/open-timestamps.js): explorer checking explicitly assumes block validity. Do not reproduce its automatic fallback behavior.
