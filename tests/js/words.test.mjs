@@ -217,9 +217,9 @@ test('the number: what it is, how far it moved, and each run', async () => {
   assert.equal(many[3], `Each run: ${Array.from({ length: 10 }, (_, i) => `${i}/40`).join(', ')} and 3 more below`);
   assert.ok((await say(Array.from({ length: 10 }, (_, i) => [i, 40])))[3].endsWith(', 9/40'), 'ten are shown');
   // What is not in the number. A failed run can hold a score: the eval printed one and then stopped with an error.
-  assert.deepEqual((await say([[1, 4], ['failed', 3, 4], [2, 4], null, [1, 4], [2, 4], [1, 4]])).slice(-3), ['Each run: 1/4, 2/4, 1/4, 2/4, 1/4', '1 run failed. It is not in the average.', '1 finished run has no score.']);
-  assert.deepEqual((await say(['failed', 'failed', null, null, [1, 4]])).slice(2), [`from 1 run (1 of 4), ${HOW}. That is 25.0%.`, '', '2 runs failed. They are not in the number.', '2 finished runs have no score.']);
-  assert.deepEqual([await say(['failed', 'failed']), await say(['failed', null])], [[null, 'No score', 'No run finished.', ''], [null, 'No score', 'No finished run has a score.', '']]);
+  assert.deepEqual((await say([[1, 4], ['failed', 3, 4], [2, 4], null, [1, 4], [2, 4], [1, 4]])).slice(-4), ['Each run: 1/4, 2/4, 1/4, 2/4, 1/4', '1 run failed. It is not in the average.', 'In 1 of 7 runs, the reason is not known.', '1 finished run has no score.']);
+  assert.deepEqual((await say(['failed', 'failed', null, null, [1, 4]])).slice(2), [`from 1 run (1 of 4), ${HOW}. That is 25.0%.`, '', '2 runs failed. They are not in the number.', 'In 2 of 5 runs, the reason is not known.', '2 finished runs have no score.']);
+  assert.deepEqual([await say(['failed', 'failed']), await say([null, null, 'failed']), await say([null])], [[null, 'No score', 'No results from either of the 2 runs.', ''], [null, 'No score', 'No results from any of the 3 runs.', ''], [null, 'No score', 'No results from the one run.', '']]);
 });
 
 test('the number of a plan with a lock is its pass rate, and only all or nothing reads as 100.0% or 0.0%', async () => {
@@ -234,7 +234,7 @@ test('the number of a plan with a lock is its pass rate, and only all or nothing
   assert.deepEqual((await say([1], 30)).slice(3), ['']);
   assert.deepEqual((await say([0, 0], 24)).slice(0, 3), ['Pass rate', '0.0%', `the same in both runs, with 24 cases each, ${HOW}`]);
   assert.deepEqual([(await say([3000, 2999], 3000))[1], (await say([1, 0], 3000))[1]], ['99.98%', '0.02%']);
-  assert.deepEqual((await say([21, null, 22], 24)).slice(-3), ['1 run failed. It is not in the average.', FEW, 'Two runs are too few to tell how far the number moves by itself.']);
+  assert.deepEqual((await say([21, null, 22], 24)).slice(-4), ['1 run failed. It is not in the average.', 'In 1 of 3 runs, the reason is not known.', FEW, 'Two runs are too few to tell how far the number moves by itself.']);
 });
 
 test('errors and missing results stand beside the number, because both count as failed', async () => {
@@ -253,8 +253,7 @@ test('errors and missing results stand beside the number, because both count as 
   assert.deepEqual((await say(E(3) + P(17), M(3) + P(17), P(20)))[1].length, 2);
   assert.deepEqual(await say(...three(P(18) + F(2))), ['90.0%', [], []], 'a wrong answer is an answer');
   // A failed run has no results at all, and a plain score has no cases.
-  assert.deepEqual(theNumber(await lockedFile([20, null, 20], 20)).warnings, []);
-  assert.deepEqual([theNumber(await plainFile([[0, 20]])).warnings, theNumber(await lockedFile([null, null], 20)).warnings], [[], []]);
+  assert.deepEqual([theNumber(await lockedFile([20, null, 20], 20)).warnings, theNumber(await plainFile([[0, 20]])).warnings], [[], []]);
 });
 
 test('no number beside a file that is broken or whose results do not follow from its exports', async () => {
@@ -301,17 +300,18 @@ test('a Bitcoin proof that is not finished yet is said right after the words abo
 
 let made = 0;
 const NUMBERS = { P: 'pass', F: 'fail', M: 'missing', E: 'error' };
+// runs: a text for each run, or what a failed run is made of.
 async function side(runs, edit = {}) {
   made += 1;
-  const lock = baseLock(runs[0].length, (l) => {
+  const lock = baseLock(runs.find((run) => typeof run === 'string')?.length ?? edit.K, (l) => {
     if (!edit.cost) l.cost = null;
     if (!edit.human && !edit.needs) l.interventions = null;
     l.tolerance = { pass_rate: edit.tol ?? '0', cost_per_finished_task: edit.costTol ?? '0', intervention_rate: '0' };
   });
-  const nonce = made.toString(16).padStart(32, '0');
+  const nonce = edit.nonce ?? made.toString(16).padStart(32, '0');
   // A case without a result has no cost and no count.
   const each = (text, fn) => [...text].map((c, k) => (c === 'M' ? null : fn(k)));
-  const attempts = runs.map((text, i) => ({
+  const attempts = runs.map((text, i) => (typeof text !== 'string' ? { outcome: 'failed', exportText: `none-${i}`, ...text } : {
     verdict: [...text].map((c) => NUMBERS[c]), exportText: edit.exportText?.(i) ?? `${made}-${i}`,
     ...(edit.cost ? { cost: each(text, () => edit.cost[i]) } : {}), ...(edit.human ? { interventions: each(text, (k) => (k < edit.human ? 1 : 0)) } : {}),
     ...(edit.needs ? { interventions: each(text, (k) => Number((edit.needs[i]?.includes ? edit.needs[i] : edit.needs).includes(k))) } : {}),
@@ -418,7 +418,7 @@ test('N-8c: a baseline run that hides a drop is named, in the words of the gate'
     read += want.length;
   }
   assert.ok(read >= 4, `${read} sentences`);
-  const many = claimRows({ reason: null, cases: 9, failed: { baseline: 0, candidate: 0 }, runs: { baseline: 30, candidate: 30 }, claims: { cost: null, interventions: null, pass_rate: {
+  const many = claimRows({ reason: null, cases: 9, failed: { baseline: 0, candidate: 0 }, lost_runs: { baseline: [], candidate: [] }, runs: { baseline: 30, candidate: 30 }, claims: { cost: null, interventions: null, pass_rate: {
     ...low.got.claims.pass_rate, disagree: { side: 'baseline', runs: [...Array(12).keys()].map((i) => i + 1) } } } });
   assert.match(many[0].lines[1], /^Runs 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more of the runs before are far below the others\. Without them, .* Check those runs, or/);
 });
@@ -501,15 +501,112 @@ test('one and two runs a side, two cases that need a human, and a cost that ever
   assert.deepEqual(spent.rows[1].lines, ['It rose from 0.100000 to 0.133333 USD.', 'But the average over the runs did not get worse.']);
 });
 
-test('failed runs are in none of the numbers, and that stands right under the answer', async () => {
-  const { got } = await say(three(P(30)), three(P(30)));
-  const told = (baseline, candidate, same_plan = false) => compareWarnings({ ...got, failed: { baseline, candidate }, same_plan });
-  const now = '1 run now failed, so it was not compared, and these numbers do not show it.';
-  assert.deepEqual([told(0, 0), told(0, 1)], [[], [now]]);
-  assert.deepEqual(told(2, 1), ['2 runs before failed, so they were not compared, and these numbers do not show them.', now]);
-  // The file of one plan holds the runs before too.
-  assert.deepEqual([told(1, 1, true), told(1, 2, true).at(-1)], [['1 run before failed, so it was not compared, and these numbers do not show it.'], now]);
-  assert.deepEqual(compareWarnings({ ...got, reason: 'different_lock', failed: null, runs: null }), []);
+const LOST = { reason: 'import import_unreadable' };
+const UNREADABLE = 'the results file was missing, was older than the run, or could not be read';
+const FAILURES = JSON.parse(readFileSync(join(VECTORS, 'display', 'failures.json'), 'utf8'));
+
+// What a run of these vectors is made of. A run without a lock has its score as counts.
+const runOf = ({ outcome, reason, exit_code: exitCode, scored, files }, i, K) => (outcome !== 'completed' || K === null
+  ? { outcome, reason, exitCode, exportText: `run ${i}`, ...(scored ? { score: { numerator: 1, denominator: 4 } } : {}), editResult: (r) => { if (files?.length) r.metadata.tallylock_attempt.import_names = files; } } : 'P'.repeat(K));
+
+test('why runs gave no results: the sentences of the gate, for one file and for both sides of a comparison', async () => {
+  const seen = { alone: 0, beside: 0, compared: 0 };
+  for (const { name, lock, when, runs, says } of FAILURES) {
+    if (when === null) {
+      const file = lock ? await side(runs.map((run, i) => runOf(run, i, 4)), { K: 4 }) : await verifyReceiptBytes(toBytes(await makeReceipt({ attempts: runs.map((run, i) => runOf(run, i, null)) })));
+      const { value, warnings, notes } = theNumber(file);
+      const none = value === 'No score';
+      // Beside runs that have a number, they are quiet lines below it.
+      assert.deepEqual(none ? warnings : notes.filter((x) => /^(?:In |The results file |One of |TallyLock |Signal )/.test(x) || x.includes('other reasons')), says, name);
+      seen[none ? 'alone' : 'beside'] += 1;
+    } else if (lock && when !== 'in the baseline') {
+      const [here, good] = [runs.map((run, i) => runOf(run, i, 30)), five(P(30))];
+      const { got } = await say(...(when === 'now' ? [good, here] : [here, good]), { K: 30 }, { K: 30 });
+      assert.deepEqual(compareWarnings(got).map((w) => w.replace(/^.*? (?:so there is nothing to compare(?: with)?|at least 3 on each side|do(?:es)? not show (?:it|them))\. /, '')), [says.join(' ')], name);
+      seen.compared += 1;
+    }
+  }
+  assert.ok(seen.alone >= 15 && seen.beside >= 5 && seen.compared >= 4, JSON.stringify(seen));
+  // The reason is text of the file, so nothing else of it is ever shown.
+  const one = async (reason, exitCode = 0) => theNumber(await side([{ reason, exitCode }], { K: 4 })).warnings;
+  for (const reason of ['import import_your_prize', 'import import_constructor', 'import_no_rows', 'import import_no_rows or so', 'an import import_no_rows', 'exit code 7', 'exit code 0 or so', 'recording failed, call me', 'the recording failed', 'interrupted by SIGTERM or so', 'interrupted by a friend']) {
+    assert.deepEqual(await one(reason), ['The reason is not known.'], reason);
+  }
+  assert.deepEqual(await one('interrupted by SIGINT', 130), ['TallyLock was stopped before the command ended.']);
+  // Three reasons and all the others, however many runs those are.
+  const exits = [2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5].map((exitCode) => ({ reason: `exit code ${exitCode}`, exitCode }));
+  assert.deepEqual(theNumber(await side(exits, { K: 4 })).warnings, [...[2, 3, 4].map((n) => `In 3 of 11 runs, the command ended with exit code ${n}.`), 'In 2 of 11 runs, there were other reasons.']);
+});
+
+test('a file without any results says so in place of a number', async () => {
+  const say = async (...runs) => { const { name, value, about, runs: each, notes } = theNumber(await side(runs, { K: 4 })); return [name, value, about, each, notes]; };
+  for (const [runs, about] of [[[LOST], 'No results from the one run.'], [[LOST, LOST], 'No results from either of the 2 runs.'], [five(LOST), 'No results from any of the 5 runs.']]) assert.deepEqual(await say(...runs), [null, 'No score', about, '', []]);
+  const { notes } = theNumber(await side(['PPPF', LOST, 'PPPP', LOST]));
+  assert.deepEqual(notes.slice(0, 2), ['2 runs failed. They are not in the average.', `In 2 of 4 runs, ${UNREADABLE}.`]);
+  // A finished run without a score has a line of its own beside a score.
+  assert.ok(!theNumber(await plainFile([null, [1, 4]])).notes.join(' ').includes('gave no score'));
+});
+
+test('a side without results, or with too few because runs failed: the title says it, and the sentence below why', async () => {
+  const told = async (a, b, ea = { K: 30 }, eb = { K: 30 }) => { const { got, head } = await say(a, b, ea, eb); return [head[0], ...compareWarnings(got)]; };
+  const [good, none, least] = [five(P(30)), five(LOST), ', and an answer needs at least 3 on each side.'];
+  const [now, before] = ['No results from any of the 5 runs now', 'No results from any of the 5 runs before'];
+  const [why, whyBefore] = [`${now}, so there is nothing to compare. In 5 of 5 runs now, ${UNREADABLE}.`, `${before}, so there is nothing to compare with. In 5 of 5 runs before, ${UNREADABLE}.`];
+  assert.deepEqual([await told(good, none), await told(none, good), await told(none, none)], [[now, why], [before, whyBefore], [now, why, whyBefore]]);
+  assert.deepEqual(await told(good, [LOST]), ['No results from the one run now', `No results from the one run now, so there is nothing to compare. In the one run now, ${UNREADABLE}.`]);
+  assert.deepEqual(await told(good, [LOST, LOST]), ['No results from either of the 2 runs now', `No results from either of the 2 runs now, so there is nothing to compare. In both runs now, ${UNREADABLE}.`]);
+  // No answer, so no colour of one, and nothing to say for each claim.
+  const { head, rows, notes, got } = await say(good, none, {}, { K: 30 });
+  assert.deepEqual([head[1], rows, notes[0]], ['state-warn', [], '5 runs with results before and 0 now, with 30 cases each.']);
+  const [two, few] = [[P(30), ...three(LOST), P(30)], 'Only 2 of the 5 runs now gave results'];
+  assert.deepEqual(await told(good, two), [few, `${few}${least} In 3 of 5 runs now, ${UNREADABLE}.`]);
+  assert.deepEqual(await told(two, good), [few.replace('now', 'before'), `${few.replace('now', 'before')}${least} In 3 of 5 runs before, ${UNREADABLE}.`]);
+  const short = await say(good, [P(30), ...three(LOST), F(1) + P(29)]);
+  assert.deepEqual([short.rows, caseLists(short.got), short.notes[0]], [[], [], '5 runs with results before and 2 now, with 30 cases each.']);
+  // Three are enough, and no more than that is said. Too few that were asked for are another matter, also beside failed runs.
+  const lost = `2 runs now failed, so they were not compared, and these numbers do not show them. In 2 of 5 runs now, ${UNREADABLE}.`;
+  assert.deepEqual(await told(good, [P(30), LOST, P(30), LOST, F(1) + P(29)]), ['No clear change', lost]);
+  const stopped = { outcome: 'aborted', reason: 'interrupted by SIGTERM', exitCode: 143 };
+  assert.deepEqual(await told(good, [...good, stopped]), ['No clear change', '1 run now failed, so it was not compared, and these numbers do not show it. In 1 of 6 runs now, TallyLock was stopped before the command ended.']);
+  const asked = (a, b) => `Too few runs to judge: ${a} completed runs before and ${b} now, and each side needs at least 3. This is not a pass and not a fail. Record 5 runs a side.`;
+  assert.deepEqual(await told([P(30), P(30)], good), ['Not enough runs', asked(2, 5)]);
+  assert.deepEqual(await told([P(30), P(30)], two), [few, `${few}${least} In 3 of 5 runs now, ${UNREADABLE}.`, asked(2, 2)]);
+  assert.deepEqual(await told([P(30), P(30)], [P(30), LOST, P(30), LOST, P(30)]), ['Not enough runs', asked(2, 3), lost]);
+  // What else can make an answer a wrong one stands behind it.
+  assert.equal(compareHeadline({ ...got, dataset_changed: true })[0], `${now}, and the file with the test cases differs`);
+  // Of one record, only the later runs are now, and the earlier failed ones are those of before.
+  const one = { N: 9, nonce: 'a'.repeat(32), exportText: (i) => `one-${i}` };
+  const first = [...three(P(30)), LOST];
+  const longer = async (more) => compareWarnings((await say(first, [...first, ...more], one, one)).got).filter((w) => !w.startsWith('Now: the record has room'));
+  const old = `1 run before failed, so it was not compared, and these numbers do not show it. In 1 of 4 runs before, ${UNREADABLE}.`;
+  assert.deepEqual(await longer(three(P(30))), [old]);
+  assert.deepEqual(await longer(three(LOST)), [`No results from any of the 3 runs now, so there is nothing to compare. In 3 of 3 runs now, ${UNREADABLE}.`, old]);
+  // Nothing is later. That is no failed run, and the rows say it.
+  const same = await say(first, first, one, one);
+  assert.deepEqual([same.head[0], same.rows[0].word], ['Not enough runs', 'Not enough runs.']);
+});
+
+test('a side with more errors than answers: the title says it, in place of an answer', async () => {
+  const E = (n) => 'E'.repeat(n);
+  const title = async (a, b) => (await say(a, b)).head;
+  assert.deepEqual(await title(three(P(14)), three(E(14))), ['Every case ended in an error in all 3 runs now', 'state-warn']);
+  assert.deepEqual(await title(three(E(14)), three(P(14))), ['Every case ended in an error in all 3 runs before', 'state-warn']);
+  assert.deepEqual([(await title(three(P(14)), [E(14)]))[0], (await title(three(P(14)), [E(14), E(14)]))[0]], ['Every case ended in an error in the one run now', 'Every case ended in an error in both runs now']);
+  assert.equal((await title(three(P(14)), three(E(12) + 'MM')))[0], 'No case passed or failed in any of the 3 runs now');
+  // Before the number of runs, as in the gate.
+  assert.equal((await title([E(12) + 'MM', LOST, E(12) + 'MM'], three(P(14))))[0], 'No case passed or failed in either of the 2 compared runs before');
+  assert.equal((await title([...three(E(12) + 'MM'), LOST], three(P(14))))[0], 'No case passed or failed in any of the 3 compared runs before');
+  assert.equal((await title(three(P(14)), [E(14), E(14), LOST, E(14)]))[0], 'Every case ended in an error in all 3 compared runs now');
+  // More than half of the results that are there. Half of them is an answer, with a word on the errors.
+  assert.deepEqual(await title(three(P(14)), [E(14), E(8) + P(6), P(14)]), ['Most results now are errors (22 of 42)', 'state-warn']);
+  assert.deepEqual(await title([E(14), E(8) + F(6), 'MMPPPPPPPPPPPP'], three(P(14))), ['Most results before are errors (22 of 40)', 'state-warn']);
+  assert.equal((await title(three(P(14)), three(E(7) + P(7))))[0], 'Worse, but many results are errors');
+  // The other side has a word of its own.
+  assert.equal((await title(three(E(2) + P(12)), three(E(14))))[0], 'Every case ended in an error in all 3 runs now, and many results are errors');
+  assert.equal((await title(three(E(14)), three(E(14))))[0], 'Every case ended in an error in all 3 runs now');
+  // The warning and the rows stay as they are.
+  const { got, rows } = await say(three(P(14)), three(E(14)));
+  assert.deepEqual([rows[0].word, compareWarnings(got).length], ['Worse.', 1]);
 });
 
 test('a comparison says when later runs may have been left out of a file, because the cut could be made where it helps', async () => {

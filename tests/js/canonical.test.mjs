@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canonicalize, parseCanonicalCore } from '../../web/verify/canonical.js';
 import { parseStrict } from '../../web/verify/strict-json.js';
-import { canonicalBase64Length, decodeCanonicalBase64, encodeBase64 } from '../../web/verify/base64.js';
+import { canonicalBase64Length, decodeCanonicalBase64 } from '../../web/verify/base64.js';
+import { encodeBase64 } from './helpers/base64.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
 const canon = (s) => canonicalize(parseStrict(enc(s)));

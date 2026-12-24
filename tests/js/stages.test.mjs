@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyReceiptBytes, completenessText } from '../../web/verify/verify.js';
 import { toExpected } from './helpers/expected.mjs';
-import { encodeBase64 } from '../../web/verify/base64.js';
+import { encodeBase64 } from './helpers/base64.mjs';
 import { fold, nfc, validInventoryPath } from '../../web/verify/protocol.js';
 import { makeReceipt, toBytes, rechain, ARGV } from './helpers/make_receipt.mjs';
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   roundRational, decSqrt, decDiv, decMul, ceilThousandths, roundHalfEvenThousandths, formatThousandths,
-  tRowFor, tally, parseClaim, compareClaim, decimalFromString,
+  tRowFor, tally, parseClaimSet, compareClaimSet, decimalFromString,
 } from '../../web/verify/claim.js';
 
 const line = (outcome, score) => ({ outcome, score });
@@ -129,6 +129,8 @@ const PLAN = 'abcdef0123456789'.repeat(4);
 const HEAD = '0123456789abcdef'.repeat(4);
 const claimFor = (body) => `${body}; plan abcdef01 (3 of 9 in repo); ledger 01234567; tallylock check`;
 
+const parseClaim = (text) => parseClaimSet(text)?.[0].g ?? null;
+
 test('claim grammar: interval, no interval, optional unscored group', () => {
   assert.ok(parseClaim(claimFor('1.000 best of 2 runs; adjusted 0.500 ± 6.354 (95% CI, 2 completed, 0 failed)')));
   assert.ok(parseClaim(claimFor('0.750 best of 1 runs; adjusted 0.750 (no interval, 1 completed, 0 failed)')));
@@ -139,7 +141,13 @@ test('claim grammar: interval, no interval, optional unscored group', () => {
   assert.equal(parseClaim(claimFor('0.750 best of 1 runs; adjusted 0.750 (no interval, 1 completed, 0 failed)') + '\n'), null);
 });
 
-test('compareClaim names each mismatching field', () => {
+// One classic line, as the page compares it.
+const compareClaim = (claim, computed, planId, headHex, planNumber) => {
+  const { status, fields } = compareClaimSet(claim, { computed, lock: null, planId, headHex, planNumber });
+  return { status, fields };
+};
+
+test('a classic claim line: each mismatching field has its name', () => {
   const computed = tally([line('completed', sc(0, 1)), line('completed', sc(1, 1))]);
   const good = claimFor('1.000 best of 2 runs; adjusted 0.500 ± 6.354 (95% CI, 2 completed, 0 failed)');
   assert.deepEqual(compareClaim(good, computed, PLAN, HEAD, 3), { status: 'match', fields: [] });

@@ -11,7 +11,7 @@ import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { toExpected, proofsExpected } from './helpers/expected.mjs';
 import { badTokenLines, timeLines, bitcoinLines, onlinePlan, tokenLine, DIFFICULTY_LINE } from '../../web/verify/proofs.js';
 import { headline } from '../../web/verify/words.js';
-import { encodeBase64 } from '../../web/verify/base64.js';
+import { encodeBase64 } from './helpers/base64.mjs';
 import { sha256Hex } from '../../web/verify/sha256.js';
 import { makeReceipt, toBytes } from './helpers/make_receipt.mjs';
 import { seq, int, octet } from './helpers/der_build.mjs';

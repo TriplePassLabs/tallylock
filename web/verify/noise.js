@@ -421,8 +421,7 @@ const valid = (res) => res.integrity === 'intact' && res.proofs.proof_mismatch_k
 
 // What decides about each case of a deepeval-test-run-v2 lock over all runs of a side: in how many runs it passed or failed, and
 // its metrics by name, each with its thresholds and in how many of these runs that one decided. One that was always marked flaky
-// never decides and has no threshold here. A case that something else decided, such as an expectation, has no metric. One with
-// nothing but errors and no metric, such as a crash before any ran, is not here: it counts as failed.
+// has no threshold here. A case that something else decided has no metric. One with only errors and no metric is not here.
 function yardsticks(lock, runs) {
   const found = new Map();
   for (const { cr: { tool, verdict } } of runs) {
@@ -449,7 +448,7 @@ const inNumbers = (limits, limit, words, a, runs, noun, b, others) => [`${limits
 
 // How a metric decided before and how it decides now, and whether these are numbers, where one case alone shows a change. Another
 // threshold always counts. A metric that is gone or new counts when it decided in every run of one side, and in half of the runs of
-// the other or fewer: the metrics of an agent's tools come and go with the path that it takes.
+// the other or fewer: the metrics of an agent's tools come and go.
 function inOneCase([runs, old], [others, now]) {
   const always = (all, limits) => limits?.size > 0 && [...limits.values()].includes(all);
   const [was, is] = [old, now].map((limits) => (limits ? inWords(inOrder(limits)) : null));
@@ -461,7 +460,7 @@ function inOneCase([runs, old], [others, now]) {
 
 // The same for the results of many cases together, where no case alone shows a change, and in how many cases. Each threshold counts
 // over the cases that have it in some run of one side or the other. It is named when its share of their results differs by a fifth or
-// more, and by 5 or more on the side with more results. For fewer, no version comes out as better.
+// more, and by 5 or more on the side with more results.
 function inAll(cases) {
   const limits = new Map(cases.flat().flatMap(([, own]) => [...own?.keys() ?? []]).map((limit) => [limit]));
   return inOrder(limits).flatMap((limit) => {
@@ -474,8 +473,7 @@ function inAll(cases) {
 
 // metrics_changed: what does not decide in the same way about the cases that both sides have, the most cases first: the name of the
 // metric, how it decided before and now (null: it is not there, '': it never decides), whether these are numbers, and in how many
-// cases. metrics_unknown: those of a run are not in its case results, because they are more than those hold. The other profiles never
-// have them.
+// cases. metrics_unknown: those of a run are not in its case results, because they are more than those hold.
 export function otherMetrics(A, B, later) {
   const metrics = [A.runs, later].map((side) => side.map(({ cr }) => cr.tool?.metrics));
   const [before, now] = metrics.flat().every(Boolean) ? [yardsticks(A.lock, A.runs), yardsticks(B.lock, later)] : [new Map(), new Map()];
@@ -500,7 +498,7 @@ export function otherMetrics(A, B, later) {
 // compared, with claims null. data_changed: both sets carry a digest of their test data, and the two differ. dataset_changed:
 // the same for the dataset files that the plans recorded. metrics_changed, metrics_unknown: see otherMetrics.
 export function compareReceipts(base, cand) {
-  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, in_file: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, metrics_changed: [], metrics_unknown: false, data_known: 'none', copies: [], claims: null };
+  const out = { reason: null, side: null, same_plan: false, runs: null, failed: null, lost_runs: null, in_file: null, cases: null, added_cases: 0, added_passed: 0, data_changed: false, dataset_changed: false, metrics_changed: [], metrics_unknown: false, data_known: 'none', copies: [], claims: null };
   // foreign: that side is no receipt file at all.
   const stop = (reason, side = null, foreign = false) => ({ ...out, reason, side, foreign });
   if (!valid(base)) return stop('not_valid', 'baseline', base.foreign);
@@ -530,6 +528,9 @@ export function compareReceipts(base, cand) {
   const [nA, nB] = [a.length, b.length];
   out.runs = { baseline: nA, candidate: nB };
   out.failed = { baseline: lost(A), candidate: lost(B) };
+  // For their reasons. The earlier runs of one record are not the candidate's.
+  const failedIn = (res, from) => res.attempts.filter((run) => run.outcome !== 'completed' && run.seq > from);
+  out.lost_runs = { baseline: failedIn(base, 0), candidate: failedIn(cand, out.same_plan ? A.line_hashes.length : 0) };
   // How many runs a file holds, and how many its plan allows.
   out.in_file = { baseline: [base.attempts_in_file, base.max_attempts], candidate: [cand.attempts_in_file, cand.max_attempts] };
   out.cases = K;
@@ -603,4 +604,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_5da65461 = true; // see version.js
+export const P_15d439f1 = true; // see version.js

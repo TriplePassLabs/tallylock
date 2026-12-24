@@ -405,6 +405,8 @@ function buildResult(st, f, row = null) {
       seq: l.seq,
       attempt_id: l.attempt_id,
       outcome: l.outcome,
+      reason: r.reason,
+      import_files: r.metadata.tallylock_attempt.import_names?.length,
       exit_code: l.exit_code,
       duration_ms: l.duration_ms,
       score: l.score === null ? null : `${l.score.numerator}/${l.score.denominator}`,
@@ -510,4 +512,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
-export const P_5da65461 = true; // see version.js
+export const P_15d439f1 = true; // see version.js

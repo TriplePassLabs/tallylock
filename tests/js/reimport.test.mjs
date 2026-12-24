@@ -12,7 +12,7 @@ import { verifyReceiptBytes } from '../../web/verify/verify.js';
 import { compareReceipts } from '../../web/verify/noise.js';
 import { headline, compareHeadline } from '../../web/verify/words.js';
 import { canonicalize } from '../../web/verify/canonical.js';
-import { encodeBase64 } from '../../web/verify/base64.js';
+import { encodeBase64 } from './helpers/base64.mjs';
 import { makeImportReceipt } from './helpers/make_import.mjs';
 import { toBytes } from './helpers/make_receipt.mjs';
 import { SAID } from './helpers/verdicts.mjs';

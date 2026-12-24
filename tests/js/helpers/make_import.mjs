@@ -50,7 +50,7 @@ async function caseResults(lock, lockHex, a, files) {
   return cr;
 }
 
-// attempts: [{outcome, verdict, cost, interventions, runRef, exportText, editCr, scoreText, noScore, editResult}].
+// attempts: [{outcome, reason, exitCode, verdict, cost, interventions, runRef, exportText, editCr, scoreText, noScore, editResult}].
 // lock: null for a plan without a lock (then every attempt is a plain 1A attempt).
 export async function makeImportReceipt({ lock, attempts, N, editPlan }) {
   const lockHex = lock ? await digest(lock) : null;
@@ -65,7 +65,7 @@ export async function makeImportReceipt({ lock, attempts, N, editPlan }) {
     const outcome = a.outcome ?? 'completed';
     const exportText = a.exportText ?? `{"export":${i + 1}}`;
     const files = [{ path: 'import/1-export.json', content: exportText }];
-    const spec = { outcome, files, score: null };
+    const spec = { outcome, files, score: null, reason: a.reason, exitCode: a.exitCode };
     if (outcome === 'completed' && !a.noScore && lock) {
       const src = [{ path: 'import/1-export.json', sha256: await sha256Hex(enc(exportText)), bytes: enc(exportText).length }];
       const cr = await caseResults(lock, lockHex, a, src);
