@@ -24,6 +24,14 @@ tallylock demo
 
 `uv tool install tallylock` works as well. The demo shows the whole flow on a toy eval, offline, in about 10 seconds.
 
+**Do you work with an AI agent?** Give it this link and ask your question, such as "did my new prompt make the answers worse?":
+
+```text
+https://raw.githubusercontent.com/TriplePassLabs/tallylock/main/skills/tallylock/SKILL.md
+```
+
+The file is one page of plain Markdown. Agents that know skills can load the folder [skills/tallylock](https://github.com/TriplePassLabs/tallylock/tree/main/skills/tallylock), and any other agent can read the page.
+
 ## Use it on your eval
 
 Choose first what your eval reports. The two kinds of record cannot be compared with each other.
@@ -136,7 +144,7 @@ It does not show that the eval ran honestly, that it measures the right thing, w
 - [Quickstart](https://github.com/TriplePassLabs/tallylock/blob/main/docs/QUICKSTART.md), with offline installs from a wheel, and the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md)
 - [Receipt files](https://github.com/TriplePassLabs/tallylock/blob/main/docs/RECEIPT_FILES.md) and [signed labels](https://github.com/TriplePassLabs/tallylock/blob/main/docs/SIGNED_LABELS.md)
 - [Protocol](https://github.com/TriplePassLabs/tallylock/blob/main/docs/PROTOCOL.md), [threat model](https://github.com/TriplePassLabs/tallylock/blob/main/docs/THREAT_MODEL.md) and [other tools](https://github.com/TriplePassLabs/tallylock/blob/main/docs/COMPARISON.md)
-- For AI assistants: `tallylock capabilities --json` and `tallylock agent-guide`
+- For AI assistants: [the skill](https://github.com/TriplePassLabs/tallylock/blob/main/skills/tallylock/SKILL.md), `tallylock capabilities --json` and `tallylock agent-guide`
 - [Changelog](https://github.com/TriplePassLabs/tallylock/blob/main/CHANGELOG.md) and [security](https://github.com/TriplePassLabs/tallylock/blob/main/SECURITY.md)
 
 TallyLock was named Prove until 2026-11-07, so some file formats keep the `prove.` prefix. Created and maintained by [Christopher Ayers](https://github.com/BrianBoitano). [License](https://github.com/TriplePassLabs/tallylock/blob/main/LICENSE).
