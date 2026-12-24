@@ -2,7 +2,7 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
-## 0.3.10 (not released yet)
+## 0.3.10 (2026-12-25)
 
 - **The first red comment names the second step.** Whoever took a case out of the eval, or gave it another name, was told to write a new lock. The next check was red again, and only that one said that the new lock has to be accepted. Now the first comment has that line too, `on-lock-change: accept:` with a place for the digest, and `tallylock lock new --replace` prints it complete when a case is gone. So both changes fit into one commit.
 - **Exactly half is enough.** When half of the results of a side are errors or missing, such as 50 of 100, nothing is compared any more, and the check fails. It took more than half before. The answer is "half of the results are errors (50 of 100)". `--rule exact` and the check page do the same.
