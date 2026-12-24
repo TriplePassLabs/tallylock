@@ -11,6 +11,7 @@ from math import ceil
 import re
 
 from .noise import SHOWN_CASES, fewest_lost, runs_needed
+from .terminal import named
 
 
 TITLES = {"pass_rate": "pass rate", "cost": "cost per finished task", "interventions": "human intervention rate",
@@ -606,11 +607,10 @@ def told(reason: dict, name, text=str) -> str:
 
 def since_the_anchor(found: dict) -> dict:
     """A sentence of with_names about the anchor. Nobody can do anything about it before the next release."""
-    def fits(text):
-        return f"Compared with the anchor: {text}".removesuffix(" Look at that change first.")
-    parts = found["parts"]
-    return {"detail": fits(found["detail"]), "parts": [f"Compared with the anchor: {parts[0]}", *parts[1:-1],
-                                                       parts[-1].removesuffix(" Look at that change first.")]}
+    def ends(text):
+        return text.removesuffix(" Look at that change first.").removesuffix(" If one changed, look at that first.")
+    start, parts = "Compared with the anchor: ", found["parts"]
+    return {"detail": start + ends(found["detail"]), "parts": parts and [start + parts[0], *parts[1:-1], ends(parts[-1])]}
 
 
 def lock_lines(reasons: list[dict], code) -> list[list[str]]:
@@ -868,7 +868,7 @@ def changes(side: dict) -> str:
 
 
 # Said right under the answer, in this order, so nobody reads the cases first.
-FIRST = ("errors", "anchor_errors", "dataset_changed", "metrics_changed")
+FIRST = ("errors", "anchor_errors", "dataset_changed", "metrics_changed", "metrics_unknown")
 
 
 _REASONS = {"not_valid": "a receipt file is broken, or its import rows are inconsistent",
@@ -892,6 +892,11 @@ def new_lock_lines(report: dict, plain) -> list[str]:
     return [moved["detail"], *whole_lists(lock_lines([{"code": "lock_changed", "cases": moved["cases"] or {}}], plain), ", use --json.")]
 
 
+def metrics_lines(report: dict) -> list[str]:
+    """What compare has to say of DeepEval's metrics, on the terminal."""
+    return [f"Warning: {told(report[code], named)}" for code in ("metrics_changed", "metrics_unknown") if report.get(code)]
+
+
 def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
     """The terminal form of compare --claims with the noise rule. foreign: the sides that are no receipt file."""
     if report["reason"] is not None:
@@ -901,6 +906,7 @@ def compare_lines(report: dict, plain, foreign: tuple | list = ()) -> list[str]:
                      if many_errors(count)], not_run(report)
     if report.get("dataset_changed"):
         lines.append(f"Warning: {dataset_changed('baseline')}")
+    lines += metrics_lines(report)
     for name, item in _tested(report):
         word = "better" if item["better"] else item["state"].replace("_", " ")
         text = (worse(name, item, "baseline") if item["state"] == "worse" else

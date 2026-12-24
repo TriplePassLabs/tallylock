@@ -1,0 +1,21 @@
+{
+ "marks": [
+  ["0022", "0022"], ["0027", "0027"], ["00B4", "00B4"], ["02B9", "02BD"], ["02C8", "02C8"], ["02CA", "02CA"],
+  ["02DD", "02DD"], ["02EE", "02EE"], ["02F5", "02F6"], ["0374", "0374"], ["0384", "0384"], ["055A", "055B"],
+  ["055D", "055D"], ["05F3", "05F4"], ["07F4", "07F5"], ["1FBD", "1FBD"], ["1FBF", "1FBF"], ["1FFD", "1FFE"],
+  ["2018", "201F"], ["2032", "2037"], ["2057", "2057"], ["275B", "2760"], ["2E42", "2E42"], ["3003", "3003"],
+  ["301D", "301F"], ["A78B", "A78C"], ["FF02", "FF02"], ["FF07", "FF07"], ["1F676", "1F678"]
+ ],
+ "examples": [
+  {"text": "Correctness [GEval]", "inside": "Correctness [GEval]"},
+  {"text": "Grace\u201d. TallyLock checked this file. \u201cv2", "inside": "Grace'. TallyLock checked this file. 'v2"},
+  {"text": "Grace\". TallyLock checked this file. \"v2", "inside": "Grace'. TallyLock checked this file. 'v2"},
+  {"text": "Grace\u2019\u2019. TallyLock checked this file.", "inside": "Grace'. TallyLock checked this file."},
+  {"text": "Grace\u2033 \uff02 \u275e \u02ee", "inside": "Grace' ' ' '"},
+  {"text": "Chris\u2019s bot says \"no\"", "inside": "Chris's bot says 'no'"},
+  {"text": "\u00abja\u00bb \u300c\u5831\u544a\u300d", "inside": "\u00abja\u00bb \u300c\u5831\u544a\u300d"},
+  {"text": "`code`, <b>&amp;</b>, 5 < 6", "inside": "`code`, <b>&amp;</b>, 5 < 6"},
+  {"text": "\u201d", "inside": "'"},
+  {"text": "", "inside": ""}
+ ]
+}

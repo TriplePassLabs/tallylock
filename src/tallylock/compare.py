@@ -173,13 +173,13 @@ def results_in(data: bytes) -> dict[int, dict]:
     return {seq: json.loads(base64.b64decode(item["score_artifact"])) for seq, (item, ok) in enumerate(zip(doc["attempts"], done), 1) if ok}
 
 
-def _metrics_changed(sides: tuple, infos: tuple) -> dict | None:
+def _metrics(sides: tuple, infos: tuple) -> dict:
     """What tallylock gate warns of too, for two plans of this repository."""
     from . import gate
     rows = [_as_the_gate_reads(side)["import"] for side in sides]
     if any(row["state"] != "consistent" for row in rows):  # A plan without a lock has no import at all.
-        return None
-    return gate.metrics_changed(infos[0]["lock"], rows[0]["case_results"], infos[1]["lock"], rows[1]["case_results"])
+        return {}
+    return gate.metrics(infos[0]["lock"], rows[0]["case_results"], infos[1]["lock"], rows[1]["case_results"])
 
 
 def _side(side):
@@ -332,8 +332,7 @@ def compare(left, right) -> dict:
     if difference is not None:
         plain += _blocking_command(left[1], right[1], info_a, info_b, "command" in soft)
     told = sides(Path(left[0]), (left[1], info_a), (right[1], info_b), ("Before", "Now"), f"tallylock compare {new} {old}")
-    moved = _metrics_changed((left, right), (info_a, info_b))
-    told |= {} if moved is None else {"metrics_changed": moved}
+    told |= _metrics((left, right), (info_a, info_b))
     return {"format": FORMAT, **told, "comparable": not blocking, "mismatches": mismatches, "unknown": unknown,
             "difference": difference, "verdict": verdict, "plain": plain}
 

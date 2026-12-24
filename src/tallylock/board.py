@@ -17,6 +17,7 @@ import shlex
 
 from . import __version__, compare, ledger, receipt, registry as registry_module, tally
 from .errors import TallyLockError
+from .terminal import inside_quotes
 
 
 BOARD_FORMAT = "tallylock.board.v1"
@@ -304,6 +305,11 @@ def _cell(text):
     return escape(str(text), quote=True)
 
 
+def _quote(text) -> str:
+    """Somebody else's words in a sentence of ours. No mark in them looks like the end of the quote."""
+    return f"“{_cell(inside_quotes(text))}”"
+
+
 def _benchmark_key(setup):
     """Rows share a benchmark when every ranking field of their setups agrees; no setup is its own group."""
     if not isinstance(setup, dict):
@@ -473,7 +479,7 @@ def _timeline(row):
 
 def _origin(row):
     """Who gave the entry, and what they say about it."""
-    return [("Times", f'“{_cell(row["trust"])}” <span class="by">is the submitter\'s own word. What was checked stands under Record.</span>'),
+    return [("Times", f'{_quote(row["trust"])} <span class="by">is the submitter\'s own word. What was checked stands under Record.</span>'),
             ("Source", f'{_cell(row["source"])}, by {_cell(row["submitted_by"])}')]
 
 
@@ -578,7 +584,7 @@ def _dataset_digest(setup):
 
 def _asked(asks, digest) -> str:
     """What a benchmark asks, in the words of whoever keeps the registry."""
-    return f'<p class="asks">The owner of this board says: “{_cell(asks[digest])}”</p>\n' if digest in asks else ""
+    return f'<p class="asks">The owner of this board says: {_quote(asks[digest])}</p>\n' if digest in asks else ""
 
 
 def _as_percent(section) -> str:
@@ -612,8 +618,8 @@ def _senders(rows) -> str:
     if len(found) == 1:
         [(name, number)] = found
         who = "The entry names" if number == 1 else "Both entries name" if number == 2 else f"All {number:,} entries name"
-        return f'<p class="from">{who} “{_cell(name)}” as {"its" if number == 1 else "their"} submitter.</p>\n'
-    named = [f'“{_cell(name)}” ({number:,} {"entry" if number == 1 else "entries"})' for name, number in found]
+        return f'<p class="from">{who} {_quote(name)} as {"its" if number == 1 else "their"} submitter.</p>\n'
+    named = [f'{_quote(name)} ({number:,} {"entry" if number == 1 else "entries"})' for name, number in found]
     return f'<p class="from">The entries name {len(found)} submitters: {", ".join(named[:-1])} and {named[-1]}.</p>\n'
 
 

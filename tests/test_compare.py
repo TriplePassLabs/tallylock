@@ -105,7 +105,17 @@ def test_the_metrics_of_two_records_are_compared_before_their_scores(tmp_path, m
     # Nothing is known of the metrics behind the older profile, and one record twice has one kind of metric.
     for pair in ((strict, strict), (strict, other), (other, other)):
         cli.main(["compare", pair[0][:8], pair[1][:8], "--json"])
-        assert "metrics_changed" not in json.loads(capsys.readouterr().out)
+        assert not {"metrics_changed", "metrics_unknown"} & {*json.loads(capsys.readouterr().out)}
+    # A name of more than 200 characters is not on record, and then no metric of that run is.
+    long = recorded(tmp_path, V2, OWN, *(export({name: [metric("F" * 201, 1.0)] for name in "abd"}, str(number)) for number in range(2)))[1]
+    said = ("The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric "
+            "can look like a better version, and a harder one like a worse version. If one changed, look at that first.")
+    for args in ([*args[:2], long[:8], *args[3:]] for args in both):
+        assert cli.main(args + ["--json"]) in (0, 3)
+        found = json.loads(capsys.readouterr().out)
+        assert (found["metrics_unknown"], "metrics_changed" in found) == ({"detail": said, "parts": None}, False)
+        cli.main(args + ["--human"])
+        assert capsys.readouterr().out.splitlines()[1] == f"Warning: {said}"
 
 
 def test_the_command_that_swaps_two_files(tmp_path, monkeypatch, capsys):

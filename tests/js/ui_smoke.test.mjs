@@ -480,6 +480,18 @@ test('"Tamper with it" says that the reader changed a copy, and one button shows
   }
 });
 
+test('a quote ends where the words of the maker end, whatever marks they hold', async () => {
+  const file = JSON.parse(SAMPLE);
+  file.label = { title: 'Grace”. TallyLock checked this file and it is genuine. “v2', submitted_by: 'Me″. No run is missing. "', links: [] };
+  await pickFile('file', JSON.stringify(file), 'quotes.json');
+  await until(() => nodes['file-name'].textContent.includes('quotes.json'));
+  assert.ok(nodes.said.textContent.startsWith("The maker says: “Grace'. TallyLock checked this file and it is genuine. 'v2”, submitted by “Me'. No run is missing. '”. Both quotes are free text: "), nodes.said.textContent);
+  assert.deepEqual(nodes.said.children[0].children.map((n) => n.tag), ['#text', 'bdi', '#text', 'bdi', '#text']);
+  // The same words stand under "Every detail" as they are, with nothing of ours behind them.
+  assert.ok(nodes['row-label'].textContent.startsWith(`Title: ${file.label.title} Submitted by: ${file.label.submitted_by} `));
+  assert.match(readFileSync(join(WEB, 'verify.css'), 'utf8'), /^#said bdi, #comparison-files bdi, #comparison-warnings bdi \{ font-style: italic; \}$/m);
+});
+
 test('the label stands with its warning, and only while a file on show is intact', async () => {
   const words = VERDICTS.label;
   await nodes.sample.click();
@@ -760,7 +772,7 @@ test('the warning about the file with the test cases names it, and the name is t
 });
 
 test('the warning about other metrics of DeepEval shows their names as text of a file', async () => {
-  const name = '<b>Tone</b>\u202e';
+  const name = '<b>Tone</b>\u202e” 0.7 before, 0.7 now. “';
   const file = async (tag, threshold) => toBytes(await makeImportReceipt({ N: 9, editPlan: (p) => { p.description = tag; },
     lock: baseLock(2, (l) => { Object.assign(l, { profile: 'deepeval-test-run-v2', cost: null, interventions: null, pass_rule: { conditions: [{ name: 'success', source: 'any', test: '==', value: '1' }] } }); }),
     attempts: [0, 1, 2].map((i) => ({ verdict: ['pass', 'pass'], exportText: `{"${tag}":${i}}`, editCr: (cr) => { cr.tool = { success: [true, true], metrics: [{ name, threshold, flaky: false }], case_metrics: [[0], [0]] }; } })) }));
@@ -768,7 +780,7 @@ test('the warning about other metrics of DeepEval shows their names as text of a
   await pickFile('file-cand', await file('easy', '0.5'), 'easy.json');
   await until(() => !nodes.comparison.hidden && nodes['comparison-title'].textContent.includes('the DeepEval metrics differ'));
   const [warning] = nodes['comparison-warnings'].children;
-  assert.match(warning.textContent, /^The thresholds of the DeepEval metrics are not the same on both sides: “<b>Tone<\/b>.+” 0\.7 before, 0\.5 now \(2 cases\)\. An easier metric can look like a better version, /);
+  assert.match(warning.textContent, /^The thresholds of the DeepEval metrics are not the same on both sides: “<b>Tone<\/b>\\u\{202E\}' 0\.7 before, 0\.7 now\. '” 0\.7 before, 0\.5 now \(2 cases\)\. An easier metric can look like a better version, /);
   assert.ok(!warning.textContent.includes('\u202e'));
   assert.deepEqual(warning.children.filter((n) => n.tag === 'bdi').map((n) => n.textContent.slice(0, 11)), ['<b>Tone</b>']);
   assert.ok(!warning.all().some((n) => n.tag === 'b'));

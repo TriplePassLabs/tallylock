@@ -411,7 +411,7 @@ The JSON reports of `tallylock export --format receipt` and `tallylock share` ha
 
 ### What `compare` says about its two sides
 
-The JSON report of `tallylock compare`, with and without `--claims`, has two texts about what was compared. They stand first in the terminal. `sides` names the two records: `Before: record 6eb6436c, commit 1a2b3c4d. Now: record 91f0aa3e, commit 5e6f7a8b and changes.` "and changes" says that tracked files had changes that were in no commit, and two sets of changes at one commit get a digest each, `commit 5e6f7a8b and changes (1a3a311e)`. When the two commands differ, it shows both. When commit, command and changes look the same, it has what `tallylock score --all` shows to tell such plans apart. When both sides name one commit and one of them has changes, git knows nothing of the order, and `sides` says so. With `--claims` it is null when a file could not be read. `lock_changed` is there with `--claims` only, and only when the locks differ too much to compare, or when one of the two has none. It holds what a `lock_changed` reason of `tallylock gate` holds: in `detail` what changed and what to record for a comparison, and in `cases` the names of the cases that only one of two locks has. `metrics_changed` is there when the [DeepEval metrics](#other-deepeval-metrics) of the two sides differ, with `detail` and `parts` as in that reason of `tallylock gate`, and stands in the terminal as a warning below the two records. `order` is a warning under the same condition as the one of `share`: git shows that the second side is the older version. It is null otherwise.
+The JSON report of `tallylock compare`, with and without `--claims`, has two texts about what was compared. They stand first in the terminal. `sides` names the two records: `Before: record 6eb6436c, commit 1a2b3c4d. Now: record 91f0aa3e, commit 5e6f7a8b and changes.` "and changes" says that tracked files had changes that were in no commit, and two sets of changes at one commit get a digest each, `commit 5e6f7a8b and changes (1a3a311e)`. When the two commands differ, it shows both. When commit, command and changes look the same, it has what `tallylock score --all` shows to tell such plans apart. When both sides name one commit and one of them has changes, git knows nothing of the order, and `sides` says so. With `--claims` it is null when a file could not be read. `lock_changed` is there with `--claims` only, and only when the locks differ too much to compare, or when one of the two has none. It holds what a `lock_changed` reason of `tallylock gate` holds: in `detail` what changed and what to record for a comparison, and in `cases` the names of the cases that only one of two locks has. `metrics_changed` is there when the [DeepEval metrics](#other-deepeval-metrics) of the two sides differ, and `metrics_unknown` when those of a run are not on record. Both have `detail` and `parts` as in these reasons of `tallylock gate`. They stand in the terminal as warnings below the two records, behind those about errors and about another dataset file, as in the gate. `order` is a warning under the same condition as the one of `share`: git shows that the second side is the older version. It is null otherwise.
 
 ### Resolved in the 1A implementation
 
@@ -759,7 +759,15 @@ New in 0.3.6, written against DeepEval 4.3.7. It reads the same file as `deepeva
 
 `tool.metrics` and `tool.case_metrics` are both null when there are more than 64 different metrics, a name has more than 200 characters, a threshold has more than 40, or `tool.case_metrics` would have more than 20,000 places in all. Check I3 tests the part after every other field and names, in this order, `tool`, `tool.success`, `tool_disagreements`, `tool.metrics` or `tool.case_metrics`. `tests/vectors/evaltool/tool-part.json` pins it.
 
-**Other metrics on the other side.** `gate`, `compare` and the page warn when the metrics that decide are not the same on both sides, because an easier metric can look like a better version. For each case that both sides have a result for, they compare the names and the thresholds of its metrics, over the completed runs of each side that are compared. A metric that is marked flaky in all of them counts as not there. No answer changes by it. `tests/vectors/evaltool/metrics-changed.json` pins the sentence.
+**Other metrics on the other side.** `gate`, `compare` and the page warn when the metrics that decide are not the same on both sides, because an easier metric can look like a better version. They compare the names and the thresholds of the metrics, for each case that both sides have a result for, over the completed runs of each side that are compared:
+
+- The metrics of a case are all that ran in at least one of these runs, each with all its thresholds there. One that is marked flaky in all of them counts as not there.
+- A case that passed or failed without any metric, by an expectation for example, is one with no metric. So a metric that is gone is named: `Correctness only before (12 cases)`. TallyLock 0.3.6 left such a case out and said nothing.
+- A case that has no metric and is an `error` in every run, such as one that crashed before any metric ran, is left out. It counts as failed there.
+
+When `tool.metrics` is null in one of these runs, nothing is compared, and they say so in the same place: `The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed.` TallyLock 0.3.6 said nothing then. No answer changes by any of this. `tests/vectors/evaltool/metrics-changed.json` pins the sentences.
+
+**What this comparison cannot see**, because the case results do not hold it: an expectation, a classifier or its expected label; what a metric asks, and the model that judges; a metric that did not run in some of the runs; and a second metric of a case with the same name, threshold and mark. A change there shows only when it stands in the file of `--dataset`. DeepEval's strict mode does show, because it sets the threshold of most of its metrics to 1.
 
 #### The import row
 
@@ -914,6 +922,7 @@ New reasons:
 | `errors` | warn: a tenth of the compared results of a side or more are errors, or, when nothing was compared, of the candidate's completed runs (see [below](#results-that-are-errors)). With the prefix `anchor_` it is about the anchor's results |
 | `dataset_changed` | warn: both sides recorded the digest of their dataset file, and the two differ (see [below](#another-dataset-file)). With the prefix `anchor_`, a note |
 | `metrics_changed` | warn: the DeepEval metrics that decide are not the same on both sides (see [below](#other-deepeval-metrics)). With the prefix `anchor_`, a note |
+| `metrics_unknown` | warn, since 0.3.7: the DeepEval metrics of a compared run did not fit into its record, so nobody can see whether they changed (see [below](#other-deepeval-metrics)). With the prefix `anchor_`, a note |
 | `tool_disagrees` | note: the lock and the eval tool do not agree whether some of the candidate's cases passed (see [below](#a-lock-and-its-eval-tool)) |
 | `cases_not_locked` | warn: the candidate's results hold rows that the lock does not list, in at least one run. They were not compared |
 | `cases_added` | note: the candidate's lock has cases that the baseline's does not have (see below). They were not compared |
@@ -959,13 +968,15 @@ A lock fixes the list of cases and the pass rule. It does not hold what a case a
 
 A metric that asks for less can make a worse version look better. With the profile `deepeval-test-run-v2` the case results name the metrics that ran in each case, with the threshold and the `flaky` mark of each. When a metric that decides is not the same on both sides, in any case that both sides have, the gate adds `metrics_changed`, always a warning, and says it [right under the answer](#the-order-of-the-reasons): `The thresholds of your DeepEval metrics are not the same on both sides: Correctness 0.7 before, 0.5 now (16 cases).` It names up to 5 changes. It changes no state. A metric that is marked `flaky` on both sides decides nothing, so nothing is said of it. When both files hold one plan, only the later runs count as now. In an anchor it is a note. The other profiles do not record thresholds, and `gate --rule exact` says nothing.
 
+When the metrics of a compared run are more than its record holds, or their names or thresholds longer, the gate adds `metrics_unknown` in place of `metrics_changed`. It has the same severity and the same place, because a comparison that cannot see a change must not look like one that found none. [The profile](#the-profile-deepeval-test-run-v2) has the limits, the exact rule, and what no comparison of these files can see.
+
 #### A lock and its eval tool
 
 Some eval tools have a verdict of their own for each case. The pass rule of the lock decides, and `tool_disagreements` counts the cases of a run in which the two differ. When any completed run of the candidate has one, the gate adds the note `tool_disagrees`: `In 1 case your lock says fail and DeepEval says pass, in every candidate run: refund-2. The pass rule of your lock decides.` It names up to 5 cases when the file holds the tool's verdicts, which is so with `deepeval-test-run-v2`, or when it was exported with its outputs. Else it gives only the number of cases and, without a `run_id` in the context, the command that names them. The note stands on the terminal, in the summary and in the report. The comment leaves it out: its reader did not write the lock, and the note says nothing about the change. `--rule exact` does not have it.
 
 #### The order of the reasons
 
-The report lists the reasons in the order in which the checks ran. The terminal and the summary show them in this order: first `errors`, `anchor_errors`, `dataset_changed` and `metrics_changed`, right under the answer, because they can make all the rest worthless. Then what blocks, then the other warnings, then the notes. [The comment](#the-pull-request-comment) has an order of its own that begins the same way.
+The report lists the reasons in the order in which the checks ran. The terminal and the summary show them in this order: first `errors`, `anchor_errors`, `dataset_changed`, `metrics_changed` and `metrics_unknown`, right under the answer, because they can make all the rest worthless. Then what blocks, then the other warnings, then the notes. [The comment](#the-pull-request-comment) has an order of its own that begins the same way.
 
 #### Plain scores
 
@@ -997,6 +1008,8 @@ A report holds rates as exact fractions and p values as text with 4 decimals, ro
 #### Text a reader cannot see
 
 Text from a file or from the context is shown with these code points as escapes, `\u{202E}` for U+202E: U+0000 to U+001F, U+007F to U+00A0, U+00AD, U+034F, U+061C, U+115F to U+1160, U+1680, U+17B4 to U+17B5, U+180B to U+180F, U+2000 to U+200F, U+2028 to U+202F, U+205F to U+206F, U+2800, U+3000, U+3164, U+D800 to U+DFFF, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. The list is fixed. It is the text rule of 0.2, every `Default_Ignorable_Code_Point` of Unicode and the blank Braille pattern. `tests/vectors/display/invisible.json` holds it for the gate and for the verify page, and both are tested on every code point. `--rule exact` keeps the escapes of 0.2.
+
+Nothing in such a text can seem to end the quotation marks around it, so that what follows reads as a sentence of TallyLock (0.3.7). `tests/vectors/display/quotation-marks.json` lists the characters that look like such a mark. On the page and on a board, between `“` and `”`, each run of them becomes one `'`, and the page slants the text. `tallylock score --all` does the same between `"` and `"`. Elsewhere on the terminal a name in quotes is escaped as Python writes a string. The other characters of the list are escaped there too, `’` as `\u2019`, but for one between two letters. In Markdown a name stands in a code span.
 
 #### Text on the terminal
 
@@ -1031,7 +1044,7 @@ When `--on-unclear block` stops the check, the comment says `it may be worse`, o
 
 Below it stand, in this order and only where they apply:
 
-1. The warnings about errors, about [another dataset file](#another-dataset-file) and about [other DeepEval metrics](#other-deepeval-metrics), whose names stand in code spans.
+1. The warnings about errors, about [another dataset file](#another-dataset-file) and about [other DeepEval metrics](#other-deepeval-metrics), whose names stand in code spans, or about metrics that are not on record.
 2. What came out: the claims that are worse, or else a sentence for each claim that has something to say. `Not shown to be worse.` stands there only when nothing speaks against it: no reason that blocks or warns, except for a claim that is only unclear, no drop inside the tolerance and no run that failed.
 3. Up to 10 broken cases for each claim, with how many runs were compared on each side. When a claim is worse and no case broke for sure, up to 5 cases that got worse. When no case broke, a sentence that says so and how many could have.
 4. What to do: `Next:`, when a claim is worse and nothing above explains it yet, or what to do about cases without a result. A commit stands in a code span there, because GitHub makes a link to that one commit of a bare number, and not to what changed since. For a baseline with uncommitted changes the line says `what changed since the baseline (commit 5e6f7a8b and uncommitted changes)`, because a comparison of commits does not show those. The terminal and the summary have the same line, below the lists of cases.

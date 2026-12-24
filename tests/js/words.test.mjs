@@ -695,18 +695,28 @@ const named = (name) => (/^[A-Za-z0-9._/-]+$/.test(name) ? name : `'${name}'`);
 test('metrics of DeepEval that are not the same on both sides stand in the title and below it', async () => {
   const vectors = JSON.parse(readFileSync(join(VECTORS, 'evaltool', 'metrics-changed.json'), 'utf8'));
   const { got } = await say(three(P(30)), three(P(30)));
-  assert.deepEqual([got.metrics_changed, compareHeadline(got)[0], compareWarnings(got)], [[], 'No clear change', []]);
-  const evidence = ({ case_ids, runs }) => ({ lock: { set: { case_ids } }, runs: runs.map((tool) => ({ cr: { tool } })) });
+  assert.deepEqual([got.metrics_changed, got.metrics_unknown, compareHeadline(got)[0], compareWarnings(got)], [[], false, 'No clear change', []]);
+  // A case with a result passed, unless the vector says something else.
+  const evidence = ({ case_ids, runs }) => ({ lock: { set: { case_ids } }, runs: runs.map((tool) => ({ cr: { tool,
+    verdict: tool.verdict ?? case_ids.map((_, k) => (tool.case_metrics && tool.case_metrics[k] === null ? 'missing' : 'pass')) } })) });
+  const seen = { changed: 0, unknown: 0, none: 0 };
   for (const { name, before, now, text } of vectors) {
     const [a, b] = [before, now].map(evidence);
-    const differ = { ...got, metrics_changed: otherMetrics(a, b, b.runs) };
+    const differ = { ...got, ...otherMetrics(a, b, b.runs) };
     assert.deepEqual(compareWarnings(differ, [], named), text === null ? [] : [forAnybody(text)], name);
-    assert.deepEqual(compareHeadline(differ), text === null ? ['No clear change', null] : ['No clear change, but the DeepEval metrics differ', 'state-warn'], name);
+    const what = text === null ? 'none' : text.includes(' did not fit into the record ') ? 'unknown' : 'changed';
+    assert.deepEqual(compareHeadline(differ), { none: ['No clear change', null], changed: ['No clear change, but the DeepEval metrics differ', 'state-warn'],
+      unknown: ['No clear change, but the DeepEval metrics are not on record', 'state-warn'] }[what], name);
+    seen[what] += 1;
   }
-  assert.ok(vectors.length >= 19);
+  assert.ok(seen.changed >= 17 && seen.unknown === 3 && seen.none >= 11, JSON.stringify(seen));
+  // The other profiles never have them on record. Beside one of those, the profile that could have them says so.
+  const [none, few, many] = [undefined, { metrics: [], case_metrics: [[]] }, { metrics: null, case_metrics: null }].map((tool) => ({ lock: { set: { case_ids: ['a'] } }, runs: [{ cr: { tool, verdict: ['pass'] } }] }));
+  assert.deepEqual([[none, none], [none, few], [few, none], [none, many], [many, none]].map(([a, b]) => otherMetrics(a, b, b.runs)),
+    [false, false, false, true, true].map((metrics_unknown) => ({ metrics_changed: [], metrics_unknown })));
   // The file with the test cases often holds the metrics too, so the general sentence comes first.
   const [a, b] = [vectors[1].before, vectors[1].now].map(evidence);
-  const both = { ...got, dataset_changed: true, metrics_changed: otherMetrics(a, b, b.runs) };
+  const both = { ...got, dataset_changed: true, ...otherMetrics(a, b, b.runs) };
   assert.equal(compareHeadline(both)[0], 'No clear change, but the file with the test cases differs and the DeepEval metrics differ');
   assert.deepEqual(compareWarnings(both).map((text) => text.split(' not the same')[0]), ['The file with the test cases is', 'The thresholds of the DeepEval metrics are']);
 });

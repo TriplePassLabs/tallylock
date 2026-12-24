@@ -91,4 +91,4 @@ export async function receiptInZip(bytes, limit) {
   if (crc32(out) !== sum) fail(DAMAGED);
   return { bytes: out, name, others: files.length - 1 };
 }
-export const P_502280e3 = true; // see version.js
+export const P_c687c003 = true; // see version.js

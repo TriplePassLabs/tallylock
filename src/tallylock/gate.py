@@ -331,6 +331,7 @@ def _detail(code: str, values: dict) -> str:
         "errors": "{text}",
         "dataset_changed": "{text}",
         "metrics_changed": "{text}",
+        "metrics_unknown": "{text}",
         "tool_disagrees": "{text}",
         "unscored_runs": "{text}",
         "command_changed": "The candidate ran a different command than the {side}, so the two scores may not measure "
@@ -601,9 +602,10 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
         add("cases_added", "note", text=_cases_added(other.lock, cand, prefix.rstrip("_") or "baseline"))
     if compare.get("dataset_changed"):  # In an anchor nobody can do anything about it before the next release.
         add("dataset_changed", "note" if prefix else "warn", text=gatewords.dataset_changed(prefix.rstrip("_") or "baseline"))
-    if noisy and (moved := metrics_changed(other.lock, dict(other.completed_results()), cand.lock, dict(cand.completed_results()), own)):
-        moved = gatewords.since_the_anchor(moved) if prefix else moved
-        add("metrics_changed", "note" if prefix else "warn", text=moved["detail"], parts=moved["parts"])
+    if noisy:
+        for code, said in metrics(other.lock, dict(other.completed_results()), cand.lock, dict(cand.completed_results()), own).items():
+            said = gatewords.since_the_anchor(said) if prefix else said
+            add(code, "note" if prefix else "warn", text=said["detail"], parts=said["parts"])
     # G-13
     tolerance = {"baseline": dict(other.lock["tolerance"]), "candidate": dict(cand.lock["tolerance"]),
                  "widened": [], "narrowed": []}
@@ -658,12 +660,15 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     return out
 
 
-def metrics_changed(old: dict, before: dict, new: dict, now: dict, same_plan: bool = False) -> dict | None:
-    """The warning that DeepEval's metrics are not the same on both sides, in the form of gatewords.with_names. old, new: the locks;
-    before, now: the case results of the completed runs by seq."""
+def metrics(old: dict, before: dict, new: dict, now: dict, same_plan: bool = False) -> dict[str, dict]:
+    """What speaks against an answer in DeepEval's metrics: that they are not the same on both sides, or that nobody can see it. By the
+    code of the reason, in the form of gatewords.with_names. old, new: the locks; before, now: the case results of the completed runs
+    by seq."""
     if same_plan:  # Its later copy holds the runs of the earlier one too.
         now = {seq: value for seq, value in now.items() if seq not in before}
-    return gatewords.with_names(lambda show: evaltool.metrics_changed(old, before, new, now, show))
+    said = {"metrics_changed": gatewords.with_names(lambda show: evaltool.metrics_changed(old, before, new, now, show)),
+            "metrics_unknown": gatewords.with_names(lambda show: evaltool.metrics_unknown(before, now))}
+    return {code: found for code, found in said.items() if found is not None}
 
 
 def _noise(base: dict | None, cand: dict | None, options: Options) -> dict:

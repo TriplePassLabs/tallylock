@@ -2,6 +2,15 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.7 (not released yet)
+
+- **A case that lost all its DeepEval metrics is named.** Twelve cases had a metric that asked for 0.7. Then an expectation that is always true stood in its place, and the answer was "better" without a warning, because only cases with a metric on both sides were compared. Now a case that something else decided counts as one with no metric: "Correctness only before (12 cases)". This holds for `gate`, the job summary, the pull request comment, `compare` and the check page. A case that has no metric because it crashed is left out as before, since it counts as failed.
+- **Metrics that do not fit into the record are no silence.** A run holds up to 64 different DeepEval metrics, with names of up to 200 characters. With more or longer ones it holds none, and then the comparison above did not take place, and nothing said so. Now all of them say, in the same place: "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed." The JSON reports have it in `metrics_unknown`, which the gate gives as a warning. No answer changes by either of the two.
+- **The words of others stay in their quotes.** A title, a submitter, a metric or a file can have a name with a quotation mark in it. On the check page and on a board, such a name could end its quote, and the rest read like a sentence of TallyLock. Now each quotation mark inside becomes a single `'`, and the page slants the quote. On the terminal, a mark that only looks like the end of a quote is escaped, as the real one always was.
+- `compare --claims` names a changed dataset file before changed metrics, as `gate` does. It was the other way round.
+- The guide for DeepEval and the protocol say [what is compared of your metrics](docs/IMPORTS.md#deepeval-deepeval-test-run-v2), and what is not on record: expectations, classifiers, what a metric asks, and which model judges.
+- Since 0.3.6, `check` names the part of a claim line only when the line has several: "mean: claimed 0.950, recorded 0.910". Before, it said "segment 1 mean" for a line with one part. The notes of 0.3.6 left that out.
+
 ## 0.3.6 (2026-12-24)
 
 - **`compare` begins with what it compares.** It gave an answer and did not say which version was which, so two records in the wrong order looked like "better" for a version that got worse. Now the first line names both records with their commits, and says "and changes" for one that was recorded with uncommitted changes. When git shows that the second record is the older version, a warning gives the command the other way round. The JSON report has both in `sides` and `order`.

@@ -500,12 +500,13 @@ export const caseFile = (res) => readSetup(res.plan?.plan_fields.setup)?.dataset
 
 // What is said of the metrics that are not the same. quoted: how the name of one is written.
 const METRICS_SHOWN = 5;
+const EASIER = 'An easier metric can look like a better version, and a harder one like a worse version.';
 function theMetrics(changes, quoted) {
   const change = ({ name, was, is, cases }) => `${quoted(name)} ${was && is ? `${was} before, ${is} now`
     : was === '' || is === '' ? `marked flaky ${was ? 'now, not before' : 'before, not now'}` : `only ${was ? 'before' : 'now'}`} (${count(cases, 'case')})`;
   const more = changes.length - METRICS_SHOWN;
   return `The ${changes.every(({ was, is }) => was && is) ? 'thresholds of the DeepEval metrics' : 'DeepEval metrics of the cases'} are not the same on both sides: `
-    + `${changes.slice(0, METRICS_SHOWN).map(change).join('; ')}${more > 0 ? `; and ${count(more, 'more change')}` : ''}. An easier metric can look like a better version, and a harder one like a worse version. Look at that change first.`;
+    + `${changes.slice(0, METRICS_SHOWN).map(change).join('; ')}${more > 0 ? `; and ${count(more, 'more change')}` : ''}. ${EASIER} Look at that change first.`;
 }
 
 // What can make the answer a wrong one, as [words in the title, sentence below]. was, is: the quoted name of each file with
@@ -516,7 +517,8 @@ function speaksAgainst(got, [was, is] = [], quoted = String) {
   return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
     a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
     got.dataset_changed && ['the file with the test cases differs', `The file with the test cases${was && was === is ? `, ${was},` : ''} is not the same on both sides${was && is && was !== is ? `: ${was} before, ${is} now` : ''}. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.`],
-    got.metrics_changed?.length > 0 && ['the DeepEval metrics differ', theMetrics(got.metrics_changed, quoted)]].filter(Boolean);
+    got.metrics_changed?.length > 0 && ['the DeepEval metrics differ', theMetrics(got.metrics_changed, quoted)],
+    got.metrics_unknown && ['the DeepEval metrics are not on record', `The DeepEval metrics of the cases did not fit into the record of these runs, so this cannot show whether they changed. ${EASIER} If one changed, look at that first.`]].filter(Boolean);
 }
 
 export function compareWarnings(got, names, quoted) {
@@ -595,4 +597,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_502280e3 = true; // see version.js
+export const P_c687c003 = true; // see version.js

@@ -1444,8 +1444,7 @@ def _claims_compare(args, phase):
             found['lock_changed'] = moved
         if result['reason'] is None:
             old, new = ((info['lock'], compare.results_in(data)) for (_, info), data in zip(plans, sides))
-            if moved := gate.metrics_changed(*old, *new, plans[0][0] == plans[1][0]):
-                found['metrics_changed'] = moved
+            found |= gate.metrics(*old, *new, plans[0][0] == plans[1][0])
         return found
     if args.rule == 'exact':
         if args.min_detectable is not None:

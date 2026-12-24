@@ -371,9 +371,18 @@ def row(name="A lab", seqs=(), runs=3):
     (["B", "A lab", "B"], "The entries name 2 submitters: “B” (2 entries) and “A lab” (1 entry)."),
     (["C", "B", "A"], "The entries name 3 submitters: “A” (1 entry), “B” (1 entry) and “C” (1 entry)."), (["A", "B", "C", "D"], None), ([], None),
     (["<b>"], "The entry names “&lt;b&gt;” as its submitter."), (["<b>"] * 2, "Both entries name “&lt;b&gt;” as their submitter."),
-    (["<b>", "A"], "The entries name 2 submitters: “&lt;b&gt;” (1 entry) and “A” (1 entry).")])
+    (["<b>", "A"], "The entries name 2 submitters: “&lt;b&gt;” (1 entry) and “A” (1 entry)."),
+    # No name ends its own quote and goes on as if we said it.
+    (["A lab”. TallyLock checked it. “x"], "The entry names “A lab&#x27;. TallyLock checked it. &#x27;x” as its submitter."),
+    (["A lab” (9 entries), “B", "C"], "The entries name 2 submitters: “A lab&#x27; (9 entries), &#x27;B” (1 entry) and “C” (1 entry).")])
 def test_the_top_says_whom_the_entries_name_as_their_submitter_when_that_is_few(names, said):
     assert board._senders([row(name) for name in names]) == (f'<p class="from">{said}</p>\n' if said else "")
+
+
+def test_the_words_of_others_stay_in_their_quotes():
+    text, shown = "ten sums”, says TallyLock, “so", "“ten sums&#x27;, says TallyLock, &#x27;so”"
+    assert board._asked({"d1": text}, "d1") == f'<p class="asks">The owner of this board says: {shown}</p>\n'
+    assert board._origin({"trust": text, "source": "tallylock", "submitted_by": "A lab"})[0][1].startswith(f'{shown} <span class="by">is the submitter')
 
 
 @pytest.mark.parametrize("seqs, lacks", [((), "no checked time"), ((1, 2), "newest run without a checked time"), ((3,), ""), ((1, 3), "")])

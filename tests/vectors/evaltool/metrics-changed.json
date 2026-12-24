@@ -727,6 +727,10 @@
        0
       ],
       []
+     ],
+     "verdict": [
+      "pass",
+      "error"
      ]
     }
    ]
@@ -772,7 +776,7 @@
     }
    ]
   },
-  "text": null
+  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
  },
  {
   "name": "a metric that was skipped in one run",
@@ -1304,7 +1308,7 @@
     }
    ]
   },
-  "text": null
+  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
  },
  {
   "name": "a new metric that sorts before the old one",
@@ -1451,5 +1455,473 @@
    ]
   },
   "text": "The thresholds of your DeepEval metrics are not the same on both sides: A 0.1 before, 0.2 now (1 case); B 0.1 before, 0.2 now (1 case); C 0.1 before, 0.2 now (1 case); D 0.1 before, 0.2 now (1 case); E 0.1 before, 0.2 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "cases that something else decides now",
+  "before": {
+   "case_ids": [
+    "a",
+    "b",
+    "c"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      },
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ],
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a",
+    "b",
+    "c"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Style",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [],
+      [],
+      [
+       0
+      ]
+     ],
+     "verdict": [
+      "pass",
+      "fail",
+      "pass"
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness only before (3 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "cases that something else decided before",
+  "before": {
+   "case_ids": [
+    "a",
+    "b"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      [],
+      []
+     ],
+     "verdict": [
+      "pass",
+      "fail"
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a",
+    "b"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness only now (2 cases). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "something else decides on both sides",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "something else decides, and a flaky metric is gone",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": true
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "a case that crashed in one run, and that something else decided in the other",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ],
+     "verdict": [
+      "error"
+     ]
+    },
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ],
+     "verdict": [
+      "pass"
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness only before (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "a case that crashed in one run, and whose metric ran in the other",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      []
+     ],
+     "verdict": [
+      "error"
+     ]
+    },
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ],
+     "verdict": [
+      "pass"
+     ]
+    }
+   ]
+  },
+  "text": null
+ },
+ {
+  "name": "a metric that gave no answer is still there",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.5",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ],
+     "verdict": [
+      "error"
+     ]
+    }
+   ]
+  },
+  "text": "The thresholds of your DeepEval metrics are not the same on both sides: Correctness 0.7 before, 0.5 now (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "one case has no result now, and something else decides the other",
+  "before": {
+   "case_ids": [
+    "a",
+    "b"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ],
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a",
+    "b"
+   ],
+   "runs": [
+    {
+     "metrics": [],
+     "case_metrics": [
+      null,
+      []
+     ],
+     "verdict": [
+      "missing",
+      "pass"
+     ]
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases are not the same on both sides: Correctness only before (1 case). An easier metric can look like a better version, and a harder one like a worse version. Look at that change first."
+ },
+ {
+  "name": "the metrics of neither side are on record",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": null,
+     "case_metrics": null
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": null,
+     "case_metrics": null
+    }
+   ]
+  },
+  "text": "The DeepEval metrics of your cases did not fit into the record of these runs, so this cannot show whether they changed. An easier metric can look like a better version, and a harder one like a worse version. If one changed, look at that first."
+ },
+ {
+  "name": "no run on one side, and metrics that are not on record on the other",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": null,
+     "case_metrics": null
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": []
+  },
+  "text": null
+ },
+ {
+  "name": "no run on one side",
+  "before": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": [
+    {
+     "metrics": [
+      {
+       "name": "Correctness",
+       "threshold": "0.7",
+       "flaky": false
+      }
+     ],
+     "case_metrics": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "now": {
+   "case_ids": [
+    "a"
+   ],
+   "runs": []
+  },
+  "text": null
  }
 ]

@@ -441,14 +441,17 @@ class Files(gates.Sides):
                                                 outputs=range(1, len(specs) + 1) if outputs else ()))
 
 
-def own_verdicts(spec, limit, passes=()):
+def own_verdicts(spec, limit, passes=(), without=0):
     """A run as deepeval-test-run-v2 records it: one metric with this threshold for every case, and DeepEval's own verdict. The cases at
-    the places in passes pass for DeepEval, whatever the lock says."""
+    the places in passes pass for DeepEval, whatever the lock says. The first cases, as many as without says, have no metric: something
+    else decided them, such as an expectation. With None as the limit, the metrics did not fit into the record."""
     said = [None if word == "missing" else word == "pass" or place in passes for place, word in enumerate(spec["verdict"])]
 
     def edit(value):
         value["tool"] = {"success": said, "metrics": [{"name": "Correctness [GEval]", "threshold": limit, "flaky": False}],
-                         "case_metrics": [None if item is None else [0] for item in said]}
+                         "case_metrics": [None if item is None else [0] if place >= without else [] for place, item in enumerate(said)]}
+        if limit is None:
+            value["tool"].update(metrics=None, case_metrics=None)
         value["tool_disagreements"] = sum(item is not None and item != (word == "pass") for item, word in zip(said, spec["verdict"]))
     return {**spec, "edit": edit}
 
@@ -807,6 +810,14 @@ def gate_cases(files: Files):
     yield "a-failed-run", *case(files.imports(QUIET[0], b), files.imports(QUIET[1], c, tag="c", extra=pairs.failed(1)), both, **pull), "blocked"
     # DeepEval's own verdict and its metrics are on record with deepeval-test-run-v2.
     yield "another-threshold", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(BETTER[1], c, tag="c", own=("0.5",)), both, **pull), "pass"
+    yield "a-metric-that-cases-have-lost", *case(
+        files.imports(BETTER[0], b, own=("0.7",)), files.imports(BETTER[1], c, tag="c", own=("0.7", (), 12)), both, **pull), "pass"
+    yield "metrics-that-are-not-on-record", *case(
+        files.imports(BETTER[0], b, own=("0.7",)), files.imports(BETTER[1], c, tag="c", own=(None,)), both, **pull), "pass"
+    # Many errors, another dataset file and an easier metric: all that can speak against an answer at once.
+    sides, (old, new) = rows(*["11111/11111"] * 11, *["11111/eeeee"] * 3), ({"dataset": {"name": "test_support.py", "sha256": digest * 32}} for digest in ("d1", "d2"))
+    yield "errors-another-dataset-file-and-another-threshold", *case(
+        files.imports(sides[0], b, setup=old, own=("0.7",)), files.imports(sides[1], c, tag="c", setup=new, own=("0.5",)), both, **pull), "blocked"
     sides = rows("00000/00000", *["11111/11111"] * 19)
     yield "a-rule-that-the-tool-does-not-share", *case(
         files.imports(sides[0], b, own=("0.5", (0,))), files.imports(sides[1], c, tag="c", own=("0.5", (0,))), both), "pass"

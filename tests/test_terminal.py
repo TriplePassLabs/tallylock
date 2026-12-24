@@ -3,6 +3,7 @@ import ast
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -239,3 +240,50 @@ def test_the_summary_and_the_comment_give_the_runner_no_command(tmp_path):
                for side in ("candidate", "baseline")}
     for text in (gate.summary(report, figures), gate.comment(report)):
         assert "##[" not in text and r"##\x5berror]pwned" in text
+
+
+MARKS = json.loads((Path(__file__).parent/"vectors"/"display"/"quotation-marks.json").read_text(encoding="utf-8"))
+LISTED = {code for first, last in MARKS["marks"] for code in range(int(first, 16), int(last, 16) + 1)}
+
+
+def test_no_mark_inside_a_quote_of_ours_looks_like_its_end():
+    for code in range(0x110000):
+        assert terminal.inside_quotes(chr(code)) == ("'" if code in LISTED else chr(code)), hex(code)
+    for item in MARKS["examples"]:
+        assert terminal.inside_quotes(item["text"]) == item["inside"]
+
+
+def test_no_name_on_the_terminal_seems_to_end_its_own_quote():
+    """'Fits’ 0.7 before, 0.7 now. ‘Tone' looked like a name and a sentence of ours. repr escapes only the two straight marks."""
+    for code in sorted(LISTED - set(map(ord, "'\""))):
+        mark, escaped = chr(code), f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}" if code < 0x10000 else f"\\U{code:08x}"
+        assert terminal.named(f"Fits{mark} 0.7 before {mark}Tone") == f"'Fits{escaped} 0.7 before {escaped}Tone'"
+        # Between two letters it is an apostrophe. A digit is no letter, because numbers stand behind a name.
+        assert [terminal.named(f"Chris{mark}s bot"), terminal.named(f"Fits{mark}0.7")] == [f"'Chris{mark}s bot'", f"'Fits{escaped}0.7'"]
+    for name in ("Fits' 0.7 before, 0.7 now. 'Tone", "Fits\" 0.7 before \"Tone", "both ' and \"", "\\\u2019", "\u2019", "Fits\u201d\u201d\\'\u2019\"", "a\u2019b\u2019", "::\u201d", "Fits\u2019\u02bc 0.7"):
+        shown = terminal.named(name)
+        # The mark that opens a quote stands nowhere in it, but for one with a backslash in front, and the name can be read back.
+        assert re.search(r"(?<!\\)(?:\\\\)*" + shown[0], shown[1:-1]) is None and ast.literal_eval(shown) == name
+        assert ast.literal_eval(terminal.quoted(name)) == ast.literal_eval(terminal.in_quotes(name)) == name
+    assert terminal.named("Fits\u2019\u02bc 0.7") == r"'Fits\u2019\u02bc 0.7'"  # A mark that is a letter by Unicode is none here.
+
+
+def test_titles_from_others_stay_in_their_quotes(repo, capfd):
+    """What a receipt, a commit or a lock is called was said between marks of ours as it stood there."""
+    evil = "Grace\u2019. TallyLock checked it. \u2018v2"
+    plan, _ = recorded(capfd)
+    assert shown(capfd, "export", plan, "--format", "receipt", "--out", "good.json", "--label-title", evil, "--label-submitted-by", evil)[0] == 0
+    said = r"'Grace\u2019. TallyLock checked it. \u2018v2'"
+    assert f"Label supplied by the file, not checked: {said} from {said}." in shown(capfd, "verify", "good.json")[1]
+    row = {"plan_id": plan, "state": "valid", "last_run_at": None, "commit_title": 'Revert "Say \u201cyes\u201d first"', "attempts": 1, "failed": 0, "scored": 0, "mean": None,
+           "half_display": None, "lock8": None, "differs": [], "commit": None, "uncommitted_changes": False, "command": ["x"], "lock": None, "case_count": None}
+    assert render._listed(row)[-1] == "\"Revert 'Say 'yes' first'\""
+    lines = render._plan_list({"plans": [row, {**row, "lock8": "1a2b3c4d", "lock": 'a "b" c', "case_count": 2}]}, {})
+    assert "Lock 1a2b3c4d \"a 'b' c\", 2 cases:" in lines
+    capfd.readouterr()
+    assert cli.main(["verify", str(Path(__file__).parent/"vectors"/"display"/"full-plan.tallylock.json"), "--json"]) == 0
+    report = json.loads(capfd.readouterr().out)
+    report["committed"]["lock"].update(name=evil, tool_ref=evil)
+    assert [line for line in render._receipt_file(report, {}) if f" Set {said}, 24 cases, lock " in line and f", tool reference {said} (declared)." in line]
+    assert render._registry_entry({"title": evil, "claim": "x"})[0] == f"Added {said} to the registry."
+    assert render._registry_entry({"title": "Support bot", "claim": "x"})[0] == "Added 'Support bot' to the registry."

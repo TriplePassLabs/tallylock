@@ -197,7 +197,7 @@ def _warnings(report: dict, was: str, code) -> list[str]:
     sides = (("candidate", main.get("candidate"), "now"), ("baseline", main.get("baseline"), was), ("anchor", old.get("baseline"), "in the anchor"))
     return [f"Warning: {text}" for text in (
         *(gatewords.errors_first(side, count, f"results {when}", "that side") for side, count, when in sides if count and gatewords.many_errors(count)),
-        *(told(item) for item in first if item["code"] in ("dataset_changed", "metrics_changed")))]
+        *(told(item) for item in first if item["code"] in ("dataset_changed", "metrics_changed", "metrics_unknown")))]
 
 
 def _listed(report: dict, escape, code) -> list[str]:

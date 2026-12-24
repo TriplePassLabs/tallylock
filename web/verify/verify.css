@@ -42,6 +42,9 @@ h3 { font-size: 1.15rem; font-weight: 800; margin: 26px 0 8px; }
 p { margin: 0 0 10px; max-width: 44rem; }
 code, .value, #moved bdi { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 code { font-size: 0.92em; }
+
+/* The words of others in a sentence of this page: a reader sees where they end. */
+#said bdi, #comparison-files bdi, #comparison-warnings bdi { font-style: italic; }
 .offline { padding: 12px 16px; border: 1px solid var(--warn); color: var(--warn); }
 
 /* ui.js takes this line away when it starts. If that takes more than five seconds, the line shows until then. */

@@ -54,6 +54,11 @@ const BIDI = (cp) =>
 const INVISIBLE = [[0x34f, 0x34f], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f], [0x2800, 0x2800], [0x3164, 0x3164], [0xfe00, 0xfe0f],
   [0xffa0, 0xffa0], [0xfff0, 0xfff8], [0x1bca0, 0x1bca3], [0x1d173, 0x1d17a], [0xe0080, 0xe0fff]];
 
+// What can look like the end of a quote: curly marks, primes, accents and the like, as a fixed list.
+const MARKS = /["'\u00b4\u02b9-\u02bd\u02c8\u02ca\u02dd\u02ee\u02f5-\u02f6\u0374\u0384\u055a-\u055b\u055d\u05f3-\u05f4\u07f4-\u07f5\u1fbd\u1fbf\u1ffd-\u1ffe\u2018-\u201f\u2032-\u2037\u2057\u275b-\u2760\u2e42\u3003\u301d-\u301f\ua78b-\ua78c\uff02\uff07\u{1f676}-\u{1f678}]+/gu;
+// Text from a file for a place between quotation marks of this page. Each run of marks becomes one ', as in a quote inside a quote.
+export const insideQuotes = (s) => s.replace(MARKS, "'");
+
 // Text for display: bidi controls, other forbidden code points, line breaks and
 // invisible characters are shown as \u{XXXX}, so nothing unseen reaches the page.
 export function escapeForDisplay(s) {
@@ -68,4 +73,4 @@ export function escapeForDisplay(s) {
   }
   return out;
 }
-export const P_502280e3 = true; // see version.js
+export const P_c687c003 = true; // see version.js
