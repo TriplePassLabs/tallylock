@@ -49,6 +49,8 @@ The human intervention rate uses both tests at 0.5% each. Cost per finished task
 
 **Too few runs is not a pass.** Fewer than 3 runs a side is always "not enough runs". Above that, TallyLock works out how many always passing cases would have to break before it usually noticed. If that is more than 10% of the set, rounded up to whole cases, the answer is again "not enough runs". `--min-detectable` sets this share: the share of the cases that may break outright without this check usually noticing. When it says that it would usually notice 3 broken cases, it does notice them 72 to 88 times in 100 in simulation, with 20 to 400 cases and 3 or 5 runs a side. All of this is about cases that break outright. A small drop spread over many cases [takes more runs](#how-many-runs-do-i-need).
 
+**No results are not a pass either.** When no run of a side gave results, or when more than half of all its results are errors or missing, TallyLock compares nothing, and `gate` blocks whatever any option says. Below that, an error counts as failed, and so does a missing result.
+
 Use at least 5 runs a side. With steady cases the check then accepts a set of any size; 3 runs need at least 11 cases. A set of up to 10 cases with flaky ones can need 7 runs a side, and with the default settings 7 are always accepted. In such a small set the check must notice a single broken case, and a flaky case can look broken by chance. In a simulation where every case passed half of the time, 5 runs a side were too few to judge the pass rate 35 times in 100 with 5 cases and 74 times in 100 with 10. The message says how many runs it takes to notice that one case.
 
 Costs need the runs more than anything else. In a simulation where half of the cases are flaky and nothing changed, 3 runs a side were too few to judge the cost 7 to 9 times in 10, and 5 runs a side at most 1 time in 10.
@@ -65,7 +67,7 @@ Welch's test, for costs and plain scores, is an approximation. With 3 runs on on
 
 Costs and plain scores have no such look. One baseline run that is far off mostly makes them `not enough runs`. One that is less far off can hide a small change without a word. In simulation with 10 runs a side and little noise, a baseline run at 1.5 times the cost hid a rise of 3% every time and one of 5% half of the time. A baseline score of 0.5 next to scores of 0.9 hid a drop of 0.02 every time and one of 0.04 half of the time. Without a tolerance, rises of the cost by 10% stayed hidden in at most 1% of the trials, and drops of the score by 0.08 never did.
 
-**Two comparisons are two chances.** An anchor release is a second comparison with its own 5%. So is every re-run of a check: running it again until it passes is the best-of-N problem in another place. The pull request comment keeps the earlier verdicts for that reason.
+**Two comparisons are two chances.** An anchor release is a second comparison with its own 5%. So is every re-run of a check: running it again until it passes is the best-of-N problem in another place. The pull request comment keeps the earlier verdicts for that reason. When the base branch itself is worse than that release by the same tests, the second comparison only warns, because the pull request did not cause it ([more](RELEASE_CHECK.md#where-the-baseline-comes-from)).
 
 The worst run is still shown for every claim. It no longer decides: the worst of five runs gets worse by adding runs.
 
