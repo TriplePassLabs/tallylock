@@ -4,7 +4,7 @@ The check compares the runs of a new version with the runs of an earlier one, th
 
 On GitHub, the action [`TriplePassLabs/tallylock-action`](https://github.com/TriplePassLabs/tallylock-action) does this for [every pull request](#check-every-pull-request) and for [every release](#check-a-release). Anywhere else, [`tallylock gate`](#check-two-receipt-files-yourself) does it on two receipt files.
 
-The current release of the action is [v2.1.3](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.3), an immutable release that installs TallyLock 0.3.5. Its README has the two workflow files, ready to copy, and every option.
+The current release of the action is [v2.1.4](https://github.com/TriplePassLabs/tallylock-action/releases/tag/v2.1.4), an immutable release that installs TallyLock 0.3.6. Its README has the two workflow files, ready to copy, and every option.
 
 ## Check every pull request
 
@@ -19,7 +19,7 @@ This is the part about your eval:
 
 ```yaml
       - run: python -m pip install -r evals/requirements.txt
-      - uses: TriplePassLabs/tallylock-action@06cb6070a365f55458820a4421bac03ed233939d # v2.1.3
+      - uses: TriplePassLabs/tallylock-action@908e494b452d76e885bb857f2a1fd7b9b6f68cc8 # v2.1.4
         with:
           lock: evals/lock.json
           command: '["python", "evals/run_eval.py"]'
@@ -43,7 +43,7 @@ The first line is the answer, and it says whether the check is red or green. Bel
 > - `date-outage`
 > - `date-renewal`
 >
-> Next: look for the cause in what changed since commit 2d56b1cf, or in something outside the code, such as the model itself.
+> Next: look for the cause in what changed since commit 7ce5758c, or in something outside the code, such as the model itself.
 >
 > | | Result | Before | Now |
 > |---|---|---|---|
@@ -51,7 +51,7 @@ The first line is the answer, and it says whether the check is red or green. Bel
 >
 > ▸ More: the runs, cases that moved, what this check can see, the commits, and the receipt
 >
-> This is for commit 19a32477, as it would be after the merge into `example`. The check ran this pull request's own code, so it cannot tell whether the eval itself got easier.
+> This is for commit 79aa8cfb, as it would be after the merge into `example`. The check ran this pull request's own code, so it cannot tell whether the eval itself got easier.
 
 [This comment](https://github.com/TriplePassLabs/tallylock-action-demo/pull/41) is from a pull request that stays open in the demo repository, shown here without its links. "Before" are the runs of the baseline, "now" those of the pull request. The line with the arrow opens when you click it. The base branch is called `example` there. [Another pull request](https://github.com/TriplePassLabs/tallylock-action-demo/pull/42) breaks nothing, and its check is green.
 
