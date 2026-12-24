@@ -363,8 +363,11 @@ def test_a_link_for_two_versions_speaks_of_both(repo, capsys, monkeypatch):
         assert code == 0 and human(capsys, "export", report["plan_id"], "--format", "receipt", "--out", name)[0] == 0
     code, lines, _ = human(capsys, "share", "new.json", "--baseline", "old.json", "--github", "a/b")
     said = "his folder holds 2 records of this code, command and lock, and this is the {} of them."
-    place = lines.index("T" + said.format("2nd"))
-    assert code == 0 and lines[place + 1] == "About the baseline: t" + said.format("1st")
+    place, untitled = lines.index("T" + said.format("2nd")), "his receipt has no title that says what was measured. To give it one, export it again: "
+    assert code == 0 and lines[place + 2] == "About the baseline: t" + said.format("1st")
+    old, new = ledger.list_plans(root)
+    assert lines[place + 1].startswith(f"T{untitled}tallylock export {new[:8]} ")
+    assert lines[place + 3].startswith(f"About the baseline: t{untitled}tallylock export {old[:8]} ")
 
 
 def test_a_record_that_is_the_only_one_of_its_version_says_nothing(folder, capsys, tmp_path, monkeypatch):
