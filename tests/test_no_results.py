@@ -487,6 +487,20 @@ def test_compare_says_it_once_for_all_claims(tmp_path, capsys):
     assert said(few, made(B, [], dead=5)) == [nothing.format("candidate", "", 5, "candidate"), step, f"{only.format('baseline', 3, 'baseline')} {again}"]
 
 
+def test_compare_answers_when_enough_runs_gave_results_beside_failed_ones(tmp_path, capsys):
+    for name, data in (("old.json", made(B, dead=2)), ("new.json", made(C, rows(*["11111"] * 12, *["00000"] * 4), dead=1))):
+        (tmp_path/name).write_bytes(data)
+    argv = ["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims"]
+    assert cli.main([*argv, "--human"]) == 3
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].startswith("Pass rate: worse. The pass rate fell from 100.0% to 75.0%. ") and lines[3] == "Human intervention rate: not worse. 0.0% before, 0.0% after."
+    assert lines[-3:] == ["Baseline: 7 runs, 5 completed, 2 failed.", "Candidate: 6 runs, 5 completed, 1 failed.",
+                          "Exit code 3: at least one result is worse or unknown."]
+    assert cli.main([*argv, "--json"]) == 3
+    report = json.loads(capsys.readouterr().out)
+    assert report["reason"] is None and {side: found[0]["runs"] for side, found in report["failures"].items()} == {"baseline": 2, "candidate": 1}
+
+
 def test_compare_says_nothing_of_the_claims_when_most_results_are_none(tmp_path, capsys):
     """Beside a baseline full of errors every claim was "better"."""
     def said(before, now, *more):
