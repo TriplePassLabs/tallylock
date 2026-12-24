@@ -98,6 +98,10 @@ def test_a_reference_file_without_any_verdict_needs_a_rule(lock_new, repo):
         "not marked flaky, no classifier with an expected label, and no expectations. Say what a pass is: write rule.json with ")
     assert message.endswith(' Scores in this file: "Concise", "Contains".')
     assert lock_new(V2, repo/"run.json", at_least("Concise"))[0] == 0
+    # A metric that is itself called success is not DeepEval's verdict on the case.
+    (repo/"named.json").write_text(json.dumps(run).replace('"name": "Concise"', '"name": "success"'))
+    code, report, _ = lock_new(V2, repo/"named.json")
+    assert code == 2 and report["errors"][0]["message"].endswith(' Scores in this file: "Contains".')
 
 
 def test_automatic_names_are_told_for_both_profiles(lock_new, repo):

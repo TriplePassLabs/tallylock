@@ -1,0 +1,85 @@
+{
+ "testCases": [
+  {
+   "name": "c1",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": false,
+   "metricsData": [
+    {
+     "name": "Fits",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0,
+   "trace": {
+    "baseSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": false,
+        "score": 0.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "c2",
+   "input": "q",
+   "actualOutput": "a",
+   "flaky": false,
+   "success": true,
+   "metricsData": [
+    {
+     "name": "Style",
+     "threshold": 1.0,
+     "success": true,
+     "score": 1.0,
+     "strictMode": false,
+     "flaky": false
+    }
+   ],
+   "order": 0,
+   "trace": {
+    "baseSpans": [
+     {
+      "uuid": "p",
+      "name": "p",
+      "status": "SUCCESS",
+      "type": "base",
+      "metricsData": [
+       {
+        "name": "Fits",
+        "threshold": 1.0,
+        "success": true,
+        "score": 1.0,
+        "strictMode": false,
+        "flaky": false
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "metricsScores": [],
+ "testPassed": 0,
+ "testFailed": 0,
+ "runDuration": 0.5,
+ "official": false
+}

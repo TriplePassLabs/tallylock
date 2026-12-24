@@ -214,6 +214,17 @@ def test_a_record_in_the_folder_names_the_cases_and_a_redacted_one_counts_them(r
     assert evaltool.in_record(root, plan) == "In every run, your lock and DeepEval do not agree whether 1 case passed."
 
 
+def test_a_run_that_failed_has_no_results_and_no_exports(repo):
+    root, plan = recorded(repo, V1, FITS, *(export({"refund-1": GOOD, "refund-2": HALF}, f"run {number}") for number in range(2)))
+    lock = locks.build(V1, ["refund-1", "refund-2"], "set", FITS)
+    missing = ledger.ImportRequest(lock, [repo/"never-written.json"], "file")
+    assert ledger.run_attempt(ledger.start_plan(root, ["tallylock", "import", V1], lock=lock), anchor=False, tsa=False, importing=missing)["outcome"] == "failed"
+    assert evaltool.in_record(root, plan) == SAID.replace("every run", "every completed run")
+    _, state = receipt.verify_state(receipt.build(root, plan, with_outputs=True)[0])
+    assert evaltool.of_receipt(state) == SAID.replace("every run", "every completed run")
+    assert [receipt.exports(state, seq) is None for seq in (1, 2, 3)] == [False, False, True]
+
+
 def test_a_record_with_nothing_to_say(repo):
     root, plan = recorded(repo, V1, FITS, export({"refund-1": GOOD}))
     assert evaltool.in_record(root, plan) is None

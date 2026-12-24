@@ -122,6 +122,10 @@ def _rules():
     own = lock(PROFILE, [row["name"] for row in rows], [score("Fits")])
     yield Case("pos-rule-of-its-own", own, {E: text(run(rows))}, "completed",
                notes=["c2: the lock says fail and DeepEval says pass; c3 the other way round; c4 has no Fits and c8 has two, so they are errors"])
+    parts = [case("c1", metric("Fits", 1.0), trace={"baseSpans": [part("p", metric("Fits", 0.0))]}, success=False),
+             case("c2", metric("Style", 1.0), trace={"baseSpans": [part("p", metric("Fits", 1.0))]})]
+    yield Case("pos-a-rule-does-not-read-the-parts", lock(PROFILE, ["c1", "c2"], [score("Fits")]), {E: text(run(parts))}, "completed",
+               notes=["a score is a metric of the case itself: c1 passes, and c2 has none of that name"])
     called = [case("c1", metric("success", 0.0), success=False), case("c2", metric("success", 1.0), metric("Fits", 0.0), success=False),
               case("c3", metric("success", 0.0, flaky=True), metric("Fits", 1.0))]
     yield Case("pos-a-metric-called-success", lock(PROFILE, ["c1", "c2", "c3"], [PASS]), {E: text(run(called))}, "completed",
@@ -138,7 +142,7 @@ def cases():
     chat = {"name": "c3", "success": False, "metricsData": [metric("Resolved", 0.0)], "turns": [], "runDuration": 0.0, "order": 0, "flaky": False}
     yield Case("pos-extra-row-and-a-conversation", base, {E: text(run([*ok[:2], case("c9", metric("other", 1.0))], [chat]))}, "completed")
     marks = [case("c1", metric("acc", 1.0), tags=["human-approved", "x"], metadata={"handoff": "human"}),
-             case("c2", metric("acc", 1.0), metadata={"handoff": "none"}), ok[2]]
+             case("c2", metric("acc", 1.0), metadata={"handoff": "none"}), case("c3", metric("acc", 1.0), tags=["human-approved"])]
     yield Case("pos-help-of-a-human", dict(base, interventions=HUMAN), {E: text(run(marks))}, "completed")
     label = {"name": "Topic", "expectedLabel": "a", "success": True}
     paid = [case("c1", metric("acc", 1.0, evaluationCost=0.0004), tokenCost=0.001, trace={"baseSpans": [part("p", metric("acc", 1.0, evaluationCost=0.002)),
@@ -158,6 +162,11 @@ def cases():
     yield Case("neg-no-test-cases", base, {E: text({"identifier": "x"})}, "failed", "import_wrong_shape")
     yield Case("neg-test-cases-not-a-list", base, {E: text({"testCases": {}})}, "failed", "import_wrong_shape")
     yield Case("neg-latest-test-run-wrapper", base, {E: (REAL/"latest_test_run.json").read_bytes()}, "failed", "import_wrong_shape")
+    yield Case("neg-wrapper-with-test-cases", base, {E: text(run(ok, testRunData={}))}, "failed", "import_wrong_shape")
+    for name in ("test_cases", "conversational_test_cases", "metrics_data", "metrics_scores", "test_passed"):
+        yield Case(f"neg-python-name-{name.replace('_', '-')}", base, {E: text(run(ok, **{name: 1}))}, "failed", "import_unknown_version")
+    yield Case("neg-python-name-in-a-case", base, {E: text(run([ok[0], ok[1] | {"metrics_data": []}]))}, "failed", "import_unknown_version")
+    yield Case("neg-python-name-in-a-conversation", base, {E: text(run(ok[:2], [chat | {"metrics_data": []}]))}, "failed", "import_unknown_version")
     yield Case("neg-snake-case-dump", base, {E: text({"test_cases": [{"name": "c1", "metrics_data": []}]})}, "failed", "import_unknown_version")
     for name, wrong in (("case-not-an-object", 5), ("no-name", {"metricsData": []}), ("name-not-text", case(5)), ("metrics-not-a-list", case("c1") | {"metricsData": {}}),
                         ("metric-not-an-object", case("c1", 5)), ("metric-without-a-name", case("c1", {"score": 1})),
@@ -167,6 +176,8 @@ def cases():
                         ("parts-not-a-list", case("c1", trace={"baseSpans": {}})), ("part-not-an-object", case("c1", trace={"toolSpans": [5]})),
                         ("metrics-of-a-part-not-a-list", case("c1", trace={"llmSpans": [{"metricsData": 5}]})),
                         ("classifications-not-a-list", case("c1", classifications={})), ("classifier-without-a-name", case("c1", classifications=[{"label": "a"}])),
+                        ("classifier-success-a-number", case("c1", classifications=[{"name": "Topic", "success": 1}])),
+                        ("classifier-error-not-text", case("c1", classifications=[{"name": "Topic", "error": 5}])), ("case-flaky-a-number", case("c1", flaky=1)),
                         ("expectations-not-an-object", case("c1", expectationsData=[])), ("expectations-success-text", case("c1", expectationsData={"success": "yes"}))):
         yield Case(f"neg-{name}", base, {E: text(run([ok[1], wrong]))}, "failed", "import_wrong_shape")
     yield Case("neg-identifier-not-text", base, {E: text(run(ok, identifier=7))}, "failed", "import_bad_value")
@@ -181,6 +192,8 @@ def cases():
         yield Case(f"neg-cost-{name}", costed, {E: text(run([case("c1", metric("acc", 1.0), tokenCost=value)]))}, "failed", "import_bad_cost")
     yield Case("neg-too-large-string", base, {E: text(run([*ok, case("c9", metric("@@LONG@@", 1.0))]))}, "failed", "import_too_large",
                recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
+    yield Case("neg-too-large-string-in-a-part-that-raised", base, {E: text(run([*ok[:2], case("c3", trace={"toolSpans": [part("p", metric("@@LONG@@", 1.0), status="ERRORED")]})]))},
+               "failed", "import_too_large", recipe={"file": E, "expand": ["@@LONG@@", "x", 1024 * 1024 + 1]})
     yield from replay(base, run(ok, identifier="nightly"), E)
     first = lock(PROFILE, ["c1"], [PASS], cost=cost("lock_declared"))
     yield from long_decimals(

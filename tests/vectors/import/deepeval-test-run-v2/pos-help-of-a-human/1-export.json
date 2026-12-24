@@ -62,7 +62,10 @@
      "flaky": false
     }
    ],
-   "order": 0
+   "order": 0,
+   "tags": [
+    "human-approved"
+   ]
   }
  ],
  "metricsScores": [],

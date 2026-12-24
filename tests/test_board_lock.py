@@ -820,9 +820,10 @@ def test_a_long_pass_rule_is_cut_short_and_says_so():
     # A rule of one's own that is nearly the same, and the default of a file that no tool wrote.
     ("deepeval-test-run-v2", [("automated", "==", "1")], "the automated score <bdi>success</bdi> is 1"),
     ("deepeval-test-run-v2", [("any", ">=", "1")], "the score <bdi>success</bdi> is at least 1"),
-    ("deepeval-test-run-v1", [("any", "==", "1")], "the score <bdi>success</bdi> is 1"), ("cases-jsonl-v1", [("any", "==", "1")], "the score <bdi>success</bdi> is 1")])
+    ("deepeval-test-run-v1", [("any", "==", "1")], "the score <bdi>success</bdi> is 1"), ("cases-jsonl-v1", [("any", "==", "1")], "the score <bdi>pass</bdi> is 1")])
 def test_a_lock_that_takes_the_verdict_of_the_tool_says_so(profile, conditions, words):
-    rule = [{"name": "success", "source": source, "test": test, "value": value} for source, test, value in conditions]
+    name = "pass" if profile == "cases-jsonl-v1" else "success"
+    rule = [{"name": name, "source": source, "test": test, "value": value} for source, test, value in conditions]
     assert boardlock.passes_when({"profile": profile, "pass_rule": {"conditions": rule}}) == f"A case passes when {words}."
 
 

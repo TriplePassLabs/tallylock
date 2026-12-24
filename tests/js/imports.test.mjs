@@ -145,6 +145,12 @@ test('the lock table and the closed form of deepeval-test-run-v2', async () => {
     assert.deepEqual([state, reason ?? null, at ?? null], field === null ? ['consistent', null, null] : ['inconsistent', 'case_results_malformed', field], name);
   }
   assert.ok(parts.length >= 51);
+  // A line to paste names the profile.
+  const claimed = await makeImportReceipt({ lock: baseLock(3, own()), attempts: [{ verdict: V(2, 1), editCr: (cr) => { cr.tool = { success: [true, true, false], metrics: null, case_metrics: null }; } }] });
+  const tail = await tailOf(claimed);
+  assert.match(tail, /^via deepeval-test-run-v2; /);
+  const line = await check(claimed, passLine(tail, '0.667 mean (no interval), worst 0.667; 2 of 3 case runs passed, 0 errors, 0 missing'));
+  assert.deepEqual([line.claim, line.claim_fields, line.exit_code], ['match', [], 0]);
   // The part belongs to this profile alone, and it has to be there.
   const one = async (edit, editCr) => (await checkFull(await makeImportReceipt({ lock: baseLock(3, edit), attempts: [{ verdict: V(3), editCr }] }))).import.field ?? null;
   const tool = { success: [true, true, true], metrics: null, case_metrics: null };
