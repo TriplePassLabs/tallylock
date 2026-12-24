@@ -146,7 +146,7 @@ TallyLock release check: passed, no clear change.
 pass rate: not worse; candidate 91.7%, worst 91.7%; baseline 91.7%, worst 91.7%; tolerance 0.
 cost per finished task: not worse; candidate 0.000327, worst 0.000327; baseline 0.000327, worst 0.000327; tolerance 0.
 No case broke. 11 of 12 cases passed every baseline run, and each of them passed every candidate run too.
-What this check could see: it would usually notice if 1 of 12 cases that always passed broke. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.5 points.
+What this check could see: it would usually notice if 1 case broke, out of the 11 that passed every baseline run. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.5 points.
 Exit code 0: passed.
 ```
 
@@ -230,7 +230,7 @@ Broken case (1). It passed every baseline run and no candidate run:
 Other cases that passed less often (2). The largest moves come first, and one case alone can also move by chance:
 - return-parcel-cost: 5 of 5 runs before, 3 of 5 now
 - refund-time: 5 of 5 runs before, 4 of 5 now
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.8 points.
+What this check could see: it would usually notice if 1 case broke, out of the 12 that passed every baseline run. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.8 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.
@@ -426,7 +426,7 @@ Other cases that passed less often (6). The largest moves come first, and one ca
 - case-006: 5 of 5 runs before, 3 of 5 now
 - case-008: 5 of 5 runs before, 3 of 5 now
 - case-010: 5 of 5 runs before, 3 of 5 now
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000239 USD would look like noise. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
+What this check could see: it would usually notice if 1 case broke, out of the 24 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 30 that needed none in any baseline run, and a rise of the cost per finished task under 0.000239 USD would look like noise. A drop of the pass rate under 10.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.
@@ -636,7 +636,7 @@ Broken case (1). It passed every baseline run and no candidate run:
 - refund-after-20-days
 Other case that passed less often (1). One case alone can also move by chance:
 - refund-time: 5 of 5 runs before, 3 of 5 now
-What this check could see: it would usually notice if 1 of 14 cases that always passed broke. A drop of the pass rate under 14.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.8 points.
+(trimmed)
 Baseline: 5 runs, 5 completed, 0 failed.
 Candidate: 5 runs, 5 completed, 0 failed.
 Exit code 3: at least one result is worse or unknown.

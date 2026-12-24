@@ -4,7 +4,9 @@ The pass rate rose from 63.8% to 84.9%, more than noise explains.
 
 The cost per finished task fell from 0.001568 to 0.001178 USD, more than noise explains.
 
-No case broke against the baseline. 22 of 37 cases passed every run in the baseline, and each of them passed at least one run now.
+No case broke against the baseline. 22 of 37 cases passed all 5 runs in the baseline, and each of them passed at least one of the 5 runs now.
+
+8 cases passed none of the 5 runs in the baseline and all 5 runs now.
 
 `main` was already worse than release `v1.0.1` before this pull request: the pass rate fell from 98.9% to 63.8%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. Now it is 84.9%.
 
@@ -38,7 +40,16 @@ A drop of the pass rate of less than 7.6 points can look like noise when it is s
 
 5 runs in the baseline and 5 now, with 37 cases each.
 
-8 cases failed all 5 runs in the baseline and passed all 5 runs now.
+Cases that passed none of the 5 runs in the baseline and all 5 runs now (8):
+
+- `case-025`
+- `case-026`
+- `case-027`
+- `case-028`
+- `case-029`
+- `case-030`
+- `case-031`
+- `case-032`
 
 Other cases that moved. One case alone can move by chance.
 
@@ -51,7 +62,7 @@ Passed more often:
 
 - `case-024`: 4 of 5 runs in the baseline, 5 of 5 now
 
-This check would usually notice if 2 of 37 cases that always passed broke, or if 1 of 37 cases that never needed a human now always needed one.
+This check would usually notice if 2 cases broke, out of the 22 that passed all 5 runs in the baseline, or if 1 case needed a human in all 5 runs now, out of the 37 that needed none in the 5 runs in the baseline.
 
 The baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan dde95d38 at commit c0c0c0c0. The older release: `v1.0.1` at commit a0a0a0a0.
 

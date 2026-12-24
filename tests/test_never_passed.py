@@ -1,8 +1,10 @@
-"""The cases that never passed, and the numbers of a version that was compared with nothing (0.3.8). Only a list says which cases these
+"""The cases that passed none of the runs, and the numbers of a version that was compared with nothing (0.3.8). Only a list says which cases these
 are: the first comment had a rate and no name, and a comparison that found no change said nothing of the cases that fail in every run."""
+import re
+
 import pytest
 
-from gate_receipts import A, B, C, GATES, GENERATOR, HERE, ON_MAIN, WORKFLOW, codes, first, judged, made, paragraphs, rows
+from gate_receipts import A, B, C, GATES, GENERATOR, HERE, ON_MAIN, VECTORS, WORKFLOW, codes, first, judged, made, paragraphs, rows
 from tallylock import gate, gatecomment
 
 
@@ -28,30 +30,30 @@ def names(*places):
 # The first comment.
 
 @pytest.mark.parametrize("cases, said", [
-    ([*FINE, BAD], "Your 16 cases ran 5 times: 93.8% passed. Never passed: `case-016`."),
-    ([BAD, *FINE, BAD], "Your 17 cases ran 5 times: 88.2% passed. Never passed: `case-001` and `case-017`."),
-    ([*FINE, *[BAD] * 5], "Your 20 cases ran 5 times: 75.0% passed. Never passed: `case-016`, `case-017`, `case-018`, `case-019` and `case-020`."),
-    ([*FINE, *[BAD] * 6], "Your 21 cases ran 5 times: 71.4% passed. 6 cases never passed."),
+    ([*FINE, BAD], "Your 16 cases ran 5 times: 93.8% passed. Passed none of the 5 runs: `case-016`."),
+    ([BAD, *FINE, BAD], "Your 17 cases ran 5 times: 88.2% passed. Passed none of the 5 runs: `case-001` and `case-017`."),
+    ([*FINE, *[BAD] * 5], "Your 20 cases ran 5 times: 75.0% passed. Passed none of the 5 runs: `case-016`, `case-017`, `case-018`, `case-019` and `case-020`."),
+    ([*FINE, *[BAD] * 6], "Your 21 cases ran 5 times: 71.4% passed. 6 cases passed none of the 5 runs."),
     # One that passed once is not one of them. Three runs are enough, and two are not: then most of them only had no time to pass.
-    ([*FINE, "00001"], "Your 16 cases ran 5 times: 95.0% passed."), (["111"] * 15 + ["000"], "Your 16 cases ran 3 times: 93.8% passed. Never passed: `case-016`."),
+    ([*FINE, "00001"], "Your 16 cases ran 5 times: 95.0% passed."), (["111"] * 15 + ["000"], "Your 16 cases ran 3 times: 93.8% passed. Passed none of the 3 runs: `case-016`."),
     (["11"] * 15 + ["00"], "Your 16 cases ran 2 times: 93.8% passed."), (["1"] * 15 + ["0"], "Your 16 cases ran once: 93.8% passed."),
-    # An error is no pass, and neither is a missing result. They did not fail in every run, but they never passed.
-    ([*FINE, "e0e00"], "Your 16 cases ran 5 times: 93.8% passed. Never passed: `case-016`. 2 of 80 results are errors and count as failed."),
-    ([*FINE, "mmmmm"], "In 5 runs of your 16 cases, 93.8% passed. 5 of 80 results are missing and count as failed. Had no result or never passed: `case-016`.")])
-def test_the_first_comment_names_the_cases_that_never_passed(cases, said):
+    # An error is no pass, and neither is a missing result.
+    ([*FINE, "e0e00"], "Your 16 cases ran 5 times: 93.8% passed. Passed none of the 5 runs: `case-016`. 2 of 80 results are errors and count as failed."),
+    ([*FINE, "mmmmm"], "In 5 runs of your 16 cases, 93.8% passed. 5 of 80 results are missing and count as failed. Passed none of the 5 runs: `case-016`.")])
+def test_the_first_comment_names_the_cases_that_passed_no_run(cases, said):
     report = begun(*cases)
     assert first(report) == "### TallyLock: nothing to compare with yet, so the check passes" and paragraphs(report)[1] == said
     bad = names(*[place for place, case in enumerate(cases, 1) if "1" not in case]) if len(cases[0]) >= 3 else []
     assert report.get("never_passed") == ({"count": len(bad), "cases": bad, "left_out": 0, "unanswered": cases.count("mmmmm")} if bad else None)
     fold = gate.comment(report).partition("<details>")[2]
-    assert ("Cases that never passed (6):\n\n- `case-016`\n- `case-017`\n" in fold) is (len(bad) > 5) is ("cases that never passed" in fold.splitlines()[0])
+    assert ("Cases that passed none of the runs (6):\n\n- `case-016`\n- `case-017`\n" in fold) is (len(bad) > 5) is ("cases that passed none of the runs" in fold.splitlines()[0])
 
 
 def test_a_long_list_is_cut_and_counted():
     report = begun(*["11111"] * 70, *[BAD] * 53)
     assert report["never_passed"] == {"count": 53, "cases": names(*range(71, 121)), "left_out": 3, "unanswered": 0}
     seen, _, fold = gate.comment(report).partition("<details>")
-    assert " 53 cases never passed.\n" in seen and "Cases that never passed (53):\n\n- `case-071`\n" in fold
+    assert " 53 cases passed none of the 5 runs.\n" in seen and "Cases that passed none of the runs (53):\n\n- `case-071`\n" in fold
     assert "- `case-080`\n- and 43 more\n" in fold and "`case-081`" not in fold
 
 
@@ -60,14 +62,14 @@ def test_it_counts_the_runs_that_gave_results():
     report = begun(*["111"] * 15, "000", dead=0)
     assert "never_passed" in report
     few = judged(made(C, rows(*["11"] * 15, "00"), dead=3), None, ON_MAIN, on_no_baseline="first-only", max_failed_runs=3)
-    assert "never_passed" not in few and "ever passed" not in gate.comment(few)
+    assert "never_passed" not in few and "assed none of" not in gate.comment(few)
     four = judged(made(C, rows(*["1111"] * 15, "0000"), dead=1), None, ON_MAIN, on_no_baseline="first-only", max_failed_runs=1)
-    assert paragraphs(four)[1].startswith("Your 16 cases ran 4 times: 93.8% passed. Never passed: `case-016`. 4 of 5 runs gave results. In 1 of 5 runs, ")
+    assert paragraphs(four)[1].startswith("Your 16 cases ran 4 times: 93.8% passed. Passed none of the 4 runs: `case-016`. 4 of 5 runs gave results. In 1 of 5 runs, ")
 
 
 # Whenever nothing was compared.
 
-NUMBERS = "Your 16 cases ran 5 times: 92.5% passed. Never passed: `case-016`."
+NUMBERS = "Your 16 cases ran 5 times: 92.5% passed. Passed none of the 5 runs: `case-016`."
 SOME = rows(*["11111"] * 14, "11110", BAD)
 OTHER = made(B, rows(*["11111"] * 17))
 
@@ -100,12 +102,12 @@ def test_runs_that_gave_no_results_are_said_once_and_beside_the_numbers():
     now = made(C, rows(*["1111"] * 15, "0000"), dead=1)
     why = "In 1 of 5 runs{}, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read."
     report = judged(now, OTHER, PULL, on_lock_change="accept", max_failed_runs=1)
-    assert f"Your 16 cases ran 4 times: 93.8% passed. Never passed: `case-016`. 4 of 5 runs gave results. {why.format('')}" in paragraphs(report)
+    assert f"Your 16 cases ran 4 times: 93.8% passed. Passed none of the 4 runs: `case-016`. 4 of 5 runs gave results. {why.format('')}" in paragraphs(report)
     report = judged(now, made(B, (), dead=5), PULL, max_failed_runs=1)
-    assert paragraphs(report)[2] == f"Your 16 cases ran 4 times: 93.8% passed. Never passed: `case-016`. 4 of 5 runs now gave results. {why.format(' now')}"
+    assert paragraphs(report)[2] == f"Your 16 cases ran 4 times: 93.8% passed. Passed none of the 4 runs: `case-016`. 4 of 5 runs now gave results. {why.format(' now')}"
     # When that stops the check, the list says it, and the numbers stand alone.
     report = judged(now, OTHER, PULL, on_lock_change="accept")
-    assert "Your 16 cases ran 4 times: 93.8% passed. Never passed: `case-016`." in paragraphs(report) and gate.comment(report).count("In 1 of 5 runs") == 1
+    assert "Your 16 cases ran 4 times: 93.8% passed. Passed none of the 4 runs: `case-016`." in paragraphs(report) and gate.comment(report).count("In 1 of 5 runs") == 1
 
 
 def test_a_plain_score_has_its_number_there_too():
@@ -126,7 +128,7 @@ def test_runs_without_enough_results_have_no_numbers(now):
     for before, options in ((OTHER, {"on_lock_change": "accept"}), (None, {"on_no_baseline": "pass"}), (made(B, (), dead=5), {})):
         report = judged(now, before, PULL, max_failed_runs=5, **options)
         assert report["verdict"] == "blocked" and "never_passed" not in report
-        assert " passed" not in paragraphs(report)[1] and "Your 16 cases" not in gate.comment(report) and "ever passed" not in gate.comment(report)
+        assert " passed" not in paragraphs(report)[1] and "Your 16 cases" not in gate.comment(report) and "assed none of" not in gate.comment(report)
 
 
 def test_one_run_after_a_lock_change_has_its_numbers_and_the_warning():
@@ -159,43 +161,54 @@ def test_a_release_that_could_be_compared_is_still_the_answer():
 
 # Beside a comparison.
 
-def test_a_comparison_names_the_cases_that_never_passed_on_either_side():
+NONE, THERE = (f"Passed none of the 5 runs {was} and none of the 5 runs now" for was in ("before", "in the baseline"))
+
+
+def test_a_comparison_names_the_cases_that_passed_on_neither_side():
+    """0.3.8 said "Never passed, before or now". The two had passed every run on the base branch a quarter of an hour earlier, and then another
+    merge broke them. So it says which runs these are (0.3.9)."""
     report = pair([*FINE, BAD, BAD])
     assert first(report) == "### TallyLock: no clear change, so the check passes"
     seen = paragraphs(report)
-    place = seen.index("No case broke. 15 of 17 cases passed every run before, and each of them passed every run now.")
-    assert seen[place + 1] == f"Never passed, before or now: `case-016` and `case-017`.{SAME}"
+    place = seen.index("No case broke. 15 of 17 cases passed all 5 runs before, and each of them passed all 5 runs now.")
+    assert seen[place + 1] == f"{NONE}: `case-016` and `case-017`.{SAME}"
     assert report["never_passed"] == {"count": 2, "cases": names(16, 17), "left_out": 0, "unanswered": 0} and "results" not in report["candidate"]
     # One pass on one side, and it is another kind of case.
     for now, before in (([*FINE, BAD, "00100"], [*FINE, BAD, BAD]), ([*FINE, BAD, BAD], [*FINE, BAD, "00001"])):
-        assert "`case-016`." in "".join(text for text in paragraphs(pair(now, before)) if text.startswith("Never passed, before or now: "))
+        assert "`case-016`." in "".join(text for text in paragraphs(pair(now, before)) if text.startswith(f"{NONE}: "))
     assert "never_passed" not in pair([*FINE, "00100"], [*FINE, BAD]) and "never_passed" not in pair(FINE)
 
 
 def test_more_than_five_are_counted_and_stand_in_the_fold():
     report = pair([*FINE, *[BAD] * 12])
     seen, _, fold = gate.comment(report).partition("<details>")
-    assert f"\n12 cases never passed, before or now.{SAME}\n" in seen and "`case-016`" not in seen
-    assert ", cases that never passed," in fold.splitlines()[0] and "\nCases that never passed, before or now (12):\n\n- `case-016`\n" in fold
+    assert f"\n12 cases p{NONE[1:]}.{SAME}\n" in seen and "`case-016`" not in seen
+    assert ", cases that passed none of the runs," in fold.splitlines()[0] and "\nCases that passed none of the runs, before or now (12):\n\n- `case-016`\n" in fold
     assert "- `case-025`\n- and 2 more\n" in fold
     report = pair([*FINE, *[BAD] * 5])
-    assert "cases that never passed" not in gate.comment(report) and "`case-019` and `case-020`." in gate.comment(report)
+    assert "cases that passed none of the runs" not in gate.comment(report) and "`case-019` and `case-020`." in gate.comment(report)
+
+
+def test_it_counts_the_runs_that_were_compared():
+    """A run that failed gave no results, and the sentence does not count it."""
+    lost, now = made(B, rows(*[case[:4] for case in (*FINE, BAD)]), dead=1), made(C, rows(*[case[:3] for case in (*FINE, BAD)]))
+    assert f"\nPassed none of the 4 compared runs before and none of the 3 runs now: `case-016`.{SAME}\n" in gate.comment(judged(now, lost, PULL))
 
 
 @pytest.mark.parametrize("now, before, there", [("000", "000", True), ("00", "000", False), ("000", "00", False), ("00000", "00", False)])
 def test_it_needs_three_runs_on_each_side(now, before, there):
-    """With two, "never" is a word for two runs."""
+    """Two runs say little about a case."""
     report = pair([*["1" * len(now)] * 15, now], [*["1" * len(before)] * 15, before])
-    assert ("never_passed" in report) is there is ("Never passed, " in gate.comment(report))
+    assert ("never_passed" in report) is there is ("Passed none of the 3 runs before and none of the 3 runs now: " in gate.comment(report))
 
 
 def test_the_pull_request_is_named_only_where_there_is_one():
     for event, there in (("pull_request", True), ("pull_request_target", True), ("push", False), ("workflow_dispatch", False), ("merge_group", False), (None, False)):
         text = gate.comment(pair([*FINE, BAD], context={**ON_MAIN, "event": event}))
-        assert "\nNever passed, before or now: `case-016`." in text and (SAME in text) is there
+        assert f"\n{NONE}: `case-016`." in text and (SAME in text) is there
     for context in (HERE, WORKFLOW):
         text = gate.comment(pair([*FINE, BAD], context=context))
-        assert "\nNever passed, before or now: `case-016`.\n" in text
+        assert f"\n{NONE}: `case-016`.\n" in text
 
 
 def test_it_does_not_say_that_nothing_changed_beside_a_change():
@@ -209,7 +222,7 @@ def test_it_does_not_say_that_nothing_changed_beside_a_change():
     unknown["reasons"].append({"code": "metrics_unknown", "severity": "warn", "claim": None, "detail": "Nobody knows."})
     for report, code in ((data, "dataset_changed"), (metric, "metrics_changed"), (wider, "tolerance_widened"), (unknown, "metrics_unknown")):
         assert codes(report)[code] == "warn", code
-        assert "\nNever passed, before or now: `case-016`.\n" in gate.comment(report), code
+        assert f"\n{NONE}: `case-016`.\n" in gate.comment(report), code
     # A warning about something else does not change that.
     assert SAME in gate.comment(judged(made(C, rows(*FINE, BAD), unlocked=2), made(B, rows(*FINE, BAD)), PULL))
 
@@ -221,36 +234,110 @@ def test_a_case_that_had_no_answer_on_one_side_can_have_changed(before, now, kno
     report = pair([*FINE, BAD, now], [*FINE, BAD, before])
     assert report["never_passed"] == {"count": 2, "cases": names(16, 17), "left_out": 0, "unanswered": 0 if known else 1}
     text = gate.comment(report)
-    assert f"\n{'Never' if known else 'Had no result or never'} passed, before or now: `case-016` and `case-017`.{SAME if known else ''}\n" in text
+    assert f"\n{NONE}: `case-016` and `case-017`.{SAME if known else ''}\n" in text
 
 
-def test_beside_a_warning_about_errors_it_says_that_they_may_have_had_no_result():
-    """An outage of the service: some of these cases got an answer and failed, and the rest of their runs ended in errors."""
+def test_the_sentence_is_true_of_errors_too():
+    """An outage of the service: some of these cases got an answer and failed, and the rest of their runs ended in errors. None of that is a pass."""
     few, many = [*FINE[:10], "0000e", "0000e"], [*FINE[:10], "0eeee", "0eeee"]
-    for now, before, start in ((few, few, "Never passed"), (many, few, "Had no result or never passed"), (few, many, "Had no result or never passed")):
+    for now, before in ((few, few), (many, few), (few, many)):
         report = pair(now, before)
-        assert ("errors" in codes(report)) is (start != "Never passed") and report["never_passed"]["unanswered"] == 0
-        assert f"\n{start}, before or now: `case-011` and `case-012`.{SAME}\n" in gate.comment(report)
-    crowd = [*FINE, *["0eeee"] * 6]
-    text = gate.comment(pair(crowd))
-    assert f"\n6 cases had no result or never passed, before or now.{SAME}\n" in text and "\nCases that had no result or never passed, before or now (6):\n" in text
-    assert "Your 12 cases ran 5 times: 83.3% passed. Never passed: `case-011` and `case-012`. " in gate.comment(begun(*few))
-    assert "Your 12 cases ran 5 times: 83.3% passed. Had no result or never passed: `case-011` and `case-012`." in gate.comment(begun(*many))
+        assert ("errors" in codes(report)) is (many in (now, before)) and report["never_passed"]["unanswered"] == 0
+        assert f"\n{NONE}: `case-011` and `case-012`.{SAME}\n" in gate.comment(report)
+    for cases in (few, many):
+        assert "Your 12 cases ran 5 times: 83.3% passed. Passed none of the 5 runs: `case-011` and `case-012`." in gate.comment(begun(*cases))
+
+
+# A case that passed none before and all now (0.3.9).
+
+NOW = "passed none of the 5 runs before and all 5 runs now"
+
+
+def test_a_repaired_case_stands_in_sight_with_its_name():
+    """Whether the repair worked is the one question of a pull request that repairs a case. The comment had "1 case failed all 5 runs before and
+    passed all 5 runs now" in the fold, and no name."""
+    report = pair([*FINE, "11111", BAD], [*FINE, BAD, BAD])
+    seen, fold = paragraphs(report), gate.comment(report).partition("<details>")[2]
+    place = seen.index("No case broke. 15 of 17 cases passed all 5 runs before, and each of them passed all 5 runs now.")
+    assert seen[place + 1:place + 3] == [f"1 case {NOW}: `case-016`.", f"{NONE}: `case-017`.{SAME}"]
+    assert "case-016" not in fold and "and passed all" not in fold
+    # One that passes most of the runs is no such case, and neither is one that passed once before.
+    for now, before in (("11110", BAD), ("11111", "00001")):
+        assert "and all 5 runs now:" not in gate.comment(pair([*FINE, now], [*FINE, before]))
+
+
+def test_up_to_five_repaired_cases_are_named():
+    five, six = (pair([*FINE, *["11111"] * count], [*FINE, *[BAD] * count]) for count in (5, 6))
+    assert f"\n5 cases {NOW}: `case-016`, `case-017`, `case-018`, `case-019` and `case-020`.\n" in gate.comment(five) and f"Cases that {NOW}" not in gate.comment(five)
+    seen, _, fold = gate.comment(six).partition("<details>")
+    assert f"\n6 cases {NOW}.\n" in seen and "`case-016`" not in seen and f"\nCases that {NOW} (6):\n\n- `case-016`\n- `case-017`\n" in fold
+    many = gate.comment(pair([*FINE, *["11111"] * 13], [*FINE, *[BAD] * 13])).partition("<details>")[2]
+    assert "- `case-025`\n- and 3 more\n" in many
+
+
+def test_a_repaired_case_that_had_no_answer_before_says_so():
+    """An outage on the base branch is over then, and nobody repaired the case."""
+    before = [*FINE, "mmmmm", "emeem", "0em0e"]
+    text = gate.comment(pair([*FINE, *["11111"] * 3], before))
+    assert f"\n3 cases {NOW}: `case-016` (no result before), `case-017` (only errors or no result before) and `case-018`.\n" in text
+    text = gate.comment(pair([*FINE, *["11111"] * 6], [*before, BAD, BAD, BAD]))
+    assert "- `case-016`: no result before\n- `case-017`: only errors or no result before\n- `case-018`\n" in text
+    assert f"\n6 cases {NOW}. 1 of them had no result before. 1 of them had only errors or no result before.\n" in text
+    # What is true of all of them stands there once.
+    for count, names_ in ((2, ": `case-016` and `case-017`"), (6, "")):
+        for silent, had in (("mmmmm", "no result"), ("eeeee", "only errors or no result")):
+            text = gate.comment(pair([*FINE, *["11111"] * count], [*FINE, *[silent] * count]))
+            assert f"\n{count} cases {NOW}{names_}. They had {had} before.\n" in text and " result before)" not in text
+    alone = gate.comment(pair([*FINE, "11111"], [*FINE, "mmmmm"], anchor=made(A, rows(*FINE, BAD))))
+    assert "\n1 case passed none of the 5 runs in the baseline and all 5 runs now: `case-016` (no result in the baseline).\n" in alone
+
+
+def test_beside_a_worse_answer_a_repaired_case_waits_too():
+    report = pair([*["11111"] * 10, *["00000"] * 5, "11111"], [*FINE, BAD])
+    seen = paragraphs(report)
+    order = [next(place for place, text in enumerate(seen) if text.startswith(start)) for start in ("The pass rate fell ", "Broken cases (5).", "Next: ", f"1 case {NOW}: `case-016`.")]
+    assert first(report) == "### TallyLock: worse, so the check fails" and order == sorted(order)
+
+
+def test_a_repaired_case_beside_a_release_and_beside_failed_runs():
+    release = pair([*FINE, "11111"], [*FINE, BAD], anchor=made(A, rows(*FINE, BAD)))
+    assert "\n1 case passed none of the 5 runs in the baseline and all 5 runs now: `case-016`.\n" in gate.comment(release)
+    lost, now = made(B, rows(*[case[:4] for case in (*FINE, BAD)]), dead=1), made(C, rows(*["111"] * 16))
+    assert "\n1 case passed none of the 4 compared runs before and all 3 runs now: `case-016`.\n" in gate.comment(judged(now, lost, PULL))
+
+
+@pytest.mark.parametrize("now, before, said", [("11", "00", "1 case failed both runs before and passed both runs now."), ("1", "0", "1 case failed the one run before and passed the one run now."),
+                                               ("11", "000", "1 case failed all 3 runs before and passed both runs now.")])
+def test_with_fewer_than_three_runs_on_a_side_it_stays_in_the_fold(now, before, said):
+    """So few can be chance, and the check gives no answer then."""
+    seen, _, fold = gate.comment(pair([*["1" * len(now)] * 15, now], [*["1" * len(before)] * 15, before])).partition("<details>")
+    assert "case-016" not in seen and f"\n{said}\n" in fold
+
+
+PAST = re.compile(r"(?<!now )\b([Nn]ever|[Aa]lways) (pass|need)|\b([Ee]very|[Nn]o|[Aa]ny)( compared| completed)? runs? (before|in the baseline|in release|in the older release|on `)")
+
+
+def test_no_text_speaks_of_more_than_the_runs_that_it_compares():
+    """"Always", "never", "every run before": a reader takes that for all that ever happened."""
+    texts = {path: path.read_text() for path in (VECTORS/"gate-noise").glob("*/expected-*.md")}
+    assert len(texts) > 200 and [path.parent.name for path, text in texts.items() if PAST.search(text)] == []
+    # "Case that now always needs a human" speaks of now, and the runs stand behind it. The words are looked for at all.
+    assert PAST.search("Never passed, before or now: `x`.") and PAST.search("1 of 30 cases that always passed") and PAST.search("passed every compared run before")
 
 
 def test_beside_a_worse_answer_it_waits_for_the_next_step():
     report = pair([*["11111"] * 10, *["00000"] * 5, BAD], [*FINE, BAD])
     seen = paragraphs(report)
-    order = [next(place for place, text in enumerate(seen) if text.startswith(start)) for start in ("The pass rate fell ", "Broken cases (5).", "Next: ", "Never passed, before or now: ", "| | Result |")]
+    order = [next(place for place, text in enumerate(seen) if text.startswith(start)) for start in ("The pass rate fell ", "Broken cases (5).", "Next: ", f"{NONE}: ", "| | Result |")]
     assert first(report) == "### TallyLock: worse, so the check fails" and order == sorted(order)
-    assert seen[order[3]] == f"Never passed, before or now: `case-016`.{SAME}"
+    assert seen[order[3]] == f"{NONE}: `case-016`.{SAME}"
 
 
 def test_beside_a_release_it_names_the_baseline():
     report = pair([*FINE, BAD], anchor=made(A, rows(*FINE, BAD)))
-    assert f"Never passed, in the baseline or now: `case-016`.{SAME}" in paragraphs(report)
+    assert f"{THERE}: `case-016`.{SAME}" in paragraphs(report)
     many = pair([*FINE, *[BAD] * 6], anchor=made(A, rows(*FINE, *[BAD] * 6)))
-    assert "Cases that never passed, in the baseline or now (6):\n" in gate.comment(many) and f"\n6 cases never passed, in the baseline or now.{SAME}\n" in gate.comment(many)
+    assert "Cases that passed none of the runs, in the baseline or now (6):\n" in gate.comment(many) and f"\n6 cases p{THERE[1:]}.{SAME}\n" in gate.comment(many)
 
 
 @pytest.mark.parametrize("count", [2, 6])
@@ -259,14 +346,14 @@ def test_cases_that_broke_on_the_base_branch_are_not_named_twice(count):
     release = made(A, rows(*FINE, *["11111"] * count))
     report = pair([*FINE, *[BAD] * count], anchor=release)
     text = gate.comment(report)
-    assert f"\nBroken cases on `main` ({count}). " in text and text.count("`case-016`") == 1 and "ever passed" not in text
+    assert f"\nBroken cases on `main` ({count}). " in text and text.count("`case-016`") == 1 and "passed none of the 5 runs in" not in text and THERE not in text
     assert report["never_passed"]["count"] == count
     # One more, which failed in the release too, is on no such list.
     release = made(A, rows(*FINE, *["11111"] * count, BAD))
     text = gate.comment(pair([*FINE, *[BAD] * (count + 1)], anchor=release))
     assert f"\nBroken cases on `main` ({count}). " in text
-    assert (f"\nNever passed, in the baseline or now: `case-016`, `case-017` and `case-018`.{SAME}\n" if count == 2 else
-            f"\n7 cases never passed, in the baseline or now.{SAME}\n") in text and ("Cases that never passed, in the baseline or now (7):" in text) is (count == 6)
+    assert (f"\n{THERE}: `case-016`, `case-017` and `case-018`.{SAME}\n" if count == 2 else
+            f"\n7 cases p{THERE[1:]}.{SAME}\n") in text and ("Cases that passed none of the runs, in the baseline or now (7):" in text) is (count == 6)
 
 
 def test_new_cases_are_not_among_them():
@@ -292,7 +379,7 @@ def test_the_exact_rule_and_the_terminal_stay_as_they_are():
     report = judged(made(C, rows(*FINE, BAD)), made(B, rows(*FINE, BAD)), HERE, rule="exact")
     assert "never_passed" not in report and "results" not in report["candidate"]
     noisy = pair([*FINE, BAD])
-    assert "ever passed" not in "\n".join(gate.human_lines(noisy)) and "ever passed" not in gate.summary(noisy, {})
+    assert "`case-016`" not in gate.summary(noisy, {}) and "case-016" not in "\n".join(gate.human_lines(noisy))
 
 
 def test_a_name_from_a_file_stays_a_name():

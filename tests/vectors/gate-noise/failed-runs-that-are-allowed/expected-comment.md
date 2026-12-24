@@ -2,7 +2,7 @@
 
 No average got worse.
 
-No case broke. 15 of 16 cases passed every run before, and each of them passed at least one run now.
+No case broke. 15 of 16 cases passed all 5 runs before, and each of them passed at least one of the 5 compared runs now.
 
 5 runs now failed, so they were not compared, and these numbers do not show them. In 5 of 10 runs now, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read.
 
@@ -20,7 +20,7 @@ A drop of the pass rate of less than 8.8 points can look like noise when it is s
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
-This check would usually notice if 1 of 16 cases that always passed broke, or if 1 of 16 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 15 that passed all 5 runs before, or if 1 case needed a human in all 5 compared runs now, out of the 16 that needed none in the 5 runs before.
 
 Before (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan 033b3aa2 at commit c0c0c0c0.
 

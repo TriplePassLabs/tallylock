@@ -18,7 +18,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 Broken case (1). It passed every baseline run and no candidate run:
 - `case-001`
 
-What this check could see: it would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one. A drop of the pass rate under 4.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.4 points. A rise of the human intervention rate under 4.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.2 points.
+What this check could see: it would usually notice if 1 case broke, out of the 40 that passed every baseline run, or if 1 case needed a human in every candidate run, out of the 40 that needed none in any baseline run. A drop of the pass rate under 4.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.4 points. A rise of the human intervention rate under 4.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.2 points.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 

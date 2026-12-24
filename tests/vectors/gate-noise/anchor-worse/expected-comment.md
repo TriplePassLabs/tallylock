@@ -15,9 +15,9 @@ Broken cases (4). They passed all 5 runs in the older release and none of the 5 
 
 Next: look for the cause in what changed since commit `a0a0a0a0`, or in something outside the code, such as the model itself.
 
-No case broke against the baseline. 14 of 30 cases passed every run in the baseline, and each of them passed every run now.
+No case broke against the baseline. 14 of 30 cases passed all 5 runs in the baseline, and each of them passed all 5 runs now.
 
-Never passed, in the baseline or now: `case-001`, `case-002`, `case-003` and `case-004`.
+Passed none of the 5 runs in the baseline and none of the 5 runs now: `case-001`, `case-002`, `case-003` and `case-004`.
 
 | | Result | Baseline | Now |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Never passed, in the baseline or now: `case-001`, `case-002`, `case-003` and `ca
 
 5 runs in the baseline and 5 now, with 30 cases each.
 
-This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.2 points. A rise of the cost per finished task of less than 0.000264 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
+This check would usually notice if 1 case broke, out of the 14 that passed all 5 runs in the baseline, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs in the baseline. A drop of the pass rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.2 points. A rise of the cost per finished task of less than 0.000264 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
 The baseline: release `v1.3.0` at commit a0a0a0a0. Now (the candidate): plan d291afba at commit c0c0c0c0. The older release: plan e8d26778 at commit a0a0a0a0.
 

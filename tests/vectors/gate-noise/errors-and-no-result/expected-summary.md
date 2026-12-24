@@ -36,7 +36,7 @@ Other cases that needed a human more often (2). The largest moves come first, an
 7 of 142 baseline results are errors and count as failed.
 8 of 138 candidate results are errors and count as failed.
 
-What this check could see: it would usually notice if 2 of 30 cases that always passed broke, or if 2 of 30 cases that never needed a human now always needed one. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate under 10.0 points can look like noise when it is spread over many cases, and the rise here, 2.7 points, is under that. With 20 runs of each version the limit would be about 4.0 points.
+What this check could see: it would usually notice if 2 cases broke, out of the 25 that passed every baseline run, or if 2 cases needed a human in every candidate run, out of the 28 that needed none in any baseline run. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the human intervention rate under 10.0 points can look like noise when it is spread over many cases, and the rise here, 2.7 points, is under that. With 20 runs of each version the limit would be about 4.0 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 6d817cafae6e6d103169462acca7eee98e659f217306bc59e888e48d37fad93d; plan 374375e3 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

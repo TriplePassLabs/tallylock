@@ -1,6 +1,6 @@
 ### TallyLock: nothing to compare with yet, so the check passes
 
-Your 16 cases ran 5 times: 87.5% passed. Never passed: `case-015` and `case-016`. 1 of 80 results is an error and counts as failed.
+Your 16 cases ran 5 times: 87.5% passed. Passed none of the 5 runs: `case-015` and `case-016`. 1 of 80 results is an error and counts as failed.
 
 When this workflow runs on `main`, that run records the baseline for the pull requests after it.
 

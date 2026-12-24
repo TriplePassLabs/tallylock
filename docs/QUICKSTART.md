@@ -136,7 +136,7 @@ tallylock export PLAN --format receipt --out after.tallylock.json
 tallylock gate after.tallylock.json --baseline before.tallylock.json
 ```
 
-Exit code 0 means not worse, and 3 means blocked. The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run before and none now. When the pass rate fell, it also names those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
+Exit code 0 means not worse, and 3 means blocked. The gate says whether the change is more than run-to-run noise. It names the cases that broke, which passed every run of the old version and none of the new one. When the pass rate fell, it also names those that passed less often. Scores instead of `pass`, costs and the other fields: [IMPORTS.md](IMPORTS.md#any-eval-cases-jsonl-v1).
 
 An eval that has only a score, and no cases, needs no lock. Export both versions, and say which way is better: `tallylock gate after.tallylock.json --baseline before.tallylock.json --score-direction higher`. Give your test set to every run with `--dataset FILE`. Then the gate sees when it changed, and blocks. With a lock it only warns, because the lock says which cases count.
 

@@ -2,9 +2,9 @@
 
 Not shown to be worse. No average got worse.
 
-No case broke. 20 of 32 cases passed every run before, and each of them passed every run now.
+No case broke. 20 of 32 cases passed all 5 runs before, and each of them passed all 5 runs now.
 
-12 cases had no result or never passed, before or now.
+12 cases passed none of the 5 runs before and none of the 5 runs now.
 
 A drop of the pass rate of less than 3.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.0 points. A rise of the human intervention rate of less than 5.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
@@ -14,13 +14,13 @@ A drop of the pass rate of less than 3.8 points can look like noise when it is s
 | cost per finished task | not worse | 0.001600 | 0.001600 |
 | human help | not worse | 0.0% | 0.0% |
 
-<details><summary>More: the runs, cases that never passed, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, cases that passed none of the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 32 cases each.
 
 10 of 160 results now are errors and count as failed.
 
-Cases that had no result or never passed, before or now (12):
+Cases that passed none of the runs, before or now (12):
 
 - `case-021`
 - `case-022`
@@ -34,7 +34,7 @@ Cases that had no result or never passed, before or now (12):
 - `case-030`
 - and 2 more
 
-This check would usually notice if 1 of 32 cases that always passed broke, or if 1 of 32 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 20 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 32 that needed none in the 5 runs before.
 
 Before (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan e85e52c6 at commit c0c0c0c0.
 

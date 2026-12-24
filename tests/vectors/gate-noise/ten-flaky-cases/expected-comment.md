@@ -34,7 +34,7 @@ Passed more often:
 - `case-008`: 2 of 5 runs before, 3 of 5 now
 - `case-010`: 2 of 5 runs before, 3 of 5 now
 
-This check would usually notice if 1 of 10 cases that never needed a human now always needed one.
+This check would usually notice if 1 case needed a human in all 5 runs now, out of the 10 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 0e90f142 at commit c0c0c0c0.
 

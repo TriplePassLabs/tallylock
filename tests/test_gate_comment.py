@@ -283,18 +283,18 @@ def test_the_answer_in_the_words_of_the_comment():
                       "in 10,000.\n"),
             ("unclear", "\nNot shown to be worse. The pass rate went from 86.0% to 84.7%, and this check cannot tell that from noise: with nothing changed, a "
                         "drop this large shows up as often as 42 times in 100.\n\nThe cost per finished task went from 0.001163 to 0.001181 USD, and this "),
-            ("broken-cases-only", "\nThe pass rate fell from 84.0% to 80.7%. 3 of 30 cases always passed before and never pass now, more than chance explains: with "
+            ("broken-cases-only", "\nThe pass rate fell from 84.0% to 80.7%. 3 of 30 cases passed all 5 runs before and none of the 5 runs now, more than chance explains: with "
                                   "nothing changed, that many show up at most 1 time in 10,000.\n"),
             ("work-bound-normal-form", "a drop this large shows up more than 25 times in 1,000.\n"),
             ("better", "\nThe pass rate rose from 77.3% to 90.7%, more than noise explains.\n"),
             ("tolerance-passed", "\nThe pass rate fell from 90.7% to 67.3%, beyond the tolerance of 0.1 (10.0 points). That is more than noise: "),
             ("tolerance-holds-a-real-drop", "\nThe pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the "
                                             "tolerance of 0.25 (25.0 points).\n"),
-            ("no-task-finished", "\nNo run now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
+            ("no-task-finished", "\nNone of the 5 runs now finished a task, so the cost per finished task has no upper limit. The runs before finished some.\n"),
             ("cost-baseline-lower-bound-unknown", "\nThe cost per finished task could not be compared: the cost before is only a lower bound, because some "
                                                   "tasks have no recorded cost.\n"),
             ("case-without-a-result", "\nThe cost per finished task could not be compared: the cost now is only a lower bound, "),
-            ("nothing-can-get-worse", "\nThe cost per finished task could not be compared: no run before finished a task.\n"),
+            ("nothing-can-get-worse", "\nThe cost per finished task could not be compared: none of the 5 runs before finished a task.\n"),
             ("one-run-a-side", "\nToo few runs to judge: 1 completed run before and 1 now, and each side needs at least 3. Record 5 runs of each version.\n"),
             ("plain-too-few-runs", "\nToo few runs to judge: 4 scored runs before and 1 now, and each side needs at least 3. Record 5 runs of each version.\n"),
             ("same-plan-one-later-run", " 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 "),
@@ -303,22 +303,24 @@ def test_the_answer_in_the_words_of_the_comment():
             ("run-guard-disagrees", "more than case noise explains, but only some of the runs show it.\n"),
             ("run-guard-disagrees", "\nThe runs disagree with each other about the pass rate, even when the worst runs now are left out. Something such as an outage "
                                     "may have hit some of them. Run it again.\n"),
-            ("broken-cases-hidden", "\n3 of 30 cases always passed before and never pass now, more than chance explains. The pass rate did not fall, because "
+            ("broken-cases-hidden", "\n3 of 30 cases passed all 5 runs before and none of the 5 runs now, more than chance explains. The pass rate did not fall, because "
                                     "other cases improved, so this is only a warning. Look at these cases.\n"),
             ("tolerance-hides-broken-cases", "The pass rate fell by no more than the tolerance of 0.05 (5.0 points), so this is only a warning."),
-            ("a-broken-case-inside-the-tolerance", "\n1 of 40 cases always passed before and never passes now, more than chance explains. The pass rate fell by no more "
+            ("a-broken-case-inside-the-tolerance", "\n1 of 40 cases passed all 5 runs before and none of the 5 runs now, more than chance explains. The pass rate fell by no more "
                                                    "than the tolerance of 0.05 (5.0 points), so this is only a warning. Look at this case.\n")):
         assert words in COMMENTS[name], (name, words)
 
 
 def test_one_case_or_more_of_them():
-    def said(name, count, was="before"):
-        item = claims()[name]
-        item["broken"]["count"] = count
-        return gatecomment._never(name, item, was)
-    assert said("pass_rate", 3) == "3 of 30 cases always passed before and never pass now" and said("pass_rate", 1) == "1 of 30 cases always passed before and never passes now"
-    assert said("interventions", 3) == "3 of 30 cases never needed a human before and always need one now"
-    assert said("interventions", 1, "in the anchor") == "1 of 30 cases never needed a human in the anchor and always needs one now"
+    def said(name, count, was="before", **more):
+        compare = claims(**more)
+        compare[name]["broken"]["count"] = count
+        return gatecomment._lost(name, compare[name], gatecomment._Runs(compare, was))
+    assert said("pass_rate", 3) == "3 of 30 cases passed all 5 runs before and none of the 5 runs now" and said("pass_rate", 1) == "1 of 30 cases passed all 5 runs before and none of the 5 runs now"
+    assert said("interventions", 3) == "3 of 30 cases needed a human in none of the 5 runs before and in all 5 runs now"
+    assert said("interventions", 1, "in the older release") == "1 of 30 cases needed a human in none of the 5 runs in the older release and in all 5 runs now"
+    # A run that failed is not one of them.
+    assert said("pass_rate", 3, pass_rate__runs__candidate=4, candidate__failed=1) == "3 of 30 cases passed all 5 runs before and none of the 4 compared runs now"
 
 
 def test_errors_beside_an_anchor_say_of_which_side_they_are(whole):
@@ -424,17 +426,17 @@ def test_when_none_broke_for_sure_the_largest_moves_are_named():
 
 def test_no_case_broke_says_how_many_could_have():
     def said(was="before", **changes):
-        return [text for text in cases(claims("not-worse", **changes), was) if "passed every" in text]
-    assert said() == ["No case broke. 21 of 30 cases passed every run before, and each of them passed every run now."]
-    assert said("in the baseline") == ["No case broke against the baseline. 21 of 30 cases passed every run in the baseline, and each of them passed every run now."]
-    assert said(pass_rate__broken__steady=30) == ["No case broke. All 30 cases passed every run, before and now."]
-    assert said("in the baseline", pass_rate__broken__steady=30) == ["No case broke against the baseline. All 30 cases passed every run, in the baseline and now."]
-    assert said(pass_rate__broken__steady=1) == ["No case broke. 1 of 30 cases passed every run before, and it passed every run now."]
+        return [text for text in cases(claims("not-worse", **changes), was) if " passed all " in text]
+    assert said() == ["No case broke. 21 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now."]
+    assert said("in the baseline") == ["No case broke against the baseline. 21 of 30 cases passed all 5 runs in the baseline, and each of them passed all 5 runs now."]
+    assert said(pass_rate__broken__steady=30) == ["No case broke. All 30 cases passed all 5 runs before and all 5 runs now."]
+    assert said("in the baseline", pass_rate__broken__steady=30) == ["No case broke against the baseline. All 30 cases passed all 5 runs in the baseline and all 5 runs now."]
+    assert said(pass_rate__broken__steady=1) == ["No case broke. 1 of 30 cases passed all 5 runs before, and it passed all 5 runs now."]
     fell = {"count": 1, "left_out": 0, "cases": [{"case": "x", "baseline": 5, "candidate": 3}]}
-    assert said(pass_rate__fell=fell) == ["No case broke. 21 of 30 cases passed every run before, and each of them passed at least one run now."]
-    assert said(baseline__failed=1) == ["No case broke. 21 of 30 cases passed every compared run before, and each of them passed at least one run now."]
+    assert said(pass_rate__fell=fell) == ["No case broke. 21 of 30 cases passed all 5 runs before, and each of them passed at least one of the 5 runs now."]
+    assert said(baseline__failed=1) == ["No case broke. 21 of 30 cases passed all 5 compared runs before, and each of them passed at least one of the 5 runs now."]
     # A case that now always needs a human did not hold. And nothing is said when nothing could have broken, or when it is not known.
-    assert said(interventions__broken__count=1)[0].startswith("21 of 30 cases passed every run before")
+    assert said(interventions__broken__count=1)[0].startswith("21 of 30 cases passed all 5 runs before")
     assert said(pass_rate__broken__steady=0) == said(pass_rate__runs__candidate=2) == said(pass_rate__runs_disagree={"side": "candidate", "runs": []}) == []
 
 
@@ -710,7 +712,7 @@ def test_cases_that_ran_for_the_anchor_and_not_now_have_that_advice_too(whole):
 
 def limits(*names, **changes):
     compare = claims("not-worse", **changes)
-    return gatecomment._limits([(name, compare[name]) for name in names])
+    return gatecomment._limits([(name, compare[name]) for name in names], gatecomment._Runs(compare, "before"))
 
 
 def test_how_small_a_drop_it_can_see_is_in_sight_unless_the_answer_is_worse():
@@ -740,9 +742,10 @@ def test_the_limits_say_what_they_are_about():
     # Where all that could break may break unseen, that is said too.
     few = {"pass_rate__broken__steady": 1, "pass_rate__test__would_notice": 2, "interventions__broken__steady": 1, "interventions__test__would_notice": 2}
     assert limits("pass_rate", "interventions", **few)[-1] == (
-        "This check might not notice if the 1 case that always passed broke, or if the 1 case that never needed a human now always needed one.")
+        "This check might not notice if 1 case broke, the only one that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, the only one that needed none "
+        "in the 5 runs before.")
     score = expected("plain-unclear")["compare"]
-    assert gatecomment._limits([("score", score["score"])]) == ["A drop of less than 0.013 can look like noise. With 16 runs of each version the limit would be about 0.007."]
+    assert gatecomment._limits([("score", score["score"])], gatecomment._Runs(score, "before")) == ["A drop of less than 0.013 can look like noise. With 16 runs of each version the limit would be about 0.007."]
     assert "Five runs of each version can see smaller changes than three.\n" in parts(COMMENTS["plain-unclear"])[0]
 
 
@@ -798,13 +801,13 @@ def test_beside_a_worse_answer_the_other_claims_wait_until_the_next_step_is_said
             # Two claims that are worse are both the answer.
             ("worse", "The pass rate fell", "The cost per finished task rose", "Broken cases (4).", "Next: "),
             # The cases of a claim that is not worse wait with it, and so does "no case broke".
-            ("a-broken-case-inside-the-tolerance", "The cost per finished task rose", "Next: ", "1 of 40 cases always", "a real drop", "Broken case (1)."),
+            ("a-broken-case-inside-the-tolerance", "The cost per finished task rose", "Next: ", "1 of 40 cases passed all 5 runs before", "a real drop", "Broken case (1)."),
             ("cost-worse", "The cost per finished task rose", "Next: ", "No case broke."),
             ("anchor-worse", "Compared with the older release", "Broken cases (4).", "Next: ", "No case broke against the baseline."),
             # Its advice stands in the place of the next step.
             ("case-without-a-result", "The pass rate fell", "Broken case (1).", "1 case has no result now.", "could not be compared"),
             # When nothing is worse, the cases come before the advice.
-            ("case-without-a-result-hidden", "1 of 20 cases always", "Broken case (1).", "1 case has no result now.")):
+            ("case-without-a-result-hidden", "1 of 20 cases passed all 5 runs before", "Broken case (1).", "1 case has no result now.")):
         text = parts(COMMENTS[name])[0]
         places = [text.index(words) for words in [*order, "| | Result |"]]
         assert places == sorted(places), name
@@ -1049,7 +1052,7 @@ def test_the_fold_leaves_out_what_is_named_above():
     assert [text.splitlines()[0] for text in folded(pass_rate=(3, 1, {"state": "worse", "broken": 2, "significant": True}))] == [
         "Other cases" + CHANCE, "Passed less often:", "Passed more often:"]
     fixed = folded(pass_rate=(3, 1, {"fixed": 1}))
-    assert fixed[:2] == ["1 case failed all 5 runs before and passed all 4 runs now.", "Other cases" + CHANCE]
+    assert fixed[0] == "Other cases" + CHANCE  # The one that was repaired stands in sight (tests/test_never_passed.py).
     assert folded(interventions=(0, 0, {"fixed": 2})) == ["2 cases needed a human in all 5 runs before and in none of the 4 runs now."]
     # A case that broke or was fixed is no other case.
     assert "`case-001`" not in parts(COMMENTS["errors-among-others"])[1]

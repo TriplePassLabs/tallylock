@@ -88,7 +88,7 @@ tallylock export PLAN_ID --format receipt --out new.json
 tallylock gate new.json --baseline old.json
 ```
 
-The gate names the cases that broke: they passed every run before and none now. When the pass rate fell, it also names those that passed less often.
+The gate names the cases that broke: they passed every run of the old version and none of the new one. When the pass rate fell, it also names those that passed less often.
 
 **Adding and removing cases.** To add cases, write a new lock: the old ones are still compared. To take a case out or rename it, write a new lock as well. The gate then compares nothing, because leaving a case out can hide a drop. To compare, record the old version again with the new eval: keep the new test cases and the new lock, put back only what you are testing (the old prompt, model or code), and run it. With the old lock, a case that no longer runs counts as failed.
 

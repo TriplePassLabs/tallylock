@@ -17,7 +17,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 Case that passed less often (1). One case alone can also move by chance:
 - `case-001`: 4 of 5 runs before, 0 of 5 now
 
-What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of the human intervention rate under 18.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points.
+What this check could see: it would usually notice if 1 case needed a human in every candidate run, out of the 10 that needed none in any baseline run. A rise of the human intervention rate under 18.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.5 points.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 

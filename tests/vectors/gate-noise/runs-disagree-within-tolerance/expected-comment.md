@@ -2,7 +2,7 @@
 
 This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs, or pass --allow-unknown cost when the cost is not something to block on.
 
-No case broke. All 40 cases passed every run before, and each of them passed at least one run now.
+No case broke. All 40 cases passed all 5 runs before, and each of them passed at least one of the 5 runs now.
 
 A drop of the pass rate of less than 7.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.4 points. A rise of the human intervention rate of less than 4.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.2 points.
 
@@ -32,7 +32,7 @@ Passed less often:
 - `case-010`: 5 of 5 runs before, 3 of 5 now
 - and 10 more
 
-This check would usually notice if 1 of 40 cases that always passed broke, or if 1 of 40 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 40 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 40 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 2501ab39 at commit c0c0c0c0.
 

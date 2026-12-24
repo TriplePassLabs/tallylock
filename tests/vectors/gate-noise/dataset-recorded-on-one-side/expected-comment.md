@@ -4,7 +4,9 @@ The pass rate rose from 77.3% to 90.7%, more than noise explains.
 
 The cost per finished task fell from 0.001293 to 0.001103 USD, more than noise explains.
 
-No case broke. 20 of 30 cases passed every run before, and each of them passed every run now.
+No case broke. 20 of 30 cases passed all 5 runs before, and each of them passed all 5 runs now.
+
+4 cases passed none of the 5 runs before and all 5 runs now: `case-001`, `case-002`, `case-003` and `case-004`.
 
 A drop of the pass rate of less than 8.7 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.9 points. A rise of the cost per finished task of less than 0.000146 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
@@ -14,13 +16,11 @@ A drop of the pass rate of less than 8.7 points can look like noise when it is s
 | cost per finished task | better | 0.001293 | 0.001103 |
 | human help | not worse | 0.0% | 0.0% |
 
-<details><summary>More: the runs, cases that moved, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 30 cases each.
 
-4 cases failed all 5 runs before and passed all 5 runs now.
-
-This check would usually notice if 2 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+This check would usually notice if 2 cases broke, out of the 20 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 6f74d797 at commit c0c0c0c0.
 

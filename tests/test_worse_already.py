@@ -287,7 +287,7 @@ def test_a_base_branch_that_never_finished_a_task():
     none, few = rows(*["00000"] * 16), rows(*["11111"] * 16)
     report = judged(made(C, none), made(B, none), TAGGED, anchor=made(A, few), allow_unknown=("cost",))
     text = gate.comment(report)
-    assert "No run on `main` finished a task, so the cost per finished task has no upper limit. The runs in release `v1.0.1` finished some. Now no run finished a task." in text
+    assert "None of the 5 runs on `main` finished a task, so the cost per finished task has no upper limit. The runs in release `v1.0.1` finished some. Now no run finished a task." in text
     assert " The baseline is worse than the anchor too, so this is a warning and not a block." in said(report, "anchor_claim_worse")[1]
 
 

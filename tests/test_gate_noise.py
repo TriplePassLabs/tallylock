@@ -595,7 +595,7 @@ def test_the_comment_says_that_no_average_got_worse(tmp_path):
 def test_a_case_that_fell_beside_one_that_rose_is_not_nothing():
     text = (CASES/"one-case-fell-and-another-rose"/"expected-comment.md").read_text()
     assert text.splitlines()[2] == "Not shown to be worse. No average got worse." and "| pass rate | not worse | 96.0% | 96.0% |" in text
-    assert "19 of 20 cases passed every run before, and each of them passed at least one run now." in text
+    assert "19 of 20 cases passed all 5 runs before, and each of them passed at least one of the 5 runs now." in text
 
 
 def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
@@ -603,7 +603,7 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
     assert "All 8 cases passed every baseline run, and each of them passed at least one candidate run." in text
     assert "6 runs, 5 completed, 1 failed" in text and "every run on both sides" not in text
     text = (CASES/"all-passed-beside-a-failed-run"/"expected-comment.md").read_text()
-    assert "All 8 cases passed every run before, and each of them passed at least one run now." in text
+    assert "All 8 cases passed all 5 runs before, and each of them passed at least one of the 5 compared runs now." in text
     why = "In 1 of 6 runs {}, the results file `export.json` had no result for any case in the lock."
     assert f"\n1 run now failed, so it was not compared, and these numbers do not show it. {why.format('now')}\n" in text
     # With one in the baseline, "every baseline run" would not be true either.
@@ -611,7 +611,7 @@ def test_beside_a_failed_run_no_case_is_said_to_have_passed_every_run():
     assert "All 8 cases passed every completed baseline run, and each of them passed at least one candidate run." in text
     assert "6 runs, 5 completed, 1 failed" in text
     text = (CASES/"all-passed-beside-a-failed-baseline-run"/"expected-comment.md").read_text()
-    assert "All 8 cases passed every compared run before, and each of them passed at least one run now." in text
+    assert "All 8 cases passed all 5 compared runs before, and each of them passed at least one of the 5 runs now." in text
     assert f"\n1 run before failed, so it was not compared, and these numbers do not show it. {why.format('before')}\n" in text
 
 
@@ -929,10 +929,10 @@ def test_a_case_that_the_baseline_never_ran_did_not_fail_there():
     ran, not_run = ("2 cases failed every baseline run and passed every candidate run",
                     "2 cases had no result in any baseline run and passed every candidate run")
     assert ("\n2 cases failed all 5 runs before and passed all 5 runs now.\n\n"
-            "2 cases had no result in any run before and passed all 5 runs now.\n") in comment
+            "2 cases had no result in any of the 5 runs before and passed all 5 runs now.\n") in comment
     assert f"\n{ran}:\n- `case-003`\n- `case-004`\n\n{not_run}:\n- `case-001`\n- `case-002`\n" in summary
-    assert "\n2 cases had no result in any run before and needed a human in none of the 5 runs now.\n" in comment
-    assert "needed a human in all" not in comment
+    assert "\n2 cases had no result in any of the 5 runs before and needed a human in none of the 5 runs now.\n" in comment
+    assert "needed a human in all 5 runs before" not in comment
 
     def said(count, absent, cases, limit=10):
         item = {"count": count, "cases": cases, "left_out": 0, **({} if absent is None else {"no_result": absent})}
@@ -954,8 +954,8 @@ def test_a_case_without_a_result_on_either_side_explains_nothing():
         text = (CASES/name/file).read_text()
         assert ("Broken case (1). It passed all 5 runs before and none of the 5 runs now:" if file == "expected-comment.md" else
                 "1 of 14 cases passed every baseline run and no candidate run.") in text
-        # It is only named among those that never passed (0.3.8).
-        text = text.replace("\nHad no result or never passed, before or now: `case-001`.\n", "")
+        # It is only named among those without a pass (0.3.8).
+        text = text.replace("\nPassed none of the 5 runs before and none of the 5 runs now: `case-001`.\n", "")
         assert "no result" not in text and "no_result" not in text and "new lock" not in text
 
 
@@ -1015,7 +1015,7 @@ def test_errors_and_no_result_together_are_no_failure_either():
     # A result that is missing counts as needing a human, so there only some runs did.
     assert human["errored"]["count"] == 2 and "errored" not in human["fixed"]
     comment, summary = texts("errors-and-no-result")
-    assert "\n1 case had an error or no result in every run before and passed all 5 runs now.\n" in comment
+    assert "\n1 case had an error or no result in all 5 runs before and passed all 5 runs now.\n" in comment
     assert "\n1 case failed every baseline run and passed every candidate run:\n- `case-006`\n" in summary.replace("\n\n- ", "\n- ")
     assert "- `case-002`: an error or no result in every candidate run\n" in summary
     assert "- `case-002`: only errors or no result now\n" in comment
@@ -1030,7 +1030,7 @@ def test_a_case_that_only_gave_errors_before_was_not_fixed():
     assert fixed == {"count": 5, "cases": names, "left_out": 0, "errored": {"count": 5, "cases": names}}
     words = "5 cases had an error or no result in every baseline run and passed every candidate run"
     comment, summary = texts("errors-in-half-of-the-baseline")
-    assert "\n5 cases had an error or no result in every run before and passed all 5 runs now.\n" in comment
+    assert "\n5 cases had an error or no result in all 5 runs before and passed all 5 runs now.\n" in comment
     assert f"\n{words}:" in summary and "failed every baseline run" not in summary and "failed all" not in comment
     # Among others: one had no result before, one had an error, and one did fail.
     part = {"count": 1, "cases": ["b"]}
@@ -1529,7 +1529,7 @@ def test_no_case_broke_is_said_only_where_it_answers_the_question():
 def test_cases_that_passed_every_run_are_not_said_to_have_passed_one():
     """"At least one" is true of them too, and a reader takes it for a warning."""
     def said(compare):
-        [line] = [line for block in gatewords.evidence_lines(compare, str, 10) for line in block if "passed every" in line]
+        [line] = [line for block in gatewords.evidence_lines(compare, str, 10) for line in block if " cases passed every" in line]
         return line
     every = "21 of 30 cases passed every baseline run, and each of them passed every candidate run too."
     one = "21 of 30 cases passed every baseline run, and each of them passed at least one candidate run."
@@ -2088,7 +2088,7 @@ def test_what_the_check_could_see_is_not_overstated():
     # Nothing is said about a cost that is not known.
     text = (CASES/"cost-baseline-lower-bound-unknown"/"expected-summary.md").read_text()
     seen = next(line for line in text.splitlines() if line.startswith("What this check could see: "))
-    assert "cost" not in seen and "always passed broke" in seen
+    assert "cost" not in seen and re.search(r" [0-9]+ cases? broke, out of the [0-9]+ that passed every baseline run", seen)
 
 
 def seen(**claims):
@@ -2102,7 +2102,7 @@ def seen(**claims):
     return gatewords.could_see([(name, evidence(*values, **more)) for name, (values, more) in claims.items()])
 
 
-BROKE = "What this check could see: it would usually notice if 1 of 14 cases that always passed broke."
+BROKE = "What this check could see: it would usually notice if 1 case broke, out of the 11 that passed every baseline run."
 THIN = " A drop of the pass rate under 11.4 points can look like noise when it is spread over many cases"
 
 
@@ -2128,7 +2128,7 @@ def test_the_answer_says_how_small_a_drop_it_could_have_seen(values, more, words
 
 def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
     """The number is then larger than all there is to lose: 6/7 of the pass rate, or 1/7 that the intervention rate can still rise."""
-    human = "What this check could see: it would usually notice if 1 of 14 cases that never needed a human now always needed one."
+    human = "What this check could see: it would usually notice if 1 case needed a human in every candidate run, out of the 11 that needed none in any baseline run."
     any_drop, more = " Spread over many cases, a drop of the pass rate of any size can look like noise.", " With 20 runs of each version, only one under about 50.0 points could."
     for half, four, options, words in (
             ("0.857144", "0.500000", {}, BROKE + any_drop + more), ("1.000000", "0.857142", {}, BROKE + any_drop + more.replace("50.0", "85.8")),
@@ -2155,27 +2155,32 @@ def test_a_rate_that_cannot_move_so_far_can_hide_every_drop():
     comment, summary = texts("the-only-case-that-passed")
     for text in (comment, summary):
         assert "Broken case" not in text and "of any size" not in text
-    assert "What this check could see: it would usually notice if 1 of 10 cases that never needed a human now always needed one. A rise of" in summary
-    assert BROKE.replace("14", "10")[:-1] in texts("little-can-get-worse")[1]
+    assert ("What this check could see: it would usually notice if 1 case needed a human in every candidate run, out of the 10 that needed none in any baseline run. A rise of"
+            in summary)
+    assert BROKE.replace(", out of the 11", ", the only one")[:-1] in texts("little-can-get-worse")[1]
     assert any_drop + more.replace("50.0", "3.0") in texts("little-can-get-worse")[1]
 
 
 def test_cases_that_could_not_break_are_not_promised():
-    """Of cases that never always passed, none can be noticed, and with fewer of them than it takes the check may miss them all."""
+    """Only a case that passed every baseline run can break, and with fewer of them than it takes the check may miss them all. Up to 0.3.8 it said
+    "1 of 14 cases that always passed", also when only 2 of the 14 had passed every run."""
     rate, need, more = ("6/7", "0", "1", "1"), ("1", "0", "1", "1"), " Spread over many cases, a drop of the pass rate of any size can look like noise."
     start = "What this check could see: "
     assert seen(pass_rate=(rate, {"steady": 0})) == more[1:]
-    assert seen(pass_rate=(rate, {"steady": 1, "notice": 2})) == start + "it might not notice if the 1 case that always passed broke." + more
-    assert seen(pass_rate=(rate, {"steady": 2, "notice": 2})) == start + "it would usually notice if 2 of 14 cases that always passed broke." + more
+    one, two = "1 case broke, the only one that passed every baseline run", "2 cases broke, the only ones that passed every baseline run"
+    human = "needed a human in every candidate run, {} that needed none in any baseline run"
+    assert seen(pass_rate=(rate, {"steady": 1, "notice": 2})) == f"{start}it might not notice if {one}.{more}"
+    assert seen(pass_rate=(rate, {"steady": 1, "notice": 1})) == f"{start}it would usually notice if {one}.{more}"
+    assert seen(pass_rate=(rate, {"steady": 2, "notice": 2})) == f"{start}it would usually notice if {two}.{more}"
+    assert seen(pass_rate=(rate, {"steady": 3, "notice": 2})) == f"{start}it would usually notice if 2 cases broke, out of the 3 that passed every baseline run.{more}"
     assert seen(pass_rate=(rate, {"steady": 2, "notice": 3}), interventions=(need, {"steady": 1, "notice": 2})) == (
-        start + "it might not notice if the 2 cases that always passed broke, or if the 1 case that never needed a human now always needed one." + more)
+        f"{start}it might not notice if {two}, or if 1 case {human.format('the only one')}.{more}")
     assert seen(pass_rate=(rate, {"steady": 2, "notice": 3}), interventions=(need, {})) == (
-        start + "it would usually notice if 1 of 14 cases that never needed a human now always needed one, but it might not notice if the 2 cases that "
-        "always passed broke." + more)
+        f"{start}it would usually notice if 1 case {human.format('out of the 11')}, but it might not notice if {two}.{more}")
     assert seen(interventions=(need, {"steady": 0})) is None
-    # A shared example for each: 1 of 14 cases always passed, and none of 10.
+    # A shared example for each: 1 of 14 cases passed every run, and none of 10.
     line = next(line for line in (CASES/"one-case-that-always-passed"/"expected-summary.md").read_text().splitlines() if line.startswith(start))
-    assert "always needed one, but it might not notice if the 1 case that always passed broke, and a rise of" in line
+    assert f" in any baseline run, but it might not notice if {one}, and a rise of" in line
     assert start not in (CASES/"nothing-can-get-worse"/"expected-summary.md").read_text()
 
 

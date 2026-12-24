@@ -2,7 +2,7 @@
 
 Not shown to be worse. No average got worse.
 
-No case broke. All 8 cases passed every run, before and now.
+No case broke. All 8 cases passed all 5 runs before and all 5 runs now.
 
 A drop of the pass rate of less than 15.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.8 points. A rise of the human intervention rate of less than 22.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.7 points.
 
@@ -18,7 +18,7 @@ A drop of the pass rate of less than 15.0 points can look like noise when it is 
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
-This check would usually notice if 1 of 8 cases that always passed broke, or if 1 of 8 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 8 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 8 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan bd2a95e2 at commit c0c0c0c0.
 

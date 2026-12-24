@@ -1,8 +1,8 @@
 ### TallyLock: no clear change, so the check passes
 
-The cost per finished task could not be compared: no run before finished a task.
+The cost per finished task could not be compared: none of the 5 runs before finished a task.
 
-10 cases never passed, before or now.
+10 cases passed none of the 5 runs before and none of the 5 runs now.
 
 | | Result | Before | Now |
 |---|---|---|---|
@@ -10,13 +10,13 @@ The cost per finished task could not be compared: no run before finished a task.
 | cost per finished task | unknown | none | none |
 | human help | not worse | 100.0% | 100.0% |
 
-<details><summary>More: the runs, cases that never passed, the commits, and the receipt</summary>
+<details><summary>More: the runs, cases that passed none of the runs, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 10 cases each.
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
 
-Cases that never passed, before or now (10):
+Cases that passed none of the runs, before or now (10):
 
 - `case-001`
 - `case-002`

@@ -1,6 +1,6 @@
 ### TallyLock: a real drop, inside the tolerance, so the check passes
 
-4 of 30 cases always passed before and never pass now, more than chance explains. The pass rate fell by no more than the tolerance of 0.25 (25.0 points), so this is only a warning. Look at these cases.
+4 of 30 cases passed all 5 runs before and none of the 5 runs now, more than chance explains. The pass rate fell by no more than the tolerance of 0.25 (25.0 points), so this is only a warning. Look at these cases.
 
 The pass rate fell from 90.7% to 67.3%. This is a real drop, more than chance explains, but inside the tolerance of 0.25 (25.0 points).
 
@@ -36,7 +36,7 @@ Passed less often:
 - `case-008`: 5 of 5 runs before, 3 of 5 now
 - `case-010`: 5 of 5 runs before, 3 of 5 now
 
-This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one.
+This check would usually notice if 1 case broke, out of the 24 that passed all 5 runs before, or if 1 case needed a human in all 5 runs now, out of the 30 that needed none in the 5 runs before.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan e8ab8558 at commit c0c0c0c0.
 
