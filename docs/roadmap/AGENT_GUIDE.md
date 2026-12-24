@@ -1,6 +1,6 @@
 # Proposed TallyLock agent operating guide
 
-Status: design example for review. This is not an active repository instruction file, and its planned commands must not be executed against the current candidate as if implemented.
+Status: design example for review. Its planned commands must not be executed against the current candidate as if implemented.
 
 ## What exists and what is planned
 
