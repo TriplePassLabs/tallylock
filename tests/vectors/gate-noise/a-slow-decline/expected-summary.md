@@ -10,10 +10,10 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 | cost per finished task | unclear | 0.001071, worst 0.001111 | 0.001020, worst 0.001071 | 0 |
 | human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Blocked: `anchor_claim_worse`. Compared with the anchor: The pass rate fell from 100.0% to 93.3%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 6 times in 10,000. 5 of 30 cases passed less often than before. The baseline has 98.0%, which is not shown to be worse than the anchor.
+- Blocked: `anchor_claim_worse`. Compared with the anchor, release `v1.0.1`: The pass rate fell from 100.0% to 93.3%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 6 times in 10,000. 5 of 30 cases passed less often than before. The baseline has 98.0%, which is not shown to be worse than the anchor.
 - Warning: `claim_unclear`. The pass rate fell from 98.0% to 93.3%. This check cannot tell it from noise: with nothing changed, a drop this large shows up as often as 31 times in 1,000.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001020 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 28 times in 1,000.
-- Warning: `anchor_claim_unclear`. Compared with the anchor: The cost per finished task rose from 0.001000 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 67 times in 10,000.
+- Warning: `anchor_claim_unclear`. Compared with the anchor, release `v1.0.1`: The cost per finished task rose from 0.001000 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 67 times in 10,000.
 
 No case broke against the baseline. 27 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
 
@@ -24,7 +24,7 @@ Cases that passed less often (5). The largest moves come first, and one case alo
 - `case-027`: 4 of 5 runs before, 3 of 5 now
 - `case-028`: 4 of 5 runs before, 3 of 5 now
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000078 USD would look like noise. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases, and the drop here, 4.7 points, is under that. With 20 runs a side the limit would be about 2.7 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000078 USD would look like noise. A drop of the pass rate under 6.7 points can look like noise when it is spread over many cases, and the drop here, 4.7 points, is under that. With 20 runs of each version the limit would be about 2.7 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
 Next: look for the cause in what changed since commit `a0a0a0a0`, or in something outside the code, such as the model itself.
 

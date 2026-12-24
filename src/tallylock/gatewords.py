@@ -91,6 +91,11 @@ def counted(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
+def listed(names: list[str]) -> str:
+    """One or more names in a sentence: "a", "a and b", "a, b and c"."""
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
 def allowed(name: str, typed: str) -> str:
     """A tolerance as it was typed, and what that is in the unit of the claim."""
     value = format((Decimal(typed) * 100).normalize(), "f")
@@ -315,16 +320,17 @@ def _gave(count: int, runs: int, who: str) -> str:
             f"The one {who}run gave no results")
 
 
-def wrong(found: dict, causes: bool = True) -> str:
-    """What the results of a side are that cannot be compared, and with causes what can be behind that: the record does not say it."""
+def wrong(found: dict, causes: bool = True, way: bool = True) -> str:
+    """What the results of a side are that cannot be compared, and with causes what can be behind that: the record does not say it. way: when
+    a new lock is the way out."""
     what = _unusable(found)[1]
     rule = not {*found["error_codes"]} & {"task_error", "metric_error"}
     kinds = [("errors", "is an error", "are errors", "the eval got no answer or no score there.", "That can be the key, the service, " + (
                  "a version that stops at these cases, or a pass rule in the lock that asks for another score." if rule else
                  "or a version that stops at these cases.")),
              ("missing", "is missing", "are missing", "the results file had no result for these cases.",
-              "That can be a run that stopped early or ran only some of the cases. If the others were taken out of the eval or have another name now, "
-              "write a new lock.")]
+              "That can be a run that stopped early or ran only some of the cases." + (
+                  " If the others were taken out of the eval or have another name now, write a new lock." if way else ""))]
     out = []
     for kind, one, many, said, cause in kinds:
         if kind in what:
@@ -355,7 +361,7 @@ def few_results(side: dict, name: str, where: str, show) -> str:
     """few_results, and too_few_runs when runs failed: what one side has, and why it is no more. name and where: see unusable."""
     count, needs = failures.gave(side), f"an answer needs at least {FEWEST_RUNS} on each side."
     if not side.get("failures"):
-        return f"There {'is' if count == 1 else 'are'} {f'only {count}' if count else 'no'} {name} run{'' if count == 1 else 's'}, and {needs} Record 5 runs a side."
+        return f"There {'is' if count == 1 else 'are'} {f'only {count}' if count else 'no'} {name} run{'' if count == 1 else 's'}, and {needs} Record 5 runs of each version."
     return " ".join([f"{_gave(count, side['runs'], f'{name} ')}, and {needs}",
                      *failures.sentences(side["failures"], side["runs"], who=f"{name} ", show=show), *_again(name, where)])
 
@@ -430,7 +436,7 @@ def too_few(name: str, evidence: dict, side: str, min_detectable: str, same_plan
         if sides is not None and (short := short_of_results(sides)):
             return " ".join(few_results(sides[name], side if name == "baseline" else name, where, show) for name in short) + again
         return (f"Too few runs to judge: the {side} has {counted(runs['baseline'], f'{what} run')} and the candidate "
-                f"has {runs['candidate']}, and each side needs at least 3.{again} Record 5 runs a side.")
+                f"has {runs['candidate']}, and each side needs at least 3.{again} Record 5 runs of each version.")
     if name == "cost" and min(evidence["compared_runs"].values()) < 3:
         usable = evidence["compared_runs"]
         return (f"Too few runs to judge the cost per finished task: {usable['baseline']} {side} and "
@@ -456,7 +462,7 @@ def too_weak(name: str, evidence: dict, min_detectable: str, alone: bool, asks: 
     enough = runs_needed(others, most, broken["level"])
     what = "broke outright" if name == "pass_rate" else "now always needed a human"
     return (f"{start} If {most} of {counted(cases, 'case')} {what}, it might not notice, and {asks} asks it to. Record at least "
-            f"{enough} runs a side to notice that.")
+            f"{enough} runs of each version to notice that.")
 
 
 def _ceiling(value: str, name: str) -> Fraction:
@@ -612,7 +618,7 @@ def _here(name: str, evidence: dict) -> str:
 
 def _four_times(evidence: dict) -> str:
     left, right = evidence["runs"].values()
-    return f"With {f'{4 * left} runs a side' if left == right else 'four times as many runs'}"
+    return f"With {f'{4 * left} runs of each version' if left == right else 'four times as many runs'}"
 
 
 def _limit_4x(name: str, evidence: dict) -> str:
@@ -694,9 +700,9 @@ def fewest_runs(compare: dict) -> int | None:
 
 
 def advice(compare: dict) -> str | None:
-    """N-17: five runs a side."""
+    """N-17: five runs of each version."""
     fewest = fewest_runs(compare)
-    return "Five runs a side can see smaller changes than three." if fewest in (3, 4) else None
+    return "Five runs of each version can see smaller changes than three." if fewest in (3, 4) else None
 
 
 _DID = {"pass_rate": "passed", "interventions": "needed a human"}
@@ -770,9 +776,32 @@ def with_names(say) -> dict | None:
     return {"detail": detail, "parts": parts if names else None}
 
 
-def told(reason: dict, name, text=str) -> str:
-    """The sentence of a reason, with its names. name and text write a name and what stands around it."""
-    return "".join((name if place % 2 else text)(part) for place, part in enumerate(reason.get("parts") or [reason["detail"]]))
+_THE_ANCHOR = re.compile(r"\b[Tt]he anchor\b(?!'| receipt file| plan| release commit)")
+
+
+def told(reason: dict, name, text=str, release: str | None = None) -> str:
+    """The sentence of a reason, with its names. name and text write a name and what stands around it. release: the anchor's release as it is
+    written, for behind the first "the anchor" (0.3.8)."""
+    parts = reason.get("parts") or [reason["detail"]]
+    said = [(name if place % 2 else text)(part) for place, part in enumerate(parts)]
+    if release and reason["code"].startswith("anchor_"):
+        found = next(((place, end.end()) for place, part in enumerate(parts) if place % 2 == 0 and (end := _THE_ANCHOR.search(part))), None)
+        if found is not None:
+            before, after = parts[found[0]][:found[1]], parts[found[0]][found[1]:]
+            said[found[0]] = f"{text(before)}, release {release}{',' if re.match(' [^(]', after) else ''}{text(after)}"
+    return "".join(said)
+
+
+def anchor_release(report: dict, code) -> str | None:
+    """The tag of the anchor's release, when the caller gave one. code: how a name is written."""
+    tag = (report["anchor"] or {}).get("tag")
+    return code(tag) if tag else None
+
+
+def the_anchor(report: dict, code) -> str:
+    """The anchor, and which release it is."""
+    release = anchor_release(report, code)
+    return f"the anchor, release {release}" if release else "the anchor"
 
 
 def meant(found: dict) -> dict:
@@ -869,16 +898,42 @@ def new_lock(lock: dict, context: dict | None) -> dict:
     return {"command": " ".join(words), "fill_in": fill_in}
 
 
-def lock_lines(reasons: list[dict], code) -> list[list[str]]:
-    """lock_changed: the names of the cases that only one of the two locks has, a block for each kind."""
-    blocks = []
-    for item in reasons:
-        side = "anchor" if item["code"].startswith("anchor_") else "baseline"
-        for word, found in item.get("cases", {}).items():
-            if found["count"]:
-                title = f"{'Case that is' if found['count'] == 1 else 'Cases that are'} {word} since the {side} ({found['count']}):"
-                blocks.append(_case_lines(title, found, LOCK_CASES, code))
-    return blocks
+def of_other_cases(report: dict) -> bool:
+    """0.3.8: whether the lock can be that of another eval: no run gave a result for a case of it, or most results are missing."""
+    side, codes = report["candidate"], {item["code"] for item in report["reasons"]}
+    if "mostly_errors" in codes:
+        return "missing" in _unusable(side["results"])[1]
+    return "no_results" in codes and any(group["reason"] == "no_locked_case" for group in side["failures"])
+
+
+def asks_for_a_lock(report: dict) -> bool:
+    """0.3.8: whether the comment says to write a new lock."""
+    return any(item["code"] == "cases_not_locked" for item in report["reasons"]) or left_out(report) > 0 or of_other_cases(report)
+
+
+def shown_cases(cases: list[str]) -> dict:
+    """Names from a file as a report has them: at most so many, and how many there are."""
+    return {"count": len(cases), "cases": cases[:SHOWN_CASES], "left_out": max(0, len(cases) - SHOWN_CASES)}
+
+
+def moved_cases(old: dict, new: dict) -> dict:
+    """The cases that only one of two locks has. Whoever decides about a changed lock has to know which ones."""
+    before, after, out = old["set"]["case_ids"], new["set"]["case_ids"], {}
+    for word, own, other in (("gone", before, set(after)), ("new", after, set(before))):
+        out[word] = shown_cases([case for case in own if case not in other])
+    return out
+
+
+def moved_lines(moved: dict, since: str, code, limit: int) -> list[list[str]]:
+    """What moved_cases found, a block for each kind. since: the words for the older lock."""
+    return [_case_lines(f"{'Case that is' if found['count'] == 1 else 'Cases that are'} {word} since {since} ({found['count']}):", found, limit, code)
+            for word, found in moved.items() if found["count"]]
+
+
+def lock_lines(reasons: list[dict], code, anchor: str = "the anchor") -> list[list[str]]:
+    """lock_changed: the names of the cases that only one of the two locks has. anchor: the words for it."""
+    return [block for item in reasons
+            for block in moved_lines(item.get("cases", {}), anchor if item["code"].startswith("anchor_") else "the baseline", code, LOCK_CASES)]
 
 
 def broken_title(name: str, broken: dict) -> str:
@@ -1092,9 +1147,9 @@ def _repair(report: dict, code, again: str) -> str | None:
                                                            f"Repair it and push again, or {way} if it was an outage.")
 
 
-def next_step(report: dict, code, again: str = "") -> str | None:
+def next_step(report: dict, code, again: str = "", anchor: str | None = None) -> str | None:
     """One step that is right for every claim that is worse, or for a candidate without results. None beside another answer, and when
-    errors now or cases that nobody ran are to be looked at first. again: see old_baseline."""
+    errors now or cases that nobody ran are to be looked at first. again: see old_baseline. anchor: other words for it than the_anchor has."""
     if (step := _repair(report, code, again)) is not None:
         return step
     side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(headline(report))
@@ -1106,9 +1161,10 @@ def next_step(report: dict, code, again: str = "") -> str | None:
         text = "Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."
     else:
         # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
-        since = f"commit {code(was['head'][:8])}" if was["head"] else f"the {side}"
+        older = "the baseline" if side == "baseline" else anchor or the_anchor(report, code)
+        since = f"commit {code(was['head'][:8])}" if was["head"] else older
         if changes(was):
-            since = f"the {side} ({since} and uncommitted changes)"
+            since = f"{older} ({since} and uncommitted changes)"
         text = f"Next: look for the cause in what changed since {since}, or in something outside the code, such as the model itself."
     old = _older(report, ", so any such change since then can be in this comparison too.", again) if side == "baseline" else None
     return f"{text} {old}" if old else text

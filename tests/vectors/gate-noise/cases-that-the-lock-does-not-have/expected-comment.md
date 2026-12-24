@@ -4,17 +4,18 @@ No average got worse.
 
 No case broke. 15 of 16 cases passed every run before, and each of them passed every run now.
 
-A drop of the pass rate of less than 8.8 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.9 points. A rise of the cost per finished task of less than 0.000064 USD can look like noise. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 2.9 points.
+A drop of the pass rate of less than 8.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points. A rise of the cost per finished task of less than 0.000064 USD can look like noise. A rise of the human intervention rate of less than 11.3 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.9 points.
 
 - Warning: 2 cases in the results are not in the lock, so they were not compared. The log of this check says which.
 
-To count the 2 cases that are not in the lock, run your eval once, write a new lock with this command, and commit it in this pull request:
+To count the 2 cases that are not in the lock, run your eval once, write a new lock with these commands, and commit it in this pull request:
 
 ```sh
+pipx install --force 'tallylock==0.0.0'
 tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from '.deepeval/.latest_run_full.json' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'evals/lock.json'
 ```
 
-Put your own values in place of `PASS_RULE_FILE`, `COST_FILE` and `INTERVENTIONS_FILE`.
+Put your own values in place of `PASS_RULE_FILE`, `COST_FILE` and `INTERVENTIONS_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
 
 | | Result | Before | Now |
 |---|---|---|---|

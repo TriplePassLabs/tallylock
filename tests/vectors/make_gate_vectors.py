@@ -23,7 +23,7 @@ for _path in (HERE.parent.parent/"src", HERE.parent, HERE):
 import make_claim_vectors as build  # noqa: E402
 import make_compare_vectors as pairs  # noqa: E402
 import make_receipt_vectors as base  # noqa: E402
-from tallylock import canonical, cli, ledger, receipt, rfc3161  # noqa: E402
+from tallylock import canonical, cli, gate, ledger, receipt, rfc3161  # noqa: E402
 from tallylock.imports import lock as locks  # noqa: E402
 
 
@@ -309,6 +309,16 @@ def cases(sides: Sides):
 
 
 @contextmanager
+def fixed_version():
+    """The comment names the version that wrote it, and these vectors stay the same from one release to the next."""
+    saved, gate.__version__ = gate.__version__, "0.0.0"
+    try:
+        yield
+    finally:
+        gate.__version__ = saved
+
+
+@contextmanager
 def vector_roots(case_dir: Path):
     """The synthetic TSA root of these vectors stands in for the pinned roots while one case runs."""
     roots_dir = case_dir.parent/"roots"
@@ -337,7 +347,7 @@ def run(case_dir: Path, out_dir: Path, rule: str = "exact") -> tuple[dict, bytes
         else:
             argv.append(item)
     buffer = io.StringIO()
-    with vector_roots(case_dir), redirect_stdout(buffer):
+    with vector_roots(case_dir), fixed_version(), redirect_stdout(buffer):
         code = cli.main([*argv, "--json"])
     report = json.loads(buffer.getvalue())
     assert report["code"] == code

@@ -281,5 +281,23 @@
     "results": 145
    }
   }
+ },
+ "never_passed": {
+  "count": 1,
+  "cases": [
+   "case-007"
+  ],
+  "left_out": 0,
+  "unanswered": 1
+ },
+ "new_lock": {
+  "command": "tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'LOCK_FILE'",
+  "fill_in": [
+   "RESULTS_FILE",
+   "PASS_RULE_FILE",
+   "COST_FILE",
+   "INTERVENTIONS_FILE",
+   "LOCK_FILE"
+  ]
  }
 }

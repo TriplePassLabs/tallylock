@@ -16,6 +16,16 @@
   "score": "disabled"
  },
  "compare": null,
+ "never_passed": {
+  "count": 3,
+  "cases": [
+   "case-014",
+   "case-015",
+   "case-016"
+  ],
+  "left_out": 0,
+  "unanswered": 3
+ },
  "candidate_results": {
   "runs": 5,
   "cases": 16,

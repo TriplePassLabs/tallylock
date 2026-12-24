@@ -4,7 +4,7 @@ Not shown to be worse. No average got worse.
 
 No case broke against the baseline. 22 of 31 cases passed every run in the baseline, and each of them passed every run now.
 
-A drop of the pass rate of less than 7.8 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.4 points. A rise of the cost per finished task of less than 0.000218 USD can look like noise. A rise of the human intervention rate of less than 5.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+A drop of the pass rate of less than 7.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.4 points. A rise of the cost per finished task of less than 0.000218 USD can look like noise. A rise of the human intervention rate of less than 5.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
 | | Result | Baseline | Now |
 |---|---|---|---|
@@ -18,7 +18,7 @@ A drop of the pass rate of less than 7.8 points can look like noise when it is s
 
 This check would usually notice if 1 of 31 cases that always passed broke, or if 1 of 31 cases that never needed a human now always needed one.
 
-The baseline: release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 1b2dae58 at commit c0c0c0c0. The anchor: plan e8d26778 at commit a0a0a0a0.
+The baseline: release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 1b2dae58 at commit c0c0c0c0. The older release: plan e8d26778 at commit a0a0a0a0.
 
 Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 

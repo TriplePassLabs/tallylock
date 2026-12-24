@@ -93,30 +93,31 @@ def test_a_baseline_full_of_errors_makes_nothing_better():
 
 # What the first line says.
 
-KEY, RUN = "That can be the key, the service, or a version that stops at these cases.", (
-    "That can be a run that stopped early or ran only some of the cases. If the others were taken out of the eval or have another name now, write a new "
-    "lock.")
+KEY = "That can be the key, the service, or a version that stops at these cases."
+CUT = "That can be a run that stopped early or ran only some of the cases."
+# The comment has the commands for that instead (0.3.8).
+RUN = f"{CUT} If the others were taken out of the eval or have another name now, write a new lock."
 
 
 @pytest.mark.parametrize("cases, line, words, detail", [
-    (["mmmmm"] * 15 + ["11111"], "most results are missing (75 of 80)", f"The results file had no result for these cases. {RUN}",
+    (["mmmmm"] * 15 + ["11111"], "most results are missing (75 of 80)", f"The results file had no result for these cases. {CUT}",
      f"75 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
     (["mmmmm"] * 5 + ["eeeee"] * 5 + ["11111"] * 6, "most results are errors or missing (50 of 80)",
-     f"25 are errors: the eval got no answer or no score there. {KEY} 25 are missing: the results file had no result for these cases. {RUN}",
+     f"25 are errors: the eval got no answer or no score there. {KEY} 25 are missing: the results file had no result for these cases. {CUT}",
      "50 of 80 candidate results are errors or missing, so there is nothing to compare. 25 are errors: the eval got no answer or no score there. "
      f"{KEY} 25 are missing: the results file had no result for these cases. {RUN}"),
     # One kind alone is more than half, so it is the one to look at.
-    (["mmmmm"] * 14 + ["1111e", "11111"], "most results are missing (70 of 80)", f"The results file had no result for these cases. {RUN}",
+    (["mmmmm"] * 14 + ["1111e", "11111"], "most results are missing (70 of 80)", f"The results file had no result for these cases. {CUT}",
      f"70 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
-    (["mmmmm"] * 15 + ["1111e"], "most results are missing (75 of 80)", f"The results file had no result for these cases. {RUN}",
+    (["mmmmm"] * 15 + ["1111e"], "most results are missing (75 of 80)", f"The results file had no result for these cases. {CUT}",
      f"75 of 80 candidate results are missing, so there is nothing to compare: the results file had no result for these cases. {RUN}"),
     # Nothing but errors and holes.
     (["mmmmm"] * 15 + ["eeeee"], "no case passed or failed in any of the 5 runs",
-     f"5 are errors: the eval got no answer or no score there. {KEY} 75 are missing: the results file had no result for these cases. {RUN}",
+     f"5 are errors: the eval got no answer or no score there. {KEY} 75 are missing: the results file had no result for these cases. {CUT}",
      "80 of 80 candidate results are errors or missing, so there is nothing to compare. 5 are errors: the eval got no answer or no score there. "
      f"{KEY} 75 are missing: the results file had no result for these cases. {RUN}"),
     (["m"] * 15 + ["e"], "no case passed or failed in the only run",
-     f"1 is an error: the eval got no answer or no score there. {KEY} 15 are missing: the results file had no result for these cases. {RUN}",
+     f"1 is an error: the eval got no answer or no score there. {KEY} 15 are missing: the results file had no result for these cases. {CUT}",
      "16 of 16 candidate results are errors or missing, so there is nothing to compare. 1 is an error: the eval got no answer or no score there. "
      f"{KEY} 15 are missing: the results file had no result for these cases. {RUN}")])
 def test_results_that_are_missing_are_no_results(cases, line, words, detail, monkeypatch):
@@ -129,7 +130,7 @@ def test_results_that_are_missing_are_no_results(cases, line, words, detail, mon
     before = judged(made(C), made(B, rows(*cases)))
     old = line.replace("results are", "results before are") if "results are" in line else f"{line} before"
     assert first(before) == f"### TallyLock: {old}, so the check fails" and before["compare"] is None
-    assert paragraphs(before)[1] == f"There is nothing to compare with. {words.replace(f' {KEY}', '').replace(f' {RUN}', '')}"
+    assert paragraphs(before)[1] == f"There is nothing to compare with. {words.replace(f' {KEY}', '').replace(f' {CUT}', '')}"
 
 
 def _with_task_errors(real):
@@ -194,7 +195,7 @@ def test_beside_an_anchor_the_side_before_is_the_baseline():
 # One or two runs with results.
 
 def test_too_few_runs_with_results_are_not_too_few_runs():
-    """Five runs were asked for and two gave results. "Record 5 runs a side" was no help."""
+    """Five runs were asked for and two gave results. "Record 5 runs of each version" was no help."""
     now, why = made(C, rows(*["11"] * 16), dead=3), f"In 3 of 5 {{}}runs{{}}, {MISSING}."
     report = judged(now, made(B))
     said = f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. {why.format('candidate ', '', '')}"
@@ -202,19 +203,19 @@ def test_too_few_runs_with_results_are_not_too_few_runs():
     assert first(report) == "### TallyLock: only 2 of the 5 runs gave results, so the check fails"
     assert paragraphs(report)[1] == ("An answer needs at least 3 runs with results on each side, and there are 5 before and 2 now. "
                                      + why.format("", " now", LATEST))
-    assert "Record 5 runs a side" not in "\n".join([gate.comment(report), gate.summary(report, {}), *gate.human_lines(report)])
+    assert "Record 5 runs of each version" not in "\n".join([gate.comment(report), gate.summary(report, {}), *gate.human_lines(report)])
     # The other side.
     report = judged(made(C), made(B, rows(*["11"] * 16), dead=3))
     assert paragraphs(report)[1] == ("An answer needs at least 3 runs with results on each side, and there are 2 before and 5 now. "
                                      + why.format("", " before", LATEST))
     # Nobody asked for more, on the other side: then that is said too.
     report = judged(now, made(B, rows(*["11"] * 16)))
-    assert paragraphs(report)[1].endswith(f"{why.format('', ' now', LATEST)} Record 5 runs a side.")
+    assert paragraphs(report)[1].endswith(f"{why.format('', ' now', LATEST)} Record 5 runs of each version.")
     assert next(item["detail"] for item in report["reasons"] if item["code"] == "too_few_runs") == (
-        f"{said} There are only 2 baseline runs, and an answer needs at least 3 on each side. Record 5 runs a side.")
+        f"{said} There are only 2 baseline runs, and an answer needs at least 3 on each side. Record 5 runs of each version.")
     # And where nothing failed, the old words stay.
     report = judged(made(C, rows(*["11"] * 16)), made(B))
-    assert paragraphs(report)[1] == "Too few runs to judge: 5 completed runs before and 2 now, and each side needs at least 3. Record 5 runs a side."
+    assert paragraphs(report)[1] == "Too few runs to judge: 5 completed runs before and 2 now, and each side needs at least 3. Record 5 runs of each version."
 
 
 @pytest.mark.parametrize("options, lost, severity", [
@@ -227,7 +228,7 @@ def test_alone_one_or_two_runs_with_results_stop_it_only_when_others_failed(opti
     assert codes(report)["few_results"] == severity and (report["verdict"] == "blocked") is (severity == "block")
     [item] = [item for item in report["reasons"] if item["code"] == "few_results"]
     words = (f"Only 2 of the 5 candidate runs gave results, and an answer needs at least 3 on each side. In 3 of 5 candidate runs, {MISSING.format('')}."
-             if lost else "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side.")
+             if lost else "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs of each version.")
     assert item["detail"] == words
     if options == {"record_only": True}:  # A warning is not the answer.
         assert first(report) == "### TallyLock: recorded, not compared, so the check passes"
@@ -318,9 +319,9 @@ def test_beside_an_anchor_the_first_line_is_explained_first():
     seen = paragraphs(report)
     assert first(report) == "### TallyLock: only 2 of the 5 runs in the baseline gave results, so the check fails"
     assert seen[1].startswith("An answer needs at least 3 runs with results on each side, and there are 2 in the baseline and 5 now. In 3 of 5 runs in the baseline, ")
-    assert seen[2].startswith("Compared with the anchor, an older version: the pass rate fell from 100.0% to 62.5%.")
+    assert seen[2].startswith("Compared with the older release, the pass rate fell from 100.0% to 62.5%.")
     place = seen.index("Next: run the workflow again on `main`. That records the baseline again.")
-    assert seen[place + 1].startswith("1 case has no result now. Was it taken out of the eval? ") and gate.comment(report).count("Next: ") == 1
+    assert seen[place + 1].startswith("1 case has no result now. Did you take it out on purpose? ") and gate.comment(report).count("Next: ") == 1
 
 
 def test_an_old_release_is_not_recorded_again():
@@ -334,15 +335,15 @@ def test_an_old_release_is_not_recorded_again():
 
 
 def test_too_few_runs_now_are_said_once_beside_an_anchor():
-    few, line = made(C, rows(*["11"] * 16), dead=3), "- Fails the check: Compared with the anchor: Only 2 of the 5 candidate runs gave results"
+    few, line = made(C, rows(*["11"] * 16), dead=3), "- Fails the check: Compared with the older release: Only 2 of the 5 candidate runs gave results"
     report = judged(few, made(B), anchor=made(A))
     text = gate.comment(report)
-    assert codes(report)["anchor_too_few_runs"] == "block" and "Compared with the anchor" not in text and text.count("In 3 of 5 runs now, ") == 1
+    assert codes(report)["anchor_too_few_runs"] == "block" and "Compared with the older release" not in text and text.count("In 3 of 5 runs now, ") == 1
     # What is wrong with the anchor nobody else says.
     old = made(A, rows(*["11"] * 16), dead=3)
     text = gate.comment(judged(few, made(B), anchor=old))
-    assert text.count(line) == 1 and "Only 2 of the 5 anchor runs gave results, and an answer needs at least 3 on each side. In 3 of 5 anchor runs, " in text
-    assert gate.comment(judged(made(C), made(B), anchor=old)).count("- Fails the check: Compared with the anchor: Only 2 of the 5 anchor runs") == 1
+    assert text.count(line) == 1 and "Only 2 of the 5 runs of that release gave results, and an answer needs at least 3 on each side. In 3 of 5 runs of that release, " in text
+    assert gate.comment(judged(made(C), made(B), anchor=old)).count("- Fails the check: Compared with the older release: Only 2 of the 5 runs of that release gave results") == 1
 
 
 @pytest.mark.parametrize("before", [([], 5), (rows(*["11"] * 16), 3), (rows(*["eeeee"] * 16), 0)])
@@ -365,7 +366,7 @@ def test_a_baseline_without_results_does_not_hide_what_is_wrong_now(before):
     [dead] = [part for part in paragraphs(judged(made(C), made(B, rows(*["eeeee"] * 16), dead=1))) if part.startswith("There is nothing to compare with. ")]
     assert dead.endswith(f" In 1 of 6 runs before, {MISSING.format(' `.latest_run_full.json`')}.")
     # An option lets them pass, and they are named all the same.
-    for now, option, said in ((made(C, dead=1), 1, "5 of 6 runs now gave results. In 1 of 6 runs now, "),
+    for now, option, said in ((made(C, dead=1), 1, "Your 16 cases ran 5 times: 100.0% passed. 5 of 6 runs now gave results. In 1 of 6 runs now, "),
                               (made(C, two, dead=3), 3, "Only 2 of the 5 runs now gave results, and an answer needs at least 3 on each side. In 3 of 5 runs now, ")):
         assert [part for part in paragraphs(judged(now, before, max_failed_runs=option)) if part.startswith(said)] != []
 
@@ -560,7 +561,7 @@ def test_compare_has_no_step_where_only_two_runs_were_asked_for(tmp_path, capsys
         (tmp_path/name).write_bytes(data)
     assert cli.main(["compare", str(tmp_path/"old.json"), str(tmp_path/"new.json"), "--claims", "--human"]) == 3
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1] == "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs a side."
+    assert lines[1] == "There are only 2 candidate runs, and an answer needs at least 3 on each side. Record 5 runs of each version."
     assert lines[2].startswith("None of the 5 baseline runs gave results, ") and "Next: " not in "\n".join(lines)
 
 

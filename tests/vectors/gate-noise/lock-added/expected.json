@@ -44,5 +44,14 @@
   },
   "score": null,
   "setup": null
+ },
+ "candidate_results": {
+  "runs": 5,
+  "cases": 30,
+  "results": 150,
+  "passed": 129,
+  "errors": 0,
+  "missing": 0,
+  "error_codes": {}
  }
 }

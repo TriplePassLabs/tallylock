@@ -2,6 +2,8 @@
 
 There is nothing to compare with. The eval got no answer or no score there.
 
+Your 16 cases ran 5 times: 100.0% passed.
+
 Next: record the baseline again, or compare with another one.
 
 <details><summary>More: the commits and the receipt</summary>

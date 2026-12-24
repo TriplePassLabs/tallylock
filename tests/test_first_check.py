@@ -28,14 +28,15 @@ def begun(*cases, context=ON_MAIN, **more):
     (["11111"] * 15 + ["111mm"], "In 5 runs of your 16 cases, 97.5% passed. 2 of 80 results are missing and count as failed."),
     (["1"] * 15 + ["m"], "In 1 run of your 16 cases, 93.8% passed. 1 of 16 results is missing and counts as failed."),
     (["11111"] * 15 + ["1111e"], "Your 16 cases ran 5 times: 98.8% passed. 1 of 80 results is an error and counts as failed."),
-    (["11111"] * 14 + ["mmmee", "11111"], "In 5 runs of your 16 cases, 93.8% passed. 3 of 80 results are missing and count as failed. 2 of 77 results are "
-                                          "errors and count as failed.")])
+    (["11111"] * 14 + ["mmmee", "11111"], "In 5 runs of your 16 cases, 93.8% passed. 3 of 80 results are missing and count as failed. Had no result or never "
+                                          "passed: `case-015`. "
+                                          "2 of 77 results are errors and count as failed.")])
 def test_the_first_comment_has_the_numbers_that_there_are(cases, said):
     """It said "Warning: There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared.\""""
     report = begun(*cases)
     assert first(report) == FIRST and paragraphs(report)[1] == said
     assert paragraphs(report)[2:] == ([BASELINE] if len(cases[0]) > 1 else [
-        "Warning: There is only 1 run, and an answer needs at least 3 on each side. Record 5 runs a side."])
+        "Warning: There is only 1 run, and an answer needs at least 3 on each side. Record 5 runs of each version."])
     # The other two keep the reason. Whoever reads them knows the gate.
     for text in (gate.summary(report, {}), "\n".join(gate.human_lines(report))):
         assert "There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared." in text
@@ -87,7 +88,7 @@ def test_it_is_said_only_where_nothing_older_was_found_and_nothing_stops_the_che
     assert first(begun(record_only=True)) == "### TallyLock: recorded, not compared, so the check passes"
     now = made(C)
     found = gate.evaluate(now, gate.Options(require_timestamp=False, on_no_baseline="pass"), releases=ASSET, context=WORKFLOW)
-    assert first(found) == old and "so this is not a first adoption" in gate.comment(found) and "ran 5 times" not in gate.comment(found)
+    assert first(found) == old and "so this is not a first adoption" in gate.comment(found) and "Your 16 cases ran 5 times: 100.0% passed." in paragraphs(found)
     blocked = gate.evaluate(now, gate.Options(require_timestamp=False, on_no_baseline="block"), context=ON_MAIN)
     assert first(blocked) == "### TallyLock: not compared, so the check fails" and "no_baseline" in codes(blocked)
 
@@ -160,7 +161,7 @@ def test_the_name_of_the_branch_is_text_from_somebody_else():
 
 
 def test_what_a_person_never_saw_stays_out_of_other_comments():
-    """The numbers of the first version stand in its own comment only."""
+    """What a later run will record stands in the first comment only, and the numbers where nothing was compared."""
     for context in (WORKFLOW, STORED):
-        for report in (judged(made(C), made(C, rows(*["11111"] * 16), dead=0), context=context), judged(made(C), None, record_only=True, context=context)):
-            assert not re.search(r"ran \d+ times|records the baseline", gate.comment(report))
+        assert not re.search(r"ran \d+ times|records the baseline", gate.comment(judged(made(C), made(C, rows(*["11111"] * 16), dead=0), context=context)))
+        assert "records the baseline" not in gate.comment(judged(made(C), None, record_only=True, context=context))

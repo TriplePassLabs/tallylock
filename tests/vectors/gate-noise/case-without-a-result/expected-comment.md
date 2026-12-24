@@ -12,7 +12,14 @@ Case that now always needs a human (1). It needed one in all 5 runs now and in n
 
 - `case-001`: no result now
 
-1 case has no result now. Was it taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+1 case has no result now. Did you take it out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
+
+```sh
+pipx install --force 'tallylock==0.0.0'
+tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'LOCK_FILE'
+```
+
+Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
 
 The cost per finished task could not be compared: the cost now is only a lower bound, because some tasks have no recorded cost.
 
@@ -26,7 +33,7 @@ The cost per finished task could not be compared: the cost now is only a lower b
 
 5 runs before and 5 now, with 14 cases each.
 
-This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate of less than 11.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.0 points. A rise of the human intervention rate of less than 15.8 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 5.0 points.
+This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate of less than 11.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.0 points. A rise of the human intervention rate of less than 15.8 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 5.0 points.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 463363fb at commit c0c0c0c0.
 

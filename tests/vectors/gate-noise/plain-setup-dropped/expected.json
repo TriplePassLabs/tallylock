@@ -61,5 +61,9 @@
    ],
    "dataset_known": false
   }
+ },
+ "candidate_results": {
+  "runs": 4,
+  "mean": "0.900"
  }
 }

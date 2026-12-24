@@ -12,8 +12,8 @@ The baseline is the receipt recorded by this repository's own run on main at a0a
 
 - Warning: `claim_unclear`. The pass rate fell from 78.7% to 78.0%. This check cannot tell it from noise: with nothing changed, a drop this large shows up as often as 50 times in 100.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001271 to 0.001282 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 29 times in 100.
-- Warning: `anchor_claim_worse`. Compared with the anchor: The pass rate fell from 98.7% to 78.0%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 7 of 30 cases passed less often than before. 6 of them passed every anchor run and no candidate run. The baseline is worse than the anchor too \(78.7%\), so this is a warning and not a block.
-- Warning: `anchor_claim_worse`. Compared with the anchor: The cost per finished task rose from 0.001014 to 0.001282 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 1 time in 10,000. The baseline is worse than the anchor too \(0.001271 USD\), so this is a warning and not a block.
+- Warning: `anchor_claim_worse`. Compared with the anchor, release `v1.0.1`: The pass rate fell from 98.7% to 78.0%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 7 of 30 cases passed less often than before. 6 of them passed every anchor run and no candidate run. The baseline is worse than the anchor too \(78.7%\), so this is a warning and not a block.
+- Warning: `anchor_claim_worse`. Compared with the anchor, release `v1.0.1`: The cost per finished task rose from 0.001014 to 0.001282 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 1 time in 10,000. The baseline is worse than the anchor too \(0.001271 USD\), so this is a warning and not a block.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 No case broke against the baseline. 22 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
@@ -22,7 +22,7 @@ Cases that passed less often (2). The largest moves come first, and one case alo
 - `case-022`: 5 of 5 runs before, 4 of 5 now
 - `case-023`: 5 of 5 runs before, 4 of 5 now
 
-What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000064 USD would look like noise. A drop of the pass rate under 6.0 points can look like noise when it is spread over many cases, and the drop here, 0.7 points, is under that. With 20 runs a side the limit would be about 2.0 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 1.5 points.
+What this check could see: it would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000064 USD would look like noise. A drop of the pass rate under 6.0 points can look like noise when it is spread over many cases, and the drop here, 0.7 points, is under that. With 20 runs of each version the limit would be about 2.0 points. A rise of the human intervention rate under 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
 Baseline: the receipt recorded by this repository's own run on `main` at a0a0a0a0; file SHA-256 b052fbe7725f2d5d5b3d35895d3a29067ae8e9c582a3f3c1f41d18dfa284c7b3; plan e8d26778 at commit a0a0a0a0; 5 runs, 5 completed, 0 failed.
 

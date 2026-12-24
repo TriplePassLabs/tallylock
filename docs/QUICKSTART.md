@@ -164,7 +164,7 @@ python eval.py
 tallylock lock new --profile cases-jsonl-v1 --cases-from results.jsonl --name "my cases" --out lock-2.json
 ```
 
-If the lock has to keep its name, because a workflow names it, write `--out lock.json --replace`. That writes over a lock, and over no other file.
+If the lock has to keep its name, because a workflow names it, write `--out lock.json --replace`. That writes over a lock, and over no other file, and says which cases are gone and which are new.
 
 Record the next version with the new lock, and compare it with the receipt you have. The gate compares the old cases, and says how many are new and how often they passed.
 

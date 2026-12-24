@@ -15,8 +15,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 
 No case broke. All 20 cases passed every run on both sides.
 
-What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise. A drop of the pass rate under 7.5 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 1.9 points. A rise of the human intervention rate under 11.3 points can look like noise when it is spread over many cases. With 16 runs a side the limit would be about 2.9 points.
-Five runs a side can see smaller changes than three.
+What this check could see: it would usually notice if 2 of 20 cases that always passed broke, or if 2 of 20 cases that never needed a human now always needed one, and a rise of the cost per finished task under 0.000215 USD would look like noise. A drop of the pass rate under 7.5 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 1.9 points. A rise of the human intervention rate under 11.3 points can look like noise when it is spread over many cases. With 16 runs of each version the limit would be about 2.9 points.
+Five runs of each version can see smaller changes than three.
 
 Next: look for the cause in what changed since commit `b0b0b0b0`, or in something outside the code, such as the model itself.
 

@@ -10,7 +10,7 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 | cost per finished task | not enough runs | none, worst none | 0.001103, worst 0.001154 | 0 |
 | human intervention rate | not enough runs | none, worst none | 0.0%, worst 0.0% | 0 |
 
-- Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side.
+- Blocked: `too_few_runs`. Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs of each version.
 - Warning: `same_plan`. The baseline and the candidate are the same plan 137cb9af: the plan is compared with its own longer ledger.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 

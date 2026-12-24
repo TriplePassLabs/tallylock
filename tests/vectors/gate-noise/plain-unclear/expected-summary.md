@@ -11,8 +11,8 @@ The baseline is the receipt attached to release v1.3.0. TallyLock checked that i
 - Warning: `claim_unclear`. The score fell from 0.900 to 0.892. This check cannot tell it from noise: with nothing changed, a drop this large shows up about 15 times in 100.
 - Note: `setup_differs`. Also different, and taken as the change under test: code version.
 
-What this check could see: a drop of the score under 0.013 would look like noise, and the drop here, 0.008, is under that. With 16 runs a side the limit would be about 0.007.
-Five runs a side can see smaller changes than three.
+What this check could see: a drop of the score under 0.013 would look like noise, and the drop here, 0.008, is under that. With 16 runs of each version the limit would be about 0.007.
+Five runs of each version can see smaller changes than three.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 981b7b7a25e7d44cde0498fb167502fd682a110dbe9c532eaa754a22ffd6a261; plan 5b30f9d8 at commit b0b0b0b0; 4 runs, 4 completed, 0 failed.
 

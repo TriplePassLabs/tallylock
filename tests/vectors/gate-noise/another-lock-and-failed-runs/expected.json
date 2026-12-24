@@ -81,5 +81,14 @@
    "import": "import_unreadable",
    "profile": "deepeval-test-run-v1"
   }
- ]
+ ],
+ "candidate_results": {
+  "runs": 5,
+  "cases": 15,
+  "results": 75,
+  "passed": 75,
+  "errors": 0,
+  "missing": 0,
+  "error_codes": {}
+ }
 }

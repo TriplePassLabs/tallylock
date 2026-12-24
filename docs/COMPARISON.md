@@ -37,7 +37,7 @@ Several of these tools do more than TallyLock. Braintrust and LangSmith show out
 
 What TallyLock adds: a statistical test for whether a drop is more than noise, an answer that says when there are too few runs, and a receipt file anyone can recheck offline without an account. We found no built-in version of that test in the pull request checks above. You can script your own rules in several of them.
 
-TallyLock has limits here. It needs a baseline and at least three runs a side, better five, which costs more model calls. Its test assumes runs do not affect each other.
+TallyLock has limits here. It needs a baseline and at least three runs of each version, better five, which costs more model calls. Its test assumes runs do not affect each other.
 
 It reads results from Inspect AI, promptfoo, DeepEval, Phoenix, LangSmith and Braintrust, so it can run beside them.
 

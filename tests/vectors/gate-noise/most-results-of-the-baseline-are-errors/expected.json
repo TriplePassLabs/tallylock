@@ -16,6 +16,15 @@
   "score": "disabled"
  },
  "compare": null,
+ "candidate_results": {
+  "runs": 5,
+  "cases": 16,
+  "results": 80,
+  "passed": 80,
+  "errors": 0,
+  "missing": 0,
+  "error_codes": {}
+ },
  "baseline_results": {
   "runs": 5,
   "cases": 16,

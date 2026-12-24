@@ -10,6 +10,8 @@ Next: look for the cause in what changed since commit `b0b0b0b0`, or in somethin
 
 The cost per finished task could not be compared: the cost before is only a lower bound, because some tasks have no recorded cost.
 
+Had no result or never passed, before or now: `case-001`.
+
 | | Result | Before | Now |
 |---|---|---|---|
 | pass rate | worse | 92.9% | 85.7% |
@@ -20,7 +22,7 @@ The cost per finished task could not be compared: the cost before is only a lowe
 
 5 runs before and 5 now, with 14 cases each.
 
-This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate of less than 11.5 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 4.0 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
+This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one. A drop of the pass rate of less than 11.5 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.0 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 463363fb at commit c0c0c0c0.
 

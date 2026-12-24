@@ -23,7 +23,16 @@ Cases that now always need a human (3). They needed one in all 5 runs now and in
 
 2 other cases needed a human more often than before.
 
-3 cases have no result now. Were they taken out of the eval? Then write a new lock, but first check whether anything else got worse: a new lock would hide it.
+3 cases have no result now. Did you take them out on purpose? Then look first whether anything else got worse, because a new lock would hide that. After that, run your eval once, write a new lock with these commands, and commit it in this pull request:
+
+```sh
+pipx install --force 'tallylock==0.0.0'
+tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'LOCK_FILE'
+```
+
+Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
+
+Had no result or never passed, before or now: `case-003`.
 
 | | Result | Before | Now |
 |---|---|---|---|
@@ -47,7 +56,7 @@ Needed a human more often:
 - `case-004`: 0 of 5 runs before, 2 of 5 now
 - `case-007`: 0 of 5 runs before, 1 of 5 now
 
-This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.2 points. A rise of the cost per finished task of less than 0.000062 USD can look like noise. A rise of the human intervention rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.7 points.
+This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 8.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.2 points. A rise of the cost per finished task of less than 0.000062 USD can look like noise. A rise of the human intervention rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.7 points.
 
 Before (the baseline): release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan d291afba at commit c0c0c0c0.
 

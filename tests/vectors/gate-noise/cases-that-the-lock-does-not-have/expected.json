@@ -15,7 +15,8 @@
      "COST_FILE",
      "INTERVENTIONS_FILE"
     ]
-   }
+   },
+   "new_cases": false
   },
   {
    "code": "identical_to_baseline",
@@ -206,5 +207,13 @@
   },
   "score": null,
   "setup": null
+ },
+ "new_lock": {
+  "command": "tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from '.deepeval/.latest_run_full.json' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'evals/lock.json'",
+  "fill_in": [
+   "PASS_RULE_FILE",
+   "COST_FILE",
+   "INTERVENTIONS_FILE"
+  ]
  }
 }

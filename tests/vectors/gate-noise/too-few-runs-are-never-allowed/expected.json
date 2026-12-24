@@ -6,19 +6,19 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs of each version."
   },
   {
    "code": "too_few_runs",
    "severity": "block",
    "claim": "cost",
-   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs of each version."
   },
   {
    "code": "too_few_runs",
    "severity": "block",
    "claim": "interventions",
-   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 1 completed run and the candidate has 1, and each side needs at least 3. Record 5 runs of each version."
   }
  ],
  "claims": {

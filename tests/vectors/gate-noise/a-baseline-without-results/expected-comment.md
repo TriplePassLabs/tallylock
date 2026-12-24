@@ -2,6 +2,8 @@
 
 There is nothing to compare with. In 5 of 5 runs before, the results file `.latest_run_full.json` was missing, was older than the run, or could not be read.
 
+Your 16 cases ran 5 times: 98.8% passed.
+
 Next: record the baseline again, or compare with another one.
 
 <details><summary>More: the commits and the receipt</summary>

@@ -279,7 +279,7 @@ _COMMANDS = [
                                                "this check usually noticing (default 0.10)")],
              note="Without --claims the exit code is 0 whatever the scores say: compare informs, and tallylock gate "
                   "blocks. With --claims, exit 3 when a claim is worse, unknown or not comparable and 0 otherwise. unclear "
-                  "exits 0: it looks worse, but not by more than noise. Fewer than 3 completed runs a side is "
+                  "exits 0: it looks worse, but not by more than noise. Fewer than 3 completed runs of a version is "
                   "unknown."),
     _command("gate", "Release check: compare a candidate receipt file with the baseline release's and block when a "
                      "claim is worse by more than run-to-run noise.",
@@ -308,7 +308,7 @@ _COMMANDS = [
                       _opt("--earlier-plans", "JSON list of {plan_id, head}: stored plans since the baseline"),
                       _opt("--on-earlier-blocked", "What earlier blocked plans do", choices=["warn", "block"]),
                       _opt("--allow-unknown", "Comma list of claim types whose unknown state only warns; it never "
-                                              "waives the 3 runs a side"),
+                                              "waives the 3 runs of each version"),
                       _opt("--on-lock-change", "What a lock change does: block (default), accept:DIGEST for this one lock of the candidate, with "
                                                "its whole SHA-256 as the gate and tallylock lock new print it, accept:none for a "
                                                "candidate without a lock, or accept for any change"),
@@ -379,7 +379,8 @@ _COMMANDS = [
                       _opt("--tool-ref", "The tool's dataset name, ID and version, shown as declared"),
                       _opt("--content-sha256", "SHA-256 of a dataset file you hold, shown as declared"),
                       _opt("--out", "Lock file to write", required=True),
-                      _opt("--replace", "Write over the file at --out when it is a lock, and over no other file", value=False)],
+                      _opt("--replace", "Write over the file at --out when it is a lock, and over no other file, and say which cases are gone "
+                                        "and which are new", value=False)],
              note="Never reads the network and never runs a command. Write decimals as strings."),
     _command("adapters import", "Read another tool's records and label what they prove.",
              {"stdout": ["tallylock.adapter-import.v1"]}, {"reads": "The log or bundle file."},

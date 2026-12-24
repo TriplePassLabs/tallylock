@@ -10,6 +10,8 @@ Case that is new since the baseline (1):
 
 - `case-017`
 
+Your 16 cases ran 5 times: 98.8% passed.
+
 The option on-lock-change accepts another lock than this one. If the change of the lock is meant, accept this lock and no other. For that, change the line with `on-lock-change` to this one:
 
 ```yaml

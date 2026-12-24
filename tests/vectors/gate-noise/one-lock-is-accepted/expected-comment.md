@@ -10,6 +10,8 @@ Case that is new since the baseline (1):
 
 - `case-017`
 
+Your 16 cases ran 5 times: 98.8% passed.
+
 <details><summary>More: the commits and the receipt</summary>
 
 Before (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan 2c73d49f at commit c0c0c0c0.

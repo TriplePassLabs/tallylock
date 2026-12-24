@@ -693,5 +693,29 @@
   },
   "score": null,
   "setup": null
+ },
+ "never_passed": {
+  "count": 17,
+  "cases": [
+   "case-007",
+   "case-008",
+   "case-031",
+   "case-043",
+   "case-070",
+   "case-142",
+   "case-154",
+   "case-190",
+   "case-256",
+   "case-307",
+   "case-335",
+   "case-353",
+   "case-368",
+   "case-370",
+   "case-394",
+   "case-396",
+   "case-413"
+  ],
+  "left_out": 0,
+  "unanswered": 0
  }
 }

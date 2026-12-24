@@ -4,7 +4,9 @@ Not shown to be worse. No average got worse.
 
 No case broke. 1 of 10 cases passed every run before, and it passed every run now.
 
-Spread over many cases, a drop of the pass rate of any size can look like noise. With 20 runs a side, only one of less than about 3.0 points could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs a side, only one of less than about 4.5 points could.
+9 cases never passed, before or now.
+
+Spread over many cases, a drop of the pass rate of any size can look like noise. With 20 runs of each version, only one of less than about 3.0 points could. Spread over many cases, a rise of the human intervention rate of any size can look like noise. With 20 runs of each version, only one of less than about 4.5 points could.
 
 | | Result | Before | Now |
 |---|---|---|---|
@@ -12,11 +14,23 @@ Spread over many cases, a drop of the pass rate of any size can look like noise.
 | cost per finished task | not worse | 0.010000 | 0.010000 |
 | human help | not worse | 90.0% | 90.0% |
 
-<details><summary>More: the runs, what this check can see, the commits, and the receipt</summary>
+<details><summary>More: the runs, cases that never passed, what this check can see, the commits, and the receipt</summary>
 
 5 runs before and 5 now, with 10 cases each.
 
 5 runs now gave the same results as a run before, case by case. That is normal when most cases give the same answer every time. If it surprises you, check that the new version really ran and wrote a new results file.
+
+Cases that never passed, before or now (9):
+
+- `case-002`
+- `case-003`
+- `case-004`
+- `case-005`
+- `case-006`
+- `case-007`
+- `case-008`
+- `case-009`
+- `case-010`
 
 This check would usually notice if 1 of 10 cases that always passed broke, or if 1 of 10 cases that never needed a human now always needed one.
 

@@ -6,6 +6,8 @@
 
 A `lock_changed` between two locks also holds `cases`, the names of the cases that only one of them has. `metrics_changed` and `tool_disagrees` can hold `parts`: the sentence with its names, where text and name take turns. No sentence in `detail` ever holds a name.
 
+`never_passed` lists the cases that passed in no run, and `new_lock` is there when the comment gives the commands for a new lock. A reason `cases_not_locked` says in `new_cases` whether these cases are new.
+
 `baseline_days_older` is there when the baseline's last run is more than a week older than the candidate's, by checked timestamps on both sides.
 
-`expected-summary.md` and `expected-comment.md` are the exact bytes of `--summary-md` and `--comment-md` where the case asks for them. In the comment, text from a file stands only inside code spans.
+`expected-summary.md` and `expected-comment.md` are the exact bytes of `--summary-md` and `--comment-md` where the case asks for them. In the comment, text from a file stands only inside code spans. A command that installs TallyLock names version `0.0.0` in these files, so that they stay the same from one release to the next.

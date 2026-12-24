@@ -15,5 +15,25 @@
   "interventions": "not_compared",
   "score": "disabled"
  },
- "compare": null
+ "compare": null,
+ "never_passed": {
+  "count": 4,
+  "cases": [
+   "case-001",
+   "case-002",
+   "case-003",
+   "case-004"
+  ],
+  "left_out": 0,
+  "unanswered": 0
+ },
+ "candidate_results": {
+  "runs": 5,
+  "cases": 30,
+  "results": 150,
+  "passed": 101,
+  "errors": 0,
+  "missing": 0,
+  "error_codes": {}
+ }
 }

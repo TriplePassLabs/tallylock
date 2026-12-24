@@ -1,6 +1,6 @@
 ### TallyLock: not enough runs, so the check fails
 
-Too few runs to judge: 5 completed runs before and 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 runs a side.
+Too few runs to judge: 5 completed runs before and 1 now, and each side needs at least 3. Both sides are one plan, so only its later runs count as now. Record 5 runs of each version.
 
 Broken cases (7). They passed all 5 runs before and not the one run now:
 

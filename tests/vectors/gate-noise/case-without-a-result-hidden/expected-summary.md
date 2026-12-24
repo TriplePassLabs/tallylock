@@ -19,7 +19,7 @@ Broken case (1). It passed every baseline run and no candidate run:
 1 case failed every baseline run and passed every candidate run:
 - `case-002`
 
-What this check could see: it would usually notice if 1 of 20 cases that always passed broke. A drop of the pass rate under 9.0 points can look like noise when it is spread over many cases. With 20 runs a side the limit would be about 3.3 points.
+What this check could see: it would usually notice if 1 of 20 cases that always passed broke. A drop of the pass rate under 9.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
 Baseline: receipt file from release `v1.3.0`, immutable; file SHA-256 676b7f3fd3a43316adb6d53b5aaee4a479203e07a60be634edaeca5893eb5fb7; plan 08e68129 at commit b0b0b0b0; 5 runs, 5 completed, 0 failed.
 

@@ -24,19 +24,19 @@
    "code": "too_few_runs",
    "severity": "block",
    "claim": "pass_rate",
-   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs of each version."
   },
   {
    "code": "too_few_runs",
    "severity": "block",
    "claim": "cost",
-   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs of each version."
   },
   {
    "code": "too_few_runs",
    "severity": "block",
    "claim": "interventions",
-   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs a side."
+   "detail": "Too few runs to judge: the baseline has 5 completed runs and the candidate has 0, and each side needs at least 3. Both files hold the same plan, so only its runs after the baseline's last one count for the candidate. Record 5 runs of each version."
   }
  ],
  "claims": {

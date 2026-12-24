@@ -1,12 +1,12 @@
 ### TallyLock: not enough runs, so the check fails
 
-This check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and this project asks it to. Record at least 5 runs a side to notice that.
+This check is too weak to say that the pass rate held. That is not a finding that it got worse. If 1 of 10 cases broke outright, it might not notice, and this project asks it to. Record at least 5 runs of each version to notice that.
 
-This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and this project asks it to. Record at least 5 runs a side to notice that.
+This check is too weak to say that the human intervention rate held. That is not a finding that it got worse. If 1 of 10 cases now always needed a human, it might not notice, and this project asks it to. Record at least 5 runs of each version to notice that.
 
 No case broke. All 10 cases passed every run, before and now.
 
-A drop of the pass rate of less than 20.0 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 5.0 points. A rise of the human intervention rate of less than 30.0 points can look like noise when it is spread over many cases. With 12 runs a side the limit would be about 7.5 points. Five runs a side can see smaller changes than three.
+A drop of the pass rate of less than 20.0 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 5.0 points. A rise of the human intervention rate of less than 30.0 points can look like noise when it is spread over many cases. With 12 runs of each version the limit would be about 7.5 points. Five runs of each version can see smaller changes than three.
 
 | | Result | Before | Now |
 |---|---|---|---|

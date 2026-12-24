@@ -2,6 +2,18 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.8 (not released yet)
+
+- **The comment has the commands for a new lock wherever it says to write one.** It had them for new cases only. Now they also stand below a case that was taken out of the eval, and where the lock seems to be the one of another eval. The first line installs TallyLock in the version that the check ran. The JSON report has the command in `new_lock`.
+- **`lock new --replace` says which cases are gone and which are new.** After an eval that stopped halfway, the new lock had only the cases that it reached, and nothing said so.
+- **The comment names the release that a version is compared with:** "worse than release v1.0.1", where it said "worse than the anchor". On the terminal and in the job summary it is "the anchor, release v1.0.1".
+- **A green first line says that new cases are not in the lock:** "no clear change, so the check passes, but 2 new cases are not in the lock". It stands there only when every run had the same ones and the baseline had none.
+- A drop since the release that may be noise is a part of the answer now. It stood far below "No average got worse." and seemed to say the opposite.
+- **The comment names the cases that never passed**, up to five of them. The first comment says "Your 6 cases ran 5 times: 83.3% passed. Never passed: `price-total`." A comparison says "Never passed, before or now: `price-total`. This pull request did not change that." With more than five it says how many they are, and the names stand in the fold. The JSON report has them in `never_passed`.
+- **The numbers stand in every comment without a comparison.** After a changed lock the comment had a warning and no number. Now it says "Your 15 cases ran 5 times: 98.7% passed.", as the first comment does.
+- When the lock had changed since the baseline and a run had failed, a comment could fail as worse than the last release and not say what got worse. Now it does.
+- "20 runs a side" is "20 runs of each version" now, in the comment, on the terminal, in the job summary, on the check page and in the guides.
+
 ## 0.3.7 (2026-12-24)
 
 - **An eval that gave no results never passes a check.** With `--max-failed-runs 5`, a version passed whose five runs had all failed. A first version passed with nothing but errors, and beside a baseline full of errors every version looked better. Now a side without usable results blocks, whatever any option says, with and without a baseline and also when a version is only recorded: none of its runs gave results, or more than half of all its results are errors or missing. The new codes are `no_results`, `mostly_errors` and, for the baseline, `baseline_no_results` and `baseline_mostly_errors`. `--rule exact` has them too.

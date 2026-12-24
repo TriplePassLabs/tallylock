@@ -102,7 +102,7 @@ A line in `results.jsonl` can also hold `scores`, `cost_usd`, `error` and `human
 
 If nothing changed, your runs do not affect each other and both versions ran equally often, a check calls a result worse at most 5% of the time. In our simulations it was 1% to 2% with cases and 3% to 5% for a score without cases, against 44% to 57% for a rule that blocks on any drop.
 
-A small drop can still hide in the noise. With enough runs, the answer says how small a drop it could have seen, and more runs or more cases make it sharper. 5 runs a side are made for cases that break outright. A small drop over many cases needs more: [how many runs do I need?](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need) The details are in the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
+A small drop can still hide in the noise. With enough runs, the answer says how small a drop it could have seen, and more runs or more cases make it sharper. 5 runs of each version are made for cases that break outright. A small drop over many cases needs more: [how many runs do I need?](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md#how-many-runs-do-i-need) The details are in the [method](https://github.com/TriplePassLabs/tallylock/blob/main/docs/METHODS.md).
 
 ## Check every pull request
 
