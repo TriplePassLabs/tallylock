@@ -759,7 +759,7 @@ New in 0.3.6, written against DeepEval 4.3.7. It reads the same file as `deepeva
 
 `tool.metrics` and `tool.case_metrics` are both null when there are more than 64 different metrics, a name has more than 200 characters, a threshold has more than 40, or `tool.case_metrics` would have more than 20,000 places in all. Check I3 tests the part after every other field and names, in this order, `tool`, `tool.success`, `tool_disagreements`, `tool.metrics` or `tool.case_metrics`. `tests/vectors/evaltool/tool-part.json` pins it.
 
-**Other metrics on the other side.** `gate`, `compare --claims` and the page warn when the metrics that decide are not the same on both sides, because an easier metric can look like a better version. For each case that both sides have a result for, they compare the names and the thresholds of its metrics, over the completed runs of each side that are compared. A metric that is marked flaky in all of them counts as not there. No answer changes by it. `tests/vectors/evaltool/metrics-changed.json` pins the sentence.
+**Other metrics on the other side.** `gate`, `compare` and the page warn when the metrics that decide are not the same on both sides, because an easier metric can look like a better version. For each case that both sides have a result for, they compare the names and the thresholds of its metrics, over the completed runs of each side that are compared. A metric that is marked flaky in all of them counts as not there. No answer changes by it. `tests/vectors/evaltool/metrics-changed.json` pins the sentence.
 
 #### The import row
 
