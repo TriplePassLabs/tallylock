@@ -109,7 +109,7 @@ Record five runs:
 ```text
 $ tallylock run --lock lock.json --import cases-jsonl-v1:results.jsonl --repeat 5 --no-tsa --no-anchor -- python3 eval.py
 Ran 5 times: 5 finished, 0 failed.
-This plan now has 5 recorded attempts.
+This record now has 5 runs.
 Next: tallylock score
 $ tallylock score
 (trimmed to the claim set)
@@ -298,7 +298,7 @@ Record it as an attempt:
 
 ```text
 $ tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 5/7.
 Timestamp: not requested.
 Next: tallylock score
@@ -366,7 +366,7 @@ Importing one export again cannot add a run. The attempt is still recorded, as a
 ```text
 $ tallylock import deepeval-test-run-v2 exports/test_run_llm.json --lock lock.json --no-tsa --no-anchor
 Import failed: import_duplicate_export. This export has the same bytes as attempt 1. Every attempt needs its own run.
-The export was committed as failed attempt 2 of this plan, so it still counts.
+The export was committed as failed attempt 2 of this record, so it still counts.
 Timestamp: not requested.
 Exit code 3: the import failed.
 Next: tallylock score
@@ -385,7 +385,7 @@ In this example `eval.sh` stands in for your eval: it copies the recorded export
 ```text
 $ tallylock run --lock lock.json --import deepeval-test-run-v2:.deepeval/.latest_run_full.json --no-tsa --no-anchor -- sh eval.sh
 eval done
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 5/7.
 Timestamp: not requested.
 Next: tallylock score
@@ -452,7 +452,7 @@ Rules: `exact` at least 1 and the `judged` label `correct`; cost from `llm.cost.
 $ tallylock lock new --profile phoenix-experiment-v1 --cases-from exports/experiment.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
 Finished with exit 0.
 $ tallylock import phoenix-experiment-v1 exports/experiment.json,exports/spans.json --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 5/8.
 Timestamp: not requested.
 Next: tallylock score
@@ -479,7 +479,7 @@ Rules: `exact` at least 1 and the `concise` label `short`; cost `lock_declared` 
 $ tallylock lock new --profile otlp-json-v1 --cases-from exports/traces.jsonl --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --options rules/options.json --out lock.json
 Finished with exit 0.
 $ tallylock import otlp-json-v1 exports/traces.jsonl,exports/logs.jsonl --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 4/7.
 Timestamp: not requested.
 Next: tallylock score
@@ -569,7 +569,7 @@ Lock 8fa6eb70: 8 cases, profile inspect-log-v1.
 Full digest: 8fa6eb70dc3c688dc700cfbdcb503d6de8094e4b88ce1f29b39700eb8919d952.
 Next: tallylock run --repeat 5 --lock lock.json --import inspect-log-v1:RESULTS -- YOUR EVAL
 $ tallylock import inspect-log-v1 exports/run-1.json --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 4/8.
 Timestamp: not requested.
 Next: tallylock score
@@ -658,7 +658,7 @@ Lock 87b2096d: 8 cases, profile promptfoo-results-v1.
 Full digest: 87b2096d46aad0f643592c19d715f55eae8efc9f5e7898f49b4f24d74adf339c.
 Next: tallylock run --repeat 5 --lock lock.json --import promptfoo-results-v1:RESULTS -- YOUR EVAL
 $ tallylock import promptfoo-results-v1 exports/results.json --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 5/8.
 Timestamp: not requested.
 Next: tallylock score
@@ -706,7 +706,7 @@ Rules: `correctness` from an automated source at least 1, and `is_concise` equal
 $ tallylock lock new --profile langsmith-runs-v1 --cases-from exports/runs.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
 Finished with exit 0.
 $ tallylock import langsmith-runs-v1 exports/runs.json,exports/feedback.json --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 3/5.
 Timestamp: not requested.
 Next: tallylock score
@@ -735,7 +735,7 @@ Rules: `exact` at least 1 (Braintrust scores are numbers; label conditions are n
 $ tallylock lock new --profile braintrust-events-v1 --cases-from exports/events.json --name "arith regression set" --pass-rule rules/pass-rule.json --cost rules/cost.json --interventions rules/interventions.json --out lock.json
 Finished with exit 0.
 $ tallylock import braintrust-events-v1 exports/events.json --lock lock.json --no-tsa --no-anchor
-Run 1 finished. Recorded as attempt 1 of this plan.
+Run 1 of this record finished.
 Score: 3/5.
 Timestamp: not requested.
 Next: tallylock score

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -21,7 +22,7 @@ model = os.environ.get("SUPPORT_MODEL", "small")
 print("tallylock: score=0.5")
 """
 VALUE = "a-model-name-that-nobody-may-see"
-READ = ("tallylock: note: SUPPORT_MODEL is read from the environment (eval.py, line 4), and TallyLock does not record its value. If it "
+READ = ("tallylock: note: SUPPORT_MODEL (eval.py, line 4) is read from the environment, and TallyLock does not record its value. If it "
         "chooses the version, put it into the command, and every value gets a record of its own. The command is part of every receipt, so "
         "never put a secret there. As in: env SUPPORT_MODEL=... {}\n")
 
@@ -44,7 +45,7 @@ def test_what_reads_a_variable_in_python(tmp_path, line, name):
 
 @pytest.mark.parametrize("line, name", [
     ("const m = process.env.A_MODEL;", "A_MODEL"), ("const m = process.env['A_MODEL'] ?? 'x'", "A_MODEL"), ("process.env[`A_MODEL`]", "A_MODEL"),
-    ("if (process.env.A_MODEL === 'x') {}", "A_MODEL"), ("process.env.A_MODEL = 'x'", None), ("process.env['A_MODEL'] = 'x'", None),
+    ("if (process.env.A_MODEL === 'x') {}", "A_MODEL"), ("process.env.A_MODEL = 'x'", None), ("process.env.A_MODEL_2 = 'x'", None), ("process.env['A_MODEL'] = 'x'", None),
     ("// process.env.A_MODEL", None), (" * process.env.A_MODEL", None), ("/* process.env.A_MODEL */", None), ("env.A_MODEL", None),
 ])
 def test_what_reads_a_variable_in_javascript(tmp_path, line, name):
@@ -88,6 +89,11 @@ def test_which_files_are_looked_at(repo, monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(environment, "FILES", 1)
     assert names("pytest", "tests") == ["HELPER"]
+
+
+def test_the_names_stand_in_the_order_of_the_file(repo):
+    (repo/"eval.py").write_text('import os\nos.getenv("C_MODEL")\nos.environ["B_MODEL"]\nos.getenv("A_MODEL")\nos.getenv("C_MODEL")\n')
+    assert found(repo, "python", "eval.py") == [("C_MODEL", "eval.py", 2), ("B_MODEL", "eval.py", 3), ("A_MODEL", "eval.py", 4)]
 
 
 def test_the_config_that_promptfoo_finds_by_itself(repo):
@@ -220,6 +226,20 @@ def test_without_a_kept_time_the_signed_one_counts(tmp_path, service, monkeypatc
     project.run(plan)
     (project.repo/".tallylock/local"/f"{plan.plan_id}.json").unlink()
     assert folder.from_before(project.repo, plan.plan_id) is None
+
+
+def test_the_day_is_that_of_the_computer(tmp_path, monkeypatch):
+    project = Project(tmp_path, [SCORE])
+    monkeypatch.setattr(local, "now", lambda: datetime(2026, 12, 2, 20, tzinfo=timezone.utc))
+    plan = project.plan()
+    project.run(plan)
+    monkeypatch.setattr(local, "now", lambda: datetime(2026, 12, 23, 20, tzinfo=timezone.utc))
+    for zone, day in (("Asia/Tokyo", 3), ("America/New_York", 2)):
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+        assert f" 1 run already, on {day} December 2026. " in folder.from_before(project.repo, plan.plan_id)
+    monkeypatch.undo()
+    time.tzset()
 
 
 def test_a_record_with_one_old_run(tmp_path, monkeypatch):

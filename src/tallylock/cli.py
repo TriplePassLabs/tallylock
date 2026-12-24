@@ -1175,8 +1175,9 @@ def _tally(command, args, phase):
         if importing is not None and any(item['outcome'] == 'completed' and item['exit_code'] == code for item in results):
             from . import scorehint
             getattr(args, 'render_context', {})['why'] = scorehint.exit_code(importing.lock['profile'], code)
-        changed = environment.changed(local.runs(repo, plan.plan_id, ledger._read(repo, plan.plan_id)[0]))
-        getattr(args, 'render_context', {})['environment'] = environment.after(changed, argv)
+        entries = ledger._read(repo, plan.plan_id)[0]
+        changed = environment.changed(local.runs(repo, plan.plan_id, entries))
+        getattr(args, 'render_context', {}).update(environment=environment.after(changed, argv), failed=_failed(entries))
         report = {**results[-1], 'code': code, 'unversioned': found, 'environment': [
             {**item, 'changed_after': changed.pop(item['name'], None)} for item in read] + [
                 {'name': name, 'path': None, 'line': None, 'changed_after': seq} for name, seq in changed.items()]}
@@ -1223,6 +1224,7 @@ def _tally(command, args, phase):
         _not_locked(result['extra_rows'])
         _no_result(repo, [result], lock)
         _say('note', evaltool.in_record(repo, plan.plan_id))
+        getattr(args, 'render_context', {})['failed'] = _failed(ledger._read(repo, plan.plan_id)[0])
         getattr(args, 'render_context', {})['after'] = _run_errors(repo, [result], paths[0])
         return {**result, 'code': 0 if result['outcome'] == 'completed' else 3}
     if command == 'score' and args.plan_id is not None:
@@ -1357,6 +1359,10 @@ def _warn(text):
         sys.stderr.flush()
     except (OSError, ValueError):
         pass
+
+
+def _failed(entries):
+    return sum(entry['outcome'] != 'completed' for entry in entries)
 
 
 def _say(kind, text):

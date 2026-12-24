@@ -99,7 +99,7 @@ def test_run_new_record_leaves_the_bad_run_behind(folder, capsys):
     code, lines, _ = run(capsys, "--new-record", "--repeat", "2")
     assert code == 0 and "Ran 2 times: 2 finished, 0 failed." in lines and held(folder) == [1, 2]
     # The next plain run adds to the new record, and the old one keeps its bad run.
-    assert "Run 3 finished. Recorded as attempt 3 of this plan." in run(capsys)[1] and held(folder) == [1, 3]
+    assert "Run 3 of this record finished." in run(capsys)[1] and held(folder) == [1, 3]
 
 
 def test_a_full_record_names_the_way_on_and_it_works(folder, capsys):
@@ -107,7 +107,7 @@ def test_a_full_record_names_the_way_on_and_it_works(folder, capsys):
     assert run(capsys, *options)[0] == 0
     code, lines, err = run(capsys, *options)
     # The action looks for the first four words.
-    assert code == 2 and lines[1] == ("Detail: this plan has used all 2 attempts that it allows. To make more, start a new record with "
+    assert code == 2 and lines[1] == ("Detail: this plan has used all 2 attempts that it allows. To start again at run 1, add "
                                       "--new-record")
     assert run(capsys, "--new-record", *options)[0] == 0 and numbers(folder) == [1, 2] and held(folder) == [2, 2]
 
@@ -228,13 +228,42 @@ def test_a_merged_folder_counts_what_it_holds(tmp_path):
     assert place(line) == (6, 6) and tally.check_claim(mine.repo, line)["verdict"] == "match"
 
 
-def test_a_number_that_nobody_can_give_does_not_stop_the_next_record(tmp_path):
+def test_a_number_that_this_folder_cannot_have_given_is_passed_over(tmp_path):
+    """Two new records got the number 9007199254740991, and receipts have it."""
     project = Project(tmp_path, [SCORE] * 2)
-    project.run(project.plan())
-    path = project.repo/".tallylock/local"/("0" * 64 + ".json")
-    path.write_bytes(canonical.dumps({"format": local.FORMAT, "plan_id": "0" * 64, "plan_number": canonical.MAX_SAFE_INTEGER,
-                                      "new_record": False, "runs": {}}))
-    assert project.run(project.plan(new_record=True))["seq"] == 1
+    plans = [project.plan(new_record=True) for _ in range(3)]
+
+    def planted(number, name="0" * 64):
+        (project.repo/".tallylock/local"/f"{name}.json").write_bytes(canonical.dumps(
+            {"format": local.FORMAT, "plan_id": name, "plan_number": number, "new_record": False, "runs": {}}))
+        return ledger.numbered(project.repo)
+    assert planted(canonical.MAX_SAFE_INTEGER) == 3
+    assert project.run(project.plan(new_record=True))["seq"] == 1 and numbers(project.repo) == [1, 2, 3, 4]
+    # Four are here and one is gone, and there is room for a thousand that an older version made.
+    assert planted(4 + 1 + 1000) == 1005 and planted(4 + 1 + 1000 + 1) == 4 and planted(5) == 5
+    # For a record that is here, its manifest says the number.
+    assert planted(4) == 4 == planted(900, plans[0].plan_id)
+
+
+def test_records_of_an_older_version_that_were_deleted_leave_no_file(tmp_path):
+    project = Project(tmp_path, [])
+    plans = [project.plan(new_record=True) for _ in range(12)]
+    for plan in plans[:10]:
+        (project.repo/".tallylock/local"/f"{plan.plan_id}.json").unlink()
+    for plan in plans[7:]:
+        shutil.rmtree(plan.directory)
+    assert numbers(project.repo) == [1, 2, 3, 4, 5, 6, 7] and ledger.numbered(project.repo) == 12
+    project.plan(new_record=True)
+    assert numbers(project.repo)[-1] == 13
+
+
+@pytest.mark.parametrize("place, said", [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (10, "10th"), (11, "11th"), (12, "12th"), (13, "13th"),
+                                         (21, "21st"), (22, "22nd"), (23, "23rd"), (100, "100th"), (101, "101st"), (111, "111th"), (112, "112th")])
+def test_the_place_among_the_records_of_a_version(monkeypatch, place, said):
+    """It is not the number of the record, which verify and gate give."""
+    monkeypatch.setattr(ledger, "alike", lambda *_: [str(n) for n in range(1, 113)])
+    monkeypatch.setattr(ledger, "load_plan", lambda *_: {"metadata": {"tallylock_plan": {}}})
+    assert tally.other_records(None, str(place)) == f"This folder holds 112 records of this code and command, and this is the {said} of them."
 
 
 def test_check_says_what_a_count_that_differs_can_mean(folder, capsys):
@@ -311,7 +340,7 @@ def test_who_gives_a_result_away_hears_of_the_other_records_of_this_version(fold
     for options in ((), ("--new-record",), ("--max-attempts", "7")):  # Another limit begins a new record too.
         run(capsys, *options)
     plan = ledger.list_plans(folder)[1 + which]
-    said = f"This folder holds 3 records of this code and command, and this is number {which + 1} of them."
+    said = f"This folder holds 3 records of this code and command, and this is the {('1st', '2nd', '3rd')[which]} of them."
     assert said in human(capsys, "score", plan)[1]
     code, lines, _ = human(capsys, "export", plan, "--format", "receipt", "--out", f"{which}.json")
     assert code == 0 and said in lines
@@ -333,8 +362,9 @@ def test_a_link_for_two_versions_speaks_of_both(repo, capsys, monkeypatch):
                             "--no-tsa", "--new-record")
         assert code == 0 and human(capsys, "export", report["plan_id"], "--format", "receipt", "--out", name)[0] == 0
     code, lines, _ = human(capsys, "share", "new.json", "--baseline", "old.json", "--github", "a/b")
-    said = "his folder holds 2 records of this code, command and lock, and this is number {} of them."
-    assert code == 0 and lines[-4:-2] == ["T" + said.format(2), "About the baseline: t" + said.format(1)]
+    said = "his folder holds 2 records of this code, command and lock, and this is the {} of them."
+    place = lines.index("T" + said.format("2nd"))
+    assert code == 0 and lines[place + 1] == "About the baseline: t" + said.format("1st")
 
 
 def test_a_record_that_is_the_only_one_of_its_version_says_nothing(folder, capsys, tmp_path, monkeypatch):
@@ -349,7 +379,7 @@ def test_a_record_that_is_the_only_one_of_its_version_says_nothing(folder, capsy
     run(capsys, "--new-record")
     (tmp_path/"alone").mkdir()
     shutil.move(folder/"one.json", tmp_path/"alone"/"one.json")
-    said = "This folder holds 2 records of this code and command, and this is number 1 of them."
+    said = "This folder holds 2 records of this code and command, and this is the 1st of them."
     assert said in human(capsys, "share", "../alone/one.json", *here)[1]
     monkeypatch.chdir(tmp_path/"alone")
     code, lines, _ = human(capsys, "share", "one.json", *here)
@@ -364,5 +394,5 @@ def test_a_lock_is_part_of_the_version(tmp_path):
     assert ledger.alike(project.repo, plans[2].plan_id) == [plans[0].plan_id, plans[2].plan_id]
     assert ledger.alike(project.repo, plans[1].plan_id) == [plans[1].plan_id] and ledger.alike(project.repo, "0" * 64) == []
     assert tally.other_records(project.repo, plans[2].plan_id) == (
-        "This folder holds 2 records of this code, command and lock, and this is number 2 of them.")
+        "This folder holds 2 records of this code, command and lock, and this is the 2nd of them.")
     assert tally.other_records(project.repo, plans[1].plan_id) is None

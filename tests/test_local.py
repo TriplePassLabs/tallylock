@@ -3,10 +3,11 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 import shutil
+import signal
 
 import pytest
 
-from tallylock import canonical, ledger, ledgerstore, local, receipt, registry, stamps
+from tallylock import canonical, folder, ledger, ledgerstore, local, receipt, registry, stamps, started, tally
 from test_import_cli import call, deepeval_run, repo  # noqa: F401 - repo is a fixture
 from test_ledger import Project
 from test_stamps import SCORE, attempts, service  # noqa: F401 - service is a fixture
@@ -88,8 +89,35 @@ def test_what_a_killed_run_asked_for_is_kept_too(tmp_path, monkeypatch):
     assert item["asked"] == {"calendars": True, "services": ["freetsa.org"]} and item["started_at"] < "2030"
 
 
+@pytest.fixture
+def in_time():
+    """A read without an end fails its test and does not hold up the others."""
+    def late(*_):
+        raise AssertionError("this waits")
+    before = signal.signal(signal.SIGALRM, late)
+    signal.alarm(20)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, before)
+
+
+def replace(path, how):
+    """Put something that is no regular file in its place."""
+    whole = path.read_bytes()
+    path.unlink()
+    if how == "a pipe":
+        os.mkfifo(path)
+    elif how == "a link to a device":
+        path.symlink_to("/dev/zero")
+    else:
+        path.with_name("kept").write_bytes(whole)
+        path.symlink_to("kept")
+
+
 def damage(path, how):
-    if how == "gone":
+    if how in ("a pipe", "a link to a device", "a link"):
+        replace(path, how)
+    elif how == "gone":
         path.unlink()
     elif how == "a folder in its place":
         path.unlink()
@@ -105,11 +133,11 @@ def damage(path, how):
 
 
 HOW = ["gone", "a folder in its place", "another record", "empty", "no JSON", "a list", "another format", "no runs", "runs that are none",
-       "no number"]
+       "no number", "a pipe", "a link to a device", "a link"]
 
 
 @pytest.mark.parametrize("how", HOW)
-def test_no_command_needs_the_file(tmp_path, how):
+def test_no_command_needs_the_file(tmp_path, how, in_time):
     project = Project(tmp_path, [SCORE] * 3)
     plan = project.plan()
     for _ in range(2):
@@ -119,10 +147,46 @@ def test_no_command_needs_the_file(tmp_path, how):
     damage(path, how)
     assert local.read(project.repo, plan.plan_id) is None and local.runs(project.repo, plan.plan_id, entries(project, plan)) == {}
     assert receipt.build(project.repo, plan.plan_id)[0] == whole
+    assert [(row["last_run_at"], row["attempts"]) for row in folder.listed(project.repo)[0]["plans"]] == [(None, 2)]
     # The next run goes on in the same record and keeps what it knows.
     assert project.plan().plan_id == plan.plan_id and project.run(plan)["seq"] == 3
     if how != "a folder in its place":
-        assert set(read(project, plan)["runs"]) == {"3"} and read(project, plan)["new_record"] is False
+        assert set(read(project, plan)["runs"]) == {"3"} and read(project, plan)["new_record"] is False and not path.is_symlink()
+
+
+def test_a_file_over_the_limit_is_not_read(tmp_path, monkeypatch):
+    project = Project(tmp_path, [SCORE])
+    plan = project.plan()
+    size = (project.repo/".tallylock/local"/f"{plan.plan_id}.json").stat().st_size
+    for limit, known in ((size, True), (size - 1, False)):
+        monkeypatch.setattr(local, "_LIMIT", limit)
+        assert (local.read(project.repo, plan.plan_id) is not None) == known
+
+
+@pytest.mark.parametrize("how", ["a pipe", "a link to a device"])
+def test_nobody_waits_for_a_ledger_that_is_no_file(tmp_path, how, in_time):
+    """0.3.5 waited too."""
+    project = Project(tmp_path, [SCORE] * 2)
+    plans = [project.plan(new_record=True) for _ in range(2)]
+    for plan in plans:
+        project.run(plan)
+    replace(plans[0].directory/"ledger.jsonl", how)
+    with pytest.raises(ledger.LedgerError, match="the ledger cannot be read as a file") as found:
+        ledger.verify_ledger(project.repo, plans[0].plan_id)
+    assert found.value.kind == "malformed" and started._listed(plans[0].directory) == 0 and started._listed(plans[1].directory) == 1
+    assert [row["state"] for row in tally.repo_summary(project.repo)["plans"]] == ["invalid", "valid"]
+    assert folder.newest_first(project.repo, ledger.list_plans(project.repo))[-1] == plans[0].plan_id
+    # The list of stamps that a record waits for is read in the same way.
+    os.mkfifo(plans[1].directory/stamps.PENDING_FILE)
+    assert stamps.Pending(plans[1].directory).heads == {} and ledger.wanted_stamps(project.repo, plans[1].plan_id) == (False, False)
+
+
+def test_a_ledger_behind_a_link_counts_as_before(tmp_path):
+    project = Project(tmp_path, [SCORE] * 2)
+    plan = project.plan()
+    project.run(plan)
+    replace(plan.directory/"ledger.jsonl", "a link")
+    assert ledger.verify_ledger(project.repo, plan.plan_id)["entries"] == 1 == started._listed(plan.directory)
 
 
 def test_a_folder_that_cannot_be_written_does_not_stop_a_run(tmp_path, monkeypatch):

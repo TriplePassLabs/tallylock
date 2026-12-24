@@ -137,8 +137,10 @@ def other_records(repo: Path, plan_id: str) -> str | None:
     if len(same) < 2:
         return None
     locked = "lock" in ledger.load_plan(repo, plan_id)["metadata"]["tallylock_plan"]
+    place = same.index(plan_id) + 1
+    ending = "th" if place % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(place % 10, "th")
     return (f"This folder holds {len(same)} records of {'this code, command and lock' if locked else 'this code and command'}, and this is "
-            f"number {same.index(plan_id) + 1} of them.")
+            f"the {place}{ending} of them.")
 
 
 def _fields(summary: dict, plans: int) -> dict:

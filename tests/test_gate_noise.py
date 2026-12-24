@@ -1784,14 +1784,14 @@ def test_a_failed_run_has_a_way_out(context, one, more):
     def said(**options):
         report = judged("not-worse", context, **options)
         return [item["detail"] for item in report["reasons"] if item["code"] == "too_many_failed_runs"]
-    first = "The candidate plan holds 1 failed attempt; at most 0 are allowed."
-    assert said(failed=1) == [f"{first} {one}"]
-    assert said(failed=2) == [f"The candidate plan holds 2 failed attempts; at most 0 are allowed. {more}"]
-    assert said(failed=2, max_failed_runs=1) == [f"The candidate plan holds 2 failed attempts; at most 1 are allowed. {more}"]
+    holds = f"The candidate {'record' if 'stays' in one else 'plan'} holds "  # One word for it in one message.
+    assert said(failed=1) == [f"{holds}1 failed attempt; at most 0 are allowed. {one}"]
+    assert said(failed=2) == [f"{holds}2 failed attempts; at most 0 are allowed. {more}"]
+    assert said(failed=2, max_failed_runs=1) == [f"{holds}2 failed attempts; at most 1 are allowed. {more}"]
     # What the sentence names lets it pass.
     assert said(failed=1, max_failed_runs=1) == said(failed=2, max_failed_runs=2) == []
     # A run that is only recorded fails nothing, so it needs no way out. The rule of 0.2 keeps its sentence.
-    assert said(failed=1, record_only=True) == [first]
+    assert said(failed=1, record_only=True) == ["The candidate plan holds 1 failed attempt; at most 0 are allowed."]
     assert said(failed=1, rule="exact") == ["The candidate plan holds 1 failed attempts; at most 0 are allowed."]
 
 

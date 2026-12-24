@@ -280,7 +280,7 @@ def test_score_names_the_results_file_of_a_known_tool(tool, capsys):
     call(capsys, "run", "--json", "--no-anchor", *tool("promptfoo", 100, "eval", "--no-cache", "-o", "r.json"))
     assert cli.main(["score", "--human"]) == 0
     text = capsys.readouterr().out
-    assert ("No finished run of this plan has a score, so there is no claim line to paste yet.\nThis looks like promptfoo. TallyLock reads its "
+    assert ("No finished run of this record has a score, so there is no claim line to paste yet.\nThis looks like promptfoo. TallyLock reads its "
             "results file: add --import promptfoo-results-v1:r.json\nFirst lock the cases:  ") in text
     assert "score=" not in text and "whatever the exit code" not in text
 

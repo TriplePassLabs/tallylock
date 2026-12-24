@@ -256,7 +256,7 @@ def test_a_failed_import_is_worded_in_import_terms(repo, capsys):
     args = ("--lock", str(repo/"lock.json"), "--no-anchor", "--no-tsa")
     code, text = human(capsys, "import", "deepeval-test-run-v1", str(repo/"absent.json"), *args)
     assert code == 3 and "Import failed: import_unreadable. absent.json: the export file is missing" in text
-    assert "committed as failed attempt 1 of this plan" in text and "Exit code 3: the import failed." in text
+    assert "committed as failed attempt 1 of this record" in text and "Exit code 3: the import failed." in text
     assert "score=" not in text and "from your command" not in text
     code = cli.main(["run", "--human", "--lock", str(repo/"lock.json"), "--import",
                      f"deepeval-test-run-v1:{repo/'never.json'}", "--no-anchor", "--no-tsa", "--",

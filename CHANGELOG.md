@@ -17,7 +17,10 @@ Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#hi
 - **After the first of several runs, `run` names the cases without a result and those with an error.** That is before the next one costs time and money. Ctrl-C stops there, and `--new-record` begins again.
 - For a record with a lock, `score` says its pass rate in percent, as `gate` and `compare` do, and prints one line to paste. The line and the JSON report stay as they are.
 - `export` and `share` say when a receipt has no title, and how to give it one. The JSON report has it in `title_note`.
+- **After a failed run, `run` says what `gate` will ask for.** A crash or an outage stays in its record, and only `gate` said what that means. Now `run` counts the failed runs of the record at the end, and names the option without which `gate` lets no such version pass.
+- The end of `run` says "Run 3 of this record finished" and "This record now has 5 runs". It said "attempt" and "plan" there, and "record" one line below.
 - When not all runs fit into a record, `run` says how they do.
+- A named pipe or a device in place of a ledger is damage now. Every command that lists records waited for it without an end.
 - When `merge-ledger` refuses because one record is in both folders with different runs, it says how to take over the others.
 - Two records of the same code and command, as after a merge of two folders: the note says what can be done, and new runs go to the newest one. They went to the oldest.
 - **`compare` begins with what it compares.** It gave an answer and did not say which version was which, so two records in the wrong order looked like "better" for a version that got worse. Now the first line names both records with their commits, and says "and changes" for one that was recorded with uncommitted changes. When git shows that the second record is the older version, a warning gives the command the other way round. The JSON report has both in `sides` and `order`.

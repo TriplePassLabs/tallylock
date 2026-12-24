@@ -16,6 +16,7 @@ import secrets
 
 from . import canonical
 from .errors import TallyLockError
+from .filesystem import read_regular
 
 
 FOLDER = "local"
@@ -34,11 +35,9 @@ def _path(repo: Path, plan_id: str) -> Path:
 
 def read(repo: Path, plan_id: str) -> dict | None:
     """The file of a record, or None when there is none that can be used."""
-    path = _path(repo, plan_id)
     try:
-        if path.stat().st_size > _LIMIT:
-            return None
-        note = canonical.loads(path.read_bytes())
+        data = read_regular(_path(repo, plan_id), _LIMIT)
+        note = None if data is None else canonical.loads(data)
     except (OSError, TallyLockError):
         return None
     if (isinstance(note, dict) and note.get("format") == FORMAT and note.get("plan_id") == plan_id
@@ -69,9 +68,9 @@ def fingerprint(plan_id: str, name: str, value: str) -> str:
     return hashlib.sha256(b"\0".join((FORMAT.encode(), plan_id.encode(), name.encode(), os.fsencode(value)))).hexdigest()[:16]
 
 
-def numbers(repo: Path) -> list[int]:
-    """The numbers of the records that this folder has or had: the file of a record that somebody deleted stays."""
-    notes = (read(repo, path.stem) for path in (Path(repo)/".tallylock"/FOLDER).glob("*.json"))
+def gone(repo: Path, here: set[str]) -> list[int]:
+    """The numbers of the records that this folder had and that are not here any more: the file of a deleted record stays."""
+    notes = (read(repo, path.stem) for path in (Path(repo)/".tallylock"/FOLDER).glob("*.json") if path.stem not in here)
     return [note["plan_number"] for note in notes if note is not None]
 
 

@@ -153,8 +153,8 @@ def test_the_list_of_plans_gives_two_runs_no_range_either_and_the_claim_line_kee
 def test_the_closing_lines_of_a_repeat_ask_for_five(repo, capsys):
     argv = ["run", "--no-anchor", "--no-tsa", "--repeat", "2", "--", sys.executable, "eval.py", "score.txt"]
     ends = [text(capsys, *argv)[-2] for _ in range(3)]
-    assert ends == ["This plan now has 2 recorded attempts. 5 or more give a useful range.",
-                    "This plan now has 4 recorded attempts. 5 or more give a useful range.", "This plan now has 6 recorded attempts."]
+    assert ends == ["This record now has 2 runs. 5 or more give a useful range.", "This record now has 4 runs. 5 or more give a useful range.",
+                    "This record now has 6 runs."]
 
 
 def test_a_lock_with_few_runs_says_it_too(tmp_path, capsys):
