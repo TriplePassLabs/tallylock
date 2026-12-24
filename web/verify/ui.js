@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_18ee8a6d as PAGE } from './version.js';
+import { P_5da65461 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -180,7 +180,7 @@ function renderAnswer(res, shared) {
   $('lines').replaceChildren(...belowHeadline(res).map(([text, cls]) => el('p', shown(text), cls)));
   const n = theNumber(res);
   $('number').hidden = n === null;
-  if (n !== null) $('number').replaceChildren(...(n.name ? [el('p', n.name, 'note')] : []), el('b', n.value), ...[n.about, n.runs, ...n.notes].filter(Boolean).map((text, i) => el('p', text, i === 0 ? null : 'note')));
+  if (n !== null) $('number').replaceChildren(...(n.name ? [el('p', n.name, 'note')] : []), el('b', n.value), el('p', n.about), ...n.warnings.map((text) => el('p', text, 'state-warn')), ...[n.runs, ...n.notes].filter(Boolean).map((text) => el('p', text, 'note')));
   $('about').hidden = $('limits').hidden = res.integrity !== 'intact';
   if ($('about').hidden) return;
   const { title, submitter, fixed } = saidToBe(res);

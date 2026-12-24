@@ -761,6 +761,18 @@ test('an eval that got no answer: the warning is there with the comparison, and 
   assert.match(nodes['comparison-files'].textContent, /^Before: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\. Now: commit [0-9a-f]{8}, no checked time\. The maker calls it “.+”\.$/);
 });
 
+test('the number of an eval that got no answer has the warning right below it, before each run', async () => {
+  const dir = join(WEB, '..', '..', 'tests', 'vectors', 'compare-noise', 'errors-in-every-result');
+  await pickFile('file', readFileSync(join(dir, 'candidate.tallylock.json')), 'errors.json');
+  await until(() => nodes['file-name'].textContent.includes('errors.json'));
+  assert.deepEqual(nodes.number.children.map((n) => [n.tag, n.className, n.textContent]).slice(0, 5), [['p', 'note', 'Pass rate'], ['b', '', '0.0%'],
+    ['p', '', 'the same in all 3 runs, with 14 cases each, as the eval reported it'],
+    ['p', 'state-warn', '42 of 42 results are errors: the eval got no answer or no score there. They count as failed.'], ['p', 'note', 'Each run: 0/14, 0/14, 0/14']]);
+  await pickFile('file', readFileSync(join(dir, 'baseline.tallylock.json')), 'fine.json');
+  await until(() => nodes['file-name'].textContent.includes('fine.json'));
+  assert.deepEqual(nodes.number.children.filter((n) => n.className === 'state-warn'), []);
+});
+
 test('the warning about the file with the test cases names it, and the name is text of a file', async () => {
   const file = (which) => readFileSync(join(WEB, '..', '..', 'tests', 'vectors', 'gate-noise', 'dataset-changed', `${which}.tallylock.json`));
   await pickFile('file-base', file('baseline'), 'old.json');

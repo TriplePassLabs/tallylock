@@ -114,7 +114,7 @@ const RUNS_SHOWN = 10;
 const ENOUGH = 5;
 // With fewer cases, one of them is more than 3 points.
 const FEW_CASES = 30;
-// The number of an intact file, or null: {name, value, about, runs, notes}. The best run does not measure the version.
+// The number of an intact file, or null: {name, value, about, warnings, runs, notes}. The best run does not measure the version.
 export function theNumber(res) {
   if (res.integrity !== 'intact' || res.import.state === 'inconsistent' || differs(res.reimport)) return null;
   const { mean, half_width: half, failed, unscored } = res.claim_recomputed;
@@ -122,7 +122,7 @@ export function theNumber(res) {
   const [n, lock] = [scored.length, res.lock];
   const left = [failed && `${count(failed, 'run')} failed. ${failed === 1 ? 'It is' : 'They are'} not in the ${n === 1 ? 'number' : 'average'}.`,
     unscored && `${count(unscored, 'finished run')} ${unscored === 1 ? 'has' : 'have'} no score.`].filter(Boolean);
-  if (n === 0) return { name: null, value: 'No score', about: failed === res.attempts_in_file ? 'No run finished.' : 'No finished run has a score.', runs: '', notes: [] };
+  if (n === 0) return { name: null, value: 'No score', about: failed === res.attempts_in_file ? 'No run finished.' : 'No finished run has a score.', warnings: [], runs: '', notes: [] };
   const passed = scored.map((s) => BigInt(s.split('/')[0])).reduce((a, b) => a + b);
   const same = n > 1 && scored.every((s) => s === scored[0]);
   // A plain score that was recorded as counts, such as 107/400, and over the same number in every run.
@@ -134,14 +134,19 @@ export function theNumber(res) {
   const counted = counts && (every || (near !== of && near !== '0')) ? ` (${every ? '' : 'about '}${near} of ${of}${n === 1 ? '' : ' in each'})` : '';
   const share = counts && scored.every((s) => BigInt(s.split('/')[0]) <= BigInt(of)) ? `. That is ${percentOf([passed, BigInt(n) * BigInt(of)])}.` : '';
   const K = lock?.case_count;
+  // Both count as failed, and nothing in the number says so: with a wrong key it looks like a bad version.
+  const { errors, missing } = lock ?? { errors: 0, missing: 0 };
+  const silent = [errors && `${areErrors({ errors, results: n * K - missing })}: ${noAnswer(errors)}`, missing && `${count(missing, 'result')} ${missing === 1 ? 'is missing and counts' : 'are missing and count'} as failed.`].filter(Boolean);
+  const loud = many({ errors: errors + missing, results: n * K });
   const spread = n > 2 && !same && half !== null ? `± ${lock ? `${decimals([BigInt(half.replace('.', '')), 10n], 1)} points` : half}, ` : '';
   return {
     name: lock ? 'Pass rate' : 'Score',
     value: lock ? percentOf([passed, BigInt(n * lock.case_count)]) : mean,
     about: `${spread}${n === 1 ? 'from 1 run' : same ? `the same in ${n === 2 ? 'both' : `all ${n}`} runs` : `the average of ${n} runs`}${counted}`
       + `${lock ? `${same ? ',' : ''} with ${count(lock.case_count, 'case')}${n === 1 ? '' : ' each'}` : ''}, as the eval reported it${share}`,
+    warnings: loud ? silent : [],
     runs: n === 1 ? '' : `Each run: ${scored.slice(0, RUNS_SHOWN).map((s) => (lock ? s : plainScore(s))).join(', ')}${n > RUNS_SHOWN ? ` and ${n - RUNS_SHOWN} more below` : ''}`,
-    notes: [...left, K < FEW_CASES && (K === 1 ? 'With only 1 case, each run can only be 0% or 100%.' : `With only ${K} cases, one case that breaks in every run moves this number by ${decimals([100n, BigInt(K)], 1)} points.`), n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
+    notes: [...(loud ? [] : silent), ...left, K < FEW_CASES && (K === 1 ? 'With only 1 case, each run can only be 0% or 100%.' : `With only ${K} cases, one case that breaks in every run moves this number by ${decimals([100n, BigInt(K)], 1)} points.`), n === 2 && 'Two runs are too few to tell how far the number moves by itself.', n > 2 && n < ENOUGH && !same && `The range comes from only ${n} runs. ${ENOUGH} or more make it useful.`].filter(Boolean),
   };
 }
 // A rate as a percentage with one decimal, and with more where 100% or 0% would not be exact.
@@ -460,7 +465,8 @@ export function caseLists(got) {
 
 // From this share of a side's results on, errors are the first thing to look at.
 const many = ({ errors, results }) => errors * 10 >= results;
-const areErrors = (side, { errors, results }) => `${errors} of ${results} results ${WHEN[side]} ${errors === 1 ? 'is an error' : 'are errors'}`;
+const areErrors = ({ errors, results }, side) => `${errors} of ${results} results ${side ? `${WHEN[side]} ` : ''}${errors === 1 ? 'is an error' : 'are errors'}`;
+const noAnswer = (errors) => `the eval got no answer or no score there. ${errors === 1 ? 'It counts' : 'They count'} as failed.`;
 const theyCount = ({ errors }) => (errors === 1 ? 'counts' : 'count');
 
 // A failed run is in none of the numbers. The file of one plan holds the runs before too.
@@ -514,8 +520,8 @@ function theMetrics(changes, quoted) {
 function speaksAgainst(got, [was, is] = [], quoted = String) {
   const { baseline: a, candidate: b } = got.error_results ?? { baseline: { errors: 0 }, candidate: { errors: 0 } };
   const errors = 'many results are errors';
-  return [b.errors && many(b) && [errors, `${areErrors('candidate', b)}: the eval got no answer or no score there. ${b.errors === 1 ? 'It counts' : 'They count'} as failed. Check the key, the service and its limits before you look at the cases.`],
-    a.errors && many(a) && [errors, `${areErrors('baseline', a)} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
+  return [b.errors && many(b) && [errors, `${areErrors(b, 'candidate')}: ${noAnswer(b.errors)} Check the key, the service and its limits before you look at the cases.`],
+    a.errors && many(a) && [errors, `${areErrors(a, 'baseline')} and ${theyCount(a)} as failed, so that side may look worse than it was. Record it again before you trust this answer.`],
     got.dataset_changed && ['the file with the test cases differs', `The file with the test cases${was && was === is ? `, ${was},` : ''} is not the same on both sides${was && is && was !== is ? `: ${was} before, ${is} now` : ''}. The lock fixes which cases count, not what stands in that file, so an easier question or check there can look like a better version. Look at that change first.`],
     got.metrics_changed?.length > 0 && ['the DeepEval metrics differ', theMetrics(got.metrics_changed, quoted)],
     got.metrics_unknown && ['the DeepEval metrics are not on record', `The DeepEval metrics of the cases did not fit into the record of these runs, so this cannot show whether they changed. A run holds up to 64 different ones, with names of up to 200 characters, and up to 20,000 for all its cases together. ${EASIER} If one changed, look at that first.`]].filter(Boolean);
@@ -583,7 +589,7 @@ export function compareNotes(got) {
   for (const c of got.copies.slice(0, COPIES_MAX)) out.push(`Run ${c.seq} of the candidate holds the same results file as run ${c.same_as} of the baseline, byte for byte. tallylock gate blocks that, because a copied file is no new run.`);
   if (got.copies.length > COPIES_MAX) out.push(`And ${count(got.copies.length - COPIES_MAX, 'more run')} like these.`);
   if (!enoughRuns(got)) return out;
-  for (const [side, found] of Object.entries(got.error_results ?? {})) if (found.errors && !many(found)) out.push(`${areErrors(side, found)} and ${theyCount(found)} as failed.`);
+  for (const [side, found] of Object.entries(got.error_results ?? {})) if (found.errors && !many(found)) out.push(`${areErrors(found, side)} and ${theyCount(found)} as failed.`);
   out.push(...couldSee(got));
   if (Math.min(a, b) < 5) out.push('Five runs a side can see smaller changes than three.');
   out.push('When nothing changed, the runs are independent and both sides have equally many, at most 5 comparisons in 100 say "worse". Runs that go bad together, as in an outage, can raise that.');
@@ -597,4 +603,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_18ee8a6d = true; // see version.js
+export const P_5da65461 = true; // see version.js

@@ -237,6 +237,26 @@ test('the number of a plan with a lock is its pass rate, and only all or nothing
   assert.deepEqual((await say([21, null, 22], 24)).slice(-3), ['1 run failed. It is not in the average.', FEW, 'Two runs are too few to tell how far the number moves by itself.']);
 });
 
+test('errors and missing results stand beside the number, because both count as failed', async () => {
+  const E = (n) => 'E'.repeat(n);
+  const M = (n) => 'M'.repeat(n);
+  const say = async (...runs) => { const { value, warnings, notes } = theNumber(await side(runs)); return [value, warnings, notes.filter((x) => / results? /.test(x))]; };
+  const NO_ANSWER = 'the eval got no answer or no score there. They count as failed.';
+  // A wrong key: 0.0% alone would look like a bad version.
+  assert.deepEqual(await say(...five(E(20))), ['0.0%', [`100 of 100 results are errors: ${NO_ANSWER}`], []]);
+  assert.deepEqual(await say(...three(M(20))), ['0.0%', ['60 results are missing and count as failed.'], []]);
+  assert.deepEqual(await say(...three(E(12) + M(8))), ['0.0%', [`36 of 36 results are errors: ${NO_ANSWER}`, '24 results are missing and count as failed.'], []]);
+  // From a tenth of the results on it is a warning, as in a comparison, and before that a quiet line. Both kinds count together.
+  assert.deepEqual(await say(E(2) + P(18), P(20), E(4) + P(16)), ['90.0%', [`6 of 60 results are errors: ${NO_ANSWER}`], []]);
+  assert.deepEqual(await say(E(2) + P(18), P(20), E(3) + P(17)), ['91.7%', [], [`5 of 60 results are errors: ${NO_ANSWER}`]]);
+  assert.deepEqual(await say(E(1) + P(19), M(1) + P(19), P(20)), ['96.7%', [], ['1 of 59 results is an error: the eval got no answer or no score there. It counts as failed.', '1 result is missing and counts as failed.']]);
+  assert.deepEqual((await say(E(3) + P(17), M(3) + P(17), P(20)))[1].length, 2);
+  assert.deepEqual(await say(...three(P(18) + F(2))), ['90.0%', [], []], 'a wrong answer is an answer');
+  // A failed run has no results at all, and a plain score has no cases.
+  assert.deepEqual(theNumber(await lockedFile([20, null, 20], 20)).warnings, []);
+  assert.deepEqual([theNumber(await plainFile([[0, 20]])).warnings, theNumber(await lockedFile([null, null], 20)).warnings], [[], []]);
+});
+
 test('no number beside a file that is broken or whose results do not follow from its exports', async () => {
   const fine = await plainFile([[1, 4]]);
   assert.equal(theNumber(fine).value, '0.250');

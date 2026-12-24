@@ -464,6 +464,8 @@ function buildResult(st, f, row = null) {
   out.evidence = { plan_id: planId, lock: L, runs: row.results, line_hashes: st.lineHashes, dataset: recordedDataset(tp.setup) };
   if (L) {
     out.lock = { name: L.set.name, case_count: L.set.case_count, tool_ref: L.set.tool_ref, content_sha256: L.set.content_sha256, lock8: row.lock8, profile: L.profile };
+    const all = row.results.flatMap((x) => x.cr.verdict);
+    [out.lock.errors, out.lock.missing] = ['error', 'missing'].map((what) => all.filter((v) => v === what).length);
   }
   const cmp = compareClaimSet(st.claim, {
     computed, lock: L, lock8: row.lock8, rule8: row.rule8, crs: row.results.map((x) => x.cr),
@@ -508,4 +510,4 @@ export async function verifyReceiptBytes(input, opts = {}) {
   if (out.proofs.consistency) out.time_note = out.proofs.consistency;
   return out;
 }
-export const P_18ee8a6d = true; // see version.js
+export const P_5da65461 = true; // see version.js
