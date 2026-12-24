@@ -268,6 +268,7 @@ def test_no_name_on_the_terminal_seems_to_end_its_own_quote():
         # The mark that opens a quote stands nowhere in it, but for one with a backslash in front, and the name can be read back.
         assert re.search(r"(?<!\\)(?:\\\\)*" + shown[0], shown[1:-1]) is None and ast.literal_eval(shown) == name
         assert ast.literal_eval(terminal.quoted(name)) == ast.literal_eval(terminal.in_quotes(name)) == name
+        assert not set(terminal.quoted(name)[1:-1]) & {"\u201d", "\u2018"} and "\u2019 " not in terminal.quoted(name)
     assert terminal.named("Fits\u2019\u02bc 0.7") == r"'Fits\u2019\u02bc 0.7'"  # A mark that is a letter by Unicode is none here.
 
 

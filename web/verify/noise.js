@@ -444,36 +444,57 @@ function yardsticks(lock, runs) {
 }
 const inOrder = (limits) => [...limits.keys()].sort((a, b) => (a === null) - (b === null) || a - b || utf8Compare(a, b));
 const inWords = (limits) => limits.map((limit) => limit ?? 'no threshold').join(' and ');
+const inNumbers = (limits, limit, words, a, runs, noun, b, others) => [`${limits.size > 1 ? `${inWords([limit])} ` : ''}${words} ${a} of ${runs} ${noun}${
+  runs === 1 ? '' : 's'}`, `in ${b} of ${others}`, true];
 
-// metrics_changed: what does not decide in the same way about the cases that both sides have, most cases first: the name of the
-// metric, how it decided before and now (null: it is not there, '': it never decides), whether these are numbers of runs, and for
-// how many cases. metrics_unknown: those of a run are not in its case results, because they are more than those hold. The other
-// profiles never have them.
+// How a metric decided before and how it decides now, and whether these are numbers, where one case alone shows a change. Another
+// threshold always counts. A metric that is gone or new counts when it decided in every run of one side, and in half of the runs of
+// the other or fewer: the metrics of an agent's tools come and go with the path that it takes.
+function inOneCase([runs, old], [others, now]) {
+  const always = (all, limits) => limits?.size > 0 && [...limits.values()].includes(all);
+  const [was, is] = [old, now].map((limits) => (limits ? inWords(inOrder(limits)) : null));
+  if ((was && is && was !== is) || (!is && always(runs, old)) || (!was && always(others, now))) return [[was, is, false]];
+  if (!was || !is || !runs || !others) return [];
+  return inOrder(old).map((limit) => [limit, old.get(limit), now.get(limit)]).filter(([, a, b]) => (a === runs && 2 * b <= others) || (b === others && 2 * a <= runs))
+    .map(([limit, a, b]) => inNumbers(old, limit, 'in', a, runs, 'run', b, others));
+}
+
+// The same for the results of many cases together, where no case alone shows a change: when the share of them in which the metric
+// decided differs by a fifth or more, and by 5 or more on the side with more results. For fewer, no version comes out as better.
+function inAll(cases) {
+  const [of, decided] = [[0, 1].map((k) => cases.reduce((sum, sides) => sum + sides[k][0], 0)), new Map()];
+  cases.forEach((sides) => sides.forEach(([, limits], k) => limits?.forEach((n, limit) => {
+    if (!decided.has(limit)) decided.set(limit, [0, 0]);
+    decided.get(limit)[k] += n;
+  })));
+  return inOrder(decided).map((limit) => [limit, ...decided.get(limit)]).filter(([, a, b]) => {
+    const apart = Math.abs(a * of[1] - b * of[0]);
+    return 5 * apart >= of[0] * of[1] && apart >= 5 * Math.min(...of);
+  }).map(([limit, a, b]) => inNumbers(decided, limit, 'decided in', a, of[0], 'result', b, of[1]));
+}
+
+// metrics_changed: what does not decide in the same way about the cases that both sides have, the most cases first: the name of the
+// metric, how it decided before and now (null: it is not there, '': it never decides), whether these are numbers, and in how many
+// cases. metrics_unknown: those of a run are not in its case results, because they are more than those hold. The other profiles never
+// have them.
 export function otherMetrics(A, B, later) {
   const metrics = [A.runs, later].map((side) => side.map(({ cr }) => cr.tool?.metrics));
   const [before, now] = metrics.flat().every(Boolean) ? [yardsticks(A.lock, A.runs), yardsticks(B.lock, later)] : [new Map(), new Map()];
-  const moved = new Map();
-  const add = (name, was, is, runs) => {
-    const key = JSON.stringify([name, was, is]);
-    moved.set(key, { name, was, is, runs, cases: (moved.get(key)?.cases ?? 0) + 1 });
-  };
-  for (const id of A.lock.set.case_ids.filter((x) => before.has(x) && now.has(x))) {
-    const both = [before.get(id), now.get(id)];
-    for (const name of [...new Set(both.flatMap(({ metrics: own }) => [...own.keys()]))].sort(utf8Compare)) {
-      const own = both.map((side) => side.metrics.get(name));
-      const [was, is] = own.map((limits) => (limits ? inWords(inOrder(limits)) : null));
-      if ((was || '') !== (is || '')) add(name, was, is, false);
-      // A metric that decides in every run of one side only. An agent's come and go with its path, so in some runs on both is no news.
-      else if (was && both.every(({ runs }) => runs)) {
-        for (const limit of inOrder(own[0])) {
-          const [there, here] = own.map((limits, i) => [limits.get(limit), both[i].runs]);
-          const which = own[0].size > 1 ? `${inWords([limit])} ` : '';
-          if ((there[0] === there[1]) !== (here[0] === here[1])) add(name, `${which}in ${there.join(' of ')} run${there[1] === 1 ? '' : 's'}`, `${which}in ${here.join(' of ')}`, true);
-        }
+  const both = A.lock.set.case_ids.filter((id) => before.has(id) && now.has(id)).map((id) => [before.get(id), now.get(id)]);
+  const found = [];
+  for (const name of [...new Set(both.flat().flatMap((side) => [...side.metrics.keys()]))].sort(utf8Compare)) {
+    const [alone, rest] = [new Map(), []];
+    for (const sides of both.map((pair) => pair.map((side) => [side.runs, side.metrics.get(name)]))) {
+      const changes = inOneCase(...sides);
+      for (const change of changes) {
+        const key = JSON.stringify(change);
+        alone.set(key, [change, (alone.get(key)?.[1] ?? 0) + 1]);
       }
+      if (!changes.length && sides[0][0] && sides[1][0]) rest.push(sides);
     }
+    for (const [[was, is, numbers], cases] of [...inAll(rest).map((change) => [change, rest.length]), ...alone.values()]) found.push({ name, was, is, numbers, cases });
   }
-  return { metrics_changed: [...moved.values()].sort((a, b) => b.cases - a.cases), metrics_unknown: metrics.every((side) => side.length) && metrics.flat().includes(null) };
+  return { metrics_changed: found.sort((a, b) => b.cases - a.cases), metrics_unknown: metrics.every((side) => side.length) && metrics.flat().includes(null) };
 }
 
 // Compare two results of verifyReceiptBytes. reason: null, or the first thing that keeps the two files from being
@@ -583,4 +604,4 @@ export function compareReceipts(base, cand) {
   }
   return out;
 }
-export const P_c5c86558 = true; // see version.js
+export const P_2c7bbc20 = true; // see version.js

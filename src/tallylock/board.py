@@ -707,7 +707,7 @@ def _html(rows, excluded, groups, asks) -> str:
                      'record, and shows nothing about the others.</p>\n')
     parts.append('<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and '
                  f'decoding settings. {"With a lock, that is the same lock and the same recorded settings. " if locked else ""}'
-                 f'{"With DeepEval, the metrics that decide are the same too. " if any(row.get("_metrics", {}) != {} for row in rows) else ""}'
+                 f'{"With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too. " if any(row.get("_metrics") or row.get("_unranked") for row in rows) else ""}'
                  f'Built with TallyLock {_cell(__version__)}. The data is in '
                  '<a href="entries.json">entries.json</a>.</p>\n</footer>\n'
                  '</main>\n<script>' + _SCRIPT + '</script>\n</body>\n</html>\n')

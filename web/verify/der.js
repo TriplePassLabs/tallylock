@@ -171,4 +171,4 @@ export function lengthBytes(n) {
   for (let v = n; v > 0; v = Math.floor(v / 256)) out.unshift(v % 256);
   return [0x80 | out.length, ...out];
 }
-export const P_c5c86558 = true; // see version.js
+export const P_2c7bbc20 = true; // see version.js

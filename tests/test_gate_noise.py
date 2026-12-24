@@ -1105,10 +1105,11 @@ NOT_ON_RECORD = ("The DeepEval metrics of your cases did not fit into the record
 
 
 @pytest.mark.parametrize("name, moved", [("a-metric-that-cases-have-lost", "only before (12 cases)"),
-                                         ("a-metric-that-decides-in-one-run-only", "in 5 of 5 runs before, in 1 of 5 now (12 cases)")])
+                                         ("a-metric-that-decides-in-one-run-only", "in 5 of 5 runs before, in 1 of 5 now (12 cases)"),
+                                         ("a-metric-that-decides-in-three-of-five-runs", "decided in 150 of 150 results before, in 118 of 150 now (30 cases)")])
 def test_a_metric_that_cases_have_lost_is_named(whole, name, moved):
-    """Twelve cases had an expectation that is always true in place of their only metric, in every run or in all but the first. The answer
-    was "better", and nothing said why."""
+    """Some cases had an expectation that is always true in place of their only metric, in every run or in some of them. The answer was
+    "better", and nothing said why."""
     [reason] = coded(expected(name), "metrics_changed")
     assert reason == {"code": "metrics_changed", "severity": "warn", "claim": None, "detail": LOST.format(""), "parts": [
         LOST.partition("{}")[0] + ": ", "Correctness [GEval]", f" {moved}{LOST.partition('{}')[2]}"]}

@@ -825,6 +825,9 @@ def gate_cases(files: Files):
     sides, (old, new) = rows(*["11111/11111"] * 11, *["11111/eeeee"] * 3), ({"dataset": {"name": "test_support.py", "sha256": digest * 32}} for digest in ("d1", "d2"))
     yield "errors-another-dataset-file-and-another-threshold", *case(
         files.imports(sides[0], b, setup=old, own=("0.7",)), files.imports(sides[1], c, tag="c", setup=new, own=("0.5",)), both, **pull), "blocked"
+    # In no single case does it decide in half of the runs or fewer.
+    yield "a-metric-that-decides-in-three-of-five-runs", *case(files.imports(BETTER[0], b, own=("0.7",)), files.imports(
+        BETTER[1], c, tag="c", own=[("0.7",)] * 3 + [("0.7", (), 16)] * 2), both, **pull), "pass"
 
 
 def expected_gate(report: dict) -> dict:

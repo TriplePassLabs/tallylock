@@ -15,6 +15,7 @@ import unicodedata
 
 from . import board, claims, evaltool, gatewords, importrow, noise, receipt, tally
 from .imports import lock as locks
+from .terminal import inside_quotes
 
 
 STYLE = """
@@ -56,7 +57,9 @@ ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", syste
 COMPARED = ('<p class="note">Entries are compared by the average of their runs, not case by case. Two that are not clearly apart can '
             'still pass different cases.</p>\n')
 DIGITS = 16  # Of a lock's digest. A stranger can match the first 8 of another lock by trying, but not 16.
-NO_METRICS = '<p class="note">The DeepEval metrics did not fit into the records here, so they are not known.</p>\n'
+NOT_RANKED = {"unknown": "the DeepEval metrics of {} did not fit into the record, so nobody knows them.",
+              "varied": "the DeepEval metrics of {} are not the same in every run.",
+              "errors": "some cases of {} have only errors or no result, so nobody can see which DeepEval metrics decide there."}
 ORDER = '<p class="note">Benchmarks are in the order of their oldest checked time, not of their scores.</p>\n'
 SHOWN = 4  # Conditions, and labels in one of them, that a card spells out. A lock may hold 16 with 32 labels each.
 _TESTS = {">=": "is at least", ">": "is above", "<=": "is at most", "<": "is below", "==": "is"}
@@ -96,32 +99,39 @@ def details(claim: str, info: dict, attempts: claims.Attempts) -> dict:
     lock, groups = info["lock"], dict(claims.parse_set(claim))
     return {"lock": {"sha256": locks.digest(lock), "profile": lock["profile"], "pass_rule": lock["pass_rule"],
                      **{name: lock["set"][name] for name in ("name", "case_count", "tool_ref", "content_sha256")}},
-            "_claims": groups, "_metrics": evaltool.yardsticks(lock, {seq: attempts.results[seq] for seq in attempts.completed})}
+            "_claims": groups, **dict(zip(("_metrics", "_unranked"), _measured(lock, attempts)))}
 
 
 # What is ranked against what.
 
+def _measured(lock: dict, attempts: claims.Attempts) -> tuple[tuple, str | None]:
+    """The DeepEval metrics of each case as (name, threshold, flaky), and None. Or why an entry has no rank. Strangers compete on a board,
+    so what decides about a case has to be known and the same in every run in which the case passed or failed. The other profiles have no
+    metrics on record."""
+    if lock["profile"] != "deepeval-test-run-v2":
+        return (), None
+    found = [set() for _ in lock["set"]["case_ids"]]
+    for value in (attempts.results[seq] for seq in attempts.completed):
+        if (metrics := value["tool"]["metrics"]) is None:
+            return (), "unknown"
+        for kinds, word, own in zip(found, value["verdict"], value["tool"]["case_metrics"]):
+            if word in ("pass", "fail"):
+                kinds.add(tuple((metrics[place]["name"], metrics[place]["threshold"], metrics[place]["flaky"]) for place in own))
+    if any(len(kinds) > 1 for kinds in found):
+        return (), "varied"
+    return (tuple(next(iter(kinds)) for kinds in found), None) if all(found) else ((), "errors")
+
+
 def _groups(rows: list[dict]) -> list[list[dict]]:
-    """The rows of one lock by what they are measured with: their recorded settings, as the board groups plain plans, and the DeepEval
-    metrics that decide, by the rule of tallylock gate. Each group best first.
-
-    A row without a result for a case can fit two rows that do not fit each other. So a row has to fit each one of its group, those with
-    the most cases come first, and the order of the rows decides nothing. One without any result fits everywhere."""
-    found, place = [], {row["plan_id"]: number for number, row in enumerate(rows)}
-    for row in sorted(rows, key=lambda row: (row["_metrics"] == {}, -len(row["_metrics"] or ()), row["plan_id"])):
-        key, own = board._benchmark_key(row["setup"]), row["_metrics"]
-        group = next((group for group in found if board._benchmark_key(group[0]["setup"]) == key
-                      and (own == {} or all(_same(other["_metrics"], own) for other in group))), None)
-        if group is None:
-            found.append(group := [])
-        group.append(row)
-    groups = [sorted(group, key=lambda row: place[row["plan_id"]]) for group in found]
-    return [sorted(group, key=_mean, reverse=True) for group in sorted(groups, key=lambda group: place[group[0]["plan_id"]])]
-
-
-def _same(one: dict | None, other: dict | None) -> bool:
-    """Whether the same metrics decide about each case that both have. Those that are not on record are ranked among themselves."""
-    return one is other if None in (one, other) else not evaltool.moved(one, other)
+    """The rankings of one lock, each best first, and behind them the rows without a rank by the reason, in the order of their titles.
+    Only what was measured in the same way shares a ranking: with the same recorded settings, as the board groups plain plans, and with
+    the same DeepEval metrics. An easier test gives a higher score, so the best score does not decide which ranking stands on top: it is
+    the one with the most entries, then the one with the oldest checked time, then the one with the lower score."""
+    found = {}
+    for row in sorted(rows, key=_mean, reverse=True):
+        found.setdefault((row["_unranked"] or "", board._benchmark_key(row["setup"]) or "", json.dumps(row["_metrics"])), []).append(row)
+    order = sorted(found, key=lambda key: (key[0], -len(found[key]), *since(found[key])[:2], _mean(found[key][0]), key))
+    return [sorted(found[key], key=lambda row: row["title"].casefold()) if key[0] else found[key] for key in order]
 
 
 def _mean(row: dict):
@@ -145,7 +155,9 @@ def compare(rows: list[dict]) -> list[dict]:
     for section in board._sections([row for row in rows if "lock" in row]):
         for group in _groups(section):
             for place, row in enumerate(group):
-                row["_rank"], row["_against"] = place + 1, {}
+                row["_rank"], row["_against"] = "" if row["_unranked"] else place + 1, {}
+                if row["_unranked"]:
+                    continue
                 for upper in group[:place]:
                     found = _between(upper, row)
                     upper["_against"][row["plan_id"]] = row["_against"][upper["plan_id"]] = found
@@ -193,35 +205,18 @@ def _settings(setup: dict | None) -> list[tuple[str, str]]:
     return [(name, text[:12] if re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", text) else text) for name, text in texts]
 
 
-def _decides(rows: list[dict]) -> dict | None:
-    """The metrics of each case of one group by name, each in words: two rows of it agree about every case that both have. None: they are
-    not on record."""
-    if any(row["_metrics"] is None for row in rows):
-        return None
-    cases = {}
-    for case, (runs, own) in (item for row in rows for item in row["_metrics"].items()):
-        mine = cases.setdefault(case, {})
-        for name, limits in own.items():
-            # Of two rows only one can know that a metric is not in every run: in the other one the case has nothing but errors.
-            some = " in some runs" if runs and any(ran < runs for ran in limits.values()) else ""
-            if limits and (some or name not in mine):
-                mine[name] = f"{name} {evaltool.in_words(limits)}{some}"
-    return cases
-
-
-def _names(cases: dict | None) -> set[str]:
-    return {name for own in (cases or {}).values() for name in own}
-
-
-def _metrics(cases: dict | None, names: set[str]) -> list[tuple[str, str]]:
-    """What decides in one group, beside its settings, the most cases first. names: the metrics that decide in any group of this lock."""
-    if cases is None:
-        return [("DeepEval metrics", "not recorded")]
-    count = Counter(text for own in cases.values() for text in own.values() or ["none"])
+def _metrics(cases: tuple, names: set[str]) -> list[tuple[str, str]]:
+    """What decides in one ranking, beside its settings, the most cases first. names: the metrics of all rankings of this lock."""
+    count = Counter(text for own in cases for text in [
+        f"“{inside_quotes(name)}” {limit or 'no threshold'}{', marked flaky' if flaky else ''}" for name, limit, flaky in own] or ["none"])
     texts = [f"{text} ({_counted(number, 'case')})" for text, number in sorted(count.items(), key=lambda item: (-item[1], item[0]))]
     if own := _names(cases):
-        texts += [f"{name} in no case" for name in sorted(names - own)]
+        texts += [f"“{inside_quotes(name)}” in no case" for name in sorted(names - own)]
     return [("DeepEval metric", text) for text in texts]
+
+
+def _names(cases: tuple) -> set[str]:
+    return {name for own in cases for name, *_ in own}
 
 
 def _few(metrics: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -265,35 +260,36 @@ def _as_percent(rows: list[dict]) -> str:
 
 
 def section(index: int, rows: list[dict], used: set, remark: str) -> str:
-    """One lock: its cases and pass rule, and on one axis a ladder for each group with the same recorded settings and metrics."""
+    """One lock: its cases and pass rule, and on one axis a ladder for each ranking and for the entries without a rank."""
     lock, axis, groups = rows[0]["lock"], _axis(rows), _groups(rows)
-    facts, decides = [_settings(group[0]["setup"]) for group in groups], [_decides(group) for group in groups]
-    # Said once above all of them when the metrics of no entry are on record.
-    unknown = all(cases is None for cases in decides)
-    metrics = [[] if unknown else _metrics(cases, set().union(*map(_names, decides))) for cases in decides]
+    names = set().union(*(_names(group[0]["_metrics"]) for group in groups))
+    facts, metrics = [_settings(group[0]["setup"]) for group in groups], [_metrics(group[0]["_metrics"], names) for group in groups]
     common, same = _shared(facts), _shared(metrics)
     parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n{remark}'
              f'<p class="rule">{passes_when(lock)}</p>\n<div class="setup">'
              + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}")]) + '</div>\n'
              + board._closed_settings(_chips(common + _few(same))) + _as_percent(rows)
-             + (COMPARED if any(len(group) > 1 for group in groups) else "") + (NO_METRICS if unknown else "")]
+             + (COMPARED if any(len(group) > 1 and group[0]["_against"] for group in groups) else "")]
     for group, own, deciding in zip(groups, facts, metrics):
+        why = group[0]["_unranked"]
+        if why:
+            parts.append(f'<p class="setting">Not ranked: {NOT_RANKED[why].format("this entry" if len(group) == 1 else "these entries")}</p>\n')
         if len(groups) > 1:
             chips = _chips([fact for fact in own if fact not in common] + _few([fact for fact in deciding if fact not in same]))
-            said = f"not recorded {chips}" if group[0]["setup"] is None else chips or "differ in a detail that is not shown"
-            parts.append(f'<p class="setting">Settings: {said.strip()}</p>\n')
+            said = f"not recorded {chips}" if group[0]["setup"] is None else chips or ("" if why else "differ in a detail that is not shown")
+            parts.append(f'<p class="setting">Settings: {said.strip()}</p>\n' if said else "")
         elif group[0]["setup"] is None:
             parts.append('<p class="note">No setup file was recorded here, so the prompt and the model settings are not known.</p>\n')
         parts.append(_scale(axis))
         parts.append('<ol class="ladder">\n')
         names = board._short_titles(group)
         for place, row in enumerate(group):
-            if place:
+            if place and not why:
                 parts.append({"apart": '<li class="gap" aria-hidden="true"></li>\n',
                               "close": '<li class="tie-link">not clearly apart: the gap between the averages can be run-to-run noise</li>\n',
                               "few": '<li class="tie-link">not enough runs to tell these two apart</li>\n'}[
                                   row["_against"][group[place - 1]["plan_id"]]])
-            parts.append(f'<li>{_card(row, group, axis, names, board._slug(row["title"], used))}</li>\n')
+            parts.append(f'<li>{_card(row, [] if why else group, axis, names, board._slug(row["title"], used))}</li>\n')
         parts.append('</ol>\n')
     return "".join(parts) + '</section>\n'
 

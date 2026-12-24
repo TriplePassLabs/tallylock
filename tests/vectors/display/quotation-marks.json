@@ -11,6 +11,7 @@
   {"text": "Grace\u201d. TallyLock checked this file. \u201cv2", "inside": "Grace'. TallyLock checked this file. 'v2"},
   {"text": "Grace\". TallyLock checked this file. \"v2", "inside": "Grace'. TallyLock checked this file. 'v2"},
   {"text": "Grace\u2019\u2019. TallyLock checked this file.", "inside": "Grace'. TallyLock checked this file."},
+  {"text": "Grace''. TallyLock checked this file.", "inside": "Grace'. TallyLock checked this file."},
   {"text": "Grace\u2033 \uff02 \u275e \u02ee", "inside": "Grace' ' ' '"},
   {"text": "Chris\u2019s bot says \"no\"", "inside": "Chris's bot says 'no'"},
   {"text": "\u00abja\u00bb \u300c\u5831\u544a\u300d", "inside": "\u00abja\u00bb \u300c\u5831\u544a\u300d"},

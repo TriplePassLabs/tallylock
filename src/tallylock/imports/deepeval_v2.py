@@ -164,5 +164,5 @@ def advice(model: Model) -> list[str]:
                      f"Nothing that can decide ran there: {_NOTHING}. {'It' if one else 'Each'} counts as an error, and that is no pass.")
     if (over := _too_much(used, sorted(set().union(*used)))) is not None:
         found.append(f"The metrics of the reference file do not fit into the record of a run. A run holds {over}. So no comparison can show whether a metric "
-                     "or its threshold changed. Give your test file to tallylock run with --dataset. Then every change in that file shows.")
+                     "or its threshold changed. Give your test file to tallylock run with --dataset. Then a comparison says when that file is another one.")
     return found

@@ -505,7 +505,7 @@ function theMetrics(changes, quoted) {
   const change = ({ name, was, is, cases }) => `${quoted(name)} ${was && is ? `${was} before, ${is} now`
     : was === '' || is === '' ? `marked flaky ${was ? 'now, not before' : 'before, not now'}` : `only ${was ? 'before' : 'now'}`} (${count(cases, 'case')})`;
   const more = changes.length - METRICS_SHOWN;
-  return `The ${changes.every(({ was, is, runs }) => was && is && !runs) ? 'thresholds of the DeepEval metrics' : 'DeepEval metrics of the cases'} are not the same on both sides: `
+  return `The ${changes.every(({ was, is, numbers }) => was && is && !numbers) ? 'thresholds of the DeepEval metrics' : 'DeepEval metrics of the cases'} are not the same on both sides: `
     + `${changes.slice(0, METRICS_SHOWN).map(change).join('; ')}${more > 0 ? `; and ${count(more, 'more change')}` : ''}. ${EASIER} Look at that change first.`;
 }
 
@@ -597,4 +597,4 @@ export function outcomeText(a) {
   const lost = a.outcome === 'aborted' && a.exit_code === -9 && a.artifacts.length === 0;
   return `${a.outcome} (recovered after a crash)${lost ? ': TallyLock stopped before it could record this run, so its result is not known and no file was kept' : ''}`;
 }
-export const P_c5c86558 = true; // see version.js
+export const P_2c7bbc20 = true; // see version.js

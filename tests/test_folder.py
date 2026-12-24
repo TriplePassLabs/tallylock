@@ -101,7 +101,7 @@ def test_records_under_another_lock_stand_in_a_group_of_their_own(locked, capsys
     assert lines[0] == "4 records, grouped by their lock. In each group, the one that ran last comes first:"
     assert [line if line[0] != " " else line.split()[0] for line in lines[1:8]] == [
         f'Lock {digest[0]} "n", 12 cases:', fourth[:8], first[:8], "Without a lock:", third[:8],
-        f'Lock {digest[1]} "The "other" cases", 12 cases:', second[:8]]
+        f'Lock {digest[1]} "The \'other\' cases", 12 cases:', second[:8]]
     assert "  2 runs  pass rate 100.0%  " in lines[2] and "  2 runs  pass rate 91.7%  " in lines[3] and "  score 0.700  " in lines[5]
     assert "  3 runs  pass rate 91.7% ± 0.0 points  " in lines[7]
     # The words that tell equal looking records apart do not say it again.

@@ -1,11 +1,12 @@
 """What the eval tool itself said, beside the lock: tallylock.evaltool and the profile deepeval-test-run-v2 around it."""
+import itertools
 import json
 from pathlib import Path
 import re
 
 import pytest
 
-from tallylock import canonical, cli, evaltool, imports, importrow, ledger, receipt
+from tallylock import canonical, cli, evaltool, imports, importrow, ledger, noise, receipt
 from tallylock.imports import deepeval_v2, lock as locks
 from test_ledger import FakeGit
 
@@ -141,6 +142,22 @@ def said_of(before, now, **how):
 @pytest.mark.parametrize("vector", VECTORS, ids=lambda vector: vector["name"])
 def test_metrics_that_are_not_the_same_on_both_sides(vector):
     assert said_of(_side(vector["before"]), _side(vector["now"])) == vector["text"]
+
+
+def test_metrics_missing_in_fewer_results_never_make_a_version_better():
+    """The number is the smallest one with which they can, by the noise rule, where no case shows it by itself: the metric is missing in
+    fewer than half of the runs there. The number counts on the side with more results."""
+    def parts(total, most):
+        return [()] if total == 0 else [(first, *rest) for first in range(min(total, most), 0, -1) for rest in parts(total - first, first)]
+
+    def better(missing, before, now):
+        """Every case failed before. Now it passes where the metric is missing, and these results are spread over the runs."""
+        spread = [case for case, count in enumerate(missing) for _ in range(count)]
+        runs = [[int(any(place % now == run and own == case for place, own in enumerate(spread))) for case in range(len(missing))] for run in range(now)]
+        return noise.pass_rate([[0] * len(missing)] * before, runs, "0", [str(case) for case in range(len(missing))])["better"]
+    found = {total * max(before, now) / now for before, now in itertools.product(range(3, 11), repeat=2) for total in range(1, 6)
+             for missing in parts(total, (now - 1) // 2) if better(missing, before, now)}
+    assert min(found) == evaltool.FEWEST_RESULTS
 
 
 EASIER = " An easier metric can look like a better version, and a harder one like a worse version. "

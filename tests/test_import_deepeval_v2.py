@@ -99,7 +99,7 @@ def test_metrics_that_will_not_fit_into_a_record_are_told_with_the_limit(lock_ne
     code, report, _ = lock_new(V2, repo/"run.json")
     assert code == 0 and report["warnings"] == ([] if holds is None else [
         f"The metrics of the reference file do not fit into the record of a run. A run holds {holds}. So no comparison can show whether a metric or its "
-        "threshold changed. Give your test file to tallylock run with --dataset. Then every change in that file shows."])
+        "threshold changed. Give your test file to tallylock run with --dataset. Then a comparison says when that file is another one."])
 
 
 def test_a_reference_file_without_any_verdict_needs_a_rule(lock_new, repo):
