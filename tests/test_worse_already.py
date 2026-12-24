@@ -43,7 +43,7 @@ def test_a_pull_request_passes_beside_a_base_branch_that_was_worse_before():
                                "itself.")
     # The answer about the base branch comes before it, and the cases are not named twice.
     assert seen[1] == "No average got worse." and gate.comment(report).count("`case-025`") == 1 and "Next: " not in gate.comment(report)
-    assert "- Warning: Compared with the anchor" not in gate.comment(report)
+    assert "- Warning: " not in gate.comment(report)
     assert "At least one claim is still worse than the anchor, as the baseline already was." in gate.summary(report, {})
 
 
