@@ -28,7 +28,8 @@ def begun(*cases, context=ON_MAIN, **more):
     (["11111"] * 15 + ["111mm"], "In 5 runs of your 16 cases, 97.5% passed. 2 of 80 results are missing and count as failed."),
     (["1"] * 15 + ["m"], "In 1 run of your 16 cases, 93.8% passed. 1 of 16 results is missing and counts as failed."),
     (["11111"] * 15 + ["1111e"], "Your 16 cases ran 5 times: 98.8% passed. 1 of 80 results is an error and counts as failed."),
-    (["11111"] * 14 + ["mmmee", "11111"], "In 5 runs of your 16 cases, 93.8% passed. 3 of 80 results are missing and count as failed. Never passed: `case-015`. "
+    (["11111"] * 14 + ["mmmee", "11111"], "In 5 runs of your 16 cases, 93.8% passed. 3 of 80 results are missing and count as failed. Had no result or never "
+                                          "passed: `case-015`. "
                                           "2 of 77 results are errors and count as failed.")])
 def test_the_first_comment_has_the_numbers_that_there_are(cases, said):
     """It said "Warning: There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared.\""""

@@ -7,11 +7,11 @@ Next: open the log of this check. It holds what your eval printed. Repair it and
 If the lock names other cases than this eval has, run your eval once, write a new lock with these commands, and commit it in this pull request:
 
 ```sh
-python -m pip install --upgrade tallylock
+pipx install --force 'tallylock==0.0.0'
 tallylock lock new --replace --profile 'deepeval-test-run-v1' --cases-from 'RESULTS_FILE' --name 'golden set' --pass-rule 'PASS_RULE_FILE' --cost 'COST_FILE' --interventions 'INTERVENTIONS_FILE' --out 'LOCK_FILE'
 ```
 
-Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`.
+Put your own values in place of `RESULTS_FILE`, `PASS_RULE_FILE`, `COST_FILE`, `INTERVENTIONS_FILE` and `LOCK_FILE`. The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.
 
 <details><summary>More: the commits and the receipt</summary>
 

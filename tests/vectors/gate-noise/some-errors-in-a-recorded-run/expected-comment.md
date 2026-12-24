@@ -2,7 +2,7 @@
 
 Warning: 15 of 80 results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits before you look at the cases.
 
-Your 16 cases ran 5 times: 81.2% passed. Never passed: `case-014`, `case-015` and `case-016`.
+Your 16 cases ran 5 times: 81.2% passed. Had no result or never passed: `case-014`, `case-015` and `case-016`.
 
 <details><summary>More: the commits and the receipt</summary>
 

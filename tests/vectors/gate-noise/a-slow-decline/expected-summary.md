@@ -10,10 +10,10 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 | cost per finished task | unclear | 0.001071, worst 0.001111 | 0.001020, worst 0.001071 | 0 |
 | human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Blocked: `anchor_claim_worse`. Compared with the anchor: The pass rate fell from 100.0% to 93.3%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 6 times in 10,000. 5 of 30 cases passed less often than before. The baseline has 98.0%, which is not shown to be worse than the anchor.
+- Blocked: `anchor_claim_worse`. Compared with the anchor, release `v1.0.1`: The pass rate fell from 100.0% to 93.3%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 6 times in 10,000. 5 of 30 cases passed less often than before. The baseline has 98.0%, which is not shown to be worse than the anchor.
 - Warning: `claim_unclear`. The pass rate fell from 98.0% to 93.3%. This check cannot tell it from noise: with nothing changed, a drop this large shows up as often as 31 times in 1,000.
 - Warning: `claim_unclear`. The cost per finished task rose from 0.001020 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 28 times in 1,000.
-- Warning: `anchor_claim_unclear`. Compared with the anchor: The cost per finished task rose from 0.001000 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 67 times in 10,000.
+- Warning: `anchor_claim_unclear`. Compared with the anchor, release `v1.0.1`: The cost per finished task rose from 0.001000 to 0.001071 USD. This check cannot tell it from noise: with nothing changed, a rise this large shows up about 67 times in 10,000.
 
 No case broke against the baseline. 27 of 30 cases passed every baseline run, and each of them passed at least one candidate run.
 

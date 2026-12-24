@@ -1773,7 +1773,7 @@ def _old_lock(path):
 
 
 def _lock_new(args, phase):
-    from . import canonical, imports
+    from . import canonical, gatewords, imports
     from .imports import lock as locks
     old = None
     if os.path.lexists(args.out):
@@ -1812,7 +1812,8 @@ def _lock_new(args, phase):
     _write(args.out, data, over=old)
     digest = locks.digest(value)
     return {'format': 'tallylock.lock-new.v1', 'code': 0, 'out': str(args.out), 'profile': value['profile'],
-            'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'], 'needs': locks.needs(value),
+            'lock_sha256': digest, 'lock8': digest[:8], 'case_count': value['set']['case_count'],
+            'cases': None if old is None else gatewords.moved_cases(locks.loads(old), value), 'needs': locks.needs(value),
             'warnings': locks.warnings(value) + ([] if model is None else imports.advice(value, model))}
 
 

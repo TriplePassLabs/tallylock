@@ -10,8 +10,8 @@ The baseline is the receipt recorded by this repository's own run on main at b0b
 | cost per finished task | better | 0.001178, worst 0.001194 | 0.001568, worst 0.001609 | 0 |
 | human intervention rate | not worse | 0.0%, worst 0.0% | 0.0%, worst 0.0% | 0 |
 
-- Warning: `anchor_claim_worse`. Compared with the anchor: The pass rate fell from 98.9% to 84.9%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 6 of 37 cases passed less often than before. 5 of them passed every anchor run and no candidate run. The baseline is worse than the anchor too \(63.8%\), so this is a warning and not a block.
-- Warning: `anchor_claim_worse`. Compared with the anchor: The cost per finished task rose from 0.001011 to 0.001178 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 1 time in 10,000. The baseline is worse than the anchor too \(0.001568 USD\), so this is a warning and not a block.
+- Warning: `anchor_claim_worse`. Compared with the anchor, release `v1.0.1`: The pass rate fell from 98.9% to 84.9%. That is more than run-to-run noise: with nothing changed, a drop this large shows up at most 1 time in 10,000. 6 of 37 cases passed less often than before. 5 of them passed every anchor run and no candidate run. The baseline is worse than the anchor too \(63.8%\), so this is a warning and not a block.
+- Warning: `anchor_claim_worse`. Compared with the anchor, release `v1.0.1`: The cost per finished task rose from 0.001011 to 0.001178 USD. That is more than run-to-run noise: with nothing changed, a rise this large shows up about 1 time in 10,000. The baseline is worse than the anchor too \(0.001568 USD\), so this is a warning and not a block.
 - Note: `identical_case_results`. 1 candidate attempt has the same case results as an earlier attempt of the candidate plan.
 
 No case broke against the baseline. 22 of 37 cases passed every baseline run, and each of them passed at least one candidate run.

@@ -776,9 +776,32 @@ def with_names(say) -> dict | None:
     return {"detail": detail, "parts": parts if names else None}
 
 
-def told(reason: dict, name, text=str) -> str:
-    """The sentence of a reason, with its names. name and text write a name and what stands around it."""
-    return "".join((name if place % 2 else text)(part) for place, part in enumerate(reason.get("parts") or [reason["detail"]]))
+_THE_ANCHOR = re.compile(r"\b[Tt]he anchor\b(?!'| receipt file| plan| release commit)")
+
+
+def told(reason: dict, name, text=str, release: str | None = None) -> str:
+    """The sentence of a reason, with its names. name and text write a name and what stands around it. release: the anchor's release as it is
+    written, for behind the first "the anchor" (0.3.8)."""
+    parts = reason.get("parts") or [reason["detail"]]
+    said = [(name if place % 2 else text)(part) for place, part in enumerate(parts)]
+    if release and reason["code"].startswith("anchor_"):
+        found = next(((place, end.end()) for place, part in enumerate(parts) if place % 2 == 0 and (end := _THE_ANCHOR.search(part))), None)
+        if found is not None:
+            before, after = parts[found[0]][:found[1]], parts[found[0]][found[1]:]
+            said[found[0]] = f"{text(before)}, release {release}{',' if re.match(' [^(]', after) else ''}{text(after)}"
+    return "".join(said)
+
+
+def anchor_release(report: dict, code) -> str | None:
+    """The tag of the anchor's release, when the caller gave one. code: how a name is written."""
+    tag = (report["anchor"] or {}).get("tag")
+    return code(tag) if tag else None
+
+
+def the_anchor(report: dict, code) -> str:
+    """The anchor, and which release it is."""
+    release = anchor_release(report, code)
+    return f"the anchor, release {release}" if release else "the anchor"
 
 
 def meant(found: dict) -> dict:
@@ -888,16 +911,29 @@ def asks_for_a_lock(report: dict) -> bool:
     return any(item["code"] == "cases_not_locked" for item in report["reasons"]) or left_out(report) > 0 or of_other_cases(report)
 
 
-def lock_lines(reasons: list[dict], code) -> list[list[str]]:
-    """lock_changed: the names of the cases that only one of the two locks has, a block for each kind."""
-    blocks = []
-    for item in reasons:
-        side = "anchor" if item["code"].startswith("anchor_") else "baseline"
-        for word, found in item.get("cases", {}).items():
-            if found["count"]:
-                title = f"{'Case that is' if found['count'] == 1 else 'Cases that are'} {word} since the {side} ({found['count']}):"
-                blocks.append(_case_lines(title, found, LOCK_CASES, code))
-    return blocks
+def shown_cases(cases: list[str]) -> dict:
+    """Names from a file as a report has them: at most so many, and how many there are."""
+    return {"count": len(cases), "cases": cases[:SHOWN_CASES], "left_out": max(0, len(cases) - SHOWN_CASES)}
+
+
+def moved_cases(old: dict, new: dict) -> dict:
+    """The cases that only one of two locks has. Whoever decides about a changed lock has to know which ones."""
+    before, after, out = old["set"]["case_ids"], new["set"]["case_ids"], {}
+    for word, own, other in (("gone", before, set(after)), ("new", after, set(before))):
+        out[word] = shown_cases([case for case in own if case not in other])
+    return out
+
+
+def moved_lines(moved: dict, since: str, code, limit: int) -> list[list[str]]:
+    """What moved_cases found, a block for each kind. since: the words for the older lock."""
+    return [_case_lines(f"{'Case that is' if found['count'] == 1 else 'Cases that are'} {word} since {since} ({found['count']}):", found, limit, code)
+            for word, found in moved.items() if found["count"]]
+
+
+def lock_lines(reasons: list[dict], code, anchor: str = "the anchor") -> list[list[str]]:
+    """lock_changed: the names of the cases that only one of the two locks has. anchor: the words for it."""
+    return [block for item in reasons
+            for block in moved_lines(item.get("cases", {}), anchor if item["code"].startswith("anchor_") else "the baseline", code, LOCK_CASES)]
 
 
 def broken_title(name: str, broken: dict) -> str:
@@ -1111,9 +1147,9 @@ def _repair(report: dict, code, again: str) -> str | None:
                                                            f"Repair it and push again, or {way} if it was an outage.")
 
 
-def next_step(report: dict, code, again: str = "") -> str | None:
+def next_step(report: dict, code, again: str = "", anchor: str | None = None) -> str | None:
     """One step that is right for every claim that is worse, or for a candidate without results. None beside another answer, and when
-    errors now or cases that nobody ran are to be looked at first. again: see old_baseline."""
+    errors now or cases that nobody ran are to be looked at first. again: see old_baseline. anchor: other words for it than the_anchor has."""
     if (step := _repair(report, code, again)) is not None:
         return step
     side = {"worse": "baseline", "worse than the anchor": "anchor"}.get(headline(report))
@@ -1125,9 +1161,10 @@ def next_step(report: dict, code, again: str = "") -> str | None:
         text = "Next: the code is the same on both sides, so look for the cause outside the code, such as the model itself."
     else:
         # In a code span: of a bare number GitHub makes a link to that one commit, which is not what changed since then.
-        since = f"commit {code(was['head'][:8])}" if was["head"] else f"the {side}"
+        older = "the baseline" if side == "baseline" else anchor or the_anchor(report, code)
+        since = f"commit {code(was['head'][:8])}" if was["head"] else older
         if changes(was):
-            since = f"the {side} ({since} and uncommitted changes)"
+            since = f"{older} ({since} and uncommitted changes)"
         text = f"Next: look for the cause in what changed since {since}, or in something outside the code, such as the model itself."
     old = _older(report, ", so any such change since then can be in this comparison too.", again) if side == "baseline" else None
     return f"{text} {old}" if old else text

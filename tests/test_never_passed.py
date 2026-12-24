@@ -37,7 +37,7 @@ def names(*places):
     (["11"] * 15 + ["00"], "Your 16 cases ran 2 times: 93.8% passed."), (["1"] * 15 + ["0"], "Your 16 cases ran once: 93.8% passed."),
     # An error is no pass, and neither is a missing result. They did not fail in every run, but they never passed.
     ([*FINE, "e0e00"], "Your 16 cases ran 5 times: 93.8% passed. Never passed: `case-016`. 2 of 80 results are errors and count as failed."),
-    ([*FINE, "mmmmm"], "In 5 runs of your 16 cases, 93.8% passed. 5 of 80 results are missing and count as failed. Never passed: `case-016`.")])
+    ([*FINE, "mmmmm"], "In 5 runs of your 16 cases, 93.8% passed. 5 of 80 results are missing and count as failed. Had no result or never passed: `case-016`.")])
 def test_the_first_comment_names_the_cases_that_never_passed(cases, said):
     report = begun(*cases)
     assert first(report) == "### TallyLock: nothing to compare with yet, so the check passes" and paragraphs(report)[1] == said
@@ -210,7 +210,21 @@ def test_a_case_that_had_no_answer_on_one_side_can_have_changed(before, now, kno
     report = pair([*FINE, BAD, now], [*FINE, BAD, before])
     assert report["never_passed"] == {"count": 2, "cases": names(16, 17), "left_out": 0, "unanswered": 0 if known else 1}
     text = gate.comment(report)
-    assert "\nNever passed, before or now: `case-016` and `case-017`." in text and (SAME in text) is known
+    assert f"\n{'Never' if known else 'Had no result or never'} passed, before or now: `case-016` and `case-017`.{SAME if known else ''}\n" in text
+
+
+def test_beside_a_warning_about_errors_it_says_that_they_may_have_had_no_result():
+    """An outage of the service: some of these cases got an answer and failed, and the rest of their runs ended in errors."""
+    few, many = [*FINE[:10], "0000e", "0000e"], [*FINE[:10], "0eeee", "0eeee"]
+    for now, before, start in ((few, few, "Never passed"), (many, few, "Had no result or never passed"), (few, many, "Had no result or never passed")):
+        report = pair(now, before)
+        assert ("errors" in codes(report)) is (start != "Never passed") and report["never_passed"]["unanswered"] == 0
+        assert f"\n{start}, before or now: `case-011` and `case-012`.{SAME}\n" in gate.comment(report)
+    crowd = [*FINE, *["0eeee"] * 6]
+    text = gate.comment(pair(crowd))
+    assert f"\n6 cases had no result or never passed, before or now.{SAME}\n" in text and "\nCases that had no result or never passed, before or now (6):\n" in text
+    assert "Your 12 cases ran 5 times: 83.3% passed. Never passed: `case-011` and `case-012`. " in gate.comment(begun(*few))
+    assert "Your 12 cases ran 5 times: 83.3% passed. Had no result or never passed: `case-011` and `case-012`." in gate.comment(begun(*many))
 
 
 def test_beside_a_worse_answer_it_waits_for_the_next_step():

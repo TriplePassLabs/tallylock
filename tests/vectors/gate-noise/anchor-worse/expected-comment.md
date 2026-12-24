@@ -1,17 +1,17 @@
-### TallyLock: worse than the anchor, so the check fails
+### TallyLock: worse than the older release, so the check fails
 
-Compared with the anchor, an older version: the pass rate fell from 90.7% to 67.3%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
+Compared with the older release, the pass rate fell from 90.7% to 67.3%. That is more than noise: with nothing changed, a drop this large shows up at most 1 time in 10,000.
 
-Compared with the anchor, an older version: the cost per finished task rose from 0.001103 to 0.001485 USD. That is more than noise: with nothing changed, a rise this large shows up about 7 times in 10,000.
+Compared with the older release, the cost per finished task rose from 0.001103 to 0.001485 USD. That is more than noise: with nothing changed, a rise this large shows up about 7 times in 10,000.
 
-Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs now:
+Broken cases (4). They passed all 5 runs in the older release and none of the 5 runs now:
 
 - `case-001`
 - `case-002`
 - `case-003`
 - `case-004`
 
-6 other cases passed less often than in the anchor.
+6 other cases passed less often than in the older release.
 
 Next: look for the cause in what changed since commit `a0a0a0a0`, or in something outside the code, such as the model itself.
 
@@ -31,7 +31,7 @@ Never passed, in the baseline or now: `case-001`, `case-002`, `case-003` and `ca
 
 This check would usually notice if 1 of 30 cases that always passed broke, or if 1 of 30 cases that never needed a human now always needed one. A drop of the pass rate of less than 9.4 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 4.2 points. A rise of the cost per finished task of less than 0.000264 USD can look like noise. A rise of the human intervention rate of less than 6.0 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 1.5 points.
 
-The baseline: release `v1.3.0` at commit a0a0a0a0. Now (the candidate): plan d291afba at commit c0c0c0c0. The anchor: plan e8d26778 at commit a0a0a0a0.
+The baseline: release `v1.3.0` at commit a0a0a0a0. Now (the candidate): plan d291afba at commit c0c0c0c0. The older release: plan e8d26778 at commit a0a0a0a0.
 
 Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 

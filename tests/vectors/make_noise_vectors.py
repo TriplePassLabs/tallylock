@@ -414,7 +414,7 @@ class Files(gates.Sides):
                 manifest=None, first=(), extra=(), human=True, setup=None, diff=gates.EMPTY, signed=None, own=None, profile=None,
                 unlocked=0) -> bytes:
         """own: see own_verdicts, for every run or a list with one for each; the lock is then one of deepeval-test-run-v2. unlocked: how
-        many more cases the results of the last run hold than the lock."""
+        many more cases the results of the last run hold than the lock, or a list with a number for each finished run."""
         names = names or [f"case-{index + 1:03d}" for index in range(len(side[0]) if side else 16)]
         lock = build.make_lock(*(["deepeval-test-run-v2"] if own else [profile] if profile else []), case_ids=names, tolerance=tolerance,
                                interventions=human)
@@ -423,7 +423,8 @@ class Files(gates.Sides):
             each = own if isinstance(own, list) else [own] * len(specs)
             specs = [own_verdicts(spec, *what) if "verdict" in spec else spec for spec, what in zip(specs, each, strict=True)]
         if unlocked:
-            specs = [*specs[:-1], {**specs[-1], "edit": lambda value: value.update(extra_rows=unlocked)}]
+            each = unlocked if isinstance(unlocked, list) else [0] * (len(specs) - 1) + [unlocked]
+            specs = [{**spec, "edit": lambda value, count=count: value.update(extra_rows=count)} for spec, count in zip(specs, each)] + specs[len(each):]
         n = n or max(len(specs), 1)
         with self.signed(signed):
             return self.file(lock, specs, head, n=n, diff=diff,
@@ -919,6 +920,17 @@ def gate_cases(files: Files):
     # An eval that grew faster than its lock.
     paths = {"context.json": {**pull["context.json"], "lock_path": "evals/lock.json", "import_path": ".deepeval/.latest_run_full.json"}}
     yield "cases-that-the-lock-does-not-have", *case(files.imports(sixteen[0], b), files.imports(sixteen[1], c, tag="c", unlocked=2), both, **paths), "pass"
+    # What the comment names since 0.3.8: cases that are new in every run, cases that never passed, and the older release.
+    yield "new-cases-in-every-run", *case(files.imports(sixteen[0], b), files.imports(sixteen[1], c, tag="c", unlocked=[2] * 5), both, **paths), "pass"
+    stuck = rows(*["11111/11111"] * 14, "00000/00000", "0e000/00e00")
+    yield "cases-that-never-passed", *case(files.imports(stuck[0], b), files.imports(stuck[1], c, tag="c"), both, **pull), "pass"
+    yield "first-check-with-cases-that-never-passed", {CAND: files.imports(stuck[1], c, tag="c"), **first}, alone, "pass"
+    crowd = rows(*["11111/11111"] * 20, *["00000/00000"] * 10, *["00000/eeeee"] * 2)
+    yield "more-cases-that-never-passed-than-fit", *case(files.imports(crowd[0], b), files.imports(crowd[1], c, tag="c"), both, **pull), "pass"
+    yield "a-drop-since-the-release-that-may-be-noise", *three(*["11111/11111/11111"] * 28, *["11111/11110/11110"] * 2), "pass"
+    changed, args = three(*["11111/11111/11111"] * 16)
+    changed["anchor.tallylock.json"] = files.imports(rows(*["11111/11111"] * 17)[0], gates.ANCHOR_HEAD, tag="a")
+    yield "the-release-has-another-lock", changed, args, "blocked"
 
 
 def expected_gate(report: dict) -> dict:
@@ -928,7 +940,7 @@ def expected_gate(report: dict) -> dict:
         out.update({f"{side}_{key}": report[side][key] for key in ("failures", "results") if key in (report[side] or {})})
     if main := (report["anchor"] or {}).get("baseline"):
         out["anchor_baseline"] = {key: value for key, value in main.items() if key != "compare"}
-    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts", "accept", "new_lock") if key in item}
+    out["reasons"] = [{key: item[key] for key in ("code", "severity", "claim", "detail", "cases", "parts", "accept", "new_lock", "new_cases") if key in item}
                       for item in report["reasons"]]
     return out
 

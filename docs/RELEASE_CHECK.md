@@ -84,7 +84,7 @@ GitHub deletes artifacts, usually after 90 days, so the workflow also runs once 
 
 A person can repeat a run until it suits. So at one commit, a run that a push or the schedule started counts before one that a person started, with one exception. The first line says when the baseline was started by hand. The action's README has [the exact rules](https://github.com/TriplePassLabs/tallylock-action#baseline-branch) and says what to do after a bad run of `main`.
 
-If a release has a receipt file of the same check, the newest one is a second baseline, the anchor. The check also blocks when the pull request is worse than that, so many small steps down cannot add up unseen.
+If a release has a receipt file of the same check, the newest one is a second baseline. The comment calls it by its tag, such as "release v1.0.1". On the terminal and in the summary it is "the anchor". The check also blocks when the pull request is worse than that, so many small steps down cannot add up unseen.
 
 When `main` itself was already worse than that release, a pull request that is no worse than `main` passes. The first line then ends with "but still worse than release v1.0.1, as main already was". The comment has the numbers of the release, of `main` and of the pull request, and the cases that broke on `main`. This has a price: from then on, only the comparison with `main` guards it, until your next release. The check of a release makes no such exception.
 
@@ -195,9 +195,9 @@ A redacted plan still verifies and still exports the same receipt file, because 
 
 ## Limits
 
-- With nothing changed, independent runs and equally many on both sides, one comparison says `worse` at most 5 times in 100. The anchor is a second comparison, and so is every re-run ([the numbers](METHODS.md#when-is-a-new-result-worse)).
+- With nothing changed, independent runs and equally many on both sides, one comparison says `worse` at most 5 times in 100. The comparison with the last release is a second one, and so is every re-run ([the numbers](METHODS.md#when-is-a-new-result-worse)).
 - A passed check can miss a small loss. The answer says how small ("A drop of less than 7.5 points can look like noise"), and [the tables](METHODS.md#how-many-runs-do-i-need) say how many runs find it.
-- Losses smaller than noise add up over many merges. The anchor limits that, against one release only.
+- Losses smaller than noise add up over many merges. The comparison with the last release limits that, against this one release only.
 - The receipt file of a pull request is made by a job that ran the pull request's code. It is only as honest as that code. Every comment says that the check ran it.
 - TallyLock sees only the runs it recorded, and it cannot tell whether your eval measures the right thing ([what else it cannot tell you](METHODS.md#what-it-cannot-tell-you)).
 - The action needs Linux runners and does not support GitHub Enterprise Server. Its README lists [its other limits](https://github.com/TriplePassLabs/tallylock-action#limits) and [what someone with write access can still do](https://github.com/TriplePassLabs/tallylock-action#security).

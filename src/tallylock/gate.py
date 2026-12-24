@@ -204,15 +204,30 @@ class _Side:
         return failures.groups(self.state["entries"][after:], [result for result, _ in self.state["results"][after:]], scores=self.scores,
                                profile=self.lock["profile"] if self.lock is not None else None)
 
+    def _outside(self, after: int = 0) -> dict[int, int]:
+        """How many cases each run behind ledger line `after` had that the lock does not have."""
+        return {} if self.attempts is None else {seq: value["extra_rows"] for seq, value in self.state["import"]["case_results"].items() if seq > after}
+
+    def _names_outside(self, seq: int) -> list[str] | None:
+        """Their names, where the file holds the results file too."""
+        files = receipt.exports(self.state, seq)
+        return None if files is None else imports.not_locked(self.lock, files)
+
     def not_locked(self) -> tuple[int, list[str]] | None:
-        """How many cases the eval ran that the lock does not have, in the run with the most of them, and their names where the file
-        holds the results file too."""
-        rows = {} if self.attempts is None else {seq: value["extra_rows"] for seq, value in self.state["import"]["case_results"].items()}
+        """How many cases the eval ran that the lock does not have, in the run with the most of them, and their names."""
+        rows = self._outside()
         if not any(rows.values()):
             return None
         most = max(rows, key=rows.get)
-        files = receipt.exports(self.state, most)
-        return rows[most], [] if files is None else imports.not_locked(self.lock, files)
+        return rows[most], self._names_outside(most) or []
+
+    def same_outside(self, after: int) -> bool:
+        """0.3.8: whether every run behind ledger line `after` had the same cases that the lock does not have, as far as the file says it."""
+        rows = self._outside(after)
+        if len(set(rows.values())) != 1 or not any(rows.values()):
+            return False
+        names = [set(found) for seq in rows if (found := self._names_outside(seq)) is not None]
+        return all(found == names[0] for found in names)
 
     def unusable(self) -> str | None:
         """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors or missing."""
@@ -426,18 +441,6 @@ def _detail(code: str, values: dict) -> str:
                                                   if key not in ("claim", "forked", "stated", "accepted")})
 
 
-def _shown_cases(cases: list[str]) -> dict:
-    return {"count": len(cases), "cases": cases[:noise.SHOWN_CASES], "left_out": max(0, len(cases) - noise.SHOWN_CASES)}
-
-
-def _moved_cases(old: dict, new: dict) -> dict:
-    """The cases that only one of two locks has. Whoever decides about a changed lock has to know which ones."""
-    before, after, out = old["set"]["case_ids"], new["set"]["case_ids"], {}
-    for word, own, other in (("gone", before, set(after)), ("new", after, set(before))):
-        out[word] = _shown_cases([case for case in own if case not in other])
-    return out
-
-
 def _lock_changed(old: dict | None, new: dict | None, side: str) -> str:
     """What differs between two locks: most of the time somebody added cases. None: that side has no lock."""
     # Beside an anchor, the baseline may well have been compared.
@@ -445,7 +448,7 @@ def _lock_changed(old: dict | None, new: dict | None, side: str) -> str:
     if old is None or new is None:
         has, lacks = ("candidate", side) if old is None else (side, "candidate")
         return f"The {has} has a lock and the {lacks} has none, so {done}."
-    moved = {word: item["count"] for word, item in _moved_cases(old, new).items()}
+    moved = {word: item["count"] for word, item in gatewords.moved_cases(old, new).items()}
     parts = [f"{gatewords.counted(moved[word], 'case')} {'is' if moved[word] == 1 else 'are'} {word}"
              for word in ("new", "gone") if moved[word]]
     parts += [f"{name} changed" for name, key in (("the pass rule", "pass_rule"), ("the tolerance", "tolerance"),
@@ -480,7 +483,7 @@ def new_lock(old: dict | None, new: dict | None) -> dict | None:
     if old is None and new is None:
         return None
     return {"detail": f"{_lock_changed(old, new, 'baseline')} {gatewords.to_compare(new is not None)}",
-            "cases": None if None in (old, new) else _moved_cases(old, new)}
+            "cases": None if None in (old, new) else gatewords.moved_cases(old, new)}
 
 
 def _cases_added(old: dict, cand: _Side, side: str) -> str:
@@ -505,10 +508,11 @@ class _Reasons:
         self.items: list[dict] = []
 
     def add(self, code: str, severity: str, claim: str | None = None, *, cases: dict | None = None, parts: list | None = None,
-            accept: str | None = None, new_lock: dict | None = None, **values) -> None:
+            accept: str | None = None, new_lock: dict | None = None, new_cases: bool | None = None, **values) -> None:
         """cases and parts hold names from a file, and detail never does (see gatewords.with_names). accept and new_lock are there to be
-        pasted: the value of on-lock-change that accepts this lock only, and the command for a new lock."""
-        more = {"cases": cases, "parts": parts, "accept": accept, "new_lock": new_lock}
+        pasted: the value of on-lock-change that accepts this lock only, and the command for a new lock. new_cases: whether every run had the
+        same cases that the lock does not have, and no run of the baseline had one."""
+        more = {"cases": cases, "parts": parts, "accept": accept, "new_lock": new_lock, "new_cases": new_cases}
         self.items.append({"code": code, "severity": severity, "claim": claim,
                            "detail": _detail(code, {"claim": claim, **values}),
                            **{key: value for key, value in more.items() if value is not None}})
@@ -647,7 +651,7 @@ def _against(cand: _Side, other: _Side, options: Options, reasons: _Reasons | No
     if compare["reason"] == "different_lock":
         out["lock_differs"] = True
         locked, side = None not in (cand.lock, other.lock), prefix.rstrip("_") or "baseline"
-        names = ({"cases": _moved_cases(other.lock, cand.lock) if locked else None,
+        names = ({"cases": gatewords.moved_cases(other.lock, cand.lock) if locked else None,
                   "text": f"{_lock_changed(other.lock, cand.lock, side)} "
                           f"{_after_a_lock_change(options, side, decides, other.lock, cand.lock)}",
                   "accept": gatewords.accepts(cand.lock)} if noisy else
@@ -813,7 +817,7 @@ def _never_passed(cand: _Side, base: _Side | None) -> dict | None:
         return None
     found = {case: seen for case, *seen in zip(lock["set"]["case_ids"], *(zip(*data.columns("verdict")) for data in sides))
              if not any("pass" in verdicts for verdicts in seen)}
-    return {**_shown_cases(list(found)), "unanswered": sum(any("fail" not in verdicts for verdicts in seen) for seen in found.values())} if found else None
+    return {**gatewords.shown_cases(list(found)), "unanswered": sum(any("fail" not in verdicts for verdicts in seen) for seen in found.values())} if found else None
 
 
 def _few_results(report: dict, cand: _Side, options: Options, reasons: _Reasons) -> None:
@@ -1131,7 +1135,7 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
         reasons.add("candidate_damaged_timestamp", soft if options.require_timestamp else "warn")
     # An eval grows faster than its lock, and a case that was not compared must not look like one that passed.
     if noisy and (found := cand.not_locked()) is not None:
-        reasons.add("cases_not_locked", "warn", new_lock={"cases": found[0], **gatewords.new_lock(cand.lock, context)},
+        reasons.add("cases_not_locked", "warn", new_cases=False, new_lock={"cases": found[0], **gatewords.new_lock(cand.lock, context)},
                     **_text(lambda show: gatewords.not_locked(*found, show)))
     # What a workflow recorded is gone with its machine, or stored without the exports.
     told = gatewords.with_names(lambda show: evaltool.of_receipt(cand.state, "candidate run", show, where == "here")) if noisy else None
@@ -1186,6 +1190,10 @@ def evaluate(candidate: bytes, options: Options, *, baseline: bytes | None = Non
     report["compare"] = main["compare"]
     report["claims"] = main["claims"]
     compared = main["compare"] is not None and main["compare"]["reason"] is None
+    for item in reasons.items:
+        if item["code"] == "cases_not_locked":
+            older = base_side.counts()["runs"] if compared and main["compare"]["same_plan"] else 0
+            item["new_cases"] = compared and base_side.not_locked() is None and cand.same_outside(older)
     if noisy and compared and main["compare"]["same_plan"] and report["candidate"].pop("failures", None):
         if why := cand.failures(base_side.counts()["runs"]):  # The older runs are the baseline's.
             report["candidate"]["failures"] = why
@@ -1423,13 +1431,14 @@ def summary(report: dict, figures: dict) -> str:
     def code(value):
         return gatewords.code_span(plain(value))
 
+    release = gatewords.anchor_release(report, code) if noisy else None
     # In a code span GitHub makes no mention or link of a name. 0.2 only had the backslashes.
     parts = _lines(report, figures, code if noisy else escape)
     trust = report["trust"]
     split = 3 if report["baseline"] is not None else 2
     out = [f"## {_first_line(report)}", ""]
     for item in gatewords.first(report["reasons"]):
-        out += [f"{_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, lambda text: escape(text, 10000))}", ""]
+        out += [f"{_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, lambda text: escape(text, 10000), release)}", ""]
     out += [*[f"{escape(line, 10000)}" for line in trust[:split]], ""]
     out += ["| Claim | State | Candidate | Baseline | Baseline tolerance |", "|---|---|---|---|---|"]
     for name, state, own, other, tolerance in parts["rows"]:
@@ -1440,11 +1449,11 @@ def summary(report: dict, figures: dict) -> str:
     if listed := _listed(report):
         def text(value):
             return gatewords.unlinked(escape(value, 10000)) if noisy else escape(value, 10000)
-        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, text)}" for item in listed]
+        out += [f"- {_SEVERITY[item['severity']]}: `{item['code']}`. {gatewords.told(item, code, text, release)}" for item in listed]
         out.append("")
     if noisy:
         hint = failures.hint(report["candidate"].get("failures", []))
-        for block in [*([line] for line in (*gatewords.dead_runs(report, code), hint) if line), *gatewords.lock_lines(report["reasons"], code),
+        for block in [*([line] for line in (*gatewords.dead_runs(report, code), hint) if line), *gatewords.lock_lines(report["reasons"], code, gatewords.the_anchor(report, code)),
                       *gatewords.evidence_lines(report["compare"], code, noise.SHOWN_CASES, anchored=report["anchor"] is not None)]:
             out += [*block, ""]
         if step := gatewords.next_step(report, code, new):
@@ -1489,9 +1498,10 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     figures, files = figures or {}, files or ("OLD.json", "NEW.json")
     plain, _ = _writers(report)
     parts, new = _lines(report, figures, plain), gatewords.as_new(gatewords.place(report["context"]))
+    release = gatewords.anchor_release(report, plain) if report["format"] == NOISE_FORMAT else None
 
     def said(items):
-        return [f"{_SEVERITY[item['severity']]} ({item['code']}): {gatewords.told(item, named)}" for item in items]
+        return [f"{_SEVERITY[item['severity']]} ({item['code']}): {gatewords.told(item, named, release=release)}" for item in items]
 
     out = [_first_line(report), *said(gatewords.first(report["reasons"]))]
     for name, state, own, other, tolerance in parts["rows"]:
@@ -1504,7 +1514,7 @@ def human_lines(report: dict, figures: dict | None = None, files: tuple[str, str
     out += said(_listed(report))
     if report["format"] == NOISE_FORMAT:
         out += gatewords.dead_runs(report, plain)
-        out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain), ", use --json.")
+        out += gatewords.whole_lists(gatewords.lock_lines(report["reasons"], plain, gatewords.the_anchor(report, plain)), ", use --json.")
         out += gatewords.whole_lists(
             gatewords.evidence_lines(report["compare"], plain, gatewords.COMMENT_CASES, anchored=report["anchor"] is not None),
             f": tallylock compare {' '.join(files)} --claims")

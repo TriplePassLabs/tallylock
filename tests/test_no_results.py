@@ -319,7 +319,7 @@ def test_beside_an_anchor_the_first_line_is_explained_first():
     seen = paragraphs(report)
     assert first(report) == "### TallyLock: only 2 of the 5 runs in the baseline gave results, so the check fails"
     assert seen[1].startswith("An answer needs at least 3 runs with results on each side, and there are 2 in the baseline and 5 now. In 3 of 5 runs in the baseline, ")
-    assert seen[2].startswith("Compared with the anchor, an older version: the pass rate fell from 100.0% to 62.5%.")
+    assert seen[2].startswith("Compared with the older release, the pass rate fell from 100.0% to 62.5%.")
     place = seen.index("Next: run the workflow again on `main`. That records the baseline again.")
     assert seen[place + 1].startswith("1 case has no result now. Did you take it out on purpose? ") and gate.comment(report).count("Next: ") == 1
 
@@ -335,15 +335,15 @@ def test_an_old_release_is_not_recorded_again():
 
 
 def test_too_few_runs_now_are_said_once_beside_an_anchor():
-    few, line = made(C, rows(*["11"] * 16), dead=3), "- Fails the check: Compared with the anchor: Only 2 of the 5 candidate runs gave results"
+    few, line = made(C, rows(*["11"] * 16), dead=3), "- Fails the check: Compared with the older release: Only 2 of the 5 candidate runs gave results"
     report = judged(few, made(B), anchor=made(A))
     text = gate.comment(report)
-    assert codes(report)["anchor_too_few_runs"] == "block" and "Compared with the anchor" not in text and text.count("In 3 of 5 runs now, ") == 1
+    assert codes(report)["anchor_too_few_runs"] == "block" and "Compared with the older release" not in text and text.count("In 3 of 5 runs now, ") == 1
     # What is wrong with the anchor nobody else says.
     old = made(A, rows(*["11"] * 16), dead=3)
     text = gate.comment(judged(few, made(B), anchor=old))
-    assert text.count(line) == 1 and "Only 2 of the 5 anchor runs gave results, and an answer needs at least 3 on each side. In 3 of 5 anchor runs, " in text
-    assert gate.comment(judged(made(C), made(B), anchor=old)).count("- Fails the check: Compared with the anchor: Only 2 of the 5 anchor runs") == 1
+    assert text.count(line) == 1 and "Only 2 of the 5 runs of that release gave results, and an answer needs at least 3 on each side. In 3 of 5 runs of that release, " in text
+    assert gate.comment(judged(made(C), made(B), anchor=old)).count("- Fails the check: Compared with the older release: Only 2 of the 5 runs of that release gave results") == 1
 
 
 @pytest.mark.parametrize("before", [([], 5), (rows(*["11"] * 16), 3), (rows(*["eeeee"] * 16), 0)])

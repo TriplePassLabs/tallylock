@@ -53,7 +53,7 @@ Passed more often:
 
 This check would usually notice if 2 of 37 cases that always passed broke, or if 1 of 37 cases that never needed a human now always needed one.
 
-The baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan dde95d38 at commit c0c0c0c0. The anchor: release `v1.0.1` at commit a0a0a0a0.
+The baseline: the receipt recorded by this repository's own run on `main` at b0b0b0b0. Now (the candidate): plan dde95d38 at commit c0c0c0c0. The older release: `v1.0.1` at commit a0a0a0a0.
 
 Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 

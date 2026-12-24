@@ -28,7 +28,7 @@ All of them ran with `--no-tsa --no-anchor`, which most examples show, so no tim
 
 Then `tallylock score` prints the claim set, `tallylock export PLAN --format receipt` writes the receipt file, and `tallylock verify FILE` checks it.
 
-When you add cases later, run your eval once and repeat the `lock new` command with `--replace`. It writes over the old lock, and over no other file. The gate still compares the old cases: [when your cases change](QUICKSTART.md#when-your-cases-change).
+When you add cases later, run your eval once and repeat the `lock new` command with `--replace`. It writes over the old lock, and over no other file, and says which cases are gone and which are new. Look at those that are gone: after an eval that stopped halfway, the new lock would lose the rest. The gate still compares the old cases: [when your cases change](QUICKSTART.md#when-your-cases-change).
 
 ## The rule files
 

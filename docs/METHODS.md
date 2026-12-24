@@ -67,7 +67,7 @@ Welch's test, for costs and plain scores, is an approximation. With 3 runs on on
 
 Costs and plain scores have no such look. One baseline run that is far off mostly makes them `not enough runs`. One that is less far off can hide a small change without a word. In simulation with 10 runs of each version and little noise, a baseline run at 1.5 times the cost hid a rise of 3% every time and one of 5% half of the time. A baseline score of 0.5 next to scores of 0.9 hid a drop of 0.02 every time and one of 0.04 half of the time. Without a tolerance, rises of the cost by 10% stayed hidden in at most 1% of the trials, and drops of the score by 0.08 never did.
 
-**Two comparisons are two chances.** An anchor release is a second comparison with its own 5%. So is every re-run of a check: running it again until it passes is the best-of-N problem in another place. The pull request comment keeps the earlier verdicts for that reason. When the base branch itself is worse than that release by the same tests, the second comparison only warns, because the pull request did not cause it ([more](RELEASE_CHECK.md#where-the-baseline-comes-from)).
+**Two comparisons are two chances.** The comparison with an older release is a second one with its own 5%. So is every re-run of a check: running it again until it passes is the best-of-N problem in another place. The pull request comment keeps the earlier verdicts for that reason. When the base branch itself is worse than that release by the same tests, the second comparison only warns, because the pull request did not cause it ([more](RELEASE_CHECK.md#where-the-baseline-comes-from)).
 
 The worst run is still shown for every claim. It no longer decides: the worst of five runs gets worse by adding runs.
 

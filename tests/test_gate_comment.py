@@ -20,8 +20,10 @@ VECTORS = ROOT/"tests/vectors"
 CASES = VECTORS/"gate-noise"
 COMMENTS = {path.parent.name: path.read_text() for path in sorted(CASES.glob("*/expected-comment.md"))}
 STOPS = gate._NOT_VALID | gate._NOT_COMPARABLE | {"no_baseline"}
-FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,()]*?), (so|but|and) the check (passes|fails)(?: for another reason)?"
-                   r"(?:, (?:but|and) still worse than (?:release `[^`]+`|the anchor), as `[^`]+` already was)?")
+RELEASE = r"(?:release `[^`]+`|the older release)"
+FIRST = re.compile(r"### TallyLock(?: \(([a-z0-9][a-z0-9-]{0,31})\))?: ([a-z][a-z0-9 ,()]*?" + f"(?:{RELEASE}(?: disagree with each other)?)?" + r"), (so|but|and) the check (passes|fails)"
+                   r"(?: for another reason)?" + f"(?:, (?:but|and) still worse than {RELEASE}, as `[^`]+` already was)?"
+                   r"(?:, (?:but|and) [0-9]+ new cases? (?:is|are) not in the lock)?")
 
 
 def _load(name):
@@ -133,7 +135,7 @@ def expected_of(folder):
 
 @pytest.mark.parametrize("answer, blocks, line", [
     ("worse", {"claim_worse"}, "worse, so the check fails"),
-    ("worse than the anchor", {"anchor_claim_worse"}, "worse than the anchor, so the check fails"),
+    ("worse than the anchor", {"anchor_claim_worse"}, "worse than the older release, so the check fails"),
     ("better", set(), "better, so the check passes"), ("no clear change", set(), "no clear change, so the check passes"),
     ("a real drop, inside your tolerance", set(), "a real drop, inside the tolerance, so the check passes"),
     ("recorded, not compared", set(), "recorded, not compared, so the check passes"),
@@ -143,10 +145,10 @@ def expected_of(folder):
     ("not enough runs", set(), "not enough runs, but the check passes"), ("the cost is not known", {"claim_unknown"}, "the cost is not known, so the check fails"),
     ("the runs disagree with each other", set(), "the runs disagree with each other, but the check passes"),
     ("the runs disagree with each other", {"claim_unclear"}, "the runs disagree with each other, so the check fails"),
-    ("the anchor runs disagree with each other", {"anchor_claim_unclear"}, "the anchor runs disagree with each other, so the check fails"),
+    ("the anchor runs disagree with each other", {"anchor_claim_unclear"}, "the runs of the older release disagree with each other, so the check fails"),
     ("better overall, but 3 cases broke", set(), "better overall, but 3 cases broke, and the check passes"),
     # An option makes the check fail on a drop that may be noise. "No clear change" would be no reason for that.
-    ("no clear change", {"claim_unclear"}, "it may be worse, so the check fails"), ("better", {"anchor_claim_unclear"}, "it may be worse than the anchor, so the check fails"),
+    ("no clear change", {"claim_unclear"}, "it may be worse, so the check fails"), ("better", {"anchor_claim_unclear"}, "it may be worse than the older release, so the check fails"),
     ("no clear change overall, but 1 case broke", {"claim_unclear"}, "it may be worse, so the check fails"),
     ("a real drop, inside your tolerance", {"claim_unclear"}, "it may be worse, so the check fails"), ("worse", {"claim_worse", "claim_unclear"}, "worse, so the check fails"),
     # What fails the check is not what was found.
@@ -159,7 +161,7 @@ def test_the_first_line_says_so_only_where_one_follows_from_the_other(answer, bl
     monkeypatch.setattr(gatewords, "headline", lambda report: answer)
     report = {"policy": {"name": "release"}, "verdict": "blocked" if blocks else "recorded" if answer.startswith("recorded") else "pass",
               "reasons": [{"code": code, "severity": "block"} for code in sorted(blocks)] + [{"code": "claim_worse", "severity": "warn"}],
-              "candidate": {"runs": 5}, "baseline": {"runs": 5}, "anchor": None, "no_baseline": None, "compare": {"same_plan": False}}
+              "candidate": {"runs": 5}, "baseline": {"runs": 5}, "anchor": {"tag": None}, "no_baseline": None, "compare": {"same_plan": False}}
     assert gatecomment._first_line(report, STOPS) == f"### TallyLock: {line}"
     assert FIRST.fullmatch(f"### TallyLock: {line}")
     report["policy"]["name"] = "safety"
@@ -221,7 +223,7 @@ def test_a_run_that_failed_speaks_against_it_and_is_in_sight(side, when, whole):
 
 
 def test_the_anchor_is_explained_where_it_is_named():
-    start = "\nCompared with the anchor, an older version: the "
+    start = "\nCompared with the older release, the "
     assert COMMENTS["anchor-worse"].count(start) == 2 and f"{start}pass rate fell from 90.7% to 67.3%. That is more" in COMMENTS["anchor-worse"]
 
 
@@ -236,34 +238,38 @@ def against_an_anchor(report, name, *found):
 def test_beside_a_lock_that_changed_the_anchor_can_still_be_compared(whole):
     changed = "- Fails the check: The lock changed since the baseline"
     lines = against_an_anchor(whole("case-gone"), "worse", ("anchor_claim_worse", "block"))
-    assert lines[0] == "### TallyLock: worse than the anchor, so the check fails"
-    assert lines[1].startswith("Compared with the anchor, an older version: the pass rate fell from 90.7% to 67.3%. ")
+    assert lines[0] == "### TallyLock: worse than the older release, so the check fails"
+    assert lines[1].startswith("Compared with the older release, the pass rate fell from 90.7% to 67.3%. ")
     places = [next(place for place, line in enumerate(lines) if line.startswith(words)) for words in ("Broken cases (4).", "Next: ", changed)]
     assert places == sorted(places)
     # When the first line is about the lock, so is the next one.
     lines = against_an_anchor(whole("case-gone-in-a-pull-request"), "unclear", ("anchor_claim_unclear", "block"))
     assert lines[0] == "### TallyLock: not compared, so the check fails" and lines[1].startswith(changed)
-    assert any(line.startswith("Compared with the anchor, an older version: the pass rate went from 86.0% to 84.7%") for line in lines)
+    assert any(line.startswith("Compared with the older release, the pass rate went from 86.0% to 84.7%") for line in lines)
 
 
 def test_what_the_anchor_says_stands_under_a_first_line_about_it(whole):
     """on-unclear: block. The reason stood below what the check can see, and "no average got worse" was the first thing to read."""
-    unclear = ("Compared with the anchor, an older version: the pass rate went from 86.0% to 84.7%, and this check cannot tell that from noise: with "
+    unclear = ("Compared with the older release, the pass rate went from 86.0% to 84.7%, and this check cannot tell that from noise: with "
                "nothing changed, a drop this large shows up as often as 42 times in 100.")
     lines = against_an_anchor(whole("not-worse"), "unclear", ("anchor_claim_unclear", "block"))
-    assert lines[:3] == ["### TallyLock: it may be worse than the anchor, so the check fails", unclear, "Compared with the baseline, no average got worse."]
+    assert lines[:3] == ["### TallyLock: it may be worse than the older release, so the check fails", unclear, "Compared with the baseline, no average got worse."]
     assert not any(line.startswith("- Fails the check: ") for line in lines)
-    # As a warning it is not the answer, and stands with the others.
+    # As a warning it stood far below "No average got worse." and seemed to say the opposite.
     lines = against_an_anchor(whole("eight-cases-and-five-runs"), "unclear", ("anchor_claim_unclear", "warn"))
-    assert lines[:2] == ["### TallyLock: no clear change, so the check passes", "Not shown to be worse. No average got worse."]
-    assert "- Warning: Compared with the anchor: Detail." in lines and unclear not in lines
+    assert lines[:3] == ["### TallyLock: no clear change, so the check passes", f"Not shown to be worse. {unclear}", "Compared with the baseline, no average got worse."]
+    assert not any(line.startswith("- Warning: ") or "No average got worse." in line for line in lines)
+    # Under a first line about the baseline, the baseline comes first.
+    lines = against_an_anchor(whole("better"), "unclear", ("anchor_claim_unclear", "warn"))
+    assert lines[:4] == ["### TallyLock: better, so the check passes", "The pass rate rose from 77.3% to 90.7%, more than noise explains.",
+                         "The cost per finished task fell from 0.001293 to 0.001103 USD, more than noise explains.", unclear]
 
 
 def test_a_bad_run_of_the_anchor_is_said_with_what_it_hides(whole):
-    pulled = "Compared with the anchor, an older version: the pass rate rose from 86.6% to 90.2%, but run 1 of the runs in the anchor pulls their average down."
-    look = ("Compared with the anchor, an older version: run 1 of the runs in the anchor is far below the others. Without it, this comparison would say that the "
+    pulled = "Compared with the older release, the pass rate rose from 86.6% to 90.2%, but run 1 of the runs in the older release pulls their average down."
+    look = ("Compared with the older release, run 1 of the runs in the older release is far below the others. Without it, this comparison would say that the "
             "pass rate got worse. Check that run, or record that side again.")
-    for severity, first in (("warn", "the anchor runs disagree with each other, but the check passes"), ("block", "the anchor runs disagree with each other, so the check fails")):
+    for severity, first in (("warn", "the runs of the older release disagree with each other, but the check passes"), ("block", "the runs of the older release disagree with each other, so the check fails")):
         name = "better" if severity == "warn" else "not-worse"
         lines = against_an_anchor(whole(name), "baseline-run-far-below", ("anchor_claim_unclear", severity), ("anchor_runs_disagree", "warn"))
         assert lines[0] == f"### TallyLock: {first}" and lines[1:3] == [pulled, look]
@@ -349,7 +355,7 @@ def test_what_only_the_wrong_runs_explain(whole):
             "those runs, or record that side again.\n") in seen
     assert "but run 2 of the runs before pulls their average up.\n" in COMMENTS["baseline-run-far-above"]
     report = whole("baseline-run-far-below")
-    report["anchor"] = {"compare": None, "plan_id": None, "head": None}
+    report["anchor"] = {"compare": None, "plan_id": None, "head": None, "tag": None}
     assert "but run 1 of the runs in the baseline pulls their average down.\n" in gate.comment(report)
 
 
@@ -434,8 +440,8 @@ def test_no_case_broke_says_how_many_could_have():
 
 def test_worse_than_the_anchor_names_the_cases_that_broke_since_then():
     seen = parts(COMMENTS["anchor-worse"])[0]
-    assert "Broken cases (4). They passed all 5 runs in the anchor and none of the 5 runs now:\n\n- `case-001`\n" in seen
-    assert "\n6 other cases passed less often than in the anchor.\n" in seen and "No case broke against the baseline." in seen
+    assert "Broken cases (4). They passed all 5 runs in the older release and none of the 5 runs now:\n\n- `case-001`\n" in seen
+    assert "\n6 other cases passed less often than in the older release.\n" in seen and "No case broke against the baseline." in seen
     # Cases that broke since the anchor inside the tolerance are not the reason.
     compare = claims(pass_rate__state="not_worse")
     assert gatecomment._cases(compare, gatecomment._Runs(compare, "in the anchor"), gatewords.code_span, True) == []
@@ -491,7 +497,7 @@ def test_the_next_step_stands_where_the_cause_is_not_known(whole):
     assert "Next: " not in gate.comment(report)
     report = whole("anchor-worse")
     report["anchor"]["diff_clean"] = False
-    assert NEXT.format("the anchor (commit `a0a0a0a0` and uncommitted changes)") in gate.comment(report)
+    assert NEXT.format("the older release (commit `a0a0a0a0` and uncommitted changes)") in gate.comment(report)
     report["anchor"]["compare"]["error_results"] = {"baseline": {"errors": 0, "results": 50}, "candidate": many}
     assert "Next: " not in gate.comment(report)
 
@@ -535,7 +541,7 @@ def test_changes_that_are_in_no_commit_are_said_beside_it(whole):
         after = {side: " and changes" if side in changed else "" for side in ("baseline", "candidate", "anchor")}
         [line] = [line for line in gate.comment(report).splitlines() if line.startswith("The baseline: ")]
         assert line == (f"The baseline: release `v1.3.0` at commit a0a0a0a0{after['baseline']}. Now (the candidate): plan "
-                        f"{report['candidate']['plan_id'][:8]} at commit c0c0c0c0{after['candidate']}. The anchor: plan "
+                        f"{report['candidate']['plan_id'][:8]} at commit c0c0c0c0{after['candidate']}. The older release: plan "
                         f"{report['anchor']['plan_id'][:8]} at commit a0a0a0a0{after['anchor']}.")
         for lines in (gate.human_lines(report), gate.summary(report, {}).splitlines()):
             assert [f" at commit {head}{after[side]}{end}" in line for side, head, end in (("baseline", "a0a0a0a0", ";"), ("candidate", "c0c0c0c0", ", set"))
@@ -794,7 +800,7 @@ def test_beside_a_worse_answer_the_other_claims_wait_until_the_next_step_is_said
             # The cases of a claim that is not worse wait with it, and so does "no case broke".
             ("a-broken-case-inside-the-tolerance", "The cost per finished task rose", "Next: ", "1 of 40 cases always", "a real drop", "Broken case (1)."),
             ("cost-worse", "The cost per finished task rose", "Next: ", "No case broke."),
-            ("anchor-worse", "Compared with the anchor", "Broken cases (4).", "Next: ", "No case broke against the baseline."),
+            ("anchor-worse", "Compared with the older release", "Broken cases (4).", "Next: ", "No case broke against the baseline."),
             # Its advice stands in the place of the next step.
             ("case-without-a-result", "The pass rate fell", "Broken case (1).", "1 case has no result now.", "could not be compared"),
             # When nothing is worse, the cases come before the advice.
@@ -867,7 +873,8 @@ def test_what_blocks_or_warns_is_never_in_the_fold():
                 label = {"block": "Fails the check", "warn": "Warning"}[item["severity"]]
                 # What to paste stands below these lines (tests/test_what_to_paste.py).
                 detail = item["detail"] if "accept" not in item and "new_lock" not in item else item["detail"].partition(", so ")[0].replace("candidate's ", "")
-                assert f"\n- {label}: {detail}{'' if detail != item['detail'] else chr(10)}" in seen, name
+                detail = detail.replace("the anchor", "the older release")
+                assert f"\n- {label}: {detail}{'' if 'accept' in item or 'new_lock' in item else chr(10)}" in seen, name
                 listed += 1
         assert text.count("Fails the check: ") == sum(item["severity"] == "block" and item["code"] not in answer for item in expected(name)["reasons"])
     assert listed > 10
@@ -987,7 +994,7 @@ def test_the_fold_names_what_before_and_now_are():
     now = "Now (the candidate): plan d291afba at commit c0c0c0c0."
     for name, words in (("worse", f"\nBefore (the baseline): release `v1.3.0` at commit b0b0b0b0. {now}\n"),
                         ("branch-baseline", f"\nBefore (the baseline): the receipt recorded by this repository's own run on `main` at b0b0b0b0. {now}\n"),
-                        ("anchor-worse", f"\nThe baseline: release `v1.3.0` at commit a0a0a0a0. {now} The anchor: plan "),
+                        ("anchor-worse", f"\nThe baseline: release `v1.3.0` at commit a0a0a0a0. {now} The older release: plan "),
                         ("errors-in-a-recorded-run", "\nThe candidate: plan e647459e at commit c0c0c0c0.\n")):
         assert words in parts(COMMENTS[name])[1], name
 

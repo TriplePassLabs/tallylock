@@ -1,6 +1,6 @@
 ### TallyLock: no clear change, so the check passes
 
-Warning: 14 of 70 results in the anchor are errors and count as failed, so that side may look worse than it was.
+Warning: 14 of 70 results in the older release are errors and count as failed, so that side may look worse than it was.
 
 No average got worse.
 
@@ -8,7 +8,7 @@ No case broke against the baseline. All 14 cases passed every run, in the baseli
 
 A drop of the pass rate of less than 8.6 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 2.2 points. A rise of the human intervention rate of less than 12.9 points can look like noise when it is spread over many cases. With 20 runs of each version the limit would be about 3.3 points.
 
-- Warning: Compared with the anchor: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
+- Warning: Compared with the older release: This check is too weak to say that the cost per finished task held. That is not a finding that it got worse. The runs differ so much that a rise of 0.001128 USD would look like noise. Record more runs.
 
 | | Result | Baseline | Now |
 |---|---|---|---|
@@ -24,7 +24,7 @@ A drop of the pass rate of less than 8.6 points can look like noise when it is s
 
 This check would usually notice if 1 of 14 cases that always passed broke, or if 1 of 14 cases that never needed a human now always needed one.
 
-The baseline: release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 463363fb at commit c0c0c0c0. The anchor: plan 06a61824 at commit a0a0a0a0.
+The baseline: release `v1.3.0` at commit b0b0b0b0. Now (the candidate): plan 463363fb at commit c0c0c0c0. The older release: plan 06a61824 at commit a0a0a0a0.
 
 Receipt file: sign in to GitHub, open [this run](https://github.com/example/agent/actions/runs/101/attempts/1#artifacts), and take the file from "Artifacts" at the bottom. Then open it on [the check page](https://triplepasslabs.com/tallylock/verify/), which uploads nothing. GitHub deletes the file, usually after 90 days.
 

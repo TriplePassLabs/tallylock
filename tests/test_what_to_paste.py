@@ -7,8 +7,8 @@ import sys
 
 import pytest
 
-from gate_receipts import A, B, C, GENERATOR, VECTORS, HERE, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows, said
-from tallylock import cli, filesystem, gate, gatecomment, gatewords, imports
+from gate_receipts import A, B, C, GATES, GENERATOR, VECTORS, HERE, ON_MAIN, STORED, WORKFLOW, codes, first, judged, made, paragraphs, rows, said
+from tallylock import __version__, cli, filesystem, gate, gatecomment, gatewords, imports
 from tallylock.imports import lock as locks
 from test_cli_tally import call
 from test_first_day import locked, repo, run  # noqa: F401
@@ -137,7 +137,8 @@ def test_the_comment_when_the_lock_is_gone_or_the_anchor_has_another_one():
     new = made(C, FEWER)
     report = judged(new, made(B, FEWER), PULL, anchor=made(A))
     text = gate.comment(report)
-    assert "- Fails the check: The lock changed since the anchor \\(1 case is gone\\), so nothing was compared with it.\n" in text
+    assert "- Fails the check: The lock changed since the older release \\(1 case is gone\\), so nothing was compared with it.\n" in text
+    assert "\nCase that is gone since the older release (1):\n" in text
     assert pasted(report) == [("yaml", f"on-lock-change: accept:{digest(new)}")] and f"\n{STAYS}\n" in text and NEXT not in text
 
 
@@ -189,7 +190,9 @@ def grown(count=2, context=None, **more):
     return judged(made(C, unlocked=count, **more), made(B), {**PULL, **PATHS} if context is None else context)
 
 
-INSTALL = "python -m pip install --upgrade tallylock"
+INSTALL = f"pipx install --force 'tallylock=={__version__}'"
+BEHIND = ("The second command says which cases are gone and which are new. Look at those that are gone: after a run that stopped halfway, a new lock would lose "
+          "the rest. Without pipx, `uv tool install` works as well, or `pip install` in a virtual environment.")
 END = "run your eval once, write a new lock with these commands, and commit it in this pull request:"
 
 
@@ -203,7 +206,8 @@ def test_the_comment_has_the_command_for_a_new_lock():
     seen = paragraphs(report)
     assert "- Warning: 2 cases in the results are not in the lock, so they were not compared. The log of this check says which." in seen
     place = seen.index(f"To count the 2 cases that are not in the lock, {END}")
-    assert seen[place + 1:place + 3] == [f"```sh\n{INSTALL}\n{command}\n```", "Put your own values in place of `PASS_RULE_FILE`, `COST_FILE` and `INTERVENTIONS_FILE`."]
+    assert seen[place + 1:place + 3] == [
+        f"```sh\n{INSTALL}\n{command}\n```", f"Put your own values in place of `PASS_RULE_FILE`, `COST_FILE` and `INTERVENTIONS_FILE`. {BEHIND}"]
     # The terminal and the summary speak of the candidate, and hold no command.
     detail = "2 cases in the candidate's results are not in the lock, so they were not compared. To count them, write a new lock."
     assert said(report, "cases_not_locked") == [detail] and detail in gate.summary(report, {}) and "```sh" not in gate.summary(report, {})
@@ -255,6 +259,76 @@ def test_a_lock_with_rules_of_its_own_needs_their_files():
     # On one line of a workflow file, "run: tallylock ... --name 'nightly: support'" is not valid YAML.
     for name, plain in (("nightly: support", False), ("nightly:support", True), ("nightly :support", True), ("nightly:", True)):
         assert (f"--name '{name}'" in gatewords.new_lock({**PLAIN, "set": {**PLAIN["set"], "name": name}}, PATHS)["command"]) is plain
+
+
+# The first line of a check that passes says it when cases are new (0.3.8).
+
+@pytest.mark.parametrize("count, tail", [(1, "1 new case is not in the lock"), (2, "2 new cases are not in the lock")])
+def test_a_green_first_line_says_that_new_cases_are_not_in_the_lock(count, tail):
+    """Whoever added them saw a green check, and a warning far below."""
+    report = grown([count] * 5)
+    [reason] = [item for item in report["reasons"] if item["code"] == "cases_not_locked"]
+    assert reason["new_cases"] is True and first(report) == f"### TallyLock: no clear change, so the check passes, but {tail}"
+    # Behind another "but" it is "and".
+    broke = judged(made(C, rows(*["11111"] * 40, "00000", "00000", *["01111"] * 6, *["11111"] * 6), unlocked=[count] * 5),
+                   made(B, rows(*["11111"] * 40, "11111", "11111", *["01111"] * 6, *["00111"] * 6)), PULL)
+    line = first(broke)
+    assert ", but " in line.partition(", and ")[0] and line.endswith(f", and {tail}") and line.count(", but ") == 1
+
+
+def test_the_tail_stands_only_for_cases_that_are_new():
+    old = "### TallyLock: no clear change, so the check passes"
+    def flag(report):
+        return [item["new_cases"] for item in report["reasons"] if item["code"] == "cases_not_locked"]
+    # The base branch had them already: somebody merged them without a new lock.
+    report = judged(made(C, unlocked=[2] * 5), made(B, unlocked=[0, 0, 1, 0, 0]), PULL)
+    assert flag(report) == [False] and first(report) == old
+    # Not every run had them, so nobody knows how many there are.
+    for each in ([0, 0, 0, 0, 2], [2, 2, 2, 2, 1]):
+        report = grown(each)
+        assert flag(report) == [False] and first(report) == old and "in the results are not in the lock" in gate.comment(report)
+    # A run that gave no results says nothing about that.
+    report = judged(made(C, unlocked=[2] * 5, dead=1), made(B), PULL, max_failed_runs=1)
+    assert flag(report) == [True] and first(report) == f"{old}, but 2 new cases are not in the lock"
+    # A case that has no result any more can be the one with a new name.
+    renamed = judged(made(C, rows(*["11111"] * 15, "mmmmm"), unlocked=[1] * 5, human=False), made(B, rows(*["11111"] * 15, "00001"), human=False), PULL, allow_unknown=("cost",))
+    assert flag(renamed) == [True] and renamed["verdict"] == "pass" and "not in the lock" not in first(renamed)
+    # A check that fails says it in the list.
+    worse = judged(made(C, rows(*["11111"] * 8, *["00000"] * 8), unlocked=[2] * 5), made(B), PULL)
+    assert flag(worse) == [True] and first(worse) == "### TallyLock: worse, so the check fails"
+
+
+def test_without_a_comparison_nobody_knows_whether_they_are_new():
+    for before, options in ((None, {"on_no_baseline": "first-only"}), (None, {"record_only": True}), (made(B, rows(*["11111"] * 17)), {"on_lock_change": "accept"})):
+        report = judged(made(C, unlocked=[2] * 5), before, PULL, **options)
+        assert [item["new_cases"] for item in report["reasons"] if item["code"] == "cases_not_locked"] == [False]
+        assert report["verdict"] != "blocked" and first(report).endswith("the check passes") and "in the results are not in the lock" in gate.comment(report)
+
+
+def test_one_plan_on_both_sides_looks_at_its_later_runs():
+    plan = GATES.plan(GENERATOR.build.make_lock(case_ids=[f"case-{place:03d}" for place in range(1, 17)]), 12, C)
+    then = made(C, rows(*["11111"] * 16), manifest=plan, n=12)
+    for each, new in (([0] * 5 + [2] * 5, True), ([0] * 5 + [2, 2, 2, 2, 0], False), ([0, 0, 0, 0, 1] + [1] * 5, None)):
+        both = made(C, rows(*["1111111111"] * 16), manifest=plan, n=12, unlocked=each)
+        if new is None:  # Else it is no earlier copy.
+            then = made(C, rows(*["11111"] * 16), manifest=plan, n=12, unlocked=each[:5])
+        report = judged(both, then, PULL)
+        assert "same_plan" in codes(report) and [item["new_cases"] for item in report["reasons"] if item["code"] == "cases_not_locked"] == [bool(new)]
+
+
+def test_the_names_decide_where_the_receipt_has_them(locked, capsys):  # noqa: F811
+    """One more case in each run, and each time another one: that is not one new case."""
+    (locked/"other.py").write_text("import json, sys\nopen('results.jsonl', 'w').write(''.join(json.dumps({'case': case, 'pass': case != 0}) + chr(10) "
+                                   "for case in [*range(12), 'extra-' + sys.argv[1]]))\n")
+    recorded(capsys, "old.json", 12)
+    for word, outputs, new in (("same", ["--with-outputs"], True), ("{seed}", ["--with-outputs"], False), ("{seed}", [], True)):
+        code, report, _ = call(capsys, "run", "--json", "--no-anchor", "--no-tsa", "--new-record", "--repeat", "3", "--lock", "lock.json", "--import",
+                               "cases-jsonl-v1:results.jsonl", "--", sys.executable, "other.py", word)
+        name = f"new-{word.strip('{}')}{len(outputs)}.json"
+        assert code == 0 and call(capsys, "export", report["plan_id"][:12], "--json", "--format", "receipt", "--out", name, *outputs)[0] == 0
+        code, report, _ = call(capsys, "gate", name, "--baseline", "old.json", "--no-require-timestamp", "--json")
+        [reason] = [item for item in report["reasons"] if item["code"] == "cases_not_locked"]
+        assert code == 0 and reason["new_cases"] is new and reason["new_lock"]["cases"] == 1
 
 
 def test_a_path_in_the_context_is_text_from_somebody_else(tmp_path, capsys):
@@ -341,8 +415,11 @@ def test_a_real_export_with_a_result_without_a_name():
 
 
 def test_one_word_to_replace_is_one_value():
-    report = {"context": None, "new_lock": {"command": "tallylock lock new", "fill_in": ["COST_FILE"]}}
-    assert gatecomment._new_lock(report, "To count it, ", "`{}`".format)[-1] == "Put your own value in place of `COST_FILE`."
+    report = {"context": None, "tallylock_version": "1", "new_lock": {"command": "tallylock lock new", "fill_in": ["COST_FILE"]}}
+    assert gatecomment._new_lock(report, "To count it, ", "`{}`".format)[-1] == f"Put your own value in place of `COST_FILE`. {BEHIND}"
+    # Nothing to put in.
+    report["new_lock"]["fill_in"] = []
+    assert gatecomment._new_lock(report, "To count it, ", "`{}`".format)[-2:] == ["```sh\npipx install --force 'tallylock==1'\ntallylock lock new\n```", BEHIND]
 
 
 # The other places where a new lock is the way (0.3.8): the comment said "write a new lock" there, and not how.
@@ -418,7 +495,8 @@ def test_no_comment_says_write_a_new_lock_without_the_commands():
         assert sum(part.startswith("```sh\n") for part in parts) == (count := sum("write a new lock" in part for part in parts)) <= 1, path.parent.name
         for part, behind in zip(parts, parts[1:]):
             if "write a new lock" in part:
-                assert part.endswith(":") and behind.startswith(f"```sh\n{INSTALL}\ntallylock lock new --replace --profile '"), path.parent.name
+                assert part.endswith(":") and behind.startswith("```sh\npipx install --force 'tallylock==0.0.0'\ntallylock lock new --replace --profile '"), path.parent.name
+                assert sum(text.endswith(BEHIND) for text in parts) == 1, path.parent.name
         seen += count
     assert seen >= 8
 
@@ -446,7 +524,50 @@ def test_replace_writes_over_a_lock(locked, capsys):  # noqa: F811
     code, report, _ = call(capsys, *NEW, "lock.json", "--replace", "--json")
     assert code == 0 and report["case_count"] == 14 and locks.loads((locked/"lock.json").read_bytes())["set"]["case_count"] == 14
     # Where there is none yet, it is a first lock.
-    assert call(capsys, *NEW, "other.json", "--replace", "--json")[0] == 0
+    code, report, _ = call(capsys, *NEW, "other.json", "--replace", "--json")
+    assert code == 0 and report["cases"] is None
+
+
+def replaced(capsys, *cases):
+    """What lock new --replace says after a run with these cases: the JSON report and the lines for a person, each on a lock of the 12 cases."""
+    with open("results.jsonl", "w") as out:
+        out.write("".join(json.dumps({"case": case, "pass": True}) + "\n" for case in cases))
+    before, said = open("lock.json", "rb").read(), []
+    for form in ("--json", "--human"):
+        open("lock.json", "wb").write(before)
+        assert cli.main([*NEW, "lock.json", "--replace", form]) == 0
+        said.append(capsys.readouterr().out)
+    open("lock.json", "wb").write(before)
+    return json.loads(said[0])["cases"], said[1].splitlines()
+
+
+def test_replace_says_which_cases_are_gone_and_which_are_new(locked, capsys):  # noqa: F811
+    """After an eval that stopped halfway, the new lock had only the cases that it reached, and nothing said so."""
+    moved, lines = replaced(capsys, *range(7))
+    assert moved == {"gone": {"count": 5, "cases": ["10", "11", "7", "8", "9"], "left_out": 0}, "new": {"count": 0, "cases": [], "left_out": 0}}
+    place = lines.index("Cases that are gone since the old lock (5):")
+    assert lines[place - 2].startswith("Lock ") and lines[place - 1].startswith("Full digest: ")
+    assert lines[place + 1:place + 6] == ["- 10", "- 11", "- 7", "- 8", "- 9"] and "new since" not in "\n".join(lines)
+    # One renamed case is one that is gone and one that is new.
+    moved, lines = replaced(capsys, *range(11), "price total")
+    assert {word: (found["count"], found["cases"]) for word, found in moved.items()} == {"gone": (1, ["11"]), "new": (1, ["price total"])}
+    place = lines.index("Case that is gone since the old lock (1):")
+    assert lines[place:place + 4] == ["Case that is gone since the old lock (1):", "- 11", "Case that is new since the old lock (1):", "- price total"]
+    # More than a screen of them.
+    moved, lines = replaced(capsys, *range(12), *(f"new-{place:02d}" for place in range(53)))
+    assert moved["new"]["left_out"] == 3 and "- new-49" in lines and "- new-50" not in lines and "- and 3 more" in lines
+    moved, lines = replaced(capsys, *range(12))
+    assert not any(found["count"] for found in moved.values()) and "The cases are the same as in the old lock." in lines
+
+
+def test_a_first_lock_says_nothing_about_an_old_one(locked, capsys):  # noqa: F811
+    assert cli.main([*NEW, "first.json", "--human"]) == 0
+    assert "old lock" not in capsys.readouterr().out
+
+
+def test_a_name_in_that_list_is_no_command_for_a_runner(locked, capsys):  # noqa: F811
+    lines = replaced(capsys, *range(12), "a##[error]b")[1]
+    assert any(line.startswith("- a#") and line.endswith("b") for line in lines) and "##[" not in "".join(lines)
 
 
 def test_replace_writes_over_nothing_else(locked, capsys):  # noqa: F811

@@ -15,7 +15,8 @@
      "COST_FILE",
      "INTERVENTIONS_FILE"
     ]
-   }
+   },
+   "new_cases": false
   },
   {
    "code": "identical_to_baseline",

@@ -75,7 +75,7 @@ def test_without_the_base_branch_s_own_run_it_stays_strict():
     for context in (None, WORKFLOW, {**WORKFLOW, "anchor_tag": "v1.0.1"}, {**WORKFLOW, "baseline_tag": "v1.0.2"}):
         report = against(BAD, BAD, context=context)
         assert report["verdict"] == "blocked" and codes(report)["anchor_claim_worse"] == "block" and "baseline" not in report["anchor"]
-        assert first(report) == "### TallyLock: worse than the anchor, so the check fails"
+        assert first(report) == f"### TallyLock: worse than {'release `v1.0.1`' if context and 'anchor_tag' in context else 'the older release'}, so the check fails"
         assert "already" not in gate.comment(report) and "The baseline is worse" not in gate.comment(report) + gate.summary(report, {})
 
 
@@ -127,9 +127,9 @@ def test_a_slow_decline_stays_red_and_has_the_third_number(name):
     report = against(rows(*now), rows(*main), rows(*then))
     assert report["verdict"] == "blocked" and codes(report)["anchor_claim_worse"] == "block" and report["anchor"]["baseline"]["already_worse"] == []
     value = {"not_shown": "98.0%", "better": "100.0%", "same": "100.0%"}[name]
-    [line] = [text for text in paragraphs(report) if text.startswith("Compared with the anchor, an older version: the pass rate fell")]
+    [line] = [text for text in paragraphs(report) if text.startswith("Compared with release `v1.0.1`, the pass rate fell")]
     slow = " So this can be a slow decline, in steps too small to see one by one."
-    assert line.endswith(f" On `main` the pass rate was {value}, which is not shown to be worse than the anchor.{slow if name == 'not_shown' else ''}")
+    assert line.endswith(f" On `main` the pass rate was {value}, which is not shown to be worse than release `v1.0.1`.{slow if name == 'not_shown' else ''}")
     assert said(report, "anchor_claim_worse")[0].endswith(f" The baseline has {value}, which is not shown to be worse than the anchor.")
 
 
@@ -138,7 +138,7 @@ def test_a_decline_in_one_step_is_no_slow_one():
     lost = rows(*["11111"] * 13, "00111", "11001", "01110")
     report = judged(made(C, lost), made(B, rows(*["111"] * 16)), TAGGED, anchor=made(A, rows(*["1" * 10] * 16)))
     assert codes(report)["claim_unclear"] == "warn" and codes(report)["anchor_claim_worse"] == "block"
-    assert "On `main` the pass rate was 100.0%, which is not shown to be worse than the anchor." in gate.comment(report)
+    assert "On `main` the pass rate was 100.0%, which is not shown to be worse than release `v1.0.1`." in gate.comment(report)
     assert "slow decline" not in gate.comment(report)
 
 
@@ -150,7 +150,7 @@ def test_what_was_worse_already_is_asked_for_each_claim():
     assert codes(report).keys() >= {"claim_unclear", "anchor_claim_worse"} and "claim_worse" not in codes(report)
     assert {item["claim"]: item["severity"] for item in report["reasons"] if item["code"] == "anchor_claim_worse"} == {
         "pass_rate": "warn", "cost": "warn", "interventions": "block"}
-    assert report["verdict"] == "blocked" and first(report) == "### TallyLock: worse than the anchor, so the check fails"
+    assert report["verdict"] == "blocked" and first(report) == "### TallyLock: worse than release `v1.0.1`, so the check fails"
 
 
 def test_a_loss_against_the_base_branch_stays_red():
@@ -170,9 +170,9 @@ def test_with_on_unclear_block_a_better_version_is_not_red_where_a_worse_one_is_
     assert first(report) == "### TallyLock: better, so the check passes" and "still worse" not in gate.comment(report) + gate.summary(report, {})
     assert "`main` was already worse than release `v1.0.1` before this pull request: the pass rate fell from 100.0% to 80.0%." in gate.comment(report)
     assert "Now it is 97.3%." in gate.comment(report)
-    # Without the option it was a warning before, and is one now, in its own words.
+    # Without the option it is a part of the answer, in its own words.
     report = against(repaired, BAD)
-    assert "baseline" not in report["anchor"] and "- Warning: Compared with the anchor: The pass rate " in gate.comment(report)
+    assert "baseline" not in report["anchor"] and "\nCompared with release `v1.0.1`, the pass rate went from 100.0% to 97.3%, and this check cannot tell that from noise: " in gate.comment(report)
 
 
 # The same plan on both sides (L5).
@@ -240,7 +240,7 @@ def test_a_baseline_and_its_candidate_are_never_two_samples_of_one_plan():
     ("a real drop, inside your tolerance", "a real drop, inside the tolerance, so the check passes, but still worse than {}, as `main` already was"),
     ("the runs disagree with each other", "the runs disagree with each other, but the check passes, and still worse than {}, as `main` already was"),
     ("better overall, but 3 cases broke", "better overall, but 3 cases broke, and the check passes, and still worse than {}, as `main` already was")])
-@pytest.mark.parametrize("tag, release", [("v1.0.1", "release `v1.0.1`"), (None, "the anchor"), ("x`y", "release ``x`y``")])
+@pytest.mark.parametrize("tag, release", [("v1.0.1", "release `v1.0.1`"), (None, "the older release"), ("x`y", "release ``x`y``")])
 def test_the_tail_of_the_first_line(word, line, tag, release, monkeypatch):
     monkeypatch.setattr(gatecomment.gatewords, "headline", lambda report: word)
     report = {"policy": {"name": "release"}, "verdict": "pass", "candidate": {"runs": 5}, "baseline": {"runs": 5}, "no_baseline": None, "compare": None,
@@ -294,4 +294,4 @@ def test_a_base_branch_that_never_finished_a_task():
 def test_a_reason_that_two_claims_share_stands_once():
     report = against(GOOD, GOOD, rows(*["11"] * 30))
     assert codes(report)["anchor_too_few_runs"] == "block" and len(said(report, "anchor_too_few_runs")) > 1
-    assert gate.comment(report).count("- Fails the check: Compared with the anchor: Too few runs to judge: the anchor has 2 completed runs") == 1
+    assert gate.comment(report).count("- Fails the check: Compared with release `v1.0.1`: Too few runs to judge: that release has 2 completed runs") == 1

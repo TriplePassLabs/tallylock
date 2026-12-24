@@ -395,7 +395,7 @@ def test_the_comment_fits_one_screen_and_names_at_most_ten_cases(tmp_path):
     ("worse", "worse, so the check fails"), ("better", "better, so the check passes"), ("unclear", "no clear change, so the check passes"),
     ("one-run-a-side", "not enough runs, so the check fails"), ("too-few-cases", "not enough runs, so the check fails"),
     ("not-worse", "no clear change, so the check passes"), ("plain-no-direction", "not compared, so the check fails"),
-    ("anchor-worse", "worse than the anchor, so the check fails")])
+    ("anchor-worse", "worse than the older release, so the check fails")])
 def test_the_first_line_of_the_comment_is_the_verdict(name, line):
     assert (CASES/name/"expected-comment.md").read_text().splitlines()[0] == f"### TallyLock: {line}"
 
@@ -438,7 +438,7 @@ def test_a_changed_lock_names_five_cases_and_the_report_fifty():
     def lock(names):
         return {"set": {"case_ids": names}}
     many = [f"case-{index:02d}" for index in range(60)]
-    cases = gate._moved_cases(lock([*many, "same"]), lock([*[f"a{index}" for index in range(5)], "same"]))
+    cases = gatewords.moved_cases(lock([*many, "same"]), lock([*[f"a{index}" for index in range(5)], "same"]))
     assert cases == {"gone": {"count": 60, "cases": many[:50], "left_out": 10},
                      "new": {"count": 5, "cases": ["a0", "a1", "a2", "a3", "a4"], "left_out": 0}}
     reasons = [{"code": "too_few_runs"}, {"code": "anchor_lock_changed", "cases": cases}, {"code": "lock_changed", "cases": cases}]
@@ -568,7 +568,7 @@ def test_the_advice_after_a_changed_lock_of_the_anchor(tmp_path, branch):
         f"without this comparison, use --on-lock-change {accepts(case)}, which accepts this lock and no other. In the action, the option "
         "on-lock-change takes the same value.")
     assert [item["count"] for item in reason["cases"].values()] == [1, 1]
-    assert "Case that is gone since the anchor (1):" in gate.comment(report)
+    assert f"Case that is gone since {'release `v1.0.0`' if branch is None else 'the older release'} (1):" in gate.comment(report)
 
 
 def test_only_a_changed_lock_of_the_noise_rule_holds_case_names(tmp_path):
@@ -624,9 +624,9 @@ def test_a_changed_lock_says_what_comes_next_for_the_run_it_stands_in(name, word
 
 def test_a_slow_drift_against_the_anchor_is_named_first():
     text = (CASES/"anchor-worse"/"expected-comment.md").read_text()
-    assert "Compared with the anchor, an older version: the pass rate fell from 90.7% to 67.3%." in text
-    assert text.count("Compared with the anchor") == 2 and "got worse." not in text
-    assert re.search(r"\. The anchor: plan [0-9a-f]{8} at commit [0-9a-f]{8}\.\n", text)
+    assert "Compared with the older release, the pass rate fell from 90.7% to 67.3%." in text
+    assert text.count("Compared with the older release") == 2 and "got worse." not in text
+    assert re.search(r"\. The older release: plan [0-9a-f]{8} at commit [0-9a-f]{8}\.\n", text)
 
 
 def shown(report, context=None, files=None):
@@ -802,8 +802,8 @@ def test_the_first_line_of_the_comment_stands_alone():
     """The action puts its own headline there when a pull request changes the check itself (0.3 A-2)."""
     for path in CASES.glob("*/expected-comment.md"):
         lines = path.read_text().splitlines()
-        assert re.fullmatch(r"### TallyLock: [a-z][a-z0-9 ,()]*?, (so|but|and) the check (passes|fails)( for another reason)?"
-                            r"(, (but|and) still worse than release `v1\.0\.1`, as `main` already was)?", lines[0])
+        assert re.fullmatch(r"### TallyLock: [a-z][a-z0-9 ,()]*?(release `v1\.0\.1`)?, (so|but|and) the check (passes|fails)( for another reason)?"
+                            r"(, (but|and) still worse than release `v1\.0\.1`, as `main` already was)?(, but [0-9] new cases are not in the lock)?", lines[0])
         assert lines[1] == "" and lines[2] != "" and not any(line.startswith("#") for line in lines[1:]), path
 
 
@@ -954,6 +954,8 @@ def test_a_case_without_a_result_on_either_side_explains_nothing():
         text = (CASES/name/file).read_text()
         assert ("Broken case (1). It passed all 5 runs before and none of the 5 runs now:" if file == "expected-comment.md" else
                 "1 of 14 cases passed every baseline run and no candidate run.") in text
+        # It is only named among those that never passed (0.3.8).
+        text = text.replace("\nHad no result or never passed, before or now: `case-001`.\n", "")
         assert "no result" not in text and "no_result" not in text and "new lock" not in text
 
 
@@ -1360,7 +1362,7 @@ WRONG_KEY = ("{} candidate results are errors: the eval got no answer or no scor
 STAYS = {"here": "stay in the record when you run again, so start a new record with tallylock run --new-record.",
          "store": "stay in the stored record when the workflow runs again, so make a new commit."}
 # The comment says "now" and "before". Nothing was compared with a run that is only recorded.
-SIDES = {"candidate results": "results now", "baseline results": "results before", "anchor results": "results in the anchor",
+SIDES = {"candidate results": "results now", "baseline results": "results before", "anchor results": "results in the older release",
          "the baseline may": "that side may", "the anchor may": "that side may"}
 
 
