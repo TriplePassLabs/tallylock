@@ -43,6 +43,7 @@ def test_a_pull_request_passes_beside_a_base_branch_that_was_worse_before():
                                "itself.")
     # The answer about the base branch comes before it, and the cases are not named twice.
     assert seen[1] == "No average got worse." and gate.comment(report).count("`case-025`") == 1 and "Next: " not in gate.comment(report)
+    assert "- Warning: Compared with the anchor" not in gate.comment(report)
     assert "At least one claim is still worse than the anchor, as the baseline already was." in gate.summary(report, {})
 
 
@@ -132,6 +133,26 @@ def test_a_slow_decline_stays_red_and_has_the_third_number(name):
     assert said(report, "anchor_claim_worse")[0].endswith(f" The baseline has {value}, which is not shown to be worse than the anchor.")
 
 
+def test_a_decline_in_one_step_is_no_slow_one():
+    """The base branch gave the same as the release, and only too few runs keep the loss of this version from showing beside it."""
+    lost = rows(*["11111"] * 13, "00111", "11001", "01110")
+    report = judged(made(C, lost), made(B, rows(*["111"] * 16)), TAGGED, anchor=made(A, rows(*["1" * 10] * 16)))
+    assert codes(report)["claim_unclear"] == "warn" and codes(report)["anchor_claim_worse"] == "block"
+    assert "On `main` the pass rate was 100.0%, which is not shown to be worse than the anchor." in gate.comment(report)
+    assert "slow decline" not in gate.comment(report)
+
+
+def test_what_was_worse_already_is_asked_for_each_claim():
+    """The pass rate was worse before. That is no excuse for the human help, which got worse in two steps."""
+    def helped(count):
+        return [[1 if case < count and (run + case) % 5 < 2 else 0 for case in range(30)] for run in range(5)]
+    report = judged(made(C, BAD, counts=helped(6)), made(B, BAD, counts=helped(3)), TAGGED, anchor=made(A, GOOD))
+    assert codes(report).keys() >= {"claim_unclear", "anchor_claim_worse"} and "claim_worse" not in codes(report)
+    assert {item["claim"]: item["severity"] for item in report["reasons"] if item["code"] == "anchor_claim_worse"} == {
+        "pass_rate": "warn", "cost": "warn", "interventions": "block"}
+    assert report["verdict"] == "blocked" and first(report) == "### TallyLock: worse than the anchor, so the check fails"
+
+
 def test_a_loss_against_the_base_branch_stays_red():
     worse = rows(*["11111"] * 18, *["00000"] * 12)
     report = against(worse, BAD)
@@ -192,6 +213,20 @@ def test_two_records_of_the_release_s_commit_are_two_samples_only_when_they_shar
     assert "On `main`" not in gate.comment(report)
 
 
+def test_plain_scores_of_one_commit_follow_the_same_rule():
+    high, low = [(90, 100), (91, 100), (89, 100), (90, 100)], [(70, 100), (71, 100), (69, 100), (70, 100)]
+    then, main = (made(A, scores=scores) for scores in (high, low))
+    now = made(C, scores=low)
+    report = judged(now, main, TAGGED, anchor=then, score_direction="higher")
+    assert json.loads(then)["plan_id"] == json.loads(main)["plan_id"] and report["verdict"] == "pass"
+    assert report["anchor"]["baseline"]["already_worse"] == ["score"] and not report["anchor"]["baseline"]["compare"]["same_plan"]
+    # The same first run and other ones behind it.
+    then, main = (made(A, scores=[high[0], *rest]) for rest in (high, low))
+    now = made(C, scores=low)
+    report = judged(now, main, TAGGED, anchor=then, score_direction="higher")
+    assert report["anchor"]["baseline"]["compare"]["reason"] == "forked_ledger" and report["verdict"] == "blocked"
+
+
 def test_a_baseline_and_its_candidate_are_never_two_samples_of_one_plan():
     states = [gate._Side(made(A, side, tag=tag)).checked() for side, tag in ((GOOD, "a"), (BAD, "b"))]
     assert noisecompare.compare_sides(*states, None, "0", "0.10")["reason"] == "forked_ledger"
@@ -226,6 +261,13 @@ def test_changes_that_were_never_committed_are_named():
     dirty = made(A, GOOD, diff="0" * 64)
     report = judged(made(C, BAD), made(B, BAD), TAGGED, anchor=dirty)
     assert "Look for the cause in what changed on `main` since release `v1.0.1` (commit `a0a0a0a0` and uncommitted changes), or in" in gate.comment(report)
+
+
+def test_the_code_is_the_same_only_without_changes_that_nobody_committed():
+    for diff, same in (({}, True), ({"diff": "0" * 64}, False)):
+        report = judged(made(C, BAD), made(A, BAD, tag="b", **diff), TAGGED, anchor=made(A, GOOD))
+        assert ("The code is the same there, so look for the cause outside the code" in gate.comment(report)) is same
+        assert ("Look for the cause in what changed on `main` since commit `a0a0a0a0`, or in" in gate.comment(report)) is not same
 
 
 def test_human_help_and_plain_scores():

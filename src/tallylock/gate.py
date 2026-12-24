@@ -8,7 +8,6 @@ caller (the action) and passed in as arguments, and the report shows it as decla
 """
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
@@ -219,21 +218,16 @@ class _Side:
         """0.3.7: the code for a side without results that can be compared: none at all, or more than half of them errors or missing."""
         if len(self.state["entries"]) == sum(group["runs"] for group in self.failures()):
             return "no_results"
-        found = self.results() or {}
-        return "mostly_errors" if 2 * (found.get("errors", 0) + found.get("missing", 0)) > found.get("results", 0) else None
+        return "mostly_errors" if self.attempts is not None and noisecompare.mostly_errors(self.results()) else None
 
     def results(self) -> dict | None:
-        """0.3.7: what the runs gave, for a check that compares them with nothing. results: one for each case of the lock in each run."""
+        """0.3.7: what the runs gave, for a check that compares them with nothing."""
         if self.scores:
             scores = noisecompare.scored(self.state)[0]
             return {"runs": len(scores), "mean": tally._display(tally.statistics(scores)["mean"])} if scores else None
         if self.attempts is None or not self.attempts.completed:
             return None
-        columns, cases = [value for _, value in self.completed_results()], self.lock["set"]["case_count"]
-        found, codes = (Counter(item for value in columns for item in value[name]) for name in ("verdict", "error"))
-        return {"runs": len(columns), "cases": cases, "results": len(columns) * cases, "passed": found["pass"],
-                "errors": found["error"], "missing": found["missing"],
-                "error_codes": {code: codes[code] for code in sorted(code for code in codes if code is not None)}}
+        return noisecompare.gave([value for _, value in self.completed_results()], self.lock["set"]["case_count"])
 
     def facts(self) -> dict:
         out = {"file_sha256": self.sha256, "plan_id": None, "head": None, "diff_clean": None, "lock8": None,

@@ -28,7 +28,7 @@ def begun(*cases, context=ON_MAIN, **more):
     (["11111"] * 15 + ["111mm"], "In 5 runs of your 16 cases, 97.5% passed. 2 of 80 results are missing and count as failed."),
     (["1"] * 15 + ["m"], "In 1 run of your 16 cases, 93.8% passed. 1 of 16 results is missing and counts as failed."),
     (["11111"] * 15 + ["1111e"], "Your 16 cases ran 5 times: 98.8% passed. 1 of 80 results is an error and counts as failed."),
-    (["11111"] * 14 + ["mmmee", "11111"], "In 5 runs of your 16 cases, 93.8% passed. 3 of 80 results are missing and count as failed. 2 of 80 results are "
+    (["11111"] * 14 + ["mmmee", "11111"], "In 5 runs of your 16 cases, 93.8% passed. 3 of 80 results are missing and count as failed. 2 of 77 results are "
                                           "errors and count as failed.")])
 def test_the_first_comment_has_the_numbers_that_there_are(cases, said):
     """It said "Warning: There is no receipt recorded by this repository's own run on main for this gate, so nothing was compared.\""""
@@ -47,6 +47,14 @@ def test_many_errors_stand_first_there_too():
         "Warning: 9 of 80 results are errors: the eval got no answer or no score there. They count as failed. Check the key, the service and its limits "
         "before you look at the cases.", "Your 16 cases ran 5 times: 88.8% passed.", BASELINE]
     assert "candidate" not in gate.comment(report).partition("<details>")[0]
+
+
+def test_errors_are_counted_among_the_results_that_are_there():
+    """As in a comparison. Else a few errors beside missing results were said twice, with two numbers."""
+    text = gate.comment(begun(*["1111"] * 4, "emmm", "emmm"))
+    assert "Warning: 2 of 18 results are errors: " in text and "6 of 24 results are missing and count as failed." in text and text.count(" results are errors") == 1
+    assert "2 of 80 results are missing and count as failed. 1 of 78 results is an error and counts as failed." in gate.comment(
+        begun(*["11111"] * 14, "1111e", "111mm"))
 
 
 def test_the_number_is_that_of_the_runs_that_gave_results():

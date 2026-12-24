@@ -887,6 +887,8 @@ def test_what_stops_the_check_for_another_reason_comes_before_the_answer(whole):
     warned = [{**dirty, "severity": "warn", "detail": f"Reason {number}."} for number in range(6)]
     report["reasons"] += warned
     assert "- Warning: Reason 3.\n- and 2 more in the job summary\n" in gate.comment(report)
+    report["reasons"].pop()
+    assert "- Warning: Reason 3.\n- and 1 more in the job summary\n" in gate.comment(report)
 
 
 def test_new_cases_are_in_sight_with_how_they_did():

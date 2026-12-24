@@ -2,6 +2,8 @@
 
 The rule alone: per-run results in, one claim of `tallylock.claim-compare.v2` with all its evidence out. No receipt files. A second implementation can be checked against these files and nothing else. Written by `tests/vectors/make_noise_vectors.py` with fixed seeds, no clock and no network, so running it again gives byte-identical files; `tests/test_gate_noise.py` checks that. `tests/test_noise.py` checks the same rule against a brute-force reference that shares no code with it.
 
+`tests/vectors/compare-noise/` has two receipt files for each case, and in `expected.json` the comparison of them. `tallylock compare --claims` adds what it knows of failed runs, and says nothing of the claims when a side gave mostly errors.
+
 Each file is a JSON array of cases `{name, baseline, candidate, ..., expected}`. `expected` is the whole claim object, apart from `random.json`. Every key is always present.
 
 | File | `baseline` and `candidate` | Other inputs |
