@@ -8,6 +8,7 @@ import signal
 import pytest
 
 from tallylock import canonical, folder, ledger, ledgerstore, local, receipt, registry, stamps, started, tally
+from tallylock.filesystem import read_regular
 from test_import_cli import call, deepeval_run, repo  # noqa: F401 - repo is a fixture
 from test_ledger import Project
 from test_stamps import SCORE, attempts, service  # noqa: F401 - service is a fixture
@@ -152,6 +153,15 @@ def test_no_command_needs_the_file(tmp_path, how, in_time):
     assert project.plan().plan_id == plan.plan_id and project.run(plan)["seq"] == 3
     if how != "a folder in its place":
         assert set(read(project, plan)["runs"]) == {"3"} and read(project, plan)["new_record"] is False and not path.is_symlink()
+
+
+def test_a_file_is_read_whole_or_not_at_all(tmp_path):
+    (tmp_path/"file").write_bytes(b"12345")
+    (tmp_path/"link").symlink_to("file")
+    assert [read_regular(tmp_path/"file", limit) for limit in (4, 5, 6)] == [None, b"12345", b"12345"]
+    assert read_regular(tmp_path/"link", 5, follow=True) == b"12345" and read_regular(tmp_path, 5) is None
+    with pytest.raises(OSError):
+        read_regular(tmp_path/"link", 5)
 
 
 def test_a_file_over_the_limit_is_not_read(tmp_path, monkeypatch):
