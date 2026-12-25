@@ -140,7 +140,13 @@ class Stamper:
     def __exit__(self, kind, error, traceback) -> None:
         try:
             if kind is None or issubclass(kind, Exception):
-                self._wait()
+                try:
+                    self._wait()
+                except RuntimeError as hidden:
+                    # A signal between Python's release of the lock and its wait: leaving the block then fails, and hides it.
+                    if isinstance(hidden.__context__, KeyboardInterrupt):
+                        raise hidden.__context__ from None
+                    raise
         finally:
             self.close()
 

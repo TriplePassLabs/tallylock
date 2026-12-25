@@ -568,6 +568,24 @@ def test_stopped_in_the_middle_leaves_a_valid_ledger_that_refresh_completes(prog
     assert not (repo/".tallylock/plans"/plan_id/stamps.PENDING_FILE).exists()
 
 
+@pytest.mark.parametrize("moment", ["_release_save", "_acquire_restore"])
+def test_a_stop_between_the_lock_and_the_wait_is_still_a_stop(tmp_path, moment):
+    """Python leaves the lock open at these two places, and the end of the block then hid the signal behind an error of its own."""
+    from tallylock import command
+    stamper = stamps.Stamper(tmp_path, limit=.05)
+    stamper._open, real = 1, getattr(stamper._changed, moment)
+
+    def stopped(*args):
+        setattr(stamper._changed, moment, real)
+        if moment == "_release_save":
+            real(*args)
+        raise command.Interrupted(signal.SIGINT)
+    setattr(stamper._changed, moment, stopped)
+    with pytest.raises(command.Interrupted) as caught, stamper:
+        pass
+    assert caught.value.signum == signal.SIGINT and stamper._stopping
+
+
 def test_with_wait_a_silent_service_does_not_hold_up_a_run_or_a_refresh(program, service):
     """Without --wait the limit is LONG here, so a command that ends did not go by it."""
     repo, start = program
