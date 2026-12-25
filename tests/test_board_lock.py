@@ -431,7 +431,7 @@ def test_the_axis_is_not_a_magnifying_glass_and_stays_between_0_and_1(tmp_path, 
 def ticks(markup):
     """The numbers above a ladder with their places in percent."""
     scale = re.search(r'<div class="axis" aria-hidden="true"><span class="">(.*?)</span></div>', markup)[1]
-    return {text: float(place) for place, text in re.findall(r'<i style="--x:([0-9.]+)">([^<]+)</i>', scale)}
+    return {text: float(place) for place, text in re.findall(r'<i(?: class="edge")? style="--x:([0-9.]+)">([^<]+)</i>', scale)}
 
 
 def test_the_scale_has_round_numbers_at_their_places(tmp_path):

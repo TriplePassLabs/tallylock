@@ -78,7 +78,7 @@ html:not(.js) .pick { display: none; }
 .axis, .entry > summary { display: grid; grid-template-columns: var(--grid); gap: 0 24px; align-items: center; }
 .axis span { grid-column: 2; position: relative; height: 20px; }
 .axis i { position: absolute; left: calc(var(--x) * 1%); transform: translateX(-50%); font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.axis .own i { transform: translateX(calc(var(--x) * -1%)); }
+.axis .own i, .axis .edge { transform: translateX(calc(var(--x) * -1%)); }
 .ladder { list-style: none; margin: 0; padding: 0; }
 .ladder > li { border-top: 1px solid var(--soft); }
 .entry, .entry > summary { transition: background 0.25s, box-shadow 0.25s; }
