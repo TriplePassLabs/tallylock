@@ -446,7 +446,10 @@ test('S-3: Stop ends the download of a share link, for one file and for two', as
 
 test('a comparison link that GitHub refuses leaves no line about waiting, after Stop, at the end and beside another file', async () => {
   const refused = () => new Response('no', { status: 429 });
-  for (const name of ['busy-a.json', 'busy-b.json']) put(name, refused);
+  for (const name of ['busy-a.json', 'busy-b.json']) {
+    put(name, refused);
+    github[`https://api.github.com/repos/octo/evals/contents/${name}?ref=${COMMIT}`] = refused;
+  }
   const link = `#gh=${at('busy-a.json')}&base=${at('busy-b.json')}`;
   const waits = (seconds) => until(() => nodes.status.textContent === `GitHub did not give the file yet. This page asks again in ${seconds} seconds…`);
   const both = (words) => until(() => ['base', 'cand'].every((s) => nodes[`state-${s}`].textContent === `This page could not check the file: ${words}`));
