@@ -342,6 +342,17 @@ async function run(engine) {
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('r/busy.json')}`);
   await checked(page, 'This page could not check the linked file: GitHub is limiting requests from your network. Try again later.');
   assert.equal(asked['busy.json'], 5);
+  // The same with a comparison link: its sides say what became of the files, and no line about waiting stays.
+  const sides = (words, ...which) => page.waitForFunction(([w, ids]) => document.getElementById('status').textContent === '' && ids.every((id) => document.getElementById(id).textContent === w), [`This page could not check the file: ${words}`, which.map((s) => `state-${s}`)]);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('busy.json')}&base=${link('r/busy.json')}`);
+  await waits(2);
+  await page.click('#stop');
+  await sides('you stopped the download.', 'base', 'cand');
+  assert.deepEqual([await page.isHidden('#stop'), await page.isHidden('#comparison'), asked['busy.json']], [true, true, 7]);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('busy.json')}&base=${link('baseline.json')}`);
+  await waits(6);
+  await sides('GitHub is limiting requests from your network. Try again later.', 'cand');
+  assert.deepEqual([await page.isHidden('#stop'), await page.isHidden('#comparison'), (await text(page, '#state-base')).includes('baseline.json'), asked['busy.json']], [true, true, true, 10]);
   // The browser writes its own line about each refusal.
   problems.splice(0, problems.length, ...problems.filter((p) => !/429/.test(p)));
   // Two servers whose blocks contradict a proof: the good heading goes.

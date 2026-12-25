@@ -72,7 +72,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 373 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4, 352 KB in 0.3.5, 364 KB in 0.3.6 and 372 KB in 0.3.7. The last one came in 0.3.8, with the list of the cases that passed none of the runs. Measured on this branch: 372,503 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 375 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4, 352 KB in 0.3.5, 364 KB in 0.3.6, 372 KB in 0.3.7 and 373 KB in 0.3.8. The last two came in 0.3.10, mostly with what the page says about a refused share link and about half of the results. Measured on this branch: 374,081 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The largest files are the sentences (`words.js`, 52 KB), the view (`ui.js`, 37 KB), the noise rule (`noise.js`, 33 KB), the readers of three profiles (`reimport.js`, 29 KB) and the checks (`verify.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 

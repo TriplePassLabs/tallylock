@@ -12,7 +12,7 @@ import { isZip, receiptInZip } from './zip.js';
 import { parseShare, parsePasted, loadShared, sourceLine, fileLine } from './share.js';
 import { headline, belowHeadline, inShort, theNumber, saidToBe, aboutQuotes, notShown, placeOf, outputLine, freshBitcoin, whichFiles, signedBefore, caseFile, compareHeadline, compareWarnings, claimRows, caseLists, compareNotes, outcomeText, WRITES_ONE, NOTHING } from './words.js';
 import { readSetup } from './protocol.js';
-import { P_2858efbb as PAGE } from './version.js';
+import { P_9e97def5 as PAGE } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOW_MAX = 600;
@@ -516,15 +516,16 @@ function fromGitHub({ owner, repo, commit, path }) {
   return ['Opened from the address ', a, ' on GitHub.'];
 }
 
-// S-3: the one file a share link names, from GitHub.
-async function readShared(ref, run) {
+// S-3: the one file a share link names, from GitHub. line: the run that the status line belongs to.
+async function readShared(ref, run, line = run) {
+  const wait = (text) => { if (run.current() && line.current()) say(text); };
   const late = setTimeout(run.abort, LINK_SECONDS * 1000);
   links.add(run);
   $('stop').hidden = false;
   try {
     const bytes = await loadShared(ref, LIMITS.file, { ...NET, signal: run.signal,
-      sleep: async (ms) => { await sleep(ms, run.signal); if (run.current()) say('Asking GitHub again…'); },
-      onWait: (ms) => { if (run.current()) say(`GitHub did not give the file yet. This page asks again in ${ms / 1000} seconds…`); } });
+      sleep: async (ms) => { await sleep(ms, run.signal); wait('Asking GitHub again…'); },
+      onWait: (ms) => wait(`GitHub did not give the file yet. This page asks again in ${ms / 1000} seconds…`) });
     return { bytes, name: ref.path, line: fileLine(ref, bytes.length), note: sourceLine(ref), from: fromGitHub(ref), shared: true };
   } catch (e) {
     throw run.stopped ? new Error('you stopped the download.') : e;
@@ -551,12 +552,14 @@ async function openShare({ file, base }, fail) {
     await checkOriginal((run) => readShared(file, run), 'the linked file', `#gh=${hashOf(file)}`, fail);
     return;
   }
-  begin('file');
+  const run = begin('file');
   clearResult();
   address(`#gh=${hashOf(file)}&base=${hashOf(base)}`);
   progress(null);
   say('This link compares two receipts. Loading them…');
-  await Promise.all([fill('base', (run) => readShared(base, run)), fill('cand', (run) => readShared(file, run))]);
+  await Promise.all([fill('base', (side) => readShared(base, side, run)), fill('cand', (side) => readShared(file, side, run))]);
+  // The sides say what became of their files.
+  if (run.current()) say('');
 }
 
 // The page's address when it opens, and when a reader changes it.

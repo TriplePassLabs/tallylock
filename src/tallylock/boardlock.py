@@ -283,15 +283,24 @@ def _alike(one: str, other: str) -> bool:
     return len(one) == len(other) and all(a == b or a.isascii() != b.isascii() and (a + b).isalnum() for a, b in zip(one, other))
 
 
-def remarks(sections: list[list[dict]]) -> list[str]:
-    """For each section what a visitor must know below its name: that another section goes by it too. Two sections of plain plans
-    say no such thing: they often have one name and other settings."""
-    found = [(_look(_name(rows)), "lock" in rows[0]) for rows in sections]
+def _called(rows: list[dict], said: dict) -> set[str]:
+    """Every name that a test goes by: the one on its closed line, and what its records call it."""
+    recorded = {row["lock"]["name"] if "lock" in row else ((row["setup"] or {}).get("dataset") or {}).get("name") for row in rows}
+    return {said.get("name") or _name(rows)} | recorded - {None}
+
+
+def remarks(tests: list[dict], own: dict) -> list[str]:
+    """For each test of the board what a visitor must know below its name: that another one goes by it too, by any name of the two.
+    own: what the owner of the board says, by the digest of a test. Two plain tests say no such thing, because they often have one
+    name, unless the owner speaks for one of them alone: then the other one must not pass for it."""
+    found = [({_look(name) for name in _called(test["rows"], own.get(test["digest"], {}))}, "lock" in test["rows"][0], test["digest"] in own) for test in tests]
     notes = []
-    for place, (name, locked) in enumerate(found):
-        twin = any((locked or other_locked) and _alike(name, other) for number, (other, other_locked) in enumerate(found) if number != place)
+    for place, (names, locked, ours) in enumerate(found):
+        twins = [other_locked for number, (others, other_locked, theirs) in enumerate(found) if number != place
+                 and (locked or other_locked or ours != theirs) and any(_alike(name, other) for name in names for other in others)]
+        why = "compare the lock" if locked else "this one has no lock" if any(twins) else "compare the dataset"
         notes.append('<p class="warn">Another benchmark on this board has the same name, or one that looks like it. They are not the same: '
-                     f'{"compare the lock" if locked else "this one has no lock"}.</p>\n' if twin else "")
+                     f'{why}.</p>\n' if twins else "")
     return notes
 
 

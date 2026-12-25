@@ -256,4 +256,4 @@ export function bitcoinLines(proofs, M) {
   }
   return [...(b.checked_against === null && b.text !== line ? [b.text] : []), line, ...tail];
 }
-export const P_2858efbb = true; // see version.js
+export const P_9e97def5 = true; // see version.js

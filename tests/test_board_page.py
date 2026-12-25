@@ -402,6 +402,95 @@ def test_the_order_is_the_owners_then_the_oldest_time_and_never_the_number_of_re
     assert order("c") == (["Old", "Middle", "New", "None"], False)
 
 
+TWIN, WARNS = "Not the only test with a name like this", "Another benchmark on this board has the same name, or one that looks like it. They are not the same: "
+
+
+def named_lock(name, cases=CASES):
+    return LOCKS.build("cases-jsonl-v1", cases, name, {"conditions": [{"name": "pass", "source": "any", "test": "==", "value": "1"}]})
+
+
+def on_dataset(title, sha256, name="Speed", scores=((1, 2), (1, 2))):
+    """A plain plan that says that it ran on the dataset with this digest. Nobody checks that."""
+    return plain(title, list(scores), setup={**SETUP, "dataset": {"name": name, "sha256": sha256}, "model": {"name": title}})
+
+
+@pytest.mark.parametrize("long, short, theirs, theirs_short, alike", [
+    ("GSM8K, 1,319 questions", "GSM8K", "GSM8K", None, True), ("GSM8K, 1,319 questions", "GSM8K", "g5m-8k", None, False), ("GSM8K, 1,319 questions", "GSM8K", "gsm-8K", None, True),
+    ("GSM8K, 1,319 questions", "GSM8K", "GSM8K: 1319 questions", None, True), ("Long one", "GSM8K", "Another", "GSM8K", True), ("Long one", "Short one", "Another", "Long one", True),
+    ("GSM8K, 1,319 questions", "GSM8K", "Speed", None, False), ("GSM8K, 1,319 questions", "GSM8K", "Speed", "Fast", False)])
+def test_a_name_of_the_owner_and_a_name_of_the_record_that_look_the_same_are_told(tmp_path, long, short, theirs, theirs_short, alike):
+    """A stranger's lock can have the short name that the owner gave to another test, with 20 easy cases behind it."""
+    reg, ours, other = tmp_path/"reg", named_lock(long), named_lock(theirs, [f"easy-{number}" for number in range(20)])
+    put(reg, plan(ours, runs(12, 14), title="Ours"))
+    put(reg, plan(other, runs(20, 20), title="Stranger"))
+    words_file(reg, {"sha256": LOCKS.digest(ours), "name": short}, *([{"sha256": LOCKS.digest(other), "name": theirs_short}] if theirs_short else []))
+    page = built(reg, tmp_path/"site")[1]
+    assert [(TWIN in line, part.count(WARNS + "compare the lock.")) for line, part in zip(lines(page), sections(page))] == [(alike, int(alike))] * 2
+
+
+@pytest.mark.parametrize("theirs, alike", [("GSM8K", True), ("gsm 8k", True), ("gsm8k-main", True), ("Speed", False)])
+def test_a_plain_test_with_the_name_of_a_test_of_the_owner_says_so_too(tmp_path, theirs, alike):
+    """The tests of the owner can be plain ones. Two plain tests say nothing about a name that they share, unless the owner speaks for one of them."""
+    reg = tmp_path/"reg"
+    put(reg, on_dataset("Ours", "aa" * 32, "gsm8k-main"))
+    put(reg, on_dataset("Stranger", "bb" * 32, theirs))
+    assert "looks like it" not in built(reg, tmp_path/"bare")[1]
+    words_file(reg, {"sha256": "aa" * 32, "name": "GSM8K"})
+    page = built(reg, tmp_path/"site")[1]
+    assert [(TWIN in line, part.count(WARNS + "compare the dataset.")) for line, part in zip(lines(page), sections(page))] == [(alike, int(alike))] * 2
+    assert [re.findall("Dataset <b>(.*?)</b>", part) for part in sections(page)] == [["aa" * 6], ["bb" * 6]]
+    # Whoever speaks for both knows that they have one name.
+    words_file(reg, {"sha256": "aa" * 32, "name": "GSM8K"}, {"sha256": "bb" * 32})
+    assert "looks like it" not in built(reg, tmp_path/"both")[1]
+    # Beside a lock, a plain test says that it has none.
+    put(reg, plan(named_lock("GSM8K"), runs(20, 20), title="Lock"))
+    ours = sections(built(reg, tmp_path/"lock")[1])[0]
+    assert ours.count(WARNS + "this one has no lock.") == 1
+
+
+def test_no_record_on_our_dataset_hides_a_name_with_another_one(tmp_path):
+    """The best record gives the long name of a plain test. The names of the others count too."""
+    reg = tmp_path/"reg"
+    put(reg, on_dataset("Ours", "aa" * 32, "Sums"))
+    put(reg, on_dataset("Stranger", "aa" * 32, "Something else", ((2, 2), (2, 2))))
+    put(reg, plan(named_lock("sums"), runs(20, 20), title="Lock"))
+    assert sorted(TWIN in line for line in lines(built(reg, tmp_path/"site")[1])) == [True, True]
+
+
+def test_a_plain_plan_with_the_digest_of_our_lock_gets_no_word_and_no_place_of_the_owner(tmp_path):
+    """Anyone can write any digest into setup.dataset.sha256. The digest of a lock that is on the board belongs to that lock."""
+    reg, first, second = tmp_path/"reg", named_lock("Ours, the long name"), named_lock("Second", ["a", "b"])
+    put(reg, plan(first, runs(12, 14), title="First"))
+    put(reg, plan(second, runs(1, 1, cases=2), title="Second"))
+    put(reg, on_dataset("Stranger", LOCKS.digest(first), "A name", ((2, 2), (2, 2))))
+    words_file(reg, {**OURS, "sha256": LOCKS.digest(first)}, {"sha256": LOCKS.digest(second)})
+    (reg/"benchmarks.json").write_text(json.dumps({"format": registry.BENCHMARKS_FORMAT, "asks": {LOCKS.digest(first): "Twenty sums."}}))
+    page = built(reg, tmp_path/"site")[1]
+    assert re.findall(r"<h2>(.*?)</h2>", page) == ["Short", "Second", "A name"]
+    assert re.findall(r'id="(test:[^"]+)"', page) == ["test:short", "test:second", "test:a-name"]
+    assert [page.count(text) for text in ("Two words", "One sentence.", "Not a ranking.", "Twenty sums.")] == [1, 1, 1, 1]
+    theirs = sections(page)[2]
+    assert "Stranger" in theirs and "The owner of this board says" not in theirs and "Sorted by score." in theirs
+    # A plain test with a digest of its own keeps its words.
+    words_file(reg, {**OURS, "sha256": "cc" * 32})
+    put(reg, on_dataset("Plain", "cc" * 32, "Plain name"))
+    page = built(reg, tmp_path/"plain")[1]
+    assert re.findall(r"<h2>(.*?)</h2>", page)[0] == "Short" and "Two words" in sections(page)[0]
+
+
+def test_words_that_no_test_has_leave_no_sentence_about_the_owner(tmp_path):
+    """After a typing error in a digest nobody chose an order, and no short name stands on the page."""
+    reg, lock = tmp_path/"reg", named_lock("Sums")
+    put(reg, plan(lock, runs(12, 14), title="One"))
+    put(reg, plain("Other", [(1, 2), (1, 2)]))
+    words_file(reg)
+    without = built(reg, tmp_path/"without")[1]
+    words_file(reg, {**OURS, "sha256": "ab" * 32})
+    page = built(reg, tmp_path/"typo")[1]
+    assert "chose the order" not in page and "words of whoever keeps this board" not in page
+    assert "The tests stand in the order of their oldest checked time, not of their scores." in page and page == without
+
+
 GOOD = {"format": registry.WORDS_FORMAT, "tests": [OURS], "owner": {
     "home": {"text": "A::B", "accent": "::", "link": "https://example.org/"}, "links": [{"text": "x", "link": "/a/b.html#c"}] * 6, "note": "n", "font": "/a.woff2", "icon": "/i.svg", "address": "https://example.org/b/"}}
 

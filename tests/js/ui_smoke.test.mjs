@@ -444,6 +444,49 @@ test('S-3: Stop ends the download of a share link, for one file and for two', as
   go('');
 });
 
+test('a comparison link that GitHub refuses leaves no line about waiting, after Stop, at the end and beside another file', async () => {
+  const refused = () => new Response('no', { status: 429 });
+  for (const name of ['busy-a.json', 'busy-b.json']) put(name, refused);
+  const link = `#gh=${at('busy-a.json')}&base=${at('busy-b.json')}`;
+  const waits = (seconds) => until(() => nodes.status.textContent === `GitHub did not give the file yet. This page asks again in ${seconds} seconds…`);
+  const both = (words) => until(() => ['base', 'cand'].every((s) => nodes[`state-${s}`].textContent === `This page could not check the file: ${words}`));
+  const later = (ms) => new Promise((r) => { real(r, ms); });
+  // The pauses of 2 and 6 seconds are short ones here.
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === 2000 || ms === 6000 ? ms / 20 : ms, ...rest);
+  try {
+    go(link);
+    await waits(2);
+    await nodes.stop.click();
+    await both('you stopped the download.');
+    await until(() => nodes.status.textContent === '');
+    go('');
+    go(link);
+    await waits(6);
+    await both('GitHub is limiting requests from your network. Try again later.');
+    await until(() => nodes.status.textContent === '');
+    // A file that the reader chose in a pause has the line for itself, and a comparison that ends later says nothing there.
+    go(link);
+    await waits(2);
+    await pickFile('file', new TextEncoder().encode('{}'), 'mine.json');
+    await checked();
+    nodes.status.textContent = 'About mine.json';
+    await both('GitHub is limiting requests from your network. Try again later.');
+    await later(50);
+    assert.equal(nodes.status.textContent, 'About mine.json');
+  } finally {
+    globalThis.setTimeout = real;
+  }
+  // Two files from the field, without a link in the address: the line about loading goes too.
+  put('one.json', await side('PPPPP', 'one'));
+  put('gone.json', () => new Response('no', { status: 404 }));
+  go(`#gh=${at('one.json')}&base=${at('gone.json')}`);
+  assert.equal(nodes.status.textContent, 'This link compares two receipts. Loading them…');
+  await until(() => nodes['state-base'].textContent.startsWith('This page could not check the file: GitHub has no public file') && nodes['state-cand'].textContent.includes('one.json'));
+  await until(() => nodes.status.textContent === '');
+  go('');
+});
+
 test('a changed copy has no address and is never what "Use the receipt above" takes', async () => {
   go(`#gh=${at('sample.json')}`);
   await checked();

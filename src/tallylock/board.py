@@ -374,15 +374,16 @@ def _benchmark_key(setup):
 
 def _tests(rows) -> list[dict]:
     """The tests of the board: the rows of one lock, or the plain plans on one dataset, each with its lists. Only what TallyLock compares
-    stands in one list: with the same lock or dataset, harness, prompt, settings and metrics. The oldest checked time comes first."""
+    stands in one list: with the same lock or dataset, harness, prompt, settings and metrics. The oldest checked time comes first.
+    digest: what the words of the owner go by. A plain plan can name any digest, so the one of a lock on the board belongs to that lock alone."""
     from . import boardlock
-    found = {}
+    found, locks = {}, {row["lock"]["sha256"] for row in rows if "lock" in row}
     for row in rows:
         dataset = (row["setup"].get("dataset") or {}) if isinstance(row["setup"], dict) else None
         key = (("lock", row["lock"]["sha256"]) if "lock" in row else ("none",) if dataset is None else
                ("dataset", json.dumps(dataset.get("sha256") or [dataset.get("name"), dataset.get("version")])))
         found.setdefault(key, []).append(row)
-    return [{"rows": own, "lists": boardlock.groups(own), "digest": own[0]["lock"]["sha256"] if key[0] == "lock" else _dataset_digest(own[0]["setup"])}
+    return [{"rows": own, "lists": boardlock.groups(own), "digest": own[0]["lock"]["sha256"] if key[0] == "lock" else None if (named := _dataset_digest(own[0]["setup"])) in locks else named}
             for key, own in sorted(found.items(), key=lambda item: boardlock.since(item[1]))]
 
 
@@ -822,6 +823,7 @@ def _html(rows, excluded, groups, asks, words=None) -> str:
     owner, own = words.get("owner", {}), {item["sha256"]: item for item in words.get("tests", ())}
     titles, order = {row["plan_id"]: row["title"] for row in rows}, list(own)
     tests = sorted(_tests(rows), key=lambda test: order.index(test["digest"]) if test["digest"] in own else len(order))
+    chosen = any(test["digest"] in own for test in tests)
     locked, plain = any("lock" in row for row in rows), any("lock" not in row for row in rows)
     # What holds for every record stands once, at the top.
     none_timed = bool(rows) and all(_untimed(row) == NO_TIME for row in rows)
@@ -847,7 +849,7 @@ def _html(rows, excluded, groups, asks, words=None) -> str:
     for test in tests:
         for group in test["lists"]:
             names.update(_short_titles(group))
-    for test, remark in zip(tests, boardlock.remarks([test["rows"] for test in tests])):
+    for test, remark in zip(tests, boardlock.remarks(tests, own)):
         said = own.get(test["digest"], {})
         long = test["rows"][0]["lock"]["name"] if "lock" in test["rows"][0] else _benchmark_name(test["rows"][0]["setup"])
         parts.append(_test(test, said, remark, _slug(said.get("name") or long, used), anchors, names, asks))
@@ -871,8 +873,8 @@ def _html(rows, excluded, groups, asks, words=None) -> str:
            'Records stand in one list only when they are of the same test: same dataset, harness, prompt template and decoding settings.'
            + (" With a lock, that is the same lock and the same recorded settings." if locked else "")
            + (" With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too." if ruled else ""),
-           *([_ORDER[bool(own)]] if len(tests) > 1 else []),
-           *(["The short names and the descriptions of the tests are the words of whoever keeps this board. TallyLock does not check them."] if own else []),
+           *([_ORDER[chosen]] if len(tests) > 1 else []),
+           *(["The short names and the descriptions of the tests are the words of whoever keeps this board. TallyLock does not check them."] if chosen else []),
            'Each entry has a receipt file you can check yourself, in your browser at <a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.',
            *(["Some claims count other records in the folder that they come from. An entry here is one record, and shows nothing about the others."]
              if any(row["other_plans_not_in_bundle"] and row["_number"] == 1 for row in rows) else [])]
