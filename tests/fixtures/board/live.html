@@ -3,244 +3,292 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="AI test scores, each with the record of its runs, computed again from that record.">
 <title>TallyLock Receipts Board</title>
 <style>
-:root { color-scheme: dark; --bg: #000000; --ink: #f4f6f8; --muted: #a5b0be; --faint: #8b98aa; --accent: #6aa8f0;
-  --accent-soft: rgba(106,168,240,0.16); --rule: #243247;
-  --panel: transparent; --panel-hi: #070c14; --warn: #ffd9a0; --bad: #ff9d8a; }
+:root { color-scheme: dark; --bg: #000000; --ink: #f4f6f8; --read: #c9d3de; --muted: #a5b0be; --accent: #6aa8f0; --rule: #243247; --soft: #172131;
+  --edge: #4a5d7a; --panel-hi: #0a111c; --warn: #ffd9a0; --bad: #ff9d8a; --grid: 300px minmax(0, 1fr) 200px 40px; --ease: cubic-bezier(.2,.8,.2,1);
+  --sans: "Board font", "Schibsted Grotesk", system-ui, sans-serif; }
 /* Dark by design. On paper, or when a reader asks for light and more contrast, it is black on white. */
-@media print, (prefers-color-scheme: light) and (prefers-contrast: more) { :root { color-scheme: light; --bg: #ffffff; --ink: #000000; --muted: #444444; --faint: #555555;
-  --accent: #1d5ca8; --accent-soft: rgba(29,92,168,0.12); --rule: #bbbbbb; --panel-hi: #f4f6f8; --warn: #7a5600; --bad: #a3271f; } }
+@media print, (prefers-color-scheme: light) and (prefers-contrast: more) { :root { color-scheme: light; --bg: #ffffff; --ink: #000000; --read: #222222; --muted: #444444;
+  --accent: #1d5ca8; --rule: #999999; --soft: #bbbbbb; --edge: #555555; --panel-hi: #f4f6f8; --warn: #7a5600; --bad: #a3271f; } }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scrollbar-width: none; }
+html { -webkit-text-size-adjust: 100%; scrollbar-width: none; scroll-padding-top: 12px; }
 html::-webkit-scrollbar { display: none; }
-body { margin: 0; padding: 20px 18px 56px; background: var(--bg); color: var(--ink); font: 16px/1.55 "Schibsted Grotesk", system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-main { max-width: 1120px; margin: 0 auto; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
 a { color: var(--accent); }
-p, li, dd, strong, code, .claim, .warn, .title { overflow-wrap: anywhere; }
-.mono, .claim, code, .num { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
-code { font-size: 0.92em; }
-h1 { font-size: clamp(3rem, 11vw, 8rem); line-height: 0.88; letter-spacing: -0.05em; font-weight: 900; margin: 0 0 20px -0.04em; }
-h2 { font-size: 1.05rem; font-weight: 700; color: var(--accent); margin: 0 0 6px; }
-p.lead { color: var(--ink); max-width: 44em; margin: 0 0 14px; font-size: 1.06rem; }
-p.from { max-width: 44em; margin: 0 0 22px; color: var(--muted); }
-details.how { margin: 0 0 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-details.how > summary { min-height: 44px; padding: 10px 0; font-weight: 700; cursor: pointer; }
-details.how .legend { margin: 14px 0; }
-p.asks { max-width: 44em; margin: 0 0 14px; }
-p.note { color: var(--faint); font-size: 0.88rem; margin: 10px 0; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; }
-.stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-.stats dt { font-size: 1rem; font-weight: 500; color: var(--muted); }
-.stats dd { margin: 0; font-family: "Schibsted Grotesk", system-ui, sans-serif; font-size: 3.4rem; font-weight: 900; letter-spacing: -0.05em; line-height: 0.95; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.84rem; color: var(--muted); margin: 0 0 8px; }
-.legend span { display: inline-flex; align-items: center; gap: 8px; }
-.key { position: relative; display: inline-block; width: 22px; height: 12px; }
-.key.k-dot::after, .key.k-band::after, .key.k-tick::after { content: ""; position: absolute; top: 50%; transform: translate(-50%, -50%); left: 50%; }
-.key.k-dot::after { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.key.k-band::after { width: 22px; height: 6px; border-radius: 3px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.key.k-tick::after { width: 8px; height: 8px; border: 2px solid var(--ink); border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
-.bench { margin-top: 44px; }
-.bench-title { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.035em; margin: 0 0 12px; line-height: 1.08; }
-.setup { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 18px; }
-.chip { display: inline-block; max-width: 100%; font-size: 0.86rem;
-  color: var(--muted); background: var(--panel); overflow-wrap: anywhere; }
-.chip b { color: var(--ink); font-weight: 600; }
-.axis { display: grid; grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 7.6rem 1.4rem; gap: 14px; padding: 0 18px; margin-bottom: 6px; }
-.axis .scale { grid-column: 3; display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--faint); }
-ol.ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-ol.ladder > li { margin: 0; }
-.tie-link { display: flex; align-items: center; gap: 10px; padding: 3px 0 3px 34px; font-size: 0.76rem; color: var(--accent); }
-.tie-link::before { content: ""; width: 2px; height: 18px; background: var(--accent); border-radius: 1px; opacity: 0.7; }
-.gap { height: 10px; }
-details.entry { border-top: 1px solid var(--rule); background: var(--panel); transition: background 0.3s, opacity 0.35s; }
-details.entry[open] { border-top-color: var(--accent); background: var(--panel-hi); }
-.ladder:has(details[open]) details.entry:not([open]) { opacity: 0.85; }
-.ladder:has(details[open]) details.entry:not([open]):hover { opacity: 1; }
-details.entry > summary { list-style: none; cursor: pointer; display: grid; align-items: center; gap: 14px;
-  grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 7.6rem 1.4rem; padding: 12px 18px; min-height: 64px; }
-details.entry > summary::-webkit-details-marker { display: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-details.entry:not([open]) > summary:hover { background: var(--panel-hi); }
-.rank { font-weight: 900; font-size: 1.4rem; color: var(--faint); text-align: center; }
-details[open] .rank { color: var(--accent); }
-.who { min-width: 0; display: grid; }
-.who .title { font-weight: 700; font-size: 1.02rem; line-height: 1.25; }
-.who .sub { color: var(--faint); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.track { position: relative; height: 22px; }
-.track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--rule); }
-.band { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 4px; background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent); }
-.mean { position: absolute; top: 50%; width: 12px; height: 12px; margin-left: -6px; transform: translateY(-50%); border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 0 3px var(--bg); }
-.best { position: absolute; top: 50%; width: 9px; height: 9px; margin-left: -4.5px; border: 2px solid var(--ink); border-radius: 2px;
-  transform: translateY(-50%) rotate(45deg); }
-.run { position: absolute; top: 50%; width: 9px; height: 9px; margin-left: -4.5px; transform: translateY(-50%); border-radius: 50%;
-  background: var(--ink); opacity: 0.85; box-shadow: 0 0 0 2px var(--panel-hi); }
-.nums { text-align: right; white-space: nowrap; }
-.nums .score { color: var(--accent); font-weight: 600; font-size: 1.02rem; }
-.nums .pm { color: var(--muted); font-size: 0.8rem; margin-left: 4px; }
-.nums .bestnum { display: block; color: var(--faint); font-size: 0.72rem; }
-.untimed { color: var(--warn); }
-.nums .untimed { display: block; font-size: 0.72rem; white-space: normal; }
-.chev { width: 10px; height: 10px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg);
-  transition: transform 0.4s cubic-bezier(.2,.8,.2,1); justify-self: center; margin-top: -4px; }
-details[open] .chev { transform: rotate(-135deg); margin-top: 4px; border-color: var(--accent); }
-.panel { overflow: hidden; }
-.panel-in { padding: 4px 22px 22px; display: grid; gap: 22px; }
-.panel-in > .note a { display: inline-block; padding: 12px 0; margin: -12px 0; }
-.fulltitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
-.panel h3 { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.015em; color: var(--ink); margin: 0 0 8px; }
-.runs .track { display: block; height: 30px; }
-.runs .track .run { width: 11px; height: 11px; margin-left: -5.5px; }
-.fails { margin-top: 6px; font-size: 0.82rem; color: var(--bad); }
-.fails .x { font-weight: 800; margin-right: 2px; }
-.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
-.facts div { border-top: 1px solid var(--rule); padding: 8px 0; min-width: 0; }
-.facts dt { font-size: 0.86rem; color: var(--muted); }
-.facts dd { margin: 2px 0 0; font-size: 0.92rem; }
-.tag { display: inline-block; padding: 1px 10px; border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
-  border-radius: 3px; font-size: 0.82rem; }
-ol.timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
-ol.timeline li { position: relative; padding: 0 0 14px 24px; font-size: 0.9rem; }
-ol.timeline li::before { content: ""; position: absolute; left: 0; top: 6px; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--bg); box-shadow: inset 0 0 0 2px var(--accent); }
-ol.timeline li.done::before { background: var(--accent); }
-ol.timeline li.wait::before { box-shadow: inset 0 0 0 2px var(--warn); }
-ol.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 18px; bottom: 0; width: 2px; background: var(--rule); }
-ol.timeline strong { display: block; font-weight: 600; }
-ol.timeline span { color: var(--muted); }
-.versus { display: flex; flex-wrap: wrap; gap: 2px 18px; }
-.versus .chip.ahead, .versus .chip.tied { color: var(--ink); }
-.block { position: relative; }
-.claim { color: var(--muted); font-size: 0.8rem; line-height: 1.6; margin: 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); }
-code.cmd { display: block; padding: 10px 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 3px; font-size: 0.8rem;
-  line-height: 1.5; user-select: all; overflow-wrap: anywhere; }
-.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
-.bar h3 { margin: 0; }
-button.copy { font: 700 0.86rem/1 "Schibsted Grotesk", system-ui, sans-serif; color: #f4f6f8;
-  background: #1b2635; border: 1px solid transparent; border-radius: 3px; min-height: 44px; padding: 0 15px; cursor: pointer; }
-button.copy:hover { background: var(--accent); color: var(--bg); }
-.warn { color: var(--warn); font-size: 0.88rem; }
-.by { color: var(--faint); font-size: 0.82rem; }
-ul.groups { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-ul.groups li { padding: 6px 0 6px 14px; border-left: 3px solid var(--accent); font-size: 0.92rem; }
-ul.groups li.warn { border-left-color: var(--warn); }
-.section { margin-top: 44px; }
-footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--faint); font-size: 0.84rem; }
-@media (max-width: 720px) {
-  body { padding-top: 14px; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stats dd { font-size: 2.8rem; }
-  .axis { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; padding: 0 14px; }
-  .axis .scale { grid-column: 1 / -1; }
-  details.entry > summary { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; grid-template-areas: "rank who nums chev" "track track track track";
-    gap: 6px 10px; padding: 12px 4px; }
-  .rank { grid-area: rank; } .who { grid-area: who; } .nums { grid-area: nums; } .chev { grid-area: chev; }
-  summary > .track { grid-area: track; }
-  .panel-in { padding: 4px 14px 18px; }
-  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tie-link { padding-left: 24px; }
+p, h2, h3 { margin: 0; }
+p, li, dd, h2, h3, code, .kind, .span b { overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.warn, .untimed { color: var(--warn); }
+.bad { color: var(--bad); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding: 14px 24px; max-width: 1168px; margin: 0 auto; }
+.top a { color: var(--ink); padding: 12px 0; font-weight: 600; font-size: 15px; text-underline-offset: 4px; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.top .home { font-weight: 900; text-decoration: none; letter-spacing: 0.01em; }
+.home i { color: var(--accent); font-style: normal; }
+main { max-width: 1168px; margin: 0 auto; padding: 10px 24px 30px; }
+h1 { font-size: clamp(3rem, 6vw, 4.8rem); line-height: 0.9; letter-spacing: -0.05em; font-weight: 900; margin: 0 0 16px -0.04em; }
+.intro { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; }
+.lead { font-size: 18px; color: var(--read); max-width: 36em; }
+.sum { color: var(--muted); font-size: 16px; white-space: nowrap; }
+.sum b { color: var(--ink); font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
+.sum b:not(:first-child) { margin-left: 14px; }
+.intro ~ .warn { margin-top: 10px; font-size: 15px; }
+summary { list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+summary::-webkit-details-marker { display: none; }
+/* A closed test: its name, every model as a dot, and from where to where the scores go. */
+.scale { display: grid; grid-template-columns: var(--grid); gap: 24px; color: var(--muted); font-size: 14px; margin: 20px 0 4px; }
+.scale .wide { display: flex; justify-content: space-between; }
+.scale > :only-child { grid-column: 1 / -1; }
+.slim { display: none; }
+.bench { border-top: 1px solid var(--rule); }
+.bench:last-of-type { border-bottom: 1px solid var(--rule); }
+.test > summary { display: grid; grid-template-columns: var(--grid); gap: 24px; align-items: center; min-height: 76px; padding: 8px 0; }
+.test h2, .span b { font-weight: 800; font-size: 26px; letter-spacing: -0.035em; line-height: 1.1; }
+.test h2.long { font-size: 21px; letter-spacing: -0.025em; }
+.kind, .span span { display: block; color: var(--muted); font-size: 15px; }
+.name .warn { display: block; font-size: 14px; }
+.span { text-align: right; }
+.span b { display: block; font-size: 20px; letter-spacing: -0.02em; color: var(--accent); line-height: 1.3; }
+.mini { position: relative; height: 16px; background: linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 1px no-repeat; }
+.mini u { position: absolute; left: calc(var(--x) * 1%); top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg); transition: transform 0.35s var(--ease); }
+.test > summary:hover .mini u { transform: scale(1.35); }
+.test[open] > summary .mini { opacity: 0.35; }
+.chev { width: 11px; height: 11px; border-right: 2.5px solid var(--muted); border-bottom: 2.5px solid var(--muted); transform: rotate(45deg); justify-self: center;
+  margin-top: -5px; transition: transform 0.35s var(--ease); }
+details[open] > summary > .chev { transform: rotate(-135deg); margin-top: 5px; border-color: var(--accent); }
+.body { padding: 0 0 26px; }
+.what { color: var(--read); max-width: 46em; margin-bottom: 14px; }
+.body > .warn, .body > .asks { max-width: 46em; margin-bottom: 14px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pick button { font: 600 15px/1.1 var(--sans); color: var(--ink); background: none; border: 1px solid var(--edge); border-radius: 3px; padding: 13px; cursor: pointer;
+  max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.pick [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
+html:not(.js) .pick { display: none; }
+.js .set.off { display: none; }
+.set + .set, .apart { margin-top: 18px; }
+.setting { color: var(--muted); font-size: 14px; }
+.setting b { color: var(--read); font-weight: 600; }
+.chip { display: inline-block; max-width: 100%; margin: 0 14px 2px 0; overflow-wrap: anywhere; }
+/* The models of a test. Each thin line is one run, the thick one is the average. */
+.axis, .entry > summary { display: grid; grid-template-columns: var(--grid); gap: 0 24px; align-items: center; }
+.axis span { grid-column: 2; position: relative; height: 20px; }
+.axis i { position: absolute; left: calc(var(--x) * 1%); transform: translateX(-50%); font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.axis .own i { transform: translateX(calc(var(--x) * -1%)); }
+.ladder { list-style: none; margin: 0; padding: 0; }
+.ladder > li { border-top: 1px solid var(--soft); }
+.entry, .entry > summary { transition: background 0.25s, box-shadow 0.25s; }
+.entry > summary { min-height: 46px; padding: 10px 0; }
+.entry[open] { background: var(--panel-hi); box-shadow: -18px 0 var(--panel-hi), 18px 0 var(--panel-hi); }
+@media (hover: hover) { .entry:hover { background: var(--panel-hi); box-shadow: -18px 0 var(--panel-hi), 18px 0 var(--panel-hi); } }
+.who { min-width: 0; }
+.who h3 { font-size: 17px; letter-spacing: -0.02em; line-height: 1.25; font-weight: 700; }
+.flags { display: block; font-size: 13.5px; line-height: 1.35; }
+.entry .num { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; text-align: right; overflow-wrap: anywhere; }
+.strip { position: relative; height: 24px; background: linear-gradient(var(--soft), var(--soft)) 0 50% / 100% 1px no-repeat; }
+.strip i, .strip u { position: absolute; left: calc(var(--x) * 1%); top: 4px; bottom: 4px; width: 1.5px; margin-left: -0.75px; background: var(--ink); opacity: 0.7; }
+.strip u { top: -1px; bottom: -1px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--accent); opacity: 1; }
+.ladder > .tie-link { border: 0; font-size: 13.5px; line-height: 18px; color: var(--accent); margin: -9px 0; position: relative; z-index: 1; width: max-content; max-width: 100%;
+  background: var(--bg); padding: 0 8px 0 0; }
+.in { padding: 8px 0 22px; }
+.big { display: flex; flex-wrap: wrap; gap: 10px 40px; margin: 0 0 16px; }
+.big dt { color: var(--muted); font-size: 14px; }
+.big dd { margin: 0; font-size: 30px; font-weight: 900; letter-spacing: -0.04em; line-height: 1.1; }
+.big .us { color: var(--accent); }
+.pm { font-size: 15px; color: var(--read); margin: -6px 0 16px; }
+.go { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { display: inline-block; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 15px; line-height: 1; padding: 15px 14px; border-radius: 3px;
+  text-decoration: none; }
+.ghost { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+.fine { color: var(--muted); font-size: 15px; max-width: 46em; margin-top: 16px; }
+.near { margin: 0 0 10px; font-size: 14px; }
+.more { margin-top: 8px; } .more + .more { margin-top: 0; }
+.more > summary { display: inline-block; padding: 12px 0; font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 4px;
+  text-decoration-color: var(--edge); }
+.more[open] > summary { color: var(--accent); }
+/* The long record. */
+.old { font-size: 15px; color: var(--read); max-width: 62em; overflow-wrap: anywhere; }
+.old p, .old div, .old ol, .old ul { margin-top: 10px; }
+.old h3 { font-size: 16px; color: var(--ink); margin: 18px 0 4px; }
+.old .bench-title { font-weight: 800; color: var(--ink); }
+.old .chip { margin-right: 16px; color: var(--muted); }
+.old .chip b { color: var(--read); }
+.old .note, .old .by { color: var(--muted); }
+.old code, .old .mono, .old .claim, .each { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.old .cmd { display: block; user-select: all; }
+.old .each { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 4px 12px; }
+.each b { display: inline-block; min-width: 24px; color: var(--muted); font-weight: 500; }
+.each .bad, .each .no { font-family: var(--sans); }
+.old dl { margin: 0; }
+.old dl div { margin-top: 8px; }
+.old dt { color: var(--muted); font-size: 14px; }
+.old dd { margin: 0; line-height: 1.4; }
+.old .timeline { padding-left: 18px; margin: 0; }
+.timeline li { margin-top: 8px; }
+.timeline li.wait::marker { color: var(--warn); }
+.timeline strong { display: block; color: var(--ink); }
+button.copy { font: 600 14px/1 var(--sans); color: var(--ink); background: none; border: 1px solid var(--edge); border-radius: 3px; padding: 14px; margin: 6px 0; cursor: pointer; }
+.after { margin-top: 26px; font-size: 15px; color: var(--read); }
+.after h2 { font-size: 17px; color: var(--ink); }
+.after ul { padding-left: 18px; margin: 6px 0 0; }
+footer { color: var(--muted); font-size: 14px; margin-top: 18px; max-width: 52em; }
+footer p + p { margin-top: 8px; }
+@media (max-width: 900px) {
+  .top { padding: 8px 18px; gap: 0 16px; } .top nav { gap: 0 14px; }
+  main { padding: 10px 18px 20px; }
+  h1 { font-size: 3.15rem; margin-bottom: 12px; } .lead { font-size: 17px; }
+  .intro { display: block; } .sum { margin: 10px 0 14px; }
+  .scale { display: block; margin: 0 0 10px; } .scale .wide { display: none; } .slim { display: inline; }
+  .test > summary { grid-template-columns: minmax(38%, 1fr) auto 22px; gap: 2px 12px; padding: 14px 0 16px; min-height: 0; }
+  .test h2 { font-size: 25px; } .test h2.long { font-size: 18px; } .warn + .scale { margin-top: 10px; } .kind, .span span { font-size: 14px; } .span b { font-size: 18px; line-height: 1.52; }
+  .span { max-width: 46vw; }
+  .mini { grid-column: 1 / -1; grid-row: 2; margin-top: 8px; } .test[open] > summary .mini { display: none; }
+  .axis, .axis span { display: block; }
+  .entry > summary { grid-template-columns: minmax(0, 1fr) auto 22px; gap: 0 12px; min-height: 62px; padding: 7px 0 10px; }
+  .entry .strip { grid-column: 1 / -1; grid-row: 2; height: 20px; }
+  .who h3 { font-size: 16px; } .entry .num { font-size: 18px; max-width: 46vw; }
+  .big { gap: 8px 26px; } .big dd { font-size: 26px; }
+  .ladder > .tie-link { line-height: 16px; margin: -8px 0; } .tie-link + li > .entry > summary { padding-top: 12px; }
 }
-/* A high-contrast mode takes the backgrounds away and shows the border of a button. The marks of the charts get the text colour. */
-@media (forced-colors: active) { .mean, .run, .key.k-dot::after, .tie-link::before, ol.timeline li.done::before { background: CanvasText; }
-  .band, .key.k-band::after, ol.timeline li::before { border: 1px solid CanvasText; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+@media (max-width: 350px) {
+  .top { gap: 0 12px; } .top nav { gap: 0 12px; } .top a { font-size: 14px; }
+  .test h2 { font-size: 22px; } .kind, .span span { font-size: 13px; } .who h3 { font-size: 15px; }
+  .btn { padding: 15px 11px; } .sum b:not(:first-child) { margin-left: 8px; } .pick button { padding: 13px 9px; font-size: 14px; }
+}
+/* On paper everything is open, and there is nothing to press. */
+@media print {
+  details::details-content { display: block; content-visibility: visible; height: auto; }
+  .js .set.off { display: block; } .pick, .go, .top nav, .chev, button.copy { display: none; }
+  .entry[open] { background: none; box-shadow: none; } .entry > summary, .test > summary { break-after: avoid; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+/* A high-contrast mode takes the backgrounds away. The marks of the charts get the text colour. */
+@media (forced-colors: active) { .mini u, .strip i, .strip u { background: CanvasText; forced-color-adjust: none; } .btn, .pick button { border: 1px solid; }
+  .pick [aria-pressed=true] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 </style>
 </head>
 <body>
 <main>
-<header>
 <h1>Receipts Board</h1>
-<p class="lead">Scores from AI tests, each with the record of its runs. When this page was built, TallyLock computed every score again from its recorded runs. This board ran no test. Tap an entry to see each run.</p>
-<p class="from">All 4 entries name “TriplePass Labs (Colony Zero founders)” as their submitter.</p>
-<dl class="stats"><div><dt>Entries</dt><dd class="num">4</dd></div><div><dt>Runs recorded</dt><dd class="num">20</dd></div><div><dt>Failed runs</dt><dd class="num">0</dd></div><div><dt>Benchmarks</dt><dd class="num">1</dd></div></dl>
-<details class="how">
-<summary>How to read this board</summary>
-<p>The score is the average over the completed runs, with its 95% range. It is not the best run. Failed runs are shown as failed.</p>
-<p class="legend"><span><i class="key k-dot"></i>score (average of runs)</span><span><i class="key k-band"></i>95% range</span><span><i class="key k-tick"></i>best single run</span></p>
-<p class="note">Each entry has a receipt file you can check yourself, in your browser at <a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>
-</details>
-</header>
+<div class="intro"><p class="lead">AI test scores, each with the record of its runs. Open a test, then a model.</p><p class="sum"><b>4</b> records <b>20</b> runs <b>0</b> failed runs</p></div>
+<p class="scale"><span>Each dot is one model<span class="slim">, from 0% to 100%</span>.</span><span class="wide" aria-hidden="true"><span>0%</span><span>100%</span></span></p>
 <section class="bench">
-<h2>Benchmark 1</h2>
-<p class="bench-title">Colony Zero sealed set 4 (EXP-CZ-003a, revealed), board subset: 100 lowest task_ids per family</p>
-<details class="how">
-<summary>Settings of this benchmark</summary>
-<div class="setup"><span class="chip">Harness <b>colony-zero cz.exe probe (Season 0 build), llama.cpp b11539 Vulkan, RX 9070 XT</b></span><span class="chip">Prompt template <b>aaae0e27e713</b></span><span class="chip">Dataset <b>8cfbd91929fb</b></span><span class="chip">max_tokens <b>512</b></span><span class="chip">min_p <b>0.05</b></span><span class="chip">samples <b>1</b></span><span class="chip">seed <b>attempt seed via --sample-seed-base</b></span><span class="chip">temperature <b>0.7</b></span><span class="chip">template <b>P3</b></span><span class="chip">top_k <b>40</b></span><span class="chip">top_p <b>0.95</b></span></div>
-</details>
-<p class="note">0.294 means 29.4%. The runs recorded counts, such as 107 of 400.</p>
-<div class="axis" aria-hidden="true"><span class="scale num"><span>0.180</span><span>0.253</span><span>0.326</span></span></div>
+<details class="test" id="test:colony-zero-sealed-set-4"><summary><span class="name"><h2 class="long">Colony Zero sealed set 4 (EXP-CZ-003a, revealed), board subset: 100 lowest task_ids per family</h2></span><span class="mini" aria-hidden="true"><u style="--x:29.40"></u><u style="--x:24.60"></u><u style="--x:22.20"></u><u style="--x:20.40"></u></span><span class="span"><b>20% to 29%</b><span>4 models, 20 runs</span></span><span class="chev" aria-hidden="true"></span></summary>
+<div class="body"><div class="set"><div class="axis" aria-hidden="true"><span class=""><i style="--x:13.74">20%</i><i style="--x:47.95">25%</i><i style="--x:82.16">30%</i></span></div>
 <ol class="ladder">
-<li><details class="entry" id="quentin"><summary><span class="rank">1</span><span class="who"><span class="title">Quentin (Qwen3 0.6B, Q8_0)</span><span class="sub">Qwen__Qwen3-0.6B-q8_0</span></span><span class="track"><span class="band" style="left:63.00%;width:30.10%"></span><span class="best" style="left:90.37%" title="best run 0.312"></span><span class="mean" style="left:78.05%" title="score 0.294"></span></span><span class="nums num"><span class="score">0.294</span><span class="pm">± 0.022</span><span class="bestnum">best 0.312</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><p class="fulltitle">Quentin (Qwen3 0.6B, Q8_0) on Colony Zero sealed set 4, board subset</p><p><a href="../verify/">Check it in your browser</a> · <a href="receipts/40a62f35.tallylock.json" download>Receipt file</a></p><div class="runs"><h3>Each run</h3><span class="track"><span class="run" style="left:60.26%" title="run 1: 0.268"></span><span class="run" style="left:82.16%" title="run 2: 0.300"></span><span class="run" style="left:90.37%" title="run 3: 0.312"></span><span class="run" style="left:71.89%" title="run 4: 0.285"></span><span class="run" style="left:83.52%" title="run 5: 0.302"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.294 ± 0.022</dd></div><div><dt>Best run</dt><dd>0.312 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>Qwen__Qwen3-0.6B-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh quentin {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 4 min 14 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:08 UTC to Nov 8, 2026 04:12 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ahead">Ahead of Grace (Granite 4.0 H 350M, Q8_0) beyond noise</span><span class="chip ahead">Ahead of Quinn (Qwen3.5 0.8B, Q8_0) beyond noise</span><span class="chip ahead">Ahead of Graham (Granite 4.0 350M, Q8_0) beyond noise</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-40a62f35a299" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="c-40a62f35a299">0.312 best of 5 runs; adjusted 0.294 ± 0.022 (95% CI, 5 completed, 0 failed); plan 40a62f35 (2 of 4 in repo); ledger 57cc2acf; tallylock check</p><p class="note">This record is number 2 in the folder that it comes from. The earlier one is not part of this entry. It can be an entry of its own.</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-40a62f35a299" hidden>Copy</button></div><code class="cmd" id="r-40a62f35a299">tallylock verify REGISTRY/entries/40a62f35a2998ea96a71b0942e6d5729df303c17c37b8f4e6a837529a2f8d03a/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">40a62f35a299</span>.</p></div></div></div></details></li>
-<li class="gap" aria-hidden="true"></li>
-<li><details class="entry" id="grace"><summary><span class="rank">2</span><span class="who"><span class="title">Grace (Granite 4.0 H 350M, Q8_0)</span><span class="sub">ibm-granite__granite-4.0-h-350m-q8_0</span></span><span class="track"><span class="band" style="left:36.32%;width:17.79%"></span><span class="best" style="left:54.79%" title="best run 0.260"></span><span class="mean" style="left:45.21%" title="score 0.246"></span></span><span class="nums num"><span class="score">0.246</span><span class="pm">± 0.013</span><span class="bestnum">best 0.260</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><p class="fulltitle">Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset</p><p><a href="../verify/">Check it in your browser</a> · <a href="receipts/de3de50a.tallylock.json" download>Receipt file</a></p><div class="runs"><h3>Each run</h3><span class="track"><span class="run" style="left:37.68%" title="run 1: 0.235"></span><span class="run" style="left:49.32%" title="run 2: 0.252"></span><span class="run" style="left:54.79%" title="run 3: 0.260"></span><span class="run" style="left:39.74%" title="run 4: 0.238"></span><span class="run" style="left:44.53%" title="run 5: 0.245"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.246 ± 0.013</dd></div><div><dt>Best run</dt><dd>0.260 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>ibm-granite__granite-4.0-h-350m-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh grace {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 3 min 42 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:13 UTC to Nov 8, 2026 04:16 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Quentin (Qwen3 0.6B, Q8_0) beyond noise</span><span class="chip tied">Tied with Quinn (Qwen3.5 0.8B, Q8_0)</span><span class="chip ahead">Ahead of Graham (Granite 4.0 350M, Q8_0) beyond noise</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-de3de50abeb7" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="c-de3de50abeb7">0.260 best of 5 runs; adjusted 0.246 ± 0.013 (95% CI, 5 completed, 0 failed); plan de3de50a (3 of 4 in repo); ledger 8270893c; tallylock check</p><p class="note">This record is number 3 in the folder that it comes from. The earlier ones are not part of this entry. They can be entries of their own.</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-de3de50abeb7" hidden>Copy</button></div><code class="cmd" id="r-de3de50abeb7">tallylock verify REGISTRY/entries/de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">de3de50abeb7</span>.</p></div></div></div></details></li>
-<li class="tie-link" aria-hidden="true">statistical tie: the gap is within run-to-run noise</li>
-<li><details class="entry" id="quinn"><summary><span class="rank">3</span><span class="who"><span class="title">Quinn (Qwen3.5 0.8B, Q8_0)</span><span class="sub">Qwen__Qwen3.5-0.8B-q8_0</span></span><span class="track"><span class="band" style="left:6.90%;width:43.78%"></span><span class="best" style="left:53.42%" title="best run 0.258"></span><span class="mean" style="left:28.79%" title="score 0.222"></span></span><span class="nums num"><span class="score">0.222</span><span class="pm">± 0.032</span><span class="bestnum">best 0.258</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><p class="fulltitle">Quinn (Qwen3.5 0.8B, Q8_0) on Colony Zero sealed set 4, board subset</p><p><a href="../verify/">Check it in your browser</a> · <a href="receipts/2527c205.tallylock.json" download>Receipt file</a></p><div class="runs"><h3>Each run</h3><span class="track"><span class="run" style="left:24.00%" title="run 1: 0.215"></span><span class="run" style="left:53.42%" title="run 2: 0.258"></span><span class="run" style="left:12.37%" title="run 3: 0.198"></span><span class="run" style="left:41.11%" title="run 4: 0.240"></span><span class="run" style="left:15.11%" title="run 5: 0.202"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.222 ± 0.032</dd></div><div><dt>Best run</dt><dd>0.258 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>Qwen__Qwen3.5-0.8B-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh quinn {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 3 min 42 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:04 UTC to Nov 8, 2026 04:07 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Quentin (Qwen3 0.6B, Q8_0) beyond noise</span><span class="chip tied">Tied with Grace (Granite 4.0 H 350M, Q8_0)</span><span class="chip tied">Tied with Graham (Granite 4.0 350M, Q8_0)</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-2527c205532c" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="c-2527c205532c">0.258 best of 5 runs; adjusted 0.222 ± 0.032 (95% CI, 5 completed, 0 failed); plan 2527c205 (1 of 4 in repo); ledger 5b6966c5; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-2527c205532c" hidden>Copy</button></div><code class="cmd" id="r-2527c205532c">tallylock verify REGISTRY/entries/2527c205532c0f51979c0a75ef0597feb7f929b0dfa85e58553f445407519120/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">2527c205532c</span>.</p></div></div></div></details></li>
-<li class="tie-link" aria-hidden="true">statistical tie: the gap is within run-to-run noise</li>
-<li><details class="entry" id="graham"><summary><span class="rank">4</span><span class="who"><span class="title">Graham (Granite 4.0 350M, Q8_0)</span><span class="sub">ibm-granite__granite-4.0-350m-q8_0</span></span><span class="track"><span class="band" style="left:6.90%;width:19.15%"></span><span class="best" style="left:27.42%" title="best run 0.220"></span><span class="mean" style="left:16.48%" title="score 0.204"></span></span><span class="nums num"><span class="score">0.204</span><span class="pm">± 0.014</span><span class="bestnum">best 0.220</span></span><span class="chev" aria-hidden="true"></span></summary><div class="panel"><div class="panel-in"><p class="fulltitle">Graham (Granite 4.0 350M, Q8_0) on Colony Zero sealed set 4, board subset</p><p><a href="../verify/">Check it in your browser</a> · <a href="receipts/24aef689.tallylock.json" download>Receipt file</a></p><div class="runs"><h3>Each run</h3><span class="track"><span class="run" style="left:17.16%" title="run 1: 0.205"></span><span class="run" style="left:27.42%" title="run 2: 0.220"></span><span class="run" style="left:19.21%" title="run 3: 0.208"></span><span class="run" style="left:12.37%" title="run 4: 0.198"></span><span class="run" style="left:6.90%" title="run 5: 0.190"></span></span></div><dl class="facts"><div><dt>Score</dt><dd>0.204 ± 0.014</dd></div><div><dt>Best run</dt><dd>0.220 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>ibm-granite__granite-4.0-350m-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh graham {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 2 min 7 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:16 UTC to Nov 8, 2026 04:19 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Quentin (Qwen3 0.6B, Q8_0) beyond noise</span><span class="chip ">Behind Grace (Granite 4.0 H 350M, Q8_0) beyond noise</span><span class="chip tied">Tied with Quinn (Qwen3.5 0.8B, Q8_0)</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="c-24aef6898aff" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="c-24aef6898aff">0.220 best of 5 runs; adjusted 0.204 ± 0.014 (95% CI, 5 completed, 0 failed); plan 24aef689 (4 of 4 in repo); ledger f1449dd8; tallylock check</p><p class="note">This record is number 4 in the folder that it comes from. The earlier ones are not part of this entry. They can be entries of their own.</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="r-24aef6898aff" hidden>Copy</button></div><code class="cmd" id="r-24aef6898aff">tallylock verify REGISTRY/entries/24aef6898aff0adb655aaaf49c11383779cf442fd467ea88371db6e0cc7ae63c/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">24aef6898aff</span>.</p></div></div></div></details></li>
+<li><details class="entry" id="quentin"><summary><span class="who"><h3>Quentin (Qwen3 0.6B, Q8_0)</h3></span><span class="strip" role="img" aria-label="5 runs, from 26.8% to 31.2%"><i style="--x:60.26"></i><i style="--x:82.16"></i><i style="--x:90.37"></i><i style="--x:71.89"></i><i style="--x:83.52"></i><u style="--x:78.05"></u></span><span class="num">29.4%</span><span class="chev" aria-hidden="true"></span></summary>
+<div class="in"><dl class="big"><div><dt>Average of 5 runs</dt><dd class="us">29.4%</dd></div><div><dt>Lowest run</dt><dd>26.8%</dd></div><div><dt>Highest run</dt><dd>31.2%</dd></div></dl><p class="pm">The average is good to ± 2.2 points (95% range).</p><p class="go"><a class="btn" href="../verify/">Check it in your browser</a><a class="btn ghost" href="receipts/40a62f35.tallylock.json" download>Receipt file</a></p><details class="more"><summary>The full record</summary><div class="old"><p class="fulltitle">Quentin (Qwen3 0.6B, Q8_0) on Colony Zero sealed set 4, board subset</p><p>In this record 0.294 means 29.4%. The score is the average, not the best run.</p><div class="runs"><h3>Each run</h3><ol class="each"><li><b>1</b>0.268</li><li><b>2</b>0.300</li><li><b>3</b>0.312</li><li><b>4</b>0.285</li><li><b>5</b>0.302</li></ol></div><dl class="facts"><div><dt>Score</dt><dd>0.294 ± 0.022</dd></div><div><dt>Best run</dt><dd>0.312 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>Qwen__Qwen3-0.6B-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh quentin {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 4 min 14 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:08 UTC to Nov 8, 2026 04:12 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ahead">Ahead of Grace (Granite 4.0 H 350M, Q8_0) beyond noise</span><span class="chip ahead">Ahead of Quinn (Qwen3.5 0.8B, Q8_0) beyond noise</span><span class="chip ahead">Ahead of Graham (Granite 4.0 350M, Q8_0) beyond noise</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="claim:40a62f35a299" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="claim:40a62f35a299">0.312 best of 5 runs; adjusted 0.294 ± 0.022 (95% CI, 5 completed, 0 failed); plan 40a62f35 (2 of 4 in repo); ledger 57cc2acf; tallylock check</p><p class="note">This record is number 2 in the folder that it comes from. The earlier one is not part of this entry. It can be an entry of its own.</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="check:40a62f35a299" hidden>Copy</button></div><code class="cmd" id="check:40a62f35a299">tallylock verify REGISTRY/entries/40a62f35a2998ea96a71b0942e6d5729df303c17c37b8f4e6a837529a2f8d03a/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">40a62f35a299</span>.</p></div></div></details></div></details></li>
+<li><details class="entry" id="grace"><summary><span class="who"><h3>Grace (Granite 4.0 H 350M, Q8_0)</h3></span><span class="strip" role="img" aria-label="5 runs, from 23.5% to 26.0%"><i style="--x:37.68"></i><i style="--x:49.32"></i><i style="--x:54.79"></i><i style="--x:39.74"></i><i style="--x:44.53"></i><u style="--x:45.21"></u></span><span class="num">24.6%</span><span class="chev" aria-hidden="true"></span></summary>
+<div class="in"><dl class="big"><div><dt>Average of 5 runs</dt><dd class="us">24.6%</dd></div><div><dt>Lowest run</dt><dd>23.5%</dd></div><div><dt>Highest run</dt><dd>26.0%</dd></div></dl><p class="pm">The average is good to ± 1.3 points (95% range).</p><p class="go"><a class="btn" href="../verify/">Check it in your browser</a><a class="btn ghost" href="receipts/de3de50a.tallylock.json" download>Receipt file</a></p><details class="more"><summary>The full record</summary><div class="old"><p class="fulltitle">Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset</p><p>In this record 0.246 means 24.6%. The score is the average, not the best run.</p><div class="runs"><h3>Each run</h3><ol class="each"><li><b>1</b>0.235</li><li><b>2</b>0.252</li><li><b>3</b>0.260</li><li><b>4</b>0.238</li><li><b>5</b>0.245</li></ol></div><dl class="facts"><div><dt>Score</dt><dd>0.246 ± 0.013</dd></div><div><dt>Best run</dt><dd>0.260 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>ibm-granite__granite-4.0-h-350m-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh grace {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 3 min 42 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:13 UTC to Nov 8, 2026 04:16 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Quentin (Qwen3 0.6B, Q8_0) beyond noise</span><span class="chip tied">Tied with Quinn (Qwen3.5 0.8B, Q8_0)</span><span class="chip ahead">Ahead of Graham (Granite 4.0 350M, Q8_0) beyond noise</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="claim:de3de50abeb7" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="claim:de3de50abeb7">0.260 best of 5 runs; adjusted 0.246 ± 0.013 (95% CI, 5 completed, 0 failed); plan de3de50a (3 of 4 in repo); ledger 8270893c; tallylock check</p><p class="note">This record is number 3 in the folder that it comes from. The earlier ones are not part of this entry. They can be entries of their own.</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="check:de3de50abeb7" hidden>Copy</button></div><code class="cmd" id="check:de3de50abeb7">tallylock verify REGISTRY/entries/de3de50abeb724ad03d772eda72945aa17a3a818af12c84feb49090da27f6150/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">de3de50abeb7</span>.</p></div></div></details></div></details></li>
+<li class="tie-link">These two are too close to call</li>
+<li><details class="entry" id="quinn"><summary><span class="who"><h3>Quinn (Qwen3.5 0.8B, Q8_0)</h3></span><span class="strip" role="img" aria-label="5 runs, from 19.8% to 25.8%"><i style="--x:24.00"></i><i style="--x:53.42"></i><i style="--x:12.37"></i><i style="--x:41.11"></i><i style="--x:15.11"></i><u style="--x:28.79"></u></span><span class="num">22.2%</span><span class="chev" aria-hidden="true"></span></summary>
+<div class="in"><dl class="big"><div><dt>Average of 5 runs</dt><dd class="us">22.2%</dd></div><div><dt>Lowest run</dt><dd>19.8%</dd></div><div><dt>Highest run</dt><dd>25.8%</dd></div></dl><p class="pm">The average is good to ± 3.2 points (95% range).</p><p class="go"><a class="btn" href="../verify/">Check it in your browser</a><a class="btn ghost" href="receipts/2527c205.tallylock.json" download>Receipt file</a></p><details class="more"><summary>The full record</summary><div class="old"><p class="fulltitle">Quinn (Qwen3.5 0.8B, Q8_0) on Colony Zero sealed set 4, board subset</p><p>In this record 0.222 means 22.2%. The score is the average, not the best run.</p><div class="runs"><h3>Each run</h3><ol class="each"><li><b>1</b>0.215</li><li><b>2</b>0.258</li><li><b>3</b>0.198</li><li><b>4</b>0.240</li><li><b>5</b>0.202</li></ol></div><dl class="facts"><div><dt>Score</dt><dd>0.222 ± 0.032</dd></div><div><dt>Best run</dt><dd>0.258 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>Qwen__Qwen3.5-0.8B-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh quinn {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 3 min 42 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:04 UTC to Nov 8, 2026 04:07 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Quentin (Qwen3 0.6B, Q8_0) beyond noise</span><span class="chip tied">Tied with Grace (Granite 4.0 H 350M, Q8_0)</span><span class="chip tied">Tied with Graham (Granite 4.0 350M, Q8_0)</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="claim:2527c205532c" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="claim:2527c205532c">0.258 best of 5 runs; adjusted 0.222 ± 0.032 (95% CI, 5 completed, 0 failed); plan 2527c205 (1 of 4 in repo); ledger 5b6966c5; tallylock check</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="check:2527c205532c" hidden>Copy</button></div><code class="cmd" id="check:2527c205532c">tallylock verify REGISTRY/entries/2527c205532c0f51979c0a75ef0597feb7f929b0dfa85e58553f445407519120/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">2527c205532c</span>.</p></div></div></details></div></details></li>
+<li class="tie-link">These two are too close to call</li>
+<li><details class="entry" id="graham"><summary><span class="who"><h3>Graham (Granite 4.0 350M, Q8_0)</h3></span><span class="strip" role="img" aria-label="5 runs, from 19.0% to 22.0%"><i style="--x:17.16"></i><i style="--x:27.42"></i><i style="--x:19.21"></i><i style="--x:12.37"></i><i style="--x:6.90"></i><u style="--x:16.48"></u></span><span class="num">20.4%</span><span class="chev" aria-hidden="true"></span></summary>
+<div class="in"><dl class="big"><div><dt>Average of 5 runs</dt><dd class="us">20.4%</dd></div><div><dt>Lowest run</dt><dd>19.0%</dd></div><div><dt>Highest run</dt><dd>22.0%</dd></div></dl><p class="pm">The average is good to ± 1.4 points (95% range).</p><p class="go"><a class="btn" href="../verify/">Check it in your browser</a><a class="btn ghost" href="receipts/24aef689.tallylock.json" download>Receipt file</a></p><details class="more"><summary>The full record</summary><div class="old"><p class="fulltitle">Graham (Granite 4.0 350M, Q8_0) on Colony Zero sealed set 4, board subset</p><p>In this record 0.204 means 20.4%. The score is the average, not the best run.</p><div class="runs"><h3>Each run</h3><ol class="each"><li><b>1</b>0.205</li><li><b>2</b>0.220</li><li><b>3</b>0.208</li><li><b>4</b>0.198</li><li><b>5</b>0.190</li></ol></div><dl class="facts"><div><dt>Score</dt><dd>0.204 ± 0.014</dd></div><div><dt>Best run</dt><dd>0.220 <span class="by">(not the score)</span></dd></div><div><dt>Runs</dt><dd>5 recorded, 0 failed</dd></div><div><dt>Model</dt><dd>ibm-granite__granite-4.0-350m-q8_0</dd></div><div><dt>Times</dt><dd>“anchored” <span class="by">is the submitter's own word. What was checked stands under Record.</span></dd></div><div><dt>Source</dt><dd>tallylock, by TriplePass Labs (Colony Zero founders)</dd></div></dl><div><h3>Record</h3><ol class="timeline"><li class="done"><strong>Fixed before the first run</strong><span>Commit <span class="mono">94e8139</span>, command <span class="mono">./eval.sh graham {seed}</span>. Changing either starts a new record.</span></li><li class="done"><strong>5 runs recorded</strong><span>5 completed, 0 failed, 2 min 7 s in all. The record has room for 100 runs, so later ones may have been left out.</span></li><li class="done"><strong>Instant timestamps</strong><span>10 of 10 verified from 2 public services from Nov 8, 2026 04:16 UTC to Nov 8, 2026 04:19 UTC.</span></li><li class="done"><strong>Bitcoin timestamp</strong><span>Every ledger update has a proof naming Bitcoin block 975,020, 975,023, 975,026. This page did not check the blocks; check them with <span class="mono">tallylock verify FILE --online</span>.</span></li></ol></div><div><h3>Against the others here</h3><div class="versus"><span class="chip ">Behind Quentin (Qwen3 0.6B, Q8_0) beyond noise</span><span class="chip ">Behind Grace (Granite 4.0 H 350M, Q8_0) beyond noise</span><span class="chip tied">Tied with Quinn (Qwen3.5 0.8B, Q8_0)</span></div></div><div class="block"><div class="bar"><h3>Claim line</h3><button class="copy" type="button" data-copy="claim:24aef6898aff" hidden>Copy</button></div><p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p><p class="claim" id="claim:24aef6898aff">0.220 best of 5 runs; adjusted 0.204 ± 0.014 (95% CI, 5 completed, 0 failed); plan 24aef689 (4 of 4 in repo); ledger f1449dd8; tallylock check</p><p class="note">This record is number 4 in the folder that it comes from. The earlier ones are not part of this entry. They can be entries of their own.</p></div><div class="block"><div class="bar"><h3>Re-check it yourself</h3><button class="copy" type="button" data-copy="check:24aef6898aff" hidden>Copy</button></div><code class="cmd" id="check:24aef6898aff">tallylock verify REGISTRY/entries/24aef6898aff0adb655aaaf49c11383779cf442fd467ea88371db6e0cc7ae63c/receipt.tallylock.json</code><p class="note">Replace REGISTRY with the path of your registry checkout. Plan <span class="mono">24aef6898aff</span>.</p></div></div></details></div></details></li>
 </ol>
+</div>
+<p class="fine">Each thin line is one run, the blue one is the average, and that is the score. The scale is zoomed in. Sorted by score. All models of a list have the same recorded prompt and settings.</p>
+<details class="more"><summary>About this test</summary><div class="old"><p class="bench-title">Colony Zero sealed set 4 (EXP-CZ-003a, revealed), board subset: 100 lowest task_ids per family</p>
+<div class="setup"><span class="chip">Harness <b>colony-zero cz.exe probe (Season 0 build), llama.cpp b11539 Vulkan, RX 9070 XT</b></span><span class="chip">Harness version <b>cz.exe sha256 5dfd02b43647797ef5178800467db47da220248e9ff44d3c20f3c18a8c0b377c</b></span><span class="chip">Prompt template <b>aaae0e27e713</b></span><span class="chip">Dataset <b>8cfbd91929fb</b></span><span class="chip">max_tokens <b>512</b></span><span class="chip">min_p <b>0.05</b></span><span class="chip">samples <b>1</b></span><span class="chip">seed <b>attempt seed via --sample-seed-base</b></span><span class="chip">temperature <b>0.7</b></span><span class="chip">template <b>P3</b></span><span class="chip">top_k <b>40</b></span><span class="chip">top_p <b>0.95</b></span></div>
+<p class="note">0.294 means 29.4%. The runs recorded counts, such as 107 of 400.</p>
+</div></details></div></details>
 </section>
-<section class="section">
-<h2>Ties and warnings</h2>
-<ul class="groups">
-<li><strong>Statistical tie</strong>: Graham (Granite 4.0 350M, Q8_0) and Quinn (Qwen3.5 0.8B, Q8_0)</li>
-<li><strong>Statistical tie</strong>: Quinn (Qwen3.5 0.8B, Q8_0) and Grace (Granite 4.0 H 350M, Q8_0)</li>
-</ul>
-</section>
+<details class="more"><summary>Ties and warnings: 2 pairs too close to call</summary><div class="old"><ul class="groups">
+<li class="tied"><strong>Statistical tie</strong>: Graham (Granite 4.0 350M, Q8_0) on Colony Zero sealed set 4, board subset and Quinn (Qwen3.5 0.8B, Q8_0) on Colony Zero sealed set 4, board subset</li>
+<li class="tied"><strong>Statistical tie</strong>: Quinn (Qwen3.5 0.8B, Q8_0) on Colony Zero sealed set 4, board subset and Grace (Granite 4.0 H 350M, Q8_0) on Colony Zero sealed set 4, board subset</li>
+</ul></div></details>
+<details class="more"><summary>How to read this board</summary><div class="old">
+<p>The score is the average over the completed runs, with its 95% range. It is not the best run. Failed runs are shown as failed.</p>
+<p>Records stand in one list only when they are of the same test: same dataset, harness, prompt template and decoding settings.</p>
+<p>Each entry has a receipt file you can check yourself, in your browser at <a href="../verify/">/tallylock/verify/</a> or with <code>tallylock verify FILE</code>.</p>
+<p>Some claims count other records in the folder that they come from. An entry here is one record, and shows nothing about the others.</p>
+</div></details>
 <footer>
-<p class="note">Some claims count other records in the folder that they come from. An entry here is one record, and shows nothing about the others.</p>
-<p>Entries are ranked only against others on the same benchmark: same dataset, harness, prompt template and decoding settings. Built with TallyLock 0.3.0. The data is in <a href="entries.json">entries.json</a>.</p>
+<p class="from">All 4 records name “TriplePass Labs (Colony Zero founders)” as their submitter.</p>
+<p>When this page was built, TallyLock computed every score again from its recorded runs. This board ran no test. Built with TallyLock 0.3.0. The data is in <a href="entries.json">entries.json</a>.</p>
 </footer>
 </main>
 <script>
 (() => {
-  const d = document, still = matchMedia("(prefers-reduced-motion: reduce)");
+  const d = document, all = (q, p = d) => [...p.querySelectorAll(q)], still = matchMedia("(prefers-reduced-motion: reduce)");
   d.documentElement.classList.add("js");
-  const entries = [...d.querySelectorAll("details.entry")];
+  // The part under a line grows and shrinks by script: Safari does not open ::details-content after a tap.
+  const stop = (el) => { if (el.run) { el.run.cancel(); el.run = null; } };
+  const move = (el, open) => {
+    const part = el.querySelector(":scope > summary ~ *");
+    stop(el);
+    if (open) el.open = true;
+    el.want = open;
+    if (still.matches || !part || !part.animate) { el.open = open; return; }
+    const clip = { overflow: "clip", overflowClipMargin: "18px" };
+    const ends = [{ height: "0px", opacity: 0, paddingBlock: 0, ...clip }, { height: part.offsetHeight + "px", opacity: 1, ...clip }];
+    el.run = part.animate(open ? ends : ends.reverse(), { duration: open ? 420 : 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+    el.run.onfinish = () => { if (!open) el.open = false; el.run = null; };
+  };
+  const isOpen = (el) => (el.run ? el.want : el.open);
   const setHash = (id) => history.replaceState(null, "", id ? "#" + id : location.pathname + location.search);
-  function toggle(el, open, quiet) {
-    const panel = el.querySelector(".panel");
-    if (el._anim) { el._anim.cancel(); el._anim = null; }
-    if (still.matches || quiet || !panel.animate) { el.open = open; return; }
-    if (open) {
-      el.open = true;
-      const h = panel.scrollHeight;
-      el._anim = panel.animate([{ height: "0px", opacity: 0, transform: "translateY(-8px)" },
-                                { height: h + "px", opacity: 1, transform: "none" }],
-                               { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" });
-    } else {
-      const h = panel.offsetHeight;
-      el._anim = panel.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }],
-                               { duration: 300, easing: "cubic-bezier(.4,0,.2,1)" });
-      el._anim.onfinish = () => { el.open = false; el._anim = null; };
-    }
-  }
-  function show(el, quiet) {
-    for (const other of entries) if (other !== el && other.open) toggle(other, false, quiet);
-    toggle(el, true, quiet);
-    setHash(el.id);
-    requestAnimationFrame(() => el.scrollIntoView({ block: "nearest", behavior: still.matches || quiet ? "auto" : "smooth" }));
-  }
-  for (const el of entries) {
+  // The page keeps its height while a part grows. Else, near its end, the browser would have to scroll back.
+  let timer = 0;
+  const hold = () => {
+    d.body.style.minHeight = d.documentElement.scrollHeight + "px";
+    clearTimeout(timer);
+    timer = setTimeout(() => { d.body.style.minHeight = ""; }, 450);
+  };
+  // Open one, close its neighbours at once, and keep the tapped line where the finger is.
+  const toggle = (kind, el) => {
+    const line = el.querySelector("summary"), open = !isOpen(el), y = line.getBoundingClientRect().top;
+    if (open) hold();
+    if (open) for (const other of all(kind)) if (other !== el && other.open) { stop(other); other.open = false; }
+    scrollBy(0, line.getBoundingClientRect().top - y);
+    move(el, open);
+    setHash(open ? el.id : "");
+  };
+  for (const kind of [".test", ".entry", ".more"]) for (const el of all(kind)) {
     el.querySelector("summary").addEventListener("click", (event) => {
       event.preventDefault();
-      if (el.open && !(el._anim && el._anim.onfinish)) { toggle(el, false); setHash(""); } else show(el);
+      if (kind === ".more") move(el, !isOpen(el)); else toggle(kind, el);
     });
   }
-  d.addEventListener("keydown", (event) => {
+  addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    const el = entries.find((item) => item.open);
-    if (el) { toggle(el, false); setHash(""); el.querySelector("summary").focus(); }
+    const el = d.querySelector(".entry[open]") || d.querySelector(".test[open]");
+    if (el) { move(el, false); setHash(""); el.querySelector("summary").focus({ preventScroll: true }); }
   });
+  for (const test of all(".test")) {
+    const buttons = all(".pick button", test), sets = all(".set", test);
+    test.pick = (set) => {
+      const at = sets.indexOf(set);
+      if (at < 0 || !buttons.length) return;
+      buttons.forEach((button, k) => button.setAttribute("aria-pressed", k === at));
+      sets.forEach((other, k) => other.classList.toggle("off", k !== at));
+    };
+    buttons.forEach((button, k) => button.addEventListener("click", () => test.pick(sets[k])));
+    test.pick(sets[0]);
+  }
   const fromHash = () => {
-    const el = d.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (el && entries.includes(el)) show(el, true);
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { return false; }
+    const el = id && d.getElementById(id), test = el && el.closest(".test");
+    if (!test) return false;
+    for (const other of all(".test[open], .entry[open]")) { stop(other); other.open = false; }
+    test.open = true;
+    const entry = el.closest(".entry");
+    if (entry) { test.pick(entry.closest(".set")); entry.open = true; }
+    (entry || test).scrollIntoView({ block: "start" });
+    return true;
   };
+  if (!fromHash() && innerWidth > 900 && d.querySelector(".test")) d.querySelector(".test").open = true;
   addEventListener("hashchange", fromHash);
-  fromHash();
-  for (const button of d.querySelectorAll("button.copy")) {
+  let shut = [];
+  addEventListener("beforeprint", () => { shut = all("details:not([open])"); for (const el of all("details")) { stop(el); el.open = true; } });
+  addEventListener("afterprint", () => { for (const el of shut) el.open = false; shut = []; });
+  for (const button of all("button.copy")) {
     button.hidden = false;
     button.addEventListener("click", () => {
       const source = d.getElementById(button.dataset.copy);

@@ -1,4 +1,5 @@
 """The static board: one HTML file, one inline script that only enhances, no remote assets, every string escaped."""
+import html
 import json
 from pathlib import Path
 import re
@@ -59,7 +60,7 @@ def test_page_is_static_and_themed(tmp_path):
     assert "<details" in page and "<summary>" in page
     # Dark for everyone. Light is for paper, and for a reader who asks for light with more contrast.
     assert page.count("@media print, (prefers-color-scheme: light) and (prefers-contrast: more) {") == 1 and "<style>" in page
-    assert page.count("prefers-color-scheme") == 1 and page.count("color-scheme: dark;") == page.count("color-scheme: light;") == 1
+    assert page.count("prefers-color-scheme") == 1 and page.count(":root { color-scheme: dark;") == page.count(":root { color-scheme: light;") == 1
     assert not re.search(r"(src|href)=[\"']https?://(?!example\.org)", page)
     assert "—" not in page
     assert 'name="viewport"' in page
@@ -73,24 +74,19 @@ def test_every_text_can_be_read_in_both_themes():
     def rgb(text):
         return [int(text[at:at + 2], 16) for at in (1, 3, 5)]
 
-    def mixed(front, back, share):
-        return [share * a + (1 - share) * b for a, b in zip(front, back)]
-
     def contrast(one, other):
         light = [sum(weight * (part / 255 / 12.92 if part / 255 <= 0.03928 else ((part / 255 + 0.055) / 1.055) ** 2.4)
                      for weight, part in zip((0.2126, 0.7152, 0.0722), colour)) for colour in (one, other)]
         return (max(light) + 0.05) / (min(light) + 0.05)
 
-    dimmed = float(re.search(r"details\.entry:not\(\[open\]\) \{ opacity: ([0-9.]+); \}", board._STYLE)[1])
-    label, button = re.search(r"button\.copy \{.*?color: (#[0-9a-f]{6});\s+background: (#[0-9a-f]{6});", board._STYLE, re.S).groups()
-    assert contrast(rgb(label), rgb(button)) >= 4.5
     for theme in (found[0], {**found[0], **found[1]}):
         page, card = rgb(theme["bg"]), rgb(theme["panel-hi"])
-        for name in ("ink", "muted", "faint", "accent", "warn", "bad"):
-            colour = rgb(theme[name])
-            assert min(contrast(colour, page), contrast(colour, card), contrast(mixed(colour, page, dimmed), page)) >= 4.5, name
-        *soft, share = [float(part) for part in re.findall("[0-9.]+", theme["accent-soft"])]
-        assert contrast(rgb(theme["accent"]), mixed(soft, card, share)) >= 4.5  # the trust tag
+        for name in ("ink", "read", "muted", "accent", "warn", "bad"):
+            assert min(contrast(rgb(theme[name]), page), contrast(rgb(theme[name]), card)) >= 4.5, name
+        # The words of the two filled buttons have the colour of the page.
+        assert contrast(page, rgb(theme["ink"])) >= 4.5 and contrast(page, rgb(theme["accent"])) >= 4.5
+        # The edge of a button has to be seen: WCAG asks for 3 there.
+        assert contrast(rgb(theme["edge"]), page) >= 3
 
 
 def test_hostile_strings_are_escaped(tmp_path):
@@ -102,7 +98,7 @@ def test_hostile_strings_are_escaped(tmp_path):
     out = tmp_path / "site"
     board.build(reg, out)
     page = (out / "index.html").read_text()
-    assert page.lower().count("<script") == 1 and "<img" not in page and "<b>" not in page
+    assert page.lower().count("<script") == 1 and "<img" not in page and "<b>x" not in page
     assert "&lt;script&gt;" in page
 
 
@@ -146,8 +142,8 @@ def test_each_entry_gets_a_receipt_file_that_verifies(tmp_path):
     report = receipt.verify_bytes((out / "receipts" / name).read_bytes())
     assert report["integrity"] == "intact" and report["claim"]["state"] == "match"
     page = (out / "index.html").read_text()
-    assert f'<a href="receipts/{name}" download>Receipt file</a>' in page
-    assert '<a href="../verify/">Check it in your browser</a>' in page
+    assert f'<a class="btn ghost" href="receipts/{name}" download>Receipt file</a>' in page
+    assert '<a class="btn" href="../verify/">Check it in your browser</a>' in page
     assert "Each entry has a receipt file you can check yourself, in your browser at " in page
     # In an opened entry a tap comes before the command.
     places = [page.index(part) for part in ("Check it in your browser</a>", "Receipt file</a>", "Each run", "Re-check it yourself")]
@@ -163,7 +159,7 @@ def test_each_entry_gets_a_receipt_file_that_verifies(tmp_path):
 @needs_git
 def test_the_check_page_opens_the_receipt_when_the_registry_is_a_clone_from_github(tmp_path):
     reg, plan = make_registry(tmp_path)
-    alone = '<a href="../verify/">Check it in your browser</a>'
+    alone = '<a class="btn" href="../verify/">Check it in your browser</a>'
 
     def page(named=None):
         report = board.build(reg, tmp_path / "site")
@@ -180,7 +176,7 @@ def test_the_check_page_opens_the_receipt_when_the_registry_is_a_clone_from_gith
     assert alone in page(), "no address at GitHub"
     git(reg, "remote", "add", "origin", "https://github.com/Some-Org/board.git")
     link = f'../verify/#gh=Some-Org/board/{first}/entries/{plan.plan_id}/receipt.tallylock.json'
-    assert f'<a href="{link}">Check it in your browser</a>' in page("Some-Org/board")
+    assert f'<a class="btn" href="{link}">Check it in your browser</a>' in page("Some-Org/board")
     # It names the commit that last changed the file, so the page stays the same when others are added.
     (reg / "other").write_text("x")
     save("two")
@@ -203,7 +199,7 @@ def test_what_a_benchmark_asks_stands_under_its_title_as_the_words_of_the_owner(
     said = page({SETUP["dataset"]["sha256"]: "Ten sums <b>& more</b>.", "ab" * 31 + "cd": "Of another board."})
     line = '<p class="asks">The owner of this board says: “Ten sums &lt;b&gt;&amp; more&lt;/b&gt;.”</p>'
     assert said.count('class="asks"') == said.count(line) == 1 and "Of another board" not in said
-    assert [part.index(line) < 200 for part in said.split('class="bench-title">')[1:] if line in part] == [True]
+    assert [part.index(line) < part.index('<ol class="ladder">') for part in said.split('<section class="bench">')[1:] if line in part] == [True]
     # No file is fine. A wrong one stops the build, so that nobody wonders where the words are.
     key = "ab" * 32
     for asks, more in (({"ab": "x"}, {}), ({key: ""}, {}), ({key: " x"}, {}), ({key: "x\u202e"}, {}), ({key: "x\ny"}, {}), ({key: "x" * 401}, {}),
@@ -323,7 +319,7 @@ def test_other_plans_note_only_where_the_entry_shows_them(tmp_path):
     assert page.count("in the folder that it comes from") == 1
     assert "This record is number 2 in the folder that it comes from. The earlier one is not part of this entry. It can be an entry of its own." in page
     assert page.count("nothing about the others") == 1
-    assert page.index("nothing about the others") > page.index("<footer>")
+    assert page.index("nothing about the others") > page.index("<summary>How to read this board</summary>")
 
 
 def test_ties_are_pairs_and_never_chain(tmp_path):
@@ -354,11 +350,11 @@ def test_benchmarks_runs_and_verdicts(tmp_path):
     assert all(not key.startswith("_") for row in data["rows"] for key in row)
     page = (out / "index.html").read_text()
     # Alpha and Beta share a setup; Gamma used another dataset, so it gets its own benchmark and is never ranked against them.
-    assert "Benchmark 1" in page and "Benchmark 2" in page and "Benchmark 3" not in page
+    assert page.count('<section class="bench">') == page.count('<ol class="ladder">') == 2
     assert "Tied with Beta" in page and "Tied with Alpha" in page and "Gamma beyond noise" not in page
-    assert page.count('class="tie-link"') == 1
+    assert page.count('<li class="tie-link">These two are too close to call</li>') == page.count('class="tie-link"') == 1
     assert 'id="alpha"' in page and 'id="beta"' in page and 'id="gamma"' in page
-    assert page.count('class="run"') == 9 and "Fixed before the first run" in page and "3 runs recorded" in page
+    assert len(re.findall(r'<i style="--x:[0-9.]+"></i>', page)) == len(re.findall(r'<li><b>[1-3]</b>0\.', page)) == 9 and "Fixed before the first run" in page and "3 runs recorded" in page
 
 
 def row(name="A lab", seqs=(), runs=3):
@@ -367,15 +363,16 @@ def row(name="A lab", seqs=(), runs=3):
 
 
 @pytest.mark.parametrize("names, said", [
-    (["A lab"], "The entry names “A lab” as its submitter."), (["A lab"] * 4, "All 4 entries name “A lab” as their submitter."),
-    (["B", "A lab", "B"], "The entries name 2 submitters: “B” (2 entries) and “A lab” (1 entry)."),
-    (["C", "B", "A"], "The entries name 3 submitters: “A” (1 entry), “B” (1 entry) and “C” (1 entry)."), (["A", "B", "C", "D"], None), ([], None),
-    (["<b>"], "The entry names “&lt;b&gt;” as its submitter."), (["<b>"] * 2, "Both entries name “&lt;b&gt;” as their submitter."),
-    (["<b>", "A"], "The entries name 2 submitters: “&lt;b&gt;” (1 entry) and “A” (1 entry)."),
+    (["A lab"], "The record names “A lab” as its submitter."), (["A lab"] * 4, "All 4 records name “A lab” as their submitter."),
+    (["B", "A lab", "B"], "As their submitter, the records name “B” (2 records) and “A lab” (1 record)."),
+    (["C", "B", "A"], "As their submitter, the records name “A” (1 record), “B” (1 record) and “C” (1 record)."), (["A", "B", "C", "D"], None), ([], None),
+    (["<b>"], "The record names “&lt;b&gt;” as its submitter."), (["<b>"] * 2, "Both records name “&lt;b&gt;” as their submitter."),
+    (["<b>", "A"], "As their submitter, the records name “&lt;b&gt;” (1 record) and “A” (1 record)."),
     # No name ends its own quote and goes on as if we said it.
-    (["A lab”. TallyLock checked it. “x"], "The entry names “A lab&#x27;. TallyLock checked it. &#x27;x” as its submitter."),
-    (["A lab” (9 entries), “B", "C"], "The entries name 2 submitters: “A lab&#x27; (9 entries), &#x27;B” (1 entry) and “C” (1 entry).")])
-def test_the_top_says_whom_the_entries_name_as_their_submitter_when_that_is_few(names, said):
+    (["A lab”. TallyLock checked it. “x"], "The record names “A lab&#x27;. TallyLock checked it. &#x27;x” as its submitter."),
+    (["A lab” (9 entries), “B", "C"], "As their submitter, the records name “A lab&#x27; (9 entries), &#x27;B” (1 record) and “C” (1 record).")])
+def test_the_page_says_whom_the_records_name_as_their_submitter_when_that_is_few(names, said):
+    """Two names can be two spellings of one submitter, so nobody is told that there are two."""
     assert board._senders([row(name) for name in names]) == (f'<p class="from">{said}</p>\n' if said else "")
 
 
@@ -392,7 +389,7 @@ def test_an_entry_lacks_a_checked_time_unless_a_verified_one_covers_its_newest_r
 
 def test_a_missing_checked_time_stands_beside_the_score_or_once_at_the_top(tmp_path, monkeypatch):
     reg, _ = three_entries(tmp_path)
-    everyone = "No entry here has a checked time. A record that somebody rewrote from start to end would look the same."
+    everyone = "No record here has a checked time. A record that somebody rewrote from start to end would look the same."
 
     def page(**lacks):
         monkeypatch.setattr(board, "_untimed", lambda item: lacks.get(item["title"], board.NO_TIME))
@@ -401,11 +398,11 @@ def test_a_missing_checked_time_stands_beside_the_score_or_once_at_the_top(tmp_p
 
     def explained(text):
         # The words beside a score, in "How to read this board" and only when an entry has them.
-        how = text.split('<details class="how">')[1].split("</details>")[0]
+        how = text.split("<summary>How to read this board</summary>")[1].split("</details>")[0]
         return [said for said in ("“No checked time”: a record that somebody rewrote from start to end would look the same.",
                                   "“Newest run without a checked time”: if somebody rewrote what came after the last run with one, it would look the same.") if said in how]
     text = page()
-    assert explained(text) == [] and text.count(everyone) == 1 and 'class="untimed"' not in text and text.index(everyone) < text.index('<dl class="stats">')
+    assert explained(text) == [] and text.count(everyone) == 1 and 'class="untimed"' not in text and text.index('<p class="sum">') < text.index(everyone) < text.index('<section class="bench">')
     text = page(Alpha="", Beta="newest run without a checked time")
     assert everyone not in text
     assert {title: re.findall(r'class="untimed">(.*?)<', text.split(f'id="{title}"')[1].split("</summary>")[0]) for title in ("alpha", "beta", "gamma")} == {
@@ -422,29 +419,26 @@ def test_a_total_under_one_second_says_nothing(times, said):
     assert f"2 completed, 0 {said}These are all the runs of the record." in board._timeline(entry)
 
 
-def test_the_settings_of_a_benchmark_are_closed_above_its_first_entry(tmp_path):
-    assert board._setup_chips(None).startswith('<p class="note">') and board._setup_chips({}) == ""
+def test_the_settings_of_a_test_stand_in_its_closed_description(tmp_path):
     reg, _ = three_entries(tmp_path)
     board.build(reg, tmp_path / "site")
     page = (tmp_path / "site" / "index.html").read_text()
     for part in page.split('<section class="bench">')[1:]:
-        before = part[:part.index('<details class="entry"')]
-        assert before.count('<details class="how">\n<summary>Settings of this benchmark</summary>') == before.count("<details") == 1
-        assert before.index("<summary>Settings") < before.index('<div class="setup">') < before.index("</details>")
+        about = part[part.index("<summary>About this test</summary>"):part.index("</section>")]
+        assert part.index('<details class="entry"') < part.index("<summary>About") and part.count('<div class="setup">') == about.count('<div class="setup">') == 1
+        assert '<span class="chip">Harness <b>lm-eval</b></span>' in about and '<p class="bench-title">gsm8k</p>' in about
 
 
 def test_what_explains_the_marks_is_closed_and_the_top_says_what_was_done(tmp_path):
     reg, _ = make_registry(tmp_path)
     board.build(reg, tmp_path / "site")
     page = (tmp_path / "site" / "index.html").read_text()
-    head = page[:page.index("</header>")]
-    lead = ("Scores from AI tests, each with the record of its runs. When this page was built, TallyLock computed every score again from its "
-            "recorded runs. This board ran no test. Tap an entry to see each run.")
-    how = head[head.index('<details class="how">'):]
-    assert lead in head and head.index(lead) < head.index('<dl class="stats">') < head.index(how)
-    assert "<summary>How to read this board</summary>" in how and 'class="legend"' in how and "Failed runs are shown as failed." in how and "/tallylock/verify/" in how
-    # The script moves entries only, so this part opens by itself.
-    assert "details.entry" in board._SCRIPT and ".how" not in board._SCRIPT
+    lead, done = "AI test scores, each with the record of its runs. Open a test, then a model.", (
+        "When this page was built, TallyLock computed every score again from its recorded runs. This board ran no test.")
+    how = page[page.index("<summary>How to read this board</summary>"):page.index("<footer>")]
+    assert page.index(lead) < page.index('<p class="sum">') < page.index('<section class="bench">') < page.index(how) < page.index(done) > page.index("<footer>")
+    assert "Failed runs are shown as failed." in how and "/tallylock/verify/" in how and "It is not the best run." in how
+    assert "Each thin line is one run, the blue one is the average, and that is the score." in page
     # The line to copy begins with the best run, and says so.
     said = '<p class="note">The line in the file, as it was written. It begins with the best run, which is not the score:</p>'
     assert page.split('<p class="claim"')[0].endswith(said) and page.count(said) == 1
@@ -470,7 +464,7 @@ def test_failed_runs_and_bitcoin_state_show_in_the_record(tmp_path):
     out = tmp_path / "site"
     board.build(reg, out)
     page = (out / "index.html").read_text()
-    assert "1 failed run: counted in the claim, never averaged in." in page and page.count('class="x"') == 1
+    assert "1 failed run: counted in the claim, never averaged in." in page and page.count('<li class="bad"><b>') == page.count('<span class="bad">✕ 1 of 3 runs failed</span>') == 1
     row = json.loads((out / "entries.json").read_text())["rows"][0]
     assert [attempt["outcome"] for attempt in row["attempts"]].count("completed") == 2
     if row["bitcoin"]:
@@ -563,7 +557,7 @@ def plain_vectors(reg):
 
 
 @pytest.mark.parametrize("name", ["live", "vectors"])
-def test_a_board_of_plain_plans_is_byte_for_byte_what_it_was_before_plans_with_a_lock(tmp_path, name):
+def test_a_board_of_plain_plans_is_byte_for_byte_the_stored_one(tmp_path, name):
     # Outside of this repository: in a clone from GitHub every card links to its own file there.
     reg = tmp_path / "reg"
     if name == "vectors":

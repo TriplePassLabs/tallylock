@@ -276,7 +276,7 @@ To delete an old record, see [Begin again after a bad run](#begin-again-after-a-
 | `tallylock refresh` | Finishes pending timestamps |
 | `tallylock export PLAN --out bundle/` | One plan in a folder that verifies on its own |
 | `tallylock registry add registry/ bundle/ PLAN --title "My eval" --trust declared --submitted-by me` | Verifies a plan and adds it to a registry folder |
-| `tallylock board registry/ --out site/` | A static Receipts Board page |
+| `tallylock board registry/ --out site/` | A static Receipts Board page. [Your own words for it](PROTOCOL.md#the-words-of-a-board) |
 | `tallylock adapters import inspect logs/run.eval` | Inspect AI logs as declared attempts |
 | `tallylock export PLAN --format intoto --out statement.json` | A statement to sign with cosign attest-blob |
 

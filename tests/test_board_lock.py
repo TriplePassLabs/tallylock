@@ -269,7 +269,7 @@ def text_of(markup):
 
 def cards(page):
     """slug: the markup of each entry on the page, in order."""
-    return {match[1]: match[0] for match in re.finditer(r'<details class="entry" id="([^"]+)">.*?</details>', page, re.S)}
+    return {match[1]: match[0] for match in re.finditer(r'<details class="entry" id="([^"]+)">.*?</div></details></div></details>', page, re.S)}
 
 
 def sections(page):
@@ -278,7 +278,7 @@ def sections(page):
 
 def marks(markup):
     """Where the runs of a card stand on its line, in percent."""
-    return [float(value) for value in re.findall(r'<i style="left:([0-9.]+)%"></i>', markup)]
+    return [float(value) for value in re.findall(r'<i style="--x:([0-9.]+)"></i>', markup)]
 
 
 def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the_ledger(tmp_path):
@@ -290,9 +290,11 @@ def test_a_card_shows_its_parts_in_order_and_every_number_is_in_the_claim_or_the
     assert (result["rows"], result["excluded"], result["receipts"]) == (1, 0, 1)
     card, = cards(page).values()
     lock8 = doc["claim"].split("lock ")[1][:8]
-    parts = ["Import receipt", ">0.683<", ">± 0.190<", "3 runs of 20 cases", 'class="track strip"', '<a href="../verify/">Check it in your browser</a>',
-             "Receipt file</a>", "Each run", "Cost per finished task",
-             "0.002927 USD as declared", "Human intervention rate", "0.067", "The lock", lock8, "deepeval-test-run-v1",
+    parts = ['<span class="strip" role="img" aria-label="3 runs, from 60.0% to 75.0%">', '<span class="num">68.3%</span>', "Average of 3 runs", "Lowest run", ">60.0%<",
+             "Highest run", ">75.0%<", "The average is good to ± 19.0 points (95% range).", '<a class="btn" href="../verify/">Check it in your browser</a>',
+             "Receipt file</a>", "<summary>The full record</summary>", "In this record 0.683 means 68.3%. The score is the average, not the best run.",
+             "Each run", "Cost per finished task",
+             "0.002927 USD as declared", "Human intervention rate", "0.067", "3 runs of 20 cases, 0 failed", "The lock", lock8, "deepeval-test-run-v1",
              "A case passes when the score <bdi>acc</bdi> is at least 1.", "It did not check that the tool's scores", "<h3>Record</h3>",
              "Fixed before the first run", "3 runs recorded", "Claim set", html.escape(doc["claim"]), "Re-check it yourself",
              f"tallylock verify REGISTRY/entries/{doc['plan_id']}/receipt.tallylock.json"]
@@ -336,12 +338,19 @@ def test_every_run_has_its_mark_and_failed_and_aborted_runs_are_named(tmp_path):
     assert len(found) == 4 and found[1] == max(found) and found[0] == min(found) and found[2] == found[3]
     # Equal steps in the pass rate are equal steps on the line.
     assert (found[1] - found[2]) / (found[2] - found[0]) == pytest.approx(3 / 2, abs=.01)
-    assert "7 runs of 20 cases, ✕ 2 failed, ✕ 1 aborted" in text_of(card)
-    items = [text_of(item) for item in re.findall(r"<li[^>]*>(.*?)</li>", card.split('<ol class="each num">')[1].split("</ol>")[0])]
+    line = text_of(card.split("</summary>")[0])
+    assert line.endswith("✕ 2 of 7 runs failed, ✕ 1 of 7 runs aborted 71.2%") and "7 runs of 20 cases, 3 failed" in text_of(card) and "Average of 7 runs, 3 failed" in card
+    items = [text_of(item) for item in re.findall(r"<li[^>]*>(.*?)</li>", card.split('<ol class="each">')[1].split("</ol>")[0])]
     assert items == ["1 0.600", "2 ✕ failed", "3 0.850", "4 0.700", "5 ✕ aborted", "6 0.700", "7 ✕ failed"]
     assert "3 runs without a result: counted in the claim as failed, never averaged in." in card
     assert [data["rows"][0][name] for name in ("runs", "completed", "failed")] == [7, 4, 3]
-    assert '<dd class="num">3</dd>' in page.split("<dt>Failed runs</dt>")[1][:40]
+    assert "<b>1</b> record <b>7</b> runs <b>3</b> failed runs</p>" in page
+
+
+def _points(share):
+    """0.190 as the page says it: 19.0."""
+    whole, _, rest = share.partition(".")
+    return f"{int(whole + rest[:2])}.{rest[2:]}"
 
 
 # True claims that no export writes: a part of the set, a classic line, leading zeros, another plan count in one line.
@@ -370,7 +379,7 @@ def test_every_claim_vector_is_shown_exactly_when_it_is_true(tmp_path):
         mean, half = re.match(r"pass rate (\S+) mean (?:± (\S+))?", claim).groups()
         runs_, completed, failed = map(int, re.search(r"(\d+) runs, (\d+) completed, (\d+) failed", claim).groups())
         card, row = *cards(page).values(), data["rows"][0]
-        assert html.escape(claim) in card and f'<span class="score">{mean}</span>' in card and (half is None or f"± {half}<" in card)
+        assert html.escape(claim) in card and (mean == "none" or f"In this record {mean} means " in card) and (half is None or f"± {_points(half)} points (95% range)" in card)
         assert (row["score"], row["range"], row["runs"], row["completed"], row["failed"]) == (
             None if mean == "none" else mean, half, runs_, completed, failed), case.name
         assert len(marks(card)) == completed and card.count('<li class="bad">') == failed, case.name
@@ -384,9 +393,10 @@ def test_plans_without_a_result_or_with_one_run_say_so_and_come_last(tmp_path):
     _, page, data = built(tmp_path/"reg", tmp_path/"site")
     found = cards(page)
     assert list(found) == ["one", "zero", "none"] and [row["score"] for row in data["rows"]] == ["0.750", "0.000", None]
-    assert "0.750 one run, no range" in text_of(found["one"]) and "none pass rate 2 runs of 20 cases, ✕ 1 failed, ✕ 1 aborted" in text_of(found["none"])
+    assert "There is one run with a score, so nobody knows its range." in found["one"] and "✕ 1 of 2 runs failed, ✕ 1 of 2 runs aborted no score" in text_of(found["none"])
+    assert "No run ended with a result, so there is no average. The record has 2 runs, 2 failed." in found["none"]
     assert marks(found["none"]) == [] and "Not enough runs to tell against Zero" in found["one"]
-    assert page.count("not enough runs to tell these two apart") == 2 and data["groups"] == []
+    assert page.count('<li class="tie-link">Not enough runs to tell these two apart</li>') == 2 and data["groups"] == []
 
 
 @pytest.mark.parametrize("one, two, words", [
@@ -408,34 +418,34 @@ def test_plans_that_are_not_ranked_together_say_which_setting_differs(tmp_path, 
 
 
 @pytest.mark.parametrize("passed, scale, place", [
-    ((2, 2, 2), ["0.66", "0.67"], 50), ((3, 3, 3), ["0.99", "1.00"], 100), ((0, 0), ["0.00", "0.01"], 0), ((0, 3), ["0.0", "0.5", "1.0"], 50)])
+    ((2, 2, 2), ["66.0%", "66.5%", "67.0%", "67.5%"], 50), ((3, 3, 3), ["99.0%", "99.5%", "100.0%"], 100), ((0, 0), ["0.0%", "0.5%", "1.0%"], 0), ((0, 3), ["0%", "50%", "100%"], 50)])
 def test_the_axis_is_not_a_magnifying_glass_and_stays_between_0_and_1(tmp_path, passed, scale, place):
     """Three equal runs of 2 in 3 cases: the rounded score and the exact runs differ by 0.0003, and that is not a scale."""
     lock = lock_of(CASES[:3])
     put(tmp_path/"reg", plan(lock, runs(*passed, cases=3)))
     card = built(tmp_path/"reg", tmp_path/"site")[1]
     assert list(ticks(card)) == scale
-    assert float(re.search(r'<span class="mean" style="left:([0-9.]+)%', card)[1]) == pytest.approx(place, abs=2)
+    assert float(re.search(r'<u style="--x:([0-9.]+)"></u></span>', card[card.index('class="strip"'):])[1]) == pytest.approx(place, abs=2)
 
 
 def ticks(markup):
     """The numbers above a ladder with their places in percent."""
-    scale = re.search(r'<span class="scale ticks num">(.*?)</span></div>', markup)[1]
-    return {text: float(place) for place, text in re.findall(r'<span style="left:([0-9.]+)%">([0-9.]+)', scale)}
+    scale = re.search(r'<div class="axis" aria-hidden="true"><span class="">(.*?)</span></div>', markup)[1]
+    return {text: float(place) for place, text in re.findall(r'<i style="--x:([0-9.]+)">([^<]+)</i>', scale)}
 
 
 def test_the_scale_has_round_numbers_at_their_places(tmp_path):
-    """A run that passed 12 of 20 cases stands under the 0.6 of the scale."""
+    """A run that passed 12 of 20 cases stands under the 60% of the scale."""
     put(tmp_path/"reg", plan(lock_of(), runs(10, 12, 14, 12, 10, 14)))
     page = built(tmp_path/"reg", tmp_path/"site")[1]
-    assert list(ticks(page)) == ["0.5", "0.6", "0.7"] and sorted(set(marks(page))) == list(ticks(page).values())
+    assert list(ticks(page)) == ["50%", "60%", "70%"] and sorted(set(marks(page))) == list(ticks(page).values())
     for low in range(0, 990, 7):
         for width in range(20, 1001 - low, 9):
             axis = low / 1000, (low + width) / 1000
-            found = ticks(boardlock._scale(axis))
+            found = {str(float(text.rstrip("%")) / 100): float(place) for text, place in board._ticks(axis, True)}
             assert 2 <= len(found) <= 5, axis
             assert all(axis[0] - 1e-9 <= float(text) <= axis[1] + 1e-9 for text in found), axis
-            assert [f"{(float(text) - axis[0]) / (axis[1] - axis[0]) * 100:.2f}" for text in found] == [f"{place:.2f}" for place in found.values()]
+            assert [(float(text) - axis[0]) / (axis[1] - axis[0]) * 100 for text in found] == pytest.approx(list(found.values()), abs=.006)
             assert len({round((float(b) - float(a)) * 100) for a, b in zip(found, list(found)[1:])} & {1, 2, 5, 10, 20, 50}) == 1
 
 
@@ -453,8 +463,8 @@ def test_plans_under_one_lock_share_a_section_and_an_axis_and_other_locks_do_not
     found = sorted(sections(page), key=lambda item: list(cards(item)))
     assert [list(cards(item)) for item in found] == [["a", "b"], ["c"], ["d"], ["e"]]
     assert [item.count('class="axis"') for item in found] == [1] * 4 and len({str(ticks(item)) for item in found}) == 4
-    assert [re.findall(r'class="rank">(\d+)<', item) for item in found] == [["1", "2"], ["1"], ["1"], ["1"]]
-    assert '<dd class="num">4</dd>' in page.split("Benchmarks")[1][:40]
+    # A list is no ranking: the board says what comes after what, and shows no numbers of places.
+    assert "rank" not in page and [re.findall(r'<b>([^<]+)</b><span>1 record', item) or ["28% to 88%"] for item in found[1:]] == [["62%"], ["57%"], ["48%"]]
     assert "Average pass rate against the others here" in found[0] and "Ahead of B beyond noise" in found[0]
     assert all("against the others here" not in item and COMPARED not in item for item in found[1:])
     assert len({row["lock"]["sha256"] for row in data["rows"]}) == 4
@@ -473,14 +483,13 @@ def test_other_recorded_settings_make_a_ladder_of_their_own_on_the_same_axis(tmp
     found, = sections(page)
     ladders = found.split('<ol class="ladder">')[1:]
     assert [list(cards(item)) for item in ladders] == [["a-warm", "b-warm"], ["unknown"], ["a-cold"]]
-    assert [re.findall(r'class="rank">(\d+)<', item) for item in ladders] == [["1", "2"], ["1"], ["1"]]
     everything = "Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100 temperature"
     assert settings(found) == [f"Settings: {everything} 0.7", "Settings: not recorded", f"Settings: {everything} 0"]
     assert len(set(re.findall(r'<div class="axis".*?</div>', found))) == 1 and found.count('<div class="axis"') == 3
     versus = [text_of(item) for item in re.findall(r'<div class="versus">.*?</div>', found)]
     assert versus == ["Ahead of B warm beyond noise", "Behind A warm beyond noise"] and data["groups"] == []
     # Only the profile deepeval-test-run-v2 has the metrics on record.
-    assert "With a lock, that is the same lock and the same recorded settings. Built with" in text_of(page) and "DeepEval metric" not in page
+    assert "With a lock, that is the same lock and the same recorded settings. Each entry" in text_of(page) and "DeepEval metric" not in page
 
 
 def settings(section):
@@ -493,14 +502,13 @@ def test_settings_that_all_plans_of_a_lock_share_stand_once_above_them(tmp_path)
     for title, setup in (("Warm", SETUP), ("Cold", cold)):
         put(reg, plan(lock, runs(12, 14), title=title, setup=setup))
     found, = sections(built(reg, tmp_path/"site")[1])
-    head, *_ = found.split('<p class="setting">')
-    assert text_of(head) == ("Benchmark 1 golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:16]
-                             + " Cases 20 Settings of this benchmark Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100"
-                             + " A pass rate of 0.650 means 65.0%.")
+    about = found[found.index("<summary>About this test</summary>"):]
+    assert text_of(about) == ("About this test golden set A case passes when the score acc is at least 1. Lock " + LOCKS.digest(lock)[:16]
+                              + " Cases 20 A pass rate of 0.650 means 65.0%. Harness eval.py Harness version 1 Prompt template eeeeeeeeeeee Dataset dddddddddddd max_tokens 100")
     assert sorted(settings(found)) == ["Settings: temperature 0", "Settings: temperature 0.7"]
     put(tmp_path/"one", plan(lock, runs(12, 14)))
     found, = sections(built(tmp_path/"one", tmp_path/"site-one")[1])
-    assert settings(found) == [] and "No setup file was recorded here, so the prompt and the model settings are not known." in found
+    assert settings(found) == ["No setup file was recorded here, so the prompt and the model settings are not known."]
 
 
 def test_what_a_lock_asks_stands_under_its_name_and_a_plan_without_a_score_does_not_hide_the_percent(tmp_path):
@@ -510,13 +518,13 @@ def test_what_a_lock_asks_stands_under_its_name_and_a_plan_without_a_score_does_
     (reg/"benchmarks.json").write_text(json.dumps({"format": "tallylock.registry-benchmarks.v1", "asks": {LOCKS.digest(lock): "Twenty sums."}}))
     found, = sections(built(reg, tmp_path/"site")[1])
     said = '<p class="asks">The owner of this board says: “Twenty sums.”</p>'
-    assert found.index('class="bench-title"') < found.index(said) < found.index('class="rule"')
+    assert found.count(said) == 1 and found.index("<h2>golden set</h2>") < found.index(said) < found.index('<ol class="ladder">') < found.index('class="rule"')
     assert found.count("A pass rate of 0.650 means 65.0%.") == 1
 
 
-ORDER = "Benchmarks are in the order of their oldest checked time, not of their scores."
+ORDER = "The tests stand in the order of their oldest checked time, not of their scores."
 NONE, OLDER = "no checked time", "newest run without a checked time"
-EVERYONE = "No entry here has a checked time."
+EVERYONE = "No record here has a checked time."
 ALIKE = "Another benchmark on this board has the same name, or one that looks like it. They are not the same: "
 
 
@@ -563,8 +571,8 @@ def test_sections_stand_in_the_order_of_their_oldest_verified_timestamp_and_not_
     assert result["rows"] == 6 and names(page) == ["First", "Second", "Third", "No date", "No date either"]
     # Their services signed the first of two runs.
     assert lacks(page) == [[OLDER, OLDER], [OLDER], [OLDER], [NONE], [NONE]] and EVERYONE not in page
-    assert re.findall(r"<h2>(Benchmark \d)</h2>", page) == [f"Benchmark {number}" for number in range(1, 6)]
-    assert page.count(ORDER) == 1 and page.index('<details class="how">') < page.index(ORDER) < page.index("</header>")
+    assert re.findall(r"<h2>(.*?)</h2>", page) == names(page)
+    assert page.count(ORDER) == 1 and page.index("<summary>How to read this board</summary>") < page.index(ORDER) < page.index("<footer>")
 
 
 def test_sections_without_a_verified_timestamp_stand_by_name_and_then_by_lock_and_say_so(tmp_path):
@@ -578,7 +586,7 @@ def test_sections_without_a_verified_timestamp_stand_by_name_and_then_by_lock_an
     assert re.findall(r"Lock <b>(\w+)</b>", page)[2:] == [LOCKS.digest(lock)[:16] for lock in twins]
 
 
-def test_beside_a_lock_plain_plans_follow_the_same_order_and_alone_they_keep_theirs(tmp_path, services):
+def test_plain_plans_stand_in_the_same_order_with_a_lock_beside_them_and_alone(tmp_path, services):
     def plain(name, score, moment):
         manifest = GENERATOR.base.plan(1)
         manifest["metadata"]["tallylock_plan"]["setup"] = {**SETUP, "dataset": {"name": name}}
@@ -592,7 +600,7 @@ def test_beside_a_lock_plain_plans_follow_the_same_order_and_alone_they_keep_the
     assert names(page) == ["Old", "A lock", "New", "No date"] and page.count(ORDER) == 1
     assert lacks(page) == [[], [OLDER], [], [NONE]]
     page = built(tmp_path/"plain", tmp_path/"site-plain")[1]
-    assert names(page) == ["New", "No date", "Old"] and ORDER not in page and lacks(page) == [[], [NONE], []]
+    assert names(page) == ["Old", "New", "No date"] and page.count(ORDER) == 1 and lacks(page) == [[], [], [NONE]]
 
 
 @pytest.mark.parametrize("one, other", [("golden set", name) for name in (
@@ -609,7 +617,8 @@ def test_two_sets_whose_names_look_the_same_both_say_so(tmp_path, one, other):
     assert set(found) == {f"Lock {LOCKS.digest(lock)[:16]}" for lock in (ours, theirs)}
     for part in found.values():
         assert part.count(ALIKE + "compare the lock.") == 1
-        assert part.index('<p class="bench-title">') < part.index(ALIKE) < part.index('<div class="setup">')
+        assert part.count('<span class="warn">Not the only test with a name like this</span>') == 1
+        assert part.index("</summary>") < part.index(ALIKE) < part.index('<ol class="ladder">')
 
 
 @pytest.mark.parametrize("name", ["golden set 2", "golden sets", "olden set", "silver set", "\u91d1", "!", "\u043a\u043e\u0434", "\u043a\u043e\u0442\u044b"])
@@ -651,11 +660,11 @@ def test_the_words_about_noise_are_the_noise_rules_run_guard(tmp_path):
     assert noise.run_guard(*map(list, clear)) == "agrees" and noise.run_guard(*map(list, near)) == "disagrees"
     found, page, data = pair(tmp_path, runs(*clear[0]), runs(*clear[1], tag="b"), "clear")
     assert "Ahead of Lower beyond noise" in found["upper"] and "Behind Upper beyond noise" in found["lower"]
-    assert "not clearly apart:" not in page and "Not clearly apart" not in page
+    assert "too close to call" not in page and "Not clearly apart" not in page and 'class="tie-link"' not in page
     assert data["groups"] == [] and "Ties and warnings" not in page
     found, page, data = pair(tmp_path, runs(*near[0]), runs(*near[1], tag="b"), "near")
     assert "Not clearly apart from Lower" in found["upper"] and "Not clearly apart from Upper" in found["lower"]
-    assert page.count("not clearly apart: the gap between the averages can be run-to-run noise") == 1 and "beyond noise" not in page
+    assert page.count('<li class="tie-link">These two are too close to call</li>') == 1 and "Ties and warnings: 1 pair too close to call</summary>" in page and "beyond noise" not in page
     assert data["groups"] == [{"kind": "tie", "label": "Averages not clearly apart", "plan_ids": [row["plan_id"] for row in data["rows"]]}]
     assert "Averages not clearly apart: Upper and Lower" in text_of(page.split("Ties and warnings")[1])
     found, page, data = pair(tmp_path, runs(16, 17), runs(10, 11, 10, tag="b"), "few")
@@ -675,10 +684,10 @@ def test_two_models_that_pass_other_cases_are_not_apart_for_that(tmp_path):
     files = [shared(plan(lock_of(), item, title=str(number))) for number, item in enumerate((upper, lower))]
     assert noisecompare.compare(*files)["pass_rate"]["state"] == "worse"
     found, page, _ = pair(tmp_path, upper, lower)
-    assert "0.510" in found["upper"] and "0.490" in found["lower"]
+    assert "51.0%" in found["upper"] and "49.0%" in found["lower"]
     assert "Not clearly apart from Lower" in found["upper"] and "beyond noise" not in page
     # Nobody may read that as "they behave alike": no case that Upper always passes is ever passed by Lower.
-    assert page.count(COMPARED) == 1 and page.index(COMPARED) < page.index('<ol class="ladder">')
+    assert page.count(COMPARED) == 1 and page.index(COMPARED) > page.index("<summary>About this test</summary>")
 
 
 def test_equal_numbers_on_the_page_are_still_ranked_by_the_exact_average(tmp_path):
@@ -740,7 +749,7 @@ def test_only_entries_with_the_same_deepeval_metrics_share_a_ranking(tmp_path):
     places, said, found, page, data = ladders(tmp_path, ("Easy", judged(runs(*better), EASY)), ("Strict", judged(runs(*worse), STRICT)),
                                               ("Strict too", judged(runs(10, 10, 10), STRICT)))
     assert places == [["strict", "strict-too"], ["easy"]] and data["groups"] == []
-    assert re.findall(r'class="rank">([^<]*)<', found) == ["1", "2", "1"] and "Not ranked" not in found
+    assert "Not ranked" not in found and found.count('<div class="set">') == 2
     assert said == [f"Settings: {KNOWN}", f"Settings: {metric('“Correctness” 0.5 (20 cases)')}"]
     assert [text_of(item) for item in re.findall(r'<div class="versus">.*?</div>', found)] == ["Ahead of Strict too beyond noise", "Behind Strict beyond noise"]
     assert "With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too." in text_of(page)
@@ -750,7 +759,7 @@ def test_only_entries_with_the_same_deepeval_metrics_share_a_ranking(tmp_path):
     # With one kind of metrics there is one ranking, and they stand among the settings.
     places, said, found, *_ = ladders(tmp_path, ("One", judged(runs(*better), STRICT)), ("Two", judged(runs(*worse), STRICT)), folder="b")
     assert places == [["one", "two"]] and said == [] and "Ahead of Two beyond noise" in found
-    assert text_of(re.search(r"<details class=.how.>.*?</details>", found, re.S)[0]).endswith(f" {KNOWN}")
+    assert text_of(found).endswith(f" {KNOWN}")
 
 
 @pytest.mark.parametrize("one, two, lines", [
@@ -804,13 +813,14 @@ def test_an_entry_whose_deepeval_metrics_can_be_easier_has_no_rank_and_the_board
     places, said, found, page, data = ladders(tmp_path, ("Odd", specs), ("Strict", strict), ("Strict too", judged(runs(12, 12), STRICT)))
     assert places == [["strict", "strict-too"], ["odd"]] and said == [f"Settings: {KNOWN}", line.format("this entry")]
     ranked, odd = found.split('<ol class="ladder">')[1:]
-    assert re.findall(r'class="rank">([^<]*)<', ranked) == ["1", "2"] and re.findall(r'class="rank">([^<]*)<', odd) == [""]
+    # It is always in sight below the lists: no button hides it.
+    assert (found.count('<div class="set">'), found.count('<div class="apart">'), found.count("<button type=")) == (1, 1, 0) and "tie-link" not in odd
     assert "against the others here" not in odd and "Odd" not in "".join(re.findall(r'<div class="versus">.*?</div>', ranked))
     assert all(len(group["plan_ids"]) == 2 for group in data["groups"]) and len(data["groups"]) <= 1 and "With the format deepeval-test-run-v2, the DeepEval metrics that decide are the same too." in page
     # Two of them share the sentence and no comparison, and another setup is still said.
     cold = {**SETUP, "decoding": {"temperature": "0"}}
     places, said, found, _, data = ladders(tmp_path, ("Odd", specs), ("Odd too", specs), ("Cold", specs, cold), folder="b")
-    assert places == [["odd", "odd-too"], ["cold"]] and data["groups"] == [] and COMPARED not in found and "tie-link" not in found and 'class="gap"' not in found
+    assert places == [["odd", "odd-too"], ["cold"]] and data["groups"] == [] and COMPARED not in found and "tie-link" not in found
     assert [text for text in said if text.startswith("Not ranked")] == [line.format("these entries"), line.format("this entry")]
     assert [text.partition(" temperature ")[2] for text in said if text.startswith("Settings: ")] == ["0.7", "0"]
 
@@ -820,7 +830,7 @@ def test_a_metric_that_is_marked_flaky_changes_nothing(tmp_path):
     entries = [("Strict", judged(runs(13, 13), STRICT)), ("One more", judged(runs(12, 12), STRICT, ("Style", "0.5", True))),
                ("In some runs", judged(runs(11, 11), STRICT, ("Style", "0.5", True), used=lambda place, seq: [0, 1] if (place + seq) % 2 else [0]))]
     places, said, found, *_ = ladders(tmp_path, *entries)
-    assert places == [["strict", "one-more", "in-some-runs"]] and said == [] and "Style" not in found.split('<ol class="ladder">')[0]
+    assert places == [["strict", "one-more", "in-some-runs"]] and said == [] and "Style" not in found
 
 
 def test_an_error_in_some_runs_does_not_cost_an_entry_its_rank(tmp_path):
@@ -844,7 +854,7 @@ def test_the_easiest_test_does_not_stand_on_top_and_the_ids_decide_nothing():
         order = random.Random(seed).sample(rows, len(rows))
         # Other IDs change nothing.
         for given in (order, [{**item, "plan_id": chr(200 - ord(item["plan_id"]))} for item in order]):
-            assert ["".join(item["title"] for item in group) for group in boardlock._groups(given)] == ["cb", "e", "d", "l", "f", "k", "m", "a", "j", "gHi"]
+            assert ["".join(item["title"] for item in group) for group in boardlock.groups(given)] == ["cb", "e", "d", "l", "f", "k", "m", "a", "j", "gHi"]
 
 
 @pytest.mark.parametrize("folder", [False, True])
@@ -886,7 +896,7 @@ def test_plain_entries_look_the_same_next_to_plans_with_a_lock(tmp_path):
     assert [item for item in data["rows"] if "lock" not in item] == old["rows"]
     assert [item for item in data["groups"] if item not in old["groups"]] == [
         {"kind": "tie", "label": "Averages not clearly apart", "plan_ids": [row["plan_id"] for row in data["rows"] if "lock" in row]}]
-    assert "Some entries have a lock." in page and "best single run" in page and "one run</span>" in page
+    assert "Some entries have a lock." in page and "It is not the best run." in page
 
 
 def test_a_page_of_plans_with_a_lock_is_static_and_small(tmp_path):
@@ -898,10 +908,10 @@ def test_a_page_of_plans_with_a_lock_is_static_and_small(tmp_path):
             passed = [40 + 6 * number + seq % 5 for seq in range(20)]
             put(reg, plan(lock, runs(*passed, cases=100, tag=f"{name}{number}"), title=f"Model {number} on the {name}", setup=SETUP))
     result, page, _ = built(reg, tmp_path/"site")
-    assert result["rows"] == 12 and len(marks(page)) == 240 and len(page.encode()) < 100_000
-    assert page.lower().count("<script") == 1 and board._SCRIPT in page and page.count("</head>") == 1 and page.count("<main>\n") == 1
+    assert result["rows"] == 12 and len(marks(page)) == 240 and len(page.encode()) < 110_000
+    assert page.lower().count("<script") == 1 and board._SCRIPT in page and page.count("</head>") == 1 and page.count("<main>") == 1
     assert not re.search(r"""(src|href)=["']https?://|url\(|@import""", page) and "—" not in page and "–" not in page
-    assert "These entries have a lock." in page and "best single run" not in page
+    assert "These entries have a lock." in page
     assert page.count("A case passes when the score <bdi>pass</bdi> is 1.") == 14
 
 

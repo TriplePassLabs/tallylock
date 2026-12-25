@@ -1,15 +1,14 @@
-"""Plans with a lock on the Receipts Board (0.3): one section for each lock, one card for each plan.
+"""Plans with a lock on the Receipts Board (0.3): what is ranked against what, and what the record of a plan says.
 
 A number on a card is a group of the plan's claim set, which the registry has checked, or the pass rate of one run in the
 ledger. Whether two average pass rates are clearly apart is an answer of the noise rule's code. Plans under different
 locks share no axis, no rank and no comparison. Names in a lock and in a setup come from strangers, so all of them go
-through _text.
+through text.
 """
 from __future__ import annotations
 
 from collections import Counter
 import json
-from math import ceil, floor
 import re
 import unicodedata
 
@@ -18,57 +17,18 @@ from .imports import lock as locks
 from .terminal import inside_quotes
 
 
-STYLE = """
-.key.k-run::after { content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 1px; height: 14px; background: var(--ink); }
-.note.lock, .locked .note, .locked .by { color: var(--muted); }
-.rule { margin: 0 0 12px; color: var(--muted); }
-.rule bdi { color: var(--ink); font-weight: 600; }
-.scale.ticks { display: block; position: relative; height: 1.3em; }
-.ticks span { position: absolute; bottom: 0; transform: translateX(-50%); }
-.ticks span::after { content: ""; position: absolute; top: 100%; left: 50%; width: 1px; height: 4px; background: var(--faint); }
-.setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 22px 0 8px; font-size: 0.84rem; color: var(--muted); }
-.setting b { color: var(--ink); font-weight: 600; }
-.locked .axis, .locked details.entry > summary { grid-template-columns: 2.2rem minmax(0, 30%) minmax(0, 1fr) 9.6rem 1.4rem; }
-.locked details.entry > summary { grid-template-areas: "rank title track nums chev" "rank count track nums chev"; gap: 2px 14px; }
-.locked summary > .rank { grid-area: rank; } .locked summary > .chev { grid-area: chev; } .locked summary > .track { grid-area: track; }
-.locked summary > .title { grid-area: title; align-self: end; min-width: 0; font-weight: 700; font-size: 1.02rem; line-height: 1.25; }
-.locked summary > .nums { grid-area: nums; white-space: normal; }
-.locked .nums .score { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
-.locked .nums .pm { display: inline-block; font-size: 0.9rem; white-space: nowrap; }
-.count { grid-area: count; align-self: start; color: var(--muted); font-size: 0.84rem; line-height: 1.4; }
-.bad { color: var(--bad); white-space: nowrap; }
-.strip { height: 32px; }
-.strip::before, .strip .band, .strip .mean { top: 25px; }
-.strip i { position: absolute; top: 0; width: 1px; height: 17px; margin-left: -0.5px; background: var(--ink); opacity: 0.75; }
-ol.each { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 2px 12px;
-  font-size: 0.86rem; }
-ol.each b { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 400; font-size: 0.76rem; }
-ol.each .bad { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-@media (max-width: 720px) {
-  .locked .axis { grid-template-columns: 2rem minmax(0, 1fr) auto 1.2rem; }
-  .locked details.entry > summary { grid-template-columns: 2rem minmax(0, 1fr) 1.2rem; gap: 2px 10px;
-    grid-template-areas: "rank title chev" ". nums nums" ". count count" "track track track"; }
-  .locked summary > .nums { text-align: left; }
-  .locked .nums .bestnum { display: inline-block; margin-left: 8px; }
-  .locked .setup { gap: 2px 14px; } .locked .setup .chip { padding: 0; border: 0; border-radius: 0; background: none; }
-  .facts .wide { grid-column: 1 / -1; }
-}
-@media (forced-colors: active) { .strip i, .key.k-run::after, .ticks span::after { background: CanvasText; } }
-"""
 COMPARED = ('<p class="note">Entries are compared by the average of their runs, not case by case. Two that are not clearly apart can '
             'still pass different cases.</p>\n')
 DIGITS = 16  # Of a lock's digest. A stranger can match the first 8 of another lock by trying, but not 16.
 NOT_RANKED = {"unknown": "the DeepEval metrics of {} did not fit into the record, so nobody knows them.",
               "varied": "the DeepEval metrics of {} are not the same in every run.",
               "errors": "some cases of {} have only errors or no result, so nobody can see which DeepEval metrics decide there."}
-ORDER = '<p class="note">Benchmarks are in the order of their oldest checked time, not of their scores.</p>\n'
 SHOWN = 4  # Conditions, and labels in one of them, that a card spells out. A lock may hold 16 with 32 labels each.
 _TESTS = {">=": "is at least", ">": "is above", "<=": "is at most", "<": "is below", "==": "is"}
-_OUTCOMES = {"failed": "failed", "aborted": "aborted", "budget_exceeded": "over budget"}
 _SAME = str.maketrans("01i", "oll")
 
 
-def _text(value) -> str:
+def text(value) -> str:
     """Text from a file: escaped, and with every character that a reader cannot see written out."""
     return board._cell(gatewords.visible(str(value)))
 
@@ -82,10 +42,9 @@ def _counted(number: int, noun: str) -> str:
 
 
 def note(some: bool) -> str:
-    """What a visitor needs to know to read the cards of plans with a lock. some: there are plain plans on the page too."""
-    return (f'<p class="note lock">{"Some" if some else "These"} entries have a lock. It fixes the test cases and what counts as a pass '
-            'before the first recorded run. Their score is the pass rate: the share of cases that passed. Each thin mark is one '
-            'run.</p>\n')
+    """What a visitor needs to know to read the records of plans with a lock. some: there are plain plans on the page too."""
+    return (f'{"Some" if some else "These"} entries have a lock. It fixes the test cases and what counts as a pass before the first recorded run. '
+            'Their score is the pass rate: the share of cases that passed.')
 
 
 def figures(claim: str, summary: dict) -> dict:
@@ -123,14 +82,14 @@ def _measured(lock: dict, attempts: claims.Attempts) -> tuple[tuple, str | None]
     return (tuple(next(iter(kinds)) for kinds in found), None) if all(found) else ((), "errors")
 
 
-def _groups(rows: list[dict]) -> list[list[dict]]:
-    """The rankings of one lock, each best first, and behind them the rows without a rank by the reason, in the order of their titles.
+def groups(rows: list[dict]) -> list[list[dict]]:
+    """The rankings of one test, each best first, and behind them the rows without a rank by the reason, in the order of their titles.
     Only what was measured in the same way shares a ranking: with the same recorded settings, as the board groups plain plans, and with
     the same DeepEval metrics. An easier test gives a higher score, so the best score does not decide which ranking stands on top: it is
     the one with the most entries, then the one with the oldest checked time, then the one with the lower score."""
     found = {}
     for row in sorted(rows, key=_mean, reverse=True):
-        found.setdefault((row["_unranked"] or "", board._benchmark_key(row["setup"]) or "", json.dumps(row["_metrics"])), []).append(row)
+        found.setdefault((row.get("_unranked") or "", board._benchmark_key(row["setup"]) or "", json.dumps(row.get("_metrics", ()))), []).append(row)
     order = sorted(found, key=lambda key: (key[0], -len(found[key]), *since(found[key])[:2], _mean(found[key][0]), key))
     return [sorted(found[key], key=lambda row: row["title"].casefold()) if key[0] else found[key] for key in order]
 
@@ -153,8 +112,12 @@ def _between(upper: dict, lower: dict) -> str:
 def compare(rows: list[dict]) -> list[dict]:
     """Rank the rows with a lock in their groups, and give every pair that is not clearly apart for entries.json."""
     close = []
-    for section in board._sections([row for row in rows if "lock" in row]):
-        for group in _groups(section):
+    sections = {}
+    for row in rows:
+        if "lock" in row:
+            sections.setdefault(row["lock"]["sha256"], []).append(row)
+    for section in sorted(sections.values(), key=since):
+        for group in groups(section):
             for place, row in enumerate(group):
                 row["_rank"], row["_against"] = "" if row["_unranked"] else place + 1, {}
                 if row["_unranked"]:
@@ -176,11 +139,11 @@ def _listed(parts: list[str], word: str) -> str:
 def _condition(item: dict) -> str:
     source = "" if item["source"] == "any" else f"{item['source']} "
     if "test" in item:
-        return f'the {source}score <bdi>{_text(item["name"])}</bdi> {_TESTS[item["test"]]} {_text(item["value"])}'
-    labels = [f"<bdi>{_text(label)}</bdi>" for label in item["label_in"][:SHOWN]]
+        return f'the {source}score <bdi>{text(item["name"])}</bdi> {_TESTS[item["test"]]} {text(item["value"])}'
+    labels = [f"<bdi>{text(label)}</bdi>" for label in item["label_in"][:SHOWN]]
     if len(item["label_in"]) > SHOWN:
         labels.append(f"{len(item['label_in']) - SHOWN} more")
-    return f'the {source}label <bdi>{_text(item["name"])}</bdi> is {_listed(labels, "or")}'
+    return f'the {source}label <bdi>{text(item["name"])}</bdi> is {_listed(labels, "or")}'
 
 
 def passes_when(lock: dict) -> str:
@@ -230,68 +193,71 @@ def _shared(lists: list[list]) -> list:
 
 
 def _chips(facts) -> str:
-    return "".join(f'<span class="chip">{_text(name)} <b>{_text(value)}</b></span>' for name, value in facts)
+    return "".join(f'<span class="chip">{text(name)} <b>{text(value)}</b></span>' for name, value in facts)
 
 
-def _axis(rows: list[dict]):
-    """The board's axis, at least 0.02 wide and inside the range that a pass rate can have."""
-    axis = board._axis(rows)
-    if axis is None:
+def axis(rows: list[dict]):
+    """The board's axis for shares, at least 0.02 wide and inside the range that a share can have."""
+    found = board._axis(rows)
+    if found is None:
         return None
-    low, high = axis
+    low, high = found
     spare = max(0.0, 0.01 - (high - low) / 2)
     return max(0.0, low - spare), min(1.0, high + spare)
 
 
-def _scale(axis) -> str:
-    """Two to five round numbers above a ladder, each at its place."""
-    if axis is None:
-        return ""
-    low, high = (100 * end for end in axis)
-    steps = {step: range(ceil(low / step - 1e-9), floor(high / step + 1e-9) + 1) for step in (1, 2, 5, 10, 20, 50)}
-    step = min(steps, key=lambda step: abs(len(steps[step]) - 3))
-    ticks = "".join(f'<span style="left:{board._at(axis, k * step / 100)}">{k * step / 100:.{2 if step % 10 else 1}f}</span>' for k in steps[step])
-    return f'<div class="axis" aria-hidden="true"><span class="scale ticks num">{ticks}</span></div>\n'
+def about(rows: list[dict], lists: list[list[dict]]) -> str:
+    """The lock of a test, for its description."""
+    lock, score = rows[0]["lock"], next((row["score"] for row in rows if row["score"] is not None), None)
+    return (f'<p class="rule">{passes_when(lock)}</p>\n<div>' + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}")]) + '</div>\n'
+            + ("" if score is None else f'<p class="note">A pass rate of {score} means {float(score) * 100:.1f}%.</p>\n')
+            + (COMPARED if any(len(group) > 1 and group[0]["_against"] for group in lists) else ""))
 
 
-def _as_percent(rows: list[dict]) -> str:
-    score = rows[0]["score"]  # The best one: rows without a score come last.
-    return "" if score is None else f'<p class="note">A pass rate of {score} means {float(score) * 100:.1f}%.</p>\n'
-
-
-def section(index: int, rows: list[dict], used: set, remark: str) -> str:
-    """One lock: its cases and pass rule, and on one axis a ladder for each ranking and for the entries without a rank."""
-    lock, axis, groups = rows[0]["lock"], _axis(rows), _groups(rows)
-    names = set().union(*(_names(group[0]["_metrics"]) for group in groups))
-    facts, metrics = [_settings(group[0]["setup"]) for group in groups], [_metrics(group[0]["_metrics"], names) for group in groups]
+def settings(lists: list[list[dict]]) -> tuple[list[str], list[str], str]:
+    """For each list of a test the line above it, for each ranking the words of its button, and the settings that all of them share."""
+    names = set().union(*(_names(group[0].get("_metrics", ())) for group in lists))
+    facts = [_settings(group[0]["setup"] if isinstance(group[0]["setup"], dict) else None) for group in lists]
+    metrics = [_metrics(group[0].get("_metrics", ()), names) for group in lists]
     common, same = _shared(facts), _shared(metrics)
-    parts = [f'<section class="bench locked">\n<h2>Benchmark {index}</h2>\n<p class="bench-title">{_text(lock["name"])}</p>\n{remark}'
-             f'<p class="rule">{passes_when(lock)}</p>\n<div class="setup">'
-             + _chips([("Lock", lock["sha256"][:DIGITS]), ("Cases", f"{lock['case_count']:,}")]) + '</div>\n'
-             + board._closed_settings(_chips(common + _few(same))) + _as_percent(rows)
-             + (COMPARED if any(len(group) > 1 and group[0]["_against"] for group in groups) else "")]
-    for group, own, deciding in zip(groups, facts, metrics):
-        why = group[0]["_unranked"]
-        if why:
-            parts.append(f'<p class="setting"><span><b>Not ranked:</b> {NOT_RANKED[why].format("this entry" if len(group) == 1 else "these entries")}</span></p>\n')
-        if len(groups) > 1:
-            chips = _chips([fact for fact in own if fact not in common] + _few([fact for fact in deciding if fact not in same]))
+    lines, own = [], []
+    for group, fact, deciding in zip(lists, facts, metrics):
+        why, locked = group[0].get("_unranked"), "lock" in group[0]
+        line = f'<p class="setting"><b>Not ranked:</b> {NOT_RANKED[why].format("this entry" if len(group) == 1 else "these entries")}</p>\n' if why else ""
+        differ = [item for item in fact if item not in common]
+        own.append((group[0]["setup"], differ, [item for item in deciding if item not in same], why))
+        if len(lists) > 1:
+            chips = _chips(differ + _few(own[-1][2]))
             said = f"not recorded {chips}" if group[0]["setup"] is None else chips or ("" if why else "differ in a detail that is not shown")
-            parts.append(f'<p class="setting">Settings: {said.strip()}</p>\n' if said else "")
+            line += f'<p class="setting">Settings: {said.strip()}</p>\n' if said else ""
         elif group[0]["setup"] is None:
-            parts.append('<p class="note">No setup file was recorded here, so the prompt and the model settings are not known.</p>\n')
-        parts.append(_scale(axis))
-        parts.append('<ol class="ladder">\n')
-        names = board._short_titles(group)
-        for place, row in enumerate(group):
-            if place and not why:
-                parts.append({"apart": '<li class="gap" aria-hidden="true"></li>\n',
-                              "close": '<li class="tie-link">not clearly apart: the gap between the averages can be run-to-run noise</li>\n',
-                              "few": '<li class="tie-link">not enough runs to tell these two apart</li>\n'}[
-                                  row["_against"][group[place - 1]["plan_id"]]])
-            parts.append(f'<li>{_card(row, [] if why else group, axis, names, board._slug(row["title"], used))}</li>\n')
-        parts.append('</ol>\n')
-    return "".join(parts) + '</section>\n'
+            line += ('<p class="setting">No setup file was recorded here, so the prompt and the model settings are not known.</p>\n' if locked else
+                     '<p class="setting">These entries recorded no setup file, so nothing says that they are of one test.</p>\n')
+        lines.append(line)
+    return lines, _labels([(setup, dict(differ), deciding) for setup, differ, deciding, why in own if not why]), _chips(common + _few(same))
+
+
+def _labels(own: list[tuple]) -> list[str]:
+    """Short words for the buttons that pick a list: one setting when it alone tells them apart, the temperature first, else all that differ."""
+    # One that recorded no settings has a name of its own, and the others say only what differs among them.
+    known = [facts for setup, facts, _ in own if setup is not None]
+    own = [(setup, {name: value for name, value in facts.items() if any(name not in other or other[name] != value for other in known)}, deciding)
+           for setup, facts, deciding in own]
+    names = sorted({name for _, facts, _ in own for name in facts}, key=lambda name: (name != "temperature", name))
+    for name in names:
+        values = [facts.get(name) for _, facts, _ in own]
+        found = [_short(f"{name[:1].upper()}{name[1:]} {value}") for value in values]
+        if None not in values and len(set(found)) == len(found):
+            return found
+    found = []
+    for setup, facts, deciding in own:
+        parts = ["Settings not recorded"] if setup is None else [f"{name} {value}" for name, value in facts.items()]
+        found.append(_short(", ".join(parts + [text for _, text in deciding]) or ("Settings recorded" if len(known) == 1 else "")))
+    return [label if label and found.count(label) == 1 else f"{place}: {label}" if label else f"Settings {place}" for place, label in enumerate(found, 1)]
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 48 else f"{text[:47]}…"
 
 
 # The order of the sections, and names that look the same.
@@ -331,28 +297,8 @@ def remarks(sections: list[list[dict]]) -> list[str]:
 
 # One card.
 
-def _strip(row: dict, axis) -> str:
-    """The 95% range, one thin mark for every run with a pass rate, and their average."""
-    if axis is None or row["score"] is None:
-        return '<span class="track strip"></span>'
-    band = "" if row["range"] is None else board._band(row, axis)
-    marks = "".join(f'<i style="left:{board._at(axis, attempt["score"])}"></i>' for attempt in row["attempts"] if attempt["score"] is not None)
-    return (f'<span class="track strip" role="img" aria-label="Runs from {_worst(row)} to {row["best"]}">{band}{marks}'
-            f'<span class="mean" style="left:{board._at(axis, row["score"])}"></span></span>')
-
-
-def _worst(row: dict) -> str:
+def _lowest(row: dict) -> str:
     return row["_claims"]["pass_rate"]["worst"]
-
-
-def _every_run(row: dict) -> str:
-    """Each run by its number: its pass rate, or how it ended."""
-    items = "".join(
-        f'<li><b>{attempt["seq"]}</b>{attempt["score"]}</li>' if attempt["outcome"] == "completed" else
-        f'<li class="bad"><b>{attempt["seq"]}</b>✕ {_OUTCOMES[attempt["outcome"]]}</li>' for attempt in row["attempts"])
-    failed = (f'<div class="fails">{_counted(row["failed"], "run")} without a result: counted in the claim as failed, never averaged in.</div>'
-              if row["failed"] else "")
-    return f'<div><h3>Each run</h3><ol class="each num">{items}</ol>{failed}</div>'
 
 
 def _money(groups: dict) -> str:
@@ -378,10 +324,11 @@ def _facts(row: dict) -> str:
     wide = [("Cost per finished task", _money(found["cost"]))] if "cost" in found else []
     if "intervention" in found:
         wide.append(("Human intervention rate", _human(found["intervention"])))
-    facts = [("Case runs", f'{_number(rate["passed"])} of {_number(rate["slots"])} passed <span class="by">({_counted(int(rate["errors"]), "error")}, '
-                            f'{_number(rate["missing"])} missing)</span>'),
-              ("Lowest and highest run", f'{_worst(row)} and {row["best"]} <span class="by">(not the score)</span>' if row["score"] else "none"),
-              ("Model", _text(model or "not recorded")), *board._origin(row)]
+    facts = [("Runs", f'{_counted(row["runs"], "run")} of {_counted(row["lock"]["case_count"], "case")}, {row["failed"]:,} failed'),
+             ("Case runs", f'{_number(rate["passed"])} of {_number(rate["slots"])} passed <span class="by">({_counted(int(rate["errors"]), "error")}, '
+                           f'{_number(rate["missing"])} missing)</span>'),
+              ("Lowest and highest run", f'{_lowest(row)} and {row["best"]} <span class="by">(not the score)</span>' if row["score"] else "none"),
+              ("Model", text(model or "not recorded")), *board._origin(row)]
     return ('<dl class="facts">' + "".join(f'<div class="wide"><dt>{name}</dt><dd>{value}</dd></div>' for name, value in wide)
             + "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in facts) + "</dl>")
 
@@ -393,7 +340,7 @@ def _record(row: dict) -> str:
 
 def _versus(row: dict, group: list[dict], names: dict) -> str:
     chips = []
-    for other in group:
+    for other in [] if row["_unranked"] else group:
         if other is row:
             continue
         name, found = board._cell(names[other["plan_id"]]), row["_against"][other["plan_id"]]
@@ -404,22 +351,10 @@ def _versus(row: dict, group: list[dict], names: dict) -> str:
     return f'<div><h3>Average pass rate against the others here</h3><div class="versus">{"".join(chips)}</div></div>' if chips else ""
 
 
-def _card(row: dict, group: list[dict], axis, names: dict, slug: str) -> str:
-    """The card of one plan: what it is, its pass rate, its runs, and behind them all that stands behind the number."""
-    lock, shown = row["lock"], names[row["plan_id"]]
-    if row["score"] is None:
-        nums = '<span class="score">none</span><span class="bestnum">pass rate</span>'
-    else:
-        spread = "one run, no range" if row["range"] is None else f"± {row['range']}"
-        nums = f'<span class="score">{row["score"]}</span><span class="pm">{spread}</span><span class="bestnum">pass rate</span>'
-    ends = Counter(attempt["outcome"] for attempt in row["attempts"])
-    failed = "".join(f', <span class="bad">✕ {ends[name]:,} {word}</span>' for name, word in _OUTCOMES.items() if ends[name])
-    lacks = f', <span class="untimed">{row["_lacks"]}</span>' if row["_lacks"] else ""
-    count = f'{_counted(row["runs"], "run")} of {_counted(lock["case_count"], "case")}{failed}{lacks}'
-    panel = [f'<p class="fulltitle">{board._cell(row["title"])}</p>' if shown != row["title"] else "", board._in_browser(row), _every_run(row), _facts(row),
-             f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:DIGITS]}</span>, format {lock["profile"]}. '
-             f'{passes_when(lock)}</p><p class="note">{" ".join(importrow.trust(lock, True)[:2])}</p></div>',
-             f'<div><h3>Record</h3>{_record(row)}</div>', _versus(row, group, names), *board._to_check(row, "Claim set")]
-    return (f'<details class="entry" id="{slug}"><summary><span class="rank">{row["_rank"]}</span><span class="title">{board._cell(shown)}</span>'
-            f'<span class="nums num">{nums}</span><span class="count">{count}</span>{_strip(row, axis)}<span class="chev" aria-hidden="true"></span>'
-            f'</summary><div class="panel"><div class="panel-in">{"".join(panel)}</div></div></details>')
+def panel(row: dict, group: list[dict], names: dict) -> list[str]:
+    """The long record of one plan: its runs, its numbers, its lock, and all that stands behind them."""
+    lock = row["lock"]
+    return [board._every_run(row), _facts(row),
+            f'<div><h3>The lock</h3><p class="rule"><span class="mono">{lock["sha256"][:DIGITS]}</span>, format {lock["profile"]}. '
+            f'{passes_when(lock)}</p><p class="note">{" ".join(importrow.trust(lock, True)[:2])}</p></div>',
+            f'<div><h3>Record</h3>{_record(row)}</div>', _versus(row, group, names), *board._to_check(row, "Claim set")]

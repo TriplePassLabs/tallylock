@@ -661,9 +661,10 @@ Exit precedence for proofs, in one place: a mismatch gives 2; else an `unsupport
 - An entry with a file that cannot be read, such as JSON nested thousands of levels deep, is named and left out like any other bad entry. In both kinds of entries a link may not hold a character that nobody can see.
 - `board` reads receipt entries from the file and copies the stored bytes unchanged to `receipts/<plan8>.tallylock.json`. It sets `instant_timestamps[].tsa` to null and reads Bitcoin heights from the report, never evaluating a proof twice. The recheck command is `tallylock verify REGISTRY/entries/<plan_id>/receipt.tallylock.json`.
 - "Check it in your browser" opens the check page with that receipt already checked when the registry is a clone from GitHub that holds the same bytes in a commit: the address is a share link to the file at the last commit that changed it. Else it opens the page alone. The clone's `origin` decides. So the board of a private repository names that repository, and its links open for nobody else. The report of `board` has the name in `check_links`, or null.
-- The board shows the entry's `trust` under Times, in quotes, as the submitter's own word. What was checked stands under Record. An entry says "no checked time" beside its score when no RFC 3161 timestamp that the building machine verified is on any of its runs, and "newest run without a checked time" when one is only on an older run. When no entry has one, the board says that once at the top. Else "How to read this board" explains the words that an entry shows. The top also names who submitted the entries there, when it was one to three of them.
-- `registry/benchmarks.json` is optional: `{"format": "tallylock.registry-benchmarks.v1", "asks": {SHA256: SENTENCE}}`. It says in plain words what a benchmark asks. A key is the SHA-256 of the dataset file that the setup of the plans names, or of a lock. A sentence has 1 to 400 characters, no control characters and no characters that nobody can see. The board shows it under the title of that section as the words of the board's owner, because nothing checks it. `board` stops with exit 2 when the file has another form. `registry verify` does not read it.
-- Where every run of a section recorded a count, such as 107 of 400, the board says what its first score is in percent. It does not say that of a decimal, because nobody knows whether a decimal is a share.
+- The board shows the entry's `trust` under Times, in quotes, as the submitter's own word. What was checked stands under Record. An entry says "no checked time" beside its score when no RFC 3161 timestamp that the building machine verified is on any of its runs, and "newest run without a checked time" when one is only on an older run. When no entry has one, the board says that once at the top. Else "How to read this board" explains the words that an entry shows. The page also says whom the records name as their submitter, when that is one to three names, with the number of records for each. It counts names and not submitters, because two names can be two spellings of one (0.3.10).
+- `registry/benchmarks.json` is optional: `{"format": "tallylock.registry-benchmarks.v1", "asks": {SHA256: SENTENCE}}`. It says in plain words what a benchmark asks. A key is the SHA-256 of the dataset file that the setup of the plans names, or of a lock. A sentence has 1 to 400 characters, no control characters and no characters that nobody can see. The board shows it in the description of that test as the words of the board's owner, because nothing checks it. `board` stops with exit 2 when the file has another form. `registry verify` does not read it.
+- `registry/board.json` is optional too, see [The words of a board](#the-words-of-a-board).
+- The scores of a test are in percent when every run recorded a count, such as 107 of 400, and under a lock. Any other number stays as it is, on a scale of its own, and the closed line of the test says "own scale": nobody knows whether a decimal is a share.
 - `tallylock registry migrate REGISTRY [--dry-run]` turns every plan-folder entry that verifies into a receipt entry. It builds the receipt as `registry add` does and verifies it as `registry verify` does. It checks that the tally summary equals the folder's, keeps entry.json byte for byte, and swaps a staging copy into place. The old folder is removed only after the swap. Entries that cannot convert stay folders and are reported (exit 3). `--dry-run` writes nothing.
 - A `migrate` that did not finish leaves `.migrating-*` or `.retired-*` folders in `entries/`. `registry verify` lists them under `leftovers` (exit 3 even when every entry verifies). `registry migrate`, also with `--dry-run`, lists them and refuses to run (exit 2) until they are removed.
 
@@ -674,10 +675,45 @@ Plans with a lock (0.3):
 - The board puts plans in one section only when their `lock_sha256` is equal, tolerances included. A lock that only adds cases is another section too, although the gate can compare it with the old one (see "A lock that only adds cases"): its pass rates count other cases. The section has one axis. In it, a plan is ranked only against plans with the same recorded dataset, harness, prompt template and decoding settings, by the exact mean of the pass rates. Plans that recorded no setup are ranked among themselves.
 - With the profile `deepeval-test-run-v2` a plan has a rank only when its DeepEval metrics are on record, and when the same ones ran in every run in which a case passed or failed: the same names and thresholds (0.3.7). A metric that is marked `flaky` decides nothing and is left out. Each case needs at least one such run. The plan is ranked only against plans that have the same metrics in every case, because an easier metric gives a higher pass rate. The line above each ranking says what differs: `DeepEval metric “Correctness” 0.7 (20 cases)`. Every other plan stands below without a rank, in the order of the titles, and a sentence says why. [The gate](#the-profile-deepeval-test-run-v2) is less strict: there, one owner compares two versions, and on a board strangers compete. What the case results do not hold, such as what a metric asks, does not show on a board either.
 - The ranking with the most plans stands first in its section. With equally many it is the one with the oldest verified timestamp, and without timestamps the one with the lower pass rate. An easier test gives a higher one, so the best score would put the easiest test on top. Until 0.3.6 it did.
-- Sections are in the order of their oldest RFC 3161 timestamp, not of their scores. A timestamp counts only when the check on the building machine verified it, never because the entry claims it. Nobody can get a timestamp for the past, so a set that someone made up today does not come first. Sections without a verified timestamp come last, in the order of their name and then of their lock digest. The rule holds for every section of a board with at least one lock. A board of plain plans keeps its order by score.
+- Sections are in the order of their oldest RFC 3161 timestamp, not of their scores. A timestamp counts only when the check on the building machine verified it, never because the entry claims it. Nobody can get a timestamp for the past, so a set that someone made up today does not come first. Sections without a verified timestamp come last, in the order of their name and then of their lock digest. From 0.3.10 on the rule holds on every board. The owner can put tests in front of the others with `board.json`, and then the board says so.
 - A section shows the first 16 characters of the lock digest, and `entries.json` has all 64. When another section has the same name, or one that looks like it, both say so. The comparison leaves out case, spaces, signs and accents. It takes 0 as o, and 1 and i as l. A letter that is not ASCII matches any ASCII letter or digit at the same place. That is a help for the reader and not a proof. Only the lock digest tells two sets apart.
 - The board says for each two ranked plans whether their mean pass rates are clearly apart. It asks the run guard of the noise rule (test D in "The noise rule"), the plan with the higher mean first: `agrees` is clearly apart, `disagrees` is not clearly apart, and with fewer than 3 completed runs on a side there are not enough runs. The tests on single cases are not used. They answer whether any case got worse, and between two different models some case almost always did ([measured](METHODS.md#two-models-on-the-receipts-board)). Pairs that are not clearly apart are in `groups` of `entries.json` with the label "Averages not clearly apart".
 - In `entries.json`, the row of such a plan has a `lock` object with `sha256`, `profile`, `pass_rule`, `name`, `case_count`, `tool_ref` and `content_sha256`. Its `score`, `range`, `best` and the `score` of each attempt are pass rates.
+
+#### The page of a board
+
+`board` writes one page with three levels (0.3.10): the tests, each a closed line with a dot for every model, then its models with a mark for every run, then one model with its average, its lowest and its highest run. "The full record" has everything else. The page has one inline script and asks no other site. Without the script, and on paper, everything can be read.
+
+- A test is a lock, or the dataset that the setups of plain plans name. It has a list for each combination of settings, and buttons that say what differs. What stands in one list follows from the rules above. Entries without a rank stand below the lists, always in sight, with the reason.
+- The places in a list have no numbers. Between two neighbours stands "These two are too close to call" or "Not enough runs to tell these two apart" when that is so.
+- The link of an entry is `#` and a short form of its title, and a link from an older version opens the same entry. The link of a test is `#test:` and its name. No title gives a link with a colon, so nobody can take the link of a test with the title of an entry.
+
+#### The words of a board
+
+`registry/board.json` holds what only the owner of a board can say. Every part of it is optional, nothing checks it, and the page says so. It is a file of its own because a TallyLock before 0.3.10 stops at a key of `benchmarks.json` that it does not know. It never looks at this file, so both can read one registry.
+
+```json
+{
+  "format": "tallylock.registry-board.v1",
+  "tests": [
+    {"sha256": "SHA256", "name": "GSM8K", "kind": "Grade school math", "about": "1,319 word problems.", "order": "Sorted by score, but not a ranking."}
+  ],
+  "owner": {
+    "home": {"text": "MY::LAB", "accent": "::", "link": "https://example.org/"},
+    "links": [{"text": "How to submit", "link": "https://example.org/submit"}],
+    "note": "So far every record here is our own.",
+    "font": "/assets/font.woff2",
+    "icon": "/favicon.svg",
+    "address": "https://example.org/board/"
+  }
+}
+```
+
+- `tests`: `sha256` is the SHA-256 of a dataset file or of a lock, as in `benchmarks.json`, and stands once. `name` has at most 40 characters and stands in place of the long name, which moves to "About this test". `kind` has at most 60 and stands below the name. `about` has at most 400 and stands above the models. `order` has at most 300 and stands in place of "Sorted by score."
+- The tests of the file come first, in its order. The others follow in the order of their oldest checked time.
+- `owner`: `home` and up to 6 `links` stand above the title, with texts of at most 40 characters. `accent` is a part of the text in another colour. `note` has at most 400 characters and stands at the end of the page. `address` is the address of the page itself.
+- A link begins with `https://`, or with one `/` for a path on the site of the board. `font` and `icon` can only be such a path, so that the page asks no other site.
+- No text has control characters or characters that nobody can see. `board` stops with exit 2 when the file has another form or any other key. `registry verify` does not read it.
 
 ### Imports and claim types (step 2)
 

@@ -23,6 +23,7 @@ RECEIPT_FILE = "receipt.tallylock.json"
 BENCHMARKS_FILE = "benchmarks.json"
 BENCHMARKS_FORMAT = "tallylock.registry-benchmarks.v1"
 ASKS_LIMIT = 400
+WORDS_FILE, WORDS_FORMAT = "board.json", "tallylock.registry-board.v1"
 TRUSTS = ("anchored", "signed", "declared")
 MAX_BUNDLE_BYTES = 512 * 1024 * 1024
 MAX_BUNDLE_FILES = 100000
@@ -336,6 +337,52 @@ def benchmarks(registry: Path) -> dict[str, str]:
              f"{BENCHMARKS_FILE} is not in the right form: it needs format {BENCHMARKS_FORMAT}, and in asks one sentence of at most "
              f"{ASKS_LIMIT} characters for the SHA-256 of a dataset file or of a lock", code=2)
     return asks
+
+
+_WORDS = {"name": 40, "kind": 60, "about": 400, "order": 300}  # What the owner of a board says of one test, and the most characters.
+_PLACE = re.compile(r"/(?!/)[A-Za-z0-9._~/-]{0,199}")  # On the site of the board itself.
+_PAGE = re.compile(r"/(?!/)[A-Za-z0-9._~/#?=&%+@:-]*")
+_WEB = re.compile(r"https://[a-z0-9.-]+(?::[0-9]+)?(?:/[A-Za-z0-9._~/#?=&%+@:-]*)?")
+
+
+def words(registry: Path) -> dict:
+    """board.json: what only the owner of a board can say, for its page: a short name and a description for each test, their order, and the
+    name, the links and the note of the owner. All of it is optional, and nothing checks it. It is a file of its own, because a TallyLock
+    before 0.3.10 stops at a key of benchmarks.json that it does not know, and never looks at this one."""
+    path = Path(registry)/WORDS_FILE
+    if not path.is_file():
+        return {}
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        value = None
+    _require(_words(value), f"{WORDS_FILE} is not in the right form: see \"The words of a board\" in docs/PROTOCOL.md", code=2)
+    return value
+
+
+def _words(value) -> bool:
+    def some(item, allowed, needed=()):
+        return isinstance(item, dict) and set(needed) <= set(item) <= {*allowed, *needed}
+
+    def said(item, limit):
+        return isinstance(item, str) and len(item) <= limit and _plain(item)
+
+    def link(item, *more):
+        return some(item, more, ("text", "link")) and said(item["text"], 40) and isinstance(item["link"], str) and len(item["link"]) <= 300 and bool(
+            _PAGE.fullmatch(item["link"]) or _WEB.fullmatch(item["link"]))
+    if not some(value, ("tests", "owner"), ("format",)) or value["format"] != WORDS_FORMAT:
+        return False
+    tests, owner = value.get("tests", []), value.get("owner", {})
+    if not isinstance(tests, list) or not all(some(test, _WORDS, ("sha256",)) and isinstance(test["sha256"], str) and _HEX.fullmatch(test["sha256"])
+                                              and all(said(test[name], limit) for name, limit in _WORDS.items() if name in test) for test in tests):
+        return False
+    if len({test["sha256"] for test in tests}) != len(tests) or not some(owner, ("home", "links", "note", "font", "icon", "address")):
+        return False
+    home, links = owner.get("home"), owner.get("links", [])
+    return (("home" not in owner or link(home, "accent") and ("accent" not in home or said(home["accent"], 40) and home["accent"] in home["text"]))
+            and isinstance(links, list) and len(links) <= 6 and all(link(item) for item in links) and ("note" not in owner or said(owner["note"], 400))
+            and all(isinstance(owner[name], str) and _PLACE.fullmatch(owner[name]) for name in ("font", "icon") if name in owner)
+            and ("address" not in owner or isinstance(owner["address"], str) and len(owner["address"]) <= 300 and bool(_WEB.fullmatch(owner["address"]))))
 
 
 def _plain(text: str) -> bool:
