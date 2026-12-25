@@ -97,7 +97,7 @@ html:not(.js) .pick { display: none; }
 .axis, .entry > summary { display: grid; grid-template-columns: var(--grid); gap: 0 24px; align-items: center; }
 .axis span { grid-column: 2; position: relative; height: 20px; }
 .axis i { position: absolute; left: calc(var(--x) * 1%); transform: translateX(-50%); font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.axis .own i { transform: translateX(calc(var(--x) * -1%)); }
+.axis .own i, .axis .edge { transform: translateX(calc(var(--x) * -1%)); }
 .ladder { list-style: none; margin: 0; padding: 0; }
 .ladder > li { border-top: 1px solid var(--soft); }
 .entry, .entry > summary { transition: background 0.25s, box-shadow 0.25s; }
@@ -432,6 +432,12 @@ def _ticks(axis, share: bool) -> list[tuple[str, str]]:
              for power in range(most - 1, most + 1) for digit in (1, 2, 5)}
     digit, power = min(steps, key=lambda step: abs(len(steps[step]) - 3))
     return [(f"{k * digit * 10.0**power:,.{max(0, -power)}f}{'%' if share else ''}", _at((low, high), k * digit * 10.0**power)) for k in steps[digit, power]]
+
+
+def _label(text: str, place: str) -> str:
+    """A number of the scale. One near an end leans inwards, so that no part of it stands outside of a small screen."""
+    edge = "" if 8 <= float(place) <= 92 else ' class="edge"'
+    return f'<i{edge} style="--x:{place}">{text}</i>'
 
 
 def _apart(ticks: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -770,7 +776,7 @@ def _test(test, words, remark, name, anchors, names, asks) -> str:
         pick = (f'<div class="pick" role="group" aria-label="Pick a setting">{buttons}</div>\n'
                 + ('<p class="fine near">Temperature sets how freely a model picks its words. Even at 0, runs can differ a little.</p>\n' if warm else ""))
     scale = "" if axis is None else (f'<div class="axis" aria-hidden="true"><span class="{"" if share else "own"}">'
-                                     + "".join(f'<i style="--x:{place}">{text}</i>' for text, place in _apart(_ticks(axis, share))) + '</span></div>\n')
+                                     + "".join(_label(text, place) for text, place in _apart(_ticks(axis, share))) + '</span></div>\n')
     for group, line in zip(lists, lines):
         why = group[0].get("_unranked")
         items = []

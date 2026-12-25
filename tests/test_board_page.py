@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 
+from pathlib import Path
 import pytest
 
 from test_board import FIXTURE, TESTS
@@ -337,6 +338,13 @@ def test_long_numbers_on_a_scale_leave_each_other_room():
     assert board._apart([("60%", "5.00"), ("70%", "35.00"), ("80%", "65.00")]) == [("60%", "5.00"), ("70%", "35.00"), ("80%", "65.00")]
     long = [(f"99,999,999,9{k}0", f"{20 * k}.00") for k in range(5)]
     assert board._apart(long) == [long[0], long[4]] and board._apart([]) == [] and board._apart([("9" * 60, "1.00"), ("9" * 60, "99.00")]) == [("9" * 60, "1.00")]
+
+
+def test_a_number_at_the_end_of_a_scale_leans_inwards():
+    """Half of it would stand outside of a small screen, and the page could then be moved sideways."""
+    assert [("edge" in board._label("99.0%", place)) for place in ("0.00", "7.99", "8.00", "50.00", "92.00", "92.01", "100.00")] == [True, True, False, False, False, True, True]
+    assert board._label("70%", "50.00") == '<i style="--x:50.00">70%</i>'
+    assert re.search(r"\.axis \.own i, \.axis \.edge \{ transform: translateX\(calc\(var\(--x\) \* -1%\)\); \}", board._STYLE if hasattr(board, "_STYLE") else Path(board.__file__).read_text())
 
 
 def test_a_record_without_a_receipt_file_has_no_dead_button():
