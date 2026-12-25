@@ -18,7 +18,7 @@ const OWN_FETCH = "fetch(url, { cache: 'no-store', credentials: 'omit', redirect
 const PROVIDER_FETCH = 'fetch: (url, opts) => fetch(url, opts),';
 const HEADERS_FETCH = 'res = await deps.fetch(url, {';
 // S-3: share.js makes the one request a share link names. I-5: sw.js fetches page code only (sw.test.mjs).
-const SHARE_FETCH = 'reply = await deps.fetch(ref.url, {';
+const SHARE_FETCH = 'reply = await deps.fetch(url, {';
 const SW_FETCHES = ["fetch(SCOPE + (name === 'index.html' ? '' : name), { cache: 'no-cache', credentials: 'omit', redirect: 'error', signal })",
   "fetch(SCOPE, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'error', signal })", 'within(LIMIT.visit, () => fetch(e.request)).catch('];
 // The one address that the page makes. Its parts passed the grammar of share.js, and it always leads to GitHub.
@@ -55,7 +55,7 @@ test('index.html: no inline script, handlers or style attributes', () => {
   // The policy allows same-origin requests (the sample, the offline copy), the two providers and, since
   // 0.3, GitHub's file server for share links (S-3), the page's own workers (I-5, I-6), manifest and icons.
   assert.ok(html.includes(`content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; `
-    + `connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; `
+    + `connect-src 'self' https://blockstream.info https://mempool.space https://api.github.com https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; `
     + `worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"`));
 });
 
@@ -164,14 +164,15 @@ test('the provider requests go only to the two origins in the CSP, and only from
   }
 });
 
-test('S-3: a share link reaches one origin, and only from the address or a reader opening it', () => {
+test('S-3: a share link reaches GitHub, and only from the address or a reader opening it', () => {
   const src = read('share.js');
   assert.equal(src.split(SHARE_FETCH).length, 2);
   assert.equal([...src.matchAll(/\bfetch\s*\(/g)].length, 1);
   assert.ok(src.includes("export const RAW_ORIGIN = 'https://raw.githubusercontent.com';"));
-  // The other address is this page's own, which a pasted link must start with.
+  assert.ok(src.includes("export const API_ORIGIN = 'https://api.github.com';"));
+  // The last address is this page's own, which a pasted link must start with.
   assert.ok(src.includes("export const PAGE_URL = 'https://triplepasslabs.com/tallylock/verify/';"));
-  assert.equal([...src.matchAll(/https?:\/\//g)].length, 2);
+  assert.equal([...src.matchAll(/https?:\/\//g)].length, 3);
   const ui = read('ui.js');
   assert.equal([...ui.matchAll(/\bloadShared\(/g)].length, 1);
   assert.equal([...ui.matchAll(/\breadShared\(/g)].length, 4, 'its definition, one file, and the two of a comparison');

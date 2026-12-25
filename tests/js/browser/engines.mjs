@@ -131,9 +131,15 @@ async function run(engine) {
       const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
       if (Object.hasOwn(PROVIDERS, url)) return route.fulfill({ status: 200, headers, body: PROVIDERS[url][0].body });
       if (name === 'slow.json') return undefined;
+      // The file host refuses this one, and the API has it: no pause, no word about one.
+      if (name === 'refused.json') {
+        const api = url === `https://api.github.com/repos/${link(name).split('/').slice(0, 2).join('/')}/contents/${name}?ref=${link(name).split('/')[2]}`;
+        (asked.refused ??= []).push(new URL(url).host);
+        return api ? route.fulfill({ status: 200, headers, body: Buffer.from(SAMPLE) }) : route.fulfill({ status: 429, headers, body: '<b>no</b>' });
+      }
       if (name === 'busy.json' || name === 'moody.json') {
         asked[name] = (asked[name] ?? 0) + 1;
-        return name === 'moody.json' && asked[name] === 2 ? route.fulfill({ status: 200, headers, body: Buffer.from(SAMPLE) }) : route.fulfill({ status: 429, headers, body: '<b>no</b>' });
+        return name === 'moody.json' && asked[name] === 3 ? route.fulfill({ status: 200, headers, body: Buffer.from(SAMPLE) }) : route.fulfill({ status: 429, headers, body: '<b>no</b>' });
       }
       const file = name === 'sample.json' ? SAMPLE : name === 'tampered.json' ? tampered : existsSync(join(MADE, name)) ? readFileSync(join(MADE, name)) : null;
       return file === null ? route.fulfill({ status: 404, headers, body: '<b>no</b>' }) : route.fulfill({ status: 200, headers, body: Buffer.from(file) });
@@ -333,26 +339,29 @@ async function run(engine) {
   await waits(2);
   assert.equal(await page.isVisible('#stop'), true);
   await onPage(page, 'moody.json');
-  assert.deepEqual([asked['moody.json'], await verdict(page), await text(page, '#status')], [2, SAMPLE_SAYS, '']);
+  assert.deepEqual([asked['moody.json'], await verdict(page), await text(page, '#status')], [3, SAMPLE_SAYS, '']);
+  await page.evaluate((h) => { location.hash = h; }, `#gh=${link('refused.json')}`);
+  await onPage(page, 'refused.json');
+  assert.deepEqual([asked.refused, await verdict(page), await text(page, '#status')], [['raw.githubusercontent.com', 'api.github.com'], SAMPLE_SAYS, '']);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('busy.json')}`);
   await waits(6);
   await page.click('#stop');
   await checked(page, 'This page could not check the linked file: you stopped the download.');
-  assert.equal(asked['busy.json'], 2);
+  assert.equal(asked['busy.json'], 3);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('r/busy.json')}`);
   await checked(page, 'This page could not check the linked file: GitHub is limiting requests from your network. Try again later.');
-  assert.equal(asked['busy.json'], 5);
+  assert.equal(asked['busy.json'], 7);
   // The same with a comparison link: its sides say what became of the files, and no line about waiting stays.
   const sides = (words, ...which) => page.waitForFunction(([w, ids]) => document.getElementById('status').textContent === '' && ids.every((id) => document.getElementById(id).textContent === w), [`This page could not check the file: ${words}`, which.map((s) => `state-${s}`)]);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('busy.json')}&base=${link('r/busy.json')}`);
   await waits(2);
   await page.click('#stop');
   await sides('you stopped the download.', 'base', 'cand');
-  assert.deepEqual([await page.isHidden('#stop'), await page.isHidden('#comparison'), asked['busy.json']], [true, true, 7]);
+  assert.deepEqual([await page.isHidden('#stop'), await page.isHidden('#comparison'), asked['busy.json']], [true, true, 11]);
   await page.evaluate((h) => { location.hash = h; }, `#gh=${link('busy.json')}&base=${link('baseline.json')}`);
   await waits(6);
   await sides('GitHub is limiting requests from your network. Try again later.', 'cand');
-  assert.deepEqual([await page.isHidden('#stop'), await page.isHidden('#comparison'), (await text(page, '#state-base')).includes('baseline.json'), asked['busy.json']], [true, true, true, 10]);
+  assert.deepEqual([await page.isHidden('#stop'), await page.isHidden('#comparison'), (await text(page, '#state-base')).includes('baseline.json'), asked['busy.json']], [true, true, true, 15]);
   // The browser writes its own line about each refusal.
   problems.splice(0, problems.length, ...problems.filter((p) => !/429/.test(p)));
   // Two servers whose blocks contradict a proof: the good heading goes.
@@ -639,7 +648,7 @@ async function run(engine) {
     await context.close();
   });
   console.log(`${engine}: a slow line`);
-  const strange = requests.map(([u]) => u).filter((u) => ![`http://127.0.0.1:${server.port}`, RAW].includes(new URL(u).origin) && !Object.hasOwn(PROVIDERS, u));
+  const strange = requests.map(([u]) => u).filter((u) => ![`http://127.0.0.1:${server.port}`, RAW, 'https://api.github.com'].includes(new URL(u).origin) && !Object.hasOwn(PROVIDERS, u));
   assert.deepEqual(strange, []);
   await browser.close();
   if (dark !== browser) await dark.close();

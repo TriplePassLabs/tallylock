@@ -1,8 +1,9 @@
 // Share links (V0.3_FLAGSHIP.md, S-3): #gh=OWNER/REPO/COMMIT/PATH, and for a comparison
 // #gh=CANDIDATE&base=BASELINE. The raw text must match this closed grammar; nothing is decoded.
-// The one file named is read from one fixed origin, with the size limit enforced while reading.
+// The one file named is read from GitHub, with the size limit enforced while reading.
 
 export const RAW_ORIGIN = 'https://raw.githubusercontent.com';
+export const API_ORIGIN = 'https://api.github.com';
 export const PAGE_URL = 'https://triplepasslabs.com/tallylock/verify/';
 const REF = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9._-]{1,100})\/([0-9a-f]{40})\/([A-Za-z0-9._@+=/-]{1,400})$/;
 const SEGMENT = /^[A-Za-z0-9._@+=-]{1,128}$/;
@@ -60,24 +61,44 @@ const STATUS = {
   429: 'GitHub is limiting requests from your network. Try again later.',
 };
 
-// GitHub sometimes refuses for a moment, or has a fault. Then the same request goes out again after these pauses, and no other one.
-const PAUSES = [2000, 6000];
+// GitHub's file host refuses some browsers at times, or lets them wait. Then its API is asked once, and
+// after that the file host twice more, with pauses.
+const asks = ({ url, owner, repo, commit, path }) => [
+  { url, within: 4000 },
+  { url: `${API_ORIGIN}/repos/${owner}/${repo}/contents/${path}?ref=${commit}`, api: { headers: { accept: 'application/vnd.github.raw+json' } } },
+  { url, pause: 2000 }, { url, pause: 6000 }];
 const later = (status) => status === 429 || (status >= 500 && status <= 599);
 
-// deps: {fetch, sleep, signal, onBytes, onWait}. sleep(ms) ends early with an error when signal does. onWait(ms) comes before a pause.
-// Returns the file's bytes, at most `limit`, or throws ShareError.
+// deps: {fetch, sleep, signal, onBytes, onWait}. sleep(ms) fails when signal ends. onWait(ms) comes before a pause.
+// The file's bytes, at most `limit`, or a ShareError.
 export async function loadShared(ref, limit, deps) {
   let reply;
   try {
-    for (const pause of [...PAUSES, null]) {
-      reply = await deps.fetch(ref.url, {
-        method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
-        cache: 'no-store', signal: deps.signal,
-      });
-      if (!later(reply.status) || pause === null) break;
-      reply.body?.cancel().catch(() => {});
-      if (deps.onWait) deps.onWait(pause);
-      await deps.sleep(pause);
+    for (const { url, within, api, pause } of asks(ref)) {
+      reply?.body?.cancel().catch(() => {});
+      if (pause) {
+        deps.onWait?.(pause);
+        await deps.sleep(pause);
+      }
+      const ask = new AbortController();
+      const stop = () => ask.abort();
+      if (deps.signal?.aborted) stop();
+      deps.signal?.addEventListener('abort', stop);
+      let slow = false;
+      const timer = within && setTimeout(() => { slow = true; stop(); }, within);
+      try {
+        reply = await deps.fetch(url, {
+          method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+          cache: 'no-store', signal: ask.signal, ...api,
+        });
+      } catch (e) {
+        if (!(slow || api) || deps.signal?.aborted) throw e;
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
+      // The API has a limit too: only the file and "no such file" are answers.
+      if (api ? [200, 404].includes(reply.status) : !later(reply.status)) break;
     }
   } catch {
     throw new ShareError('The file could not be loaded from GitHub. Check your connection, or download the file and choose it here.');
@@ -115,4 +136,4 @@ export async function loadShared(ref, limit, deps) {
 // the address never shows who wrote the file.
 export const sourceLine = (ref) => `Loaded from GitHub, addressed through ${ref.owner}/${ref.repo}. This does not show that ${ref.owner} published it.`;
 export const fileLine = (ref, size) => `File: ${ref.path} at commit ${ref.commit} (${size} bytes)`;
-export const P_9e97def5 = true; // see version.js
+export const P_20135108 = true; // see version.js

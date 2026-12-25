@@ -2,6 +2,11 @@
 
 Dates are UTC. Every version is on [PyPI](https://pypi.org/project/tallylock/#history) with signed provenance.
 
+## 0.3.11 (not released yet)
+
+- **Share links work in browsers that GitHub's file host refuses.** Since the evening of 24 December, `raw.githubusercontent.com` has refused Firefox, and Safari in an iPad simulator, each file that was not in its cache: after ten seconds, and with status 429. Chromium and desktop WebKit got the same files at once. The check page now asks GitHub's API for the same file at the same commit, once, when the file host refuses or says nothing for 4 seconds. After that it waits and asks the file host again, as before. A copy of the page on your own site needs `https://api.github.com` in the `connect-src` of its policy.
+- **Ctrl-C while `run` waits for timestamps always ends with exit code 130.** At one exact moment it ended with code 5 and "Internal command failure". The records were complete either way.
+
 ## 0.3.10 (2026-12-25)
 
 - **The first red comment names the second step.** Whoever took a case out of the eval, or gave it another name, was told to write a new lock. The next check was red again, and only that one said that the new lock has to be accepted. Now the first comment has that line too, `on-lock-change: accept:` with a place for the digest, and `tallylock lock new --replace` prints it complete when a case is gone. So both changes fit into one commit.

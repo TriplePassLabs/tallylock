@@ -47,7 +47,7 @@ Added in 0.3:
 - `reimport.js`: reads the exports of `cases-jsonl-v1`, `inspect-log-v1`, `promptfoo-results-v1` and `deepeval-test-run-v2` again and compares the result with the committed case results, byte for byte. It is written from the profile documents, apart from the Python importers, so the two check each other. For the five profiles of 0.2 the page still says "Not re-derived in this page".
 - `noise.js`: the noise rule, and which two receipts can be compared. Exact BigInt integers and fractions only, written from the spec apart from `src/tallylock/noise.py`.
 - `words.js`: the answer about a receipt (its first line and the lines below it), the number, and the sentences of a comparison. The first lines are those of `tallylock verify`, in `tests/vectors/display/verdict.json`.
-- `share.js`: the share link grammar, the other links that the link field takes, and the one request it allows.
+- `share.js`: the share link grammar, the other links that the link field takes, and the requests it allows.
 - `zip.js`: finds the one receipt in a `.zip` and unpacks it.
 - `check.js`, `worker.js`, `jobs.js`: a check runs in a web worker, so the page stays usable while it reads a large file. When a worker does not start within 4 seconds, or says nothing for 20 seconds while a job waits, the same code runs in the page.
 - `sw.js`: the service worker that keeps the offline copy. Partly generated.
@@ -72,7 +72,7 @@ Add `--check` to any of the Node commands to compare the file with the generator
 
 ## Size
 
-Budget: 375 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4, 352 KB in 0.3.5, 364 KB in 0.3.6, 372 KB in 0.3.7 and 373 KB in 0.3.8. The last two came in 0.3.10, mostly with what the page says about a refused share link and about half of the results. Measured on this branch: 374,081 bytes. `tests/js/page.test.mjs` fails at the budget.
+Budget: 375 KB for everything the page serves except the sample: `.js`, `.html`, `.css`, the manifest and the icons. This README does not count. It was 220 KB in 0.2.0, 320 KB until 0.3.4, 352 KB in 0.3.5, 364 KB in 0.3.6, 372 KB in 0.3.7 and 373 KB in 0.3.8. The last three came in 0.3.10 and 0.3.11, mostly with share links that GitHub refuses. Measured on this branch: 374,996 bytes. `tests/js/page.test.mjs` fails at the budget.
 
 The largest files are the sentences (`words.js`, 52 KB), the view (`ui.js`, 37 KB), the noise rule (`noise.js`, 33 KB), the readers of three profiles (`reimport.js`, 29 KB) and the checks (`verify.js`, 23 KB). Nothing is minified, because people should be able to read a checker. The server sends the files compressed.
 
@@ -82,17 +82,17 @@ The largest files are the sentences (`words.js`, 52 KB), the view (`ui.js`, 37 K
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none';
-connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com;
+connect-src 'self' https://blockstream.info https://mempool.space https://api.github.com https://raw.githubusercontent.com;
 media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self';
 base-uri 'none'; form-action 'none'
 ```
 
-A browser applies this policy and the one in the server's header together, so the header must allow the same things. **The site must change before this version is deployed.** The block for `/tallylock/verify/*` in the site's `_headers` needs `raw.githubusercontent.com` in `connect-src`, and `'self'` in `img-src`, `worker-src` and `manifest-src`:
+A browser applies this policy and the one in the server's header together, so the header must allow the same things. **The site must change before this version is deployed.** The block for `/tallylock/verify/*` in the site's `_headers` needs `raw.githubusercontent.com` and `api.github.com` in `connect-src`, and `'self'` in `img-src`, `worker-src` and `manifest-src`:
 
 ```
 /tallylock/verify/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://blockstream.info https://mempool.space https://api.github.com https://raw.githubusercontent.com; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cache-Control: private, no-cache, no-transform
 ```
 
@@ -103,7 +103,8 @@ Keep the other headers of that block as they are. The page loads no `data:` addr
 `https://triplepasslabs.com/tallylock/verify/#gh=OWNER/REPO/COMMIT/PATH` opens one receipt from a public GitHub repository. `#gh=CANDIDATE&base=BASELINE` opens two and compares them.
 
 - The part after `#` is never sent to the page's own server.
-- The page makes one GET request for each file, to `https://raw.githubusercontent.com/OWNER/REPO/COMMIT/PATH`, with no cookies and no referrer, and follows no redirect. GitHub sees your IP address and which file you opened. When GitHub answers with 429 or a 5xx status, the page says that it waits and makes the same request again, after 2 and after 6 seconds, and no more. "Stop" cancels it, also in a pause.
+- The page makes one GET request for each file, to `https://raw.githubusercontent.com/OWNER/REPO/COMMIT/PATH`, with no cookies and no referrer, and follows no redirect. GitHub sees your IP address and which file you opened.
+- When that host answers with 429 or a 5xx status, or not within 4 seconds, the page asks GitHub's API for the same file at the same commit, once: `https://api.github.com/repos/OWNER/REPO/contents/PATH?ref=COMMIT`. On 25 December 2026 the file host refused Firefox, and Safari in an iPad simulator, every file that was not in its cache, after ten seconds. The API gives 60 files an hour to one IP address. When it does not have the file either, the page says that it waits and asks the file host again, after 2 and after 6 seconds, and no more. "Stop" cancels it, also in a pause.
 - COMMIT must be a full commit hash, so the file behind a link cannot change. Nothing in a link is decoded: a link with a percent sign, a space or any other character outside the grammar in `share.js` is refused before any request.
 - The page says "Loaded from GitHub, addressed through OWNER/REPO. This does not show that OWNER published it.", because GitHub serves a commit of a fork under the name of the original repository.
 - A file from a link gets the same checks and the same size limit as a dropped file.

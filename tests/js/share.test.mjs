@@ -141,9 +141,10 @@ test('one GET, no credentials, no referrer, no redirect, no cache', async () => 
   });
   assert.deepEqual([...bytes], [1, 2, 3]);
   assert.deepEqual(sizes, [2, 3]);
-  assert.deepEqual(calls, [[file.url, {
-    method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal,
-  }]]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual([calls[0][0], { ...calls[0][1], signal: null }], [file.url, {
+    method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal: null,
+  }]);
 });
 
 test('the size limit holds while reading, whatever the headers say', async () => {
@@ -157,17 +158,21 @@ test('the size limit holds while reading, whatever the headers say', async () =>
   assert.equal((await loadShared(file, 8, { fetch: async () => new Response(stream([new Uint8Array(4), new Uint8Array(4)])) })).length, 8);
 });
 
-test('a refusal for a moment gets the same request twice more, after 2 and 6 seconds', async () => {
+const API = `https://api.github.com/repos/octo/evals/contents/receipts/a.tallylock.json?ref=${C}`;
+
+test('a refusal sends one request to the API, and then the first one twice more, after 2 and 6 seconds', async () => {
   // Each status in turn, then the file. What went on is a list of the requests, the words about a pause and the pauses.
   const went = async (statuses, stop = null) => {
     const log = [];
     const ctrl = new AbortController();
     const deps = {
       signal: ctrl.signal,
-      fetch: async (url, options) => {
-        assert.deepEqual([url, options.signal, options.credentials], [file.url, ctrl.signal, 'omit']);
-        if (ctrl.signal.aborted) throw ctrl.signal.reason;
-        log.push('GET');
+      fetch: async (url, { signal, headers, ...rest }) => {
+        assert.deepEqual(rest, { method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store' });
+        assert.deepEqual(headers, url === API ? { accept: 'application/vnd.github.raw+json' } : undefined);
+        if (signal.aborted) throw signal.reason;
+        log.push({ [file.url]: 'GET', [API]: 'API' }[url]);
+        if (statuses[0] === 'broken') { statuses.shift(); throw new TypeError('Failed to fetch'); }
         return new Response(new Uint8Array([7]), { status: statuses.shift() ?? 200 });
       },
       onWait: (ms) => log.push(`says ${ms}`),
@@ -175,12 +180,21 @@ test('a refusal for a moment gets the same request twice more, after 2 and 6 sec
     };
     return [await loadShared(file, 10, deps).then((bytes) => [...bytes], (e) => { assert.ok(e instanceof ShareError); return e.message; }), log];
   };
-  assert.deepEqual(await went([429]), [[7], ['GET', 'says 2000', 2000, 'GET']]);
-  assert.deepEqual(await went([503, 500]), [[7], ['GET', 'says 2000', 2000, 'GET', 'says 6000', 6000, 'GET']]);
-  // Three times is the end, with the sentence of the last answer.
-  const all = ['GET', 'says 2000', 2000, 'GET', 'says 6000', 6000, 'GET'];
-  assert.deepEqual(await went([500, 502, 429, 200]), ['GitHub is limiting requests from your network. Try again later.', all]);
-  assert.deepEqual(await went([429, 429, 599, 200]), ['GitHub answered with status 599.', all]);
+  assert.deepEqual(await went([429]), [[7], ['GET', 'API']]);
+  assert.deepEqual(await went([503, 500]), [[7], ['GET', 'API', 'says 2000', 2000, 'GET']]);
+  // The API's own limit is 403 or 429, and nothing but the file and "no such file" counts as its answer.
+  for (const status of [403, 429, 206, 502]) assert.deepEqual(await went([429, status]), [[7], ['GET', 'API', 'says 2000', 2000, 'GET']], status);
+  // An API that cannot be reached is no reason to give up. A file host that cannot be reached is one.
+  assert.deepEqual(await went([429, 'broken']), [[7], ['GET', 'API', 'says 2000', 2000, 'GET']]);
+  assert.match((await went(['broken']))[0], /^The file could not be loaded from GitHub\./);
+  const [none, asks] = await went([429, 404]);
+  assert.match(none, /^GitHub has no public file/);
+  assert.deepEqual(asks, ['GET', 'API']);
+  const all = ['GET', 'API', 'says 2000', 2000, 'GET', 'says 6000', 6000, 'GET'];
+  assert.deepEqual(await went([429, 403, 500]), [[7], all]);
+  // Four requests are the end, with the sentence of the last answer.
+  assert.deepEqual(await went([500, 403, 502, 429, 200]), ['GitHub is limiting requests from your network. Try again later.', all]);
+  assert.deepEqual(await went([429, 429, 429, 599, 200]), ['GitHub answered with status 599.', all]);
   // Any other answer is one: nothing is asked again.
   for (const [status, words] of [[404, /^GitHub has no public file/], [403, /^GitHub refused the request\./], [206, /status 206/], [418, /status 418/], [499, /status 499/]]) {
     const [said, log] = await went([status]);
@@ -188,8 +202,41 @@ test('a refusal for a moment gets the same request twice more, after 2 and 6 sec
     assert.deepEqual(log, ['GET']);
   }
   // Stop ends a pause, and no request follows.
-  assert.deepEqual((await went([429], 2000))[1], ['GET', 'says 2000', 2000]);
-  assert.deepEqual((await went([500, 500], 6000))[1], ['GET', 'says 2000', 2000, 'GET', 'says 6000', 6000]);
+  assert.deepEqual((await went([429, 403], 2000))[1], ['GET', 'API', 'says 2000', 2000]);
+  assert.deepEqual((await went([500, 500, 500], 6000))[1], all.slice(0, -1));
+});
+
+test('a file host that says nothing for 4 seconds is left for the API, and Stop ends every request', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const turn = () => new Promise((go) => { setImmediate(go); });
+  const log = [];
+  // A request that ends only when its signal does.
+  const silent = (url, { signal }) => new Promise((_, no) => { log.push(url); signal.addEventListener('abort', () => { log.push('ended'); no(signal.reason); }); });
+  const got = loadShared(file, 10, { signal: new AbortController().signal, fetch: (url, o) => (url === API ? (log.push(url), Promise.resolve(new Response(new Uint8Array([7])))) : silent(url, o)) });
+  t.mock.timers.tick(3999); await turn();
+  assert.deepEqual(log, [file.url]);
+  t.mock.timers.tick(1);
+  assert.deepEqual([...await got], [7]);
+  assert.deepEqual(log, [file.url, 'ended', API]);
+  // Stop: in the first request, and in the one to the API, which has no limit of 4 seconds.
+  for (const late of [false, true]) {
+    log.length = 0;
+    const ctrl = new AbortController();
+    const end = assert.rejects(loadShared(file, 10, { signal: ctrl.signal, fetch: silent, onWait: (ms) => log.push(ms), sleep: async () => {} }), ShareError);
+    if (late) { t.mock.timers.tick(4000); await turn(); t.mock.timers.tick(60000); await turn(); }
+    ctrl.abort();
+    await end;
+    assert.deepEqual(log, late ? [file.url, 'ended', API, 'ended'] : [file.url, 'ended']);
+  }
+  // An answer that began in time may take longer: the limit is for its start alone. Stop still ends it.
+  const ctrl = new AbortController();
+  let asked;
+  const slow = loadShared(file, 10, { signal: ctrl.signal, fetch: async (url, { signal }) => { asked = signal; return new Response(new ReadableStream({ start(c) { signal.addEventListener('abort', () => c.error(signal.reason)); } })); } });
+  await turn();
+  t.mock.timers.tick(60000);
+  assert.equal(asked.aborted, false);
+  ctrl.abort();
+  await assert.rejects(slow, /stopped before the file was complete/);
 });
 
 test('failures are plain sentences and never hold server text', async () => {
